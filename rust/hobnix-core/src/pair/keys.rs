@@ -31,7 +31,7 @@ fn expand(norm: &str, info: &str) -> Result<[u8; 32]> {
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::new(None, norm.as_bytes())
         .expand(info.as_bytes(), &mut out)
-        .map_err(|_| Error::Failed("cannot derive the keys of the code".into()))?;
+        .map_err(|_| Error::failed("cannot derive the keys of the code"))?;
     Ok(out)
 }
 
@@ -63,7 +63,7 @@ impl Keys {
 pub fn seal(keys: &Keys, nonce: &[u8; 12], aad: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
     ChaCha20Poly1305::new(Key::from_slice(&keys.key))
         .encrypt(Nonce::from_slice(nonce), Payload { msg: plain, aad })
-        .map_err(|_| Error::Failed("cannot seal".into()))
+        .map_err(|_| Error::failed("cannot seal"))
 }
 
 /// Open a box of [`seal`]: None when the nonce is not 12 bytes, or the box was not made with this key, nonce and `aad`, or was changed.

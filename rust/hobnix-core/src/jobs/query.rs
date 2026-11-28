@@ -43,8 +43,9 @@ impl Store {
     /// Those of [`Store::load`], and `Failed` when the file cannot be read the second time.
     pub fn get(&self, id: &str) -> Result<Vec<u8>> {
         self.load(id)?;
-        fs::read(self.path_of(id)?)
-            .map_err(|error| failed(format!("cannot read record {id}: {}", strerror(&error))))
+        fs::read(self.path_of(id)?).map_err(|error| {
+            failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
+        })
     }
 }
 

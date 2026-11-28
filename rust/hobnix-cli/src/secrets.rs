@@ -109,7 +109,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
             Ok(EXIT_OK)
         }
         Err(Error::Refused(m) | Error::Failed(m)) => {
-            output::answer(&refused(&m))?;
+            output::answer(&refused(m.message()))?;
             Ok(EXIT_REFUSED)
         }
         Err(e) => Err(e),

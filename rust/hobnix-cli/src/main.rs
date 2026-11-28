@@ -24,7 +24,7 @@ fn run(args: &[String]) -> hobnix_core::Result<u8> {
         Some("remote-claim") => pair::claim(rest),
         Some("remote-accept") => pair::accept(rest),
         Some("pair") => pair::run(rest),
-        Some(other) => Err(Error::Refused(format!("unknown subcommand: {other}"))),
+        Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
 
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         .map(|a| {
             a.to_str()
                 .map(str::to_string)
-                .ok_or_else(|| Error::Refused("argument is not valid UTF-8".to_string()))
+                .ok_or_else(|| Error::refused("argument is not valid UTF-8"))
         })
         .collect();
     match args.and_then(|a| run(&a)) {

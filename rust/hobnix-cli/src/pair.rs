@@ -16,10 +16,10 @@ fn stdin_bytes() -> Result<Vec<u8>> {
         .lock()
         .take(LIMIT + 1)
         .read_to_end(&mut b)
-        // the line a caller reads is fixed, and hobnix_core::Error holds only text: the system's reason has no place to go
-        .map_err(|_| Error::Failed("cannot read standard input".into()))?;
+        // the line a caller reads is fixed
+        .map_err(|_| Error::failed("cannot read standard input"))?;
     if b.len() as u64 > LIMIT {
-        return Err(Error::Refused("the input is too long".into()));
+        return Err(Error::refused("the input is too long"));
     }
     Ok(b)
 }
@@ -28,12 +28,12 @@ fn stdin_bytes() -> Result<Vec<u8>> {
 fn stdin_fields() -> Result<Value> {
     // the error of from_utf8 holds the whole input, which may be a code or a password: it must not travel on
     let text = String::from_utf8(stdin_bytes()?)
-        .map_err(|_| Error::Refused("standard input is not text".into()))?;
+        .map_err(|_| Error::refused("standard input is not text"))?;
     let mut m = serde_json::Map::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let (k, v) = line
             .split_once('\t')
-            .ok_or_else(|| Error::Refused("need key<TAB>value lines on standard input".into()))?;
+            .ok_or_else(|| Error::refused("need key<TAB>value lines on standard input"))?;
         m.insert(k.to_string(), Value::String(v.to_string()));
     }
     Ok(Value::Object(m))
@@ -43,7 +43,7 @@ fn source(args: &[String]) -> Result<String> {
     match args {
         [] => Ok("-".into()),
         [f, v] if f == "--source" && !v.is_empty() && v.len() <= 64 => Ok(v.clone()),
-        _ => Err(Error::Refused("usage: --source <address>".into())),
+        _ => Err(Error::refused("usage: --source <address>")),
     }
 }
 
@@ -54,9 +54,7 @@ fn store(clock: &dyn Clock) -> Store<'_> {
 /// `hs sys remote codes`: `share  server  expires_in`, one line per open code, `-` for an empty field.
 pub(crate) fn codes(args: &[String]) -> Result<u8> {
     if !args.is_empty() {
-        return Err(Error::Refused(
-            "hs sys remote codes takes no arguments".into(),
-        ));
+        return Err(Error::refused("hs sys remote codes takes no arguments"));
     }
     let clock = SystemClock;
     let lines: Vec<String> = store(&clock)
@@ -98,7 +96,7 @@ pub(crate) fn accept(args: &[String]) -> Result<u8> {
 }
 
 fn not_a_code() -> Error {
-    Error::Refused("that is not a code (16 letters and digits)".into())
+    Error::refused("that is not a code (16 letters and digits)")
 }
 
 fn norm_from(v: &Value) -> Result<String> {
@@ -121,8 +119,8 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
         Some("request") => request(),
         Some("open") => open(),
         Some("push") => push(),
-        _ => Err(Error::Refused(
-            "usage: hobnix pair make|cancel|check|request|open|push".into(),
+        _ => Err(Error::refused(
+            "usage: hobnix pair make|cancel|check|request|open|push",
         )),
     }?;
     Ok(EXIT_OK)
@@ -131,14 +129,14 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
 /// `pair make <offer|receive> <share|-> <server|-> <minutes|->`: a new code and how long it is good for.
 fn make(words: &[String]) -> Result<()> {
     let [kind, share, server, minutes] = words else {
-        return Err(Error::Refused(
-            "usage: pair make <offer|receive> <share|-> <server|-> <minutes>".into(),
+        return Err(Error::refused(
+            "usage: pair make <offer|receive> <share|-> <server|-> <minutes>",
         ));
     };
     let kind = match kind.as_str() {
         "offer" => Kind::Offer,
         "receive" => Kind::Receive,
-        _ => return Err(Error::Refused("the kind is offer or receive".into())),
+        _ => return Err(Error::refused("the kind is offer or receive")),
     };
     let minutes = if minutes == "-" {
         DEFAULT_MINUTES
@@ -146,7 +144,7 @@ fn make(words: &[String]) -> Result<()> {
         // the line says what is wanted; the parser has nothing to add to it
         minutes
             .parse()
-            .map_err(|_| Error::Refused("minutes is a number".into()))?
+            .map_err(|_| Error::refused("minutes is a number"))?
     };
     let clock = SystemClock;
     let made = store(&clock).make(kind, share, server, minutes, &mut OsRandom)?;
@@ -192,11 +190,7 @@ fn open() -> Result<()> {
     let norm = norm_from(&fields)?;
     let answer: Value = serde_json::from_str(text(&fields, "answer")).unwrap_or(Value::Null);
     let inner = pair::open_claim(&norm, text(&fields, "request").as_bytes(), &answer)?.ok_or_else(
-        || {
-            Error::Refused(
-                "the answer does not open: wrong code, or not the server that made it".into(),
-            )
-        },
+        || Error::refused("the answer does not open: wrong code, or not the server that made it"),
     )?;
     output::answer(&opened_lines(&inner))
 }
@@ -220,7 +214,7 @@ fn push() -> Result<()> {
     let fields = stdin_fields()?;
     let norm = norm_from(&fields)?;
     let inner = Inner::from_json(&fields)
-        .ok_or_else(|| Error::Refused("the inner document is not valid".into()))?;
+        .ok_or_else(|| Error::refused("the inner document is not valid"))?;
     let body = pair::push_body(&norm, &inner, &mut OsRandom)?;
     output::answer(&format!("{body}\n"))
 }

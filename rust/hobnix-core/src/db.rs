@@ -22,12 +22,12 @@ pub struct StateDb {
     pub(crate) connection: Connection,
 }
 
-fn database(error: &rusqlite::Error) -> Error {
-    Error::Failed(format!("state.db: {error}"))
+fn database(error: rusqlite::Error) -> Error {
+    Error::failed(format!("state.db: {error}")).because(error)
 }
 
 pub(crate) fn database_error<T>(result: rusqlite::Result<T>) -> Result<T> {
-    result.map_err(|e| database(&e))
+    result.map_err(database)
 }
 
 /// The WAL-reset bug (sqlite.org/wal.html) is in 3.7.0 to 3.51.2; it is fixed in 3.51.3, in 3.50.7 and in 3.44.6. It needs two writers on
@@ -42,7 +42,7 @@ fn check_sqlite(number: i32, version: &str) -> Result<()> {
     if has_wal_reset_fix(number) {
         return Ok(());
     }
-    Err(Error::Refused(format!(
+    Err(Error::refused(format!(
         "SQLite {version} has the WAL-reset bug (fixed in 3.51.3): this writer does not use it"
     )))
 }
@@ -89,19 +89,19 @@ fn readable_number(text: &str) -> Option<i64> {
 fn check_may_write(connection: &Connection) -> Result<()> {
     let oldest = database_error(oldest_writer(connection))?;
     if let Some(oldest) = oldest.filter(|oldest| SCHEMA_VERSION < *oldest) {
-        return Err(Error::Refused(format!(
+        return Err(Error::refused(format!(
             "state.db may be written from schema version {oldest} on, this release knows up to {SCHEMA_VERSION}: it was written by a newer \
              release"
         )));
     }
     let have: i64 = database_error(connection.query_row("PRAGMA user_version", [], |r| r.get(0)))?;
     if oldest.is_none() && have > SCHEMA_VERSION {
-        return Err(Error::Refused(format!(
+        return Err(Error::refused(format!(
             "state.db has schema version {have}, this release knows up to {SCHEMA_VERSION}: it was written by a newer release"
         )));
     }
     if have < SCHEMA_VERSION {
-        return Err(Error::Refused(format!(
+        return Err(Error::refused(format!(
             "state.db has schema version {have}, older than {SCHEMA_VERSION}: hs state migrates it, this writer does not"
         )));
     }
@@ -114,7 +114,7 @@ fn require_wal(connection: &Connection) -> Result<()> {
     if mode == "wal" {
         Ok(())
     } else {
-        Err(Error::Refused(format!(
+        Err(Error::refused(format!(
             "state.db is not in WAL mode (journal mode {mode})"
         )))
     }
@@ -130,7 +130,7 @@ impl StateDb {
     pub fn open_rw(path: &Path) -> Result<Self> {
         check_sqlite(rusqlite::version_number(), rusqlite::version())?;
         if !path.is_file() {
-            return Err(Error::Missing(format!(
+            return Err(Error::missing(format!(
                 "no state database at {}",
                 path.display()
             )));
@@ -210,7 +210,7 @@ pub(crate) mod tests {
 
     fn refusal(name: &str, extra: &str) -> String {
         match open_after(name, extra) {
-            Err(Error::Refused(reason)) => reason,
+            Err(Error::Refused(reason)) => reason.message().to_string(),
             other => panic!("expected a refusal, got {other:?}"),
         }
     }
@@ -221,14 +221,14 @@ pub(crate) mod tests {
             3_007_000, 3_044_005, 3_045_000, 3_046_001, 3_050_006, 3_051_000, 3_051_002,
         ] {
             assert!(
-                matches!(check_sqlite(bad, "x"), Err(Error::Refused(m)) if m.contains("WAL-reset")),
+                matches!(check_sqlite(bad, "x"), Err(Error::Refused(m)) if m.message().contains("WAL-reset")),
                 "{bad}"
             );
         }
         for fixed in [
             3_044_006, 3_044_999, 3_050_007, 3_050_999, 3_051_003, 3_053_003, 4_000_000,
         ] {
-            assert_eq!(check_sqlite(fixed, "x"), Ok(()), "{fixed}");
+            assert!(matches!(check_sqlite(fixed, "x"), Ok(())), "{fixed}");
         }
     }
 
@@ -243,7 +243,7 @@ pub(crate) mod tests {
 
     #[test]
     fn opens_the_database_python_made() {
-        assert_eq!(open_after("db-ok", ""), Ok(()));
+        assert!(matches!(open_after("db-ok", ""), Ok(())));
     }
 
     #[test]
@@ -260,7 +260,7 @@ pub(crate) mod tests {
         let path = dir.0.join("state.db");
         make(&path, "DELETE", "");
         assert!(
-            matches!(StateDb::open_rw(&path), Err(Error::Refused(m)) if m.contains("WAL mode"))
+            matches!(StateDb::open_rw(&path), Err(Error::Refused(m)) if m.message().contains("WAL mode"))
         );
         let mode: String = Connection::open(&path)
             .and_then(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
@@ -322,7 +322,10 @@ pub(crate) mod tests {
         for change in unreadable {
             let reason = refusal("db-number", &format!("{change}; PRAGMA user_version=3"));
             assert!(reason.contains("schema version 3"), "{change}: {reason}");
-            assert_eq!(open_after("db-number-2", change), Ok(()), "{change}");
+            assert!(
+                matches!(open_after("db-number-2", change), Ok(())),
+                "{change}"
+            );
         }
     }
 }

@@ -57,7 +57,7 @@ impl Random for OsRandom {
     fn fill(&mut self, buf: &mut [u8]) -> Result<()> {
         File::open("/dev/urandom")
             .and_then(|mut f| f.read_exact(buf))
-            .map_err(|_| Error::Failed("no random source".into()))
+            .map_err(|_| Error::failed("no random source"))
     }
 }
 

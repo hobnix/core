@@ -23,7 +23,7 @@ pub fn new_code(rng: &mut dyn Random) -> Result<String> {
         let letter = ALPHABET
             .as_bytes()
             .get(usize::from(byte & 31))
-            .ok_or_else(|| Error::Failed("the new code is not valid".into()))?;
+            .ok_or_else(|| Error::failed("the new code is not valid"))?;
         code.push(char::from(*letter));
     }
     Ok(code)

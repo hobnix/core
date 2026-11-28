@@ -141,7 +141,7 @@ impl<'a> Store<'a> {
     fn lock(&self) -> Result<File> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)
-                .map_err(|_| Error::Failed("cannot make the code folder".into()))?;
+                .map_err(|_| Error::failed("cannot make the code folder"))?;
         }
         let lock_path = self.path.with_extension("lock");
         let f = OpenOptions::new()
@@ -149,9 +149,9 @@ impl<'a> Store<'a> {
             .truncate(false)
             .write(true)
             .open(lock_path)
-            .map_err(|_| Error::Failed("cannot open the code store lock".into()))?;
+            .map_err(|_| Error::failed("cannot open the code store lock"))?;
         f.lock()
-            .map_err(|_| Error::Failed("cannot lock the code store".into()))?;
+            .map_err(|_| Error::failed("cannot lock the code store"))?;
         Ok(f)
     }
 
@@ -171,12 +171,12 @@ impl<'a> Store<'a> {
             use std::os::unix::fs::OpenOptionsExt;
             o.mode(0o600);
         }
-        let text = serde_json::to_string(st)
-            .map_err(|_| Error::Failed("cannot write the code store".into()))?;
+        let text =
+            serde_json::to_string(st).map_err(|_| Error::failed("cannot write the code store"))?;
         o.open(&tmp)
             .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()))
             .and_then(|()| std::fs::rename(&tmp, &self.path))
-            .map_err(|_| Error::Failed("cannot write the code store".into()))
+            .map_err(|_| Error::failed("cannot write the code store"))
     }
 
     /// Lock, read, drop what ran out, run `f`, write. One writer at a time, shared by HTTP and SSH.
@@ -205,17 +205,16 @@ impl<'a> Store<'a> {
         rng: &mut dyn Random,
     ) -> Result<Made> {
         if minutes == 0 || minutes > MAX_MINUTES {
-            return Err(Error::Refused(format!(
+            return Err(Error::refused(format!(
                 "the code lives 1 to {MAX_MINUTES} minutes"
             )));
         }
         let code = new_code(rng)?;
-        let norm =
-            normalize(&code).ok_or_else(|| Error::Failed("the new code is not valid".into()))?;
+        let norm = normalize(&code).ok_or_else(|| Error::failed("the new code is not valid"))?;
         let keys = derive(&norm)?;
         let made = self.update(|st, now| {
             if st.codes.len() >= MAX_OPEN {
-                return Err(Error::Refused(format!(
+                return Err(Error::refused(format!(
                     "{MAX_OPEN} codes are open already (hs remote codes --cancel ends them)"
                 )));
             }

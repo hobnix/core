@@ -84,6 +84,7 @@ impl Store {
                     directory.display(),
                     strerror(&error)
                 ))
+                .because(error)
             })
     }
 
@@ -105,8 +106,9 @@ impl Store {
     /// has a field of the wrong type.
     pub fn load(&self, id: &str) -> Result<Record> {
         let path = self.path_of(id)?;
-        let bytes = fs::read(&path)
-            .map_err(|error| failed(format!("cannot read record {id}: {}", strerror(&error))))?;
+        let bytes = fs::read(&path).map_err(|error| {
+            failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
+        })?;
         let not_json = || failed(format!("record {id} is not valid JSON"));
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| not_json())?;
         if !value.is_object() {
@@ -125,7 +127,7 @@ impl Store {
         let temporary = PathBuf::from(temporary);
         replace_file(&path, &temporary, record).map_err(|error| {
             remove_leftover(&temporary);
-            failed(format!("cannot write record: {}", strerror(&error)))
+            failed(format!("cannot write record: {}", strerror(&error))).because(error)
         })
     }
 
@@ -139,8 +141,9 @@ impl Store {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o644);
         }
-        let cannot_lock =
-            |error: std::io::Error| failed(format!("cannot lock record: {}", strerror(&error)));
+        let cannot_lock = |error: std::io::Error| {
+            failed(format!("cannot lock record: {}", strerror(&error))).because(error)
+        };
         let file = options.open(self.lock_path(id)).map_err(cannot_lock)?;
         file.lock().map_err(cannot_lock)?;
         work()
