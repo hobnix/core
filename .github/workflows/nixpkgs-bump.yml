@@ -1,9 +1,13 @@
 # Proposes a nixpkgs pin bump as a pull request (issue #436): every Monday it moves `rev` in config/nixpkgs-pin.toml to the head of the
 # pinned channel. The pull request runs the normal CI (the `nixos` job evaluates and builds with the new revision); a human merges it.
-# Needs (owner, repository settings): Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests", and for CI
-# to start on the pull request a token that is not GITHUB_TOKEN (GitHub does not run workflows for pull requests made with it): the secret
-# BUMP_TOKEN (a fine-grained token with contents and pull requests write). Without the secret the pull request is made but CI must be started
-# by closing and reopening it. UNVERIFIED: this workflow has never run.
+# Needs one thing from the owner: the repository secret BUMP_TOKEN, a fine-grained personal access token with resource owner hobnix, only
+# the repository hobnix/core, only the repository permission "Pull requests: Read and write" (GitHub adds "Metadata: Read-only" itself) and
+# an expiry date. The steps: docs/dev-environment.md, "The token of the pin bump (BUMP_TOKEN)". The run fails at its first step when the
+# secret is missing or a request with it fails.
+# The setting "Allow GitHub Actions to create and approve pull requests" stays off: GitHub's docs say it configures what GITHUB_TOKEN may do,
+# and BUMP_TOKEN makes the pull request. For the same reason CI starts on it without an approval. GITHUB_TOKEN (contents write, gone when
+# the job ends) pushes the bump branch and deletes an old one, so the stored token needs no right to push or merge.
+# UNVERIFIED: no run has opened a pull request with BUMP_TOKEN yet.
 name: nixpkgs-bump
 on:
   schedule:
@@ -15,14 +19,29 @@ on:
         required: false
         default: ""
 
+# for GITHUB_TOKEN only (the bump branch); everything about pull requests uses BUMP_TOKEN
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
+      # first, before anything is pushed: without a working token there is no pull request, only a left-over branch. Never print the value.
+      - name: Check BUMP_TOKEN
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN }}
+        run: |
+          setup='See docs/dev-environment.md, "The token of the pin bump (BUMP_TOKEN)".'
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error title=BUMP_TOKEN is missing::The repository secret BUMP_TOKEN is not set, so no pull request can be opened. $setup"
+            exit 1
+          fi
+          # finds an expired or revoked token; in a public repository it cannot show whether the token may open pull requests
+          if ! gh api "repos/$GITHUB_REPOSITORY" --silent; then
+            echo "::error title=BUMP_TOKEN does not work::A request with the secret BUMP_TOKEN failed (expired or revoked? the line above says why). $setup"
+            exit 1
+          fi
       - name: Which branch
         id: base
         env:
@@ -54,7 +73,7 @@ jobs:
       - name: Open the pull request
         if: steps.pin.outputs.result != 'unchanged'
         env:
-          GH_TOKEN: ${{ secrets.BUMP_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN }}
           BASE: ${{ steps.base.outputs.name }}
         run: |
           read -r old new <<<"${{ steps.pin.outputs.result }}"
@@ -68,17 +87,25 @@ jobs:
           channel=$(bash scripts/dev/nixpkgs-pin.sh get channel)
           branch="chore/nixpkgs-pin-${new:0:7}"
           # an open bump pull request exists already: close it, the new one replaces it
-          for n in $(gh pr list --state open --search "head:chore/nixpkgs-pin-" --json number,headRefName -q '.[] | select(.headRefName | startswith("chore/nixpkgs-pin-")) | .number'); do
-            gh pr close "$n" --delete-branch --comment "Replaced by a newer bump (${new:0:7})." || true
-          done
+          # BUMP_TOKEN may not delete a branch: git does that with the GITHUB_TOKEN the checkout stored (branches of this repository only)
+          gh pr list --state open --search "head:chore/nixpkgs-pin-" --json number,headRefName,isCrossRepository \
+            -q '.[] | select((.headRefName | startswith("chore/nixpkgs-pin-")) and (.isCrossRepository | not)) | "\(.number) \(.headRefName)"' |
+            while read -r n old_branch; do
+              gh pr close "$n" --comment "Replaced by a newer bump (${new:0:7})." || true
+              git push origin --delete "$old_branch" || true
+            done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add config/nixpkgs-pin.toml rust/rust-toolchain.toml
           git commit -m "chore: move the nixpkgs pin of $channel to ${new:0:7}" -m "From ${old:0:7}. Proposed by the weekly workflow nixpkgs-bump. $rust_text"
-          git push origin "$branch"
-          gh pr create --base "$BASE" --head "$branch" --title "chore: move the nixpkgs pin of $channel to ${new:0:7}" --body "The weekly job moved \`rev\` in config/nixpkgs-pin.toml from \`$old\` to \`$new\` (head of \`$channel\`).
+          # --force: a run that failed after its push leaves this branch behind (it is this job's own), and the next run must get past it
+          git push --force origin "$branch"
+          body="The weekly job moved \`rev\` in config/nixpkgs-pin.toml from \`$old\` to \`$new\` (head of \`$channel\`).
 
           $rust_text
 
           Merge when CI is green: the \`nixos\` job evaluates the system and builds the Rust program and the web frontend with this revision. After the merge the binary cache fills on the next CI run on the branch. Servers follow their channel and are not changed by this pull request."
+          # the REST call, not `gh pr create`: GitHub documents which token permission it needs (pull requests write)
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="chore: move the nixpkgs pin of $channel to ${new:0:7}" \
+            -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url
