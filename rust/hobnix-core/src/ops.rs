@@ -1,0 +1,363 @@
+//! The operations of the core (ADR 0036 OP1 to OP6). Each is declared once, in plain Rust, and front ends reach it only through
+//! [`all`] or [`find`].
+//!
+//! A read implements `Read`; the changes (OP7 to OP12) come with the job runner. The operation types are private to the crate and are
+//! named only in [`all`], so one that is missing there is dead code and fails the build.
+
+mod declaration;
+mod input;
+mod requester;
+
+pub use declaration::{Caller, Declaration, Role};
+pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
+pub use requester::{FrontEnd, Requester, Trigger};
+
+use crate::system::Host;
+use crate::{Error, Result};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// An operation that only looks: a typed input in, a typed output back, never a job (OP1).
+pub(crate) trait Read {
+    /// A flat struct that refuses unknown fields, or [`NoInput`] (OP4).
+    type Input: DeserializeOwned + Serialize;
+    /// What the read finds.
+    type Output: SysLines;
+    /// The facts that hold for every call.
+    const DECLARATION: Declaration;
+    /// The fields of [`Read::Input`], by the same names.
+    const FIELDS: &'static [Field];
+    /// The resources a call with `input` touches.
+    fn targets(input: &Self::Input) -> Vec<Target>;
+    /// Reads the system and changes nothing.
+    fn read(input: &Self::Input, host: &Host) -> Result<Self::Output>;
+}
+
+/// The `hs sys` line form of an output. The lines are a contract (docs/api/sys.toml), written only by the output type.
+pub trait SysLines {
+    /// The lines, each ended by a newline; empty when there is nothing to say.
+    fn sys_lines(&self) -> String;
+}
+
+/// What a call gives back, in the forms the front ends take.
+#[derive(Debug)]
+pub struct Answer {
+    sys_lines: String,
+}
+
+impl Answer {
+    /// The `hs sys` lines.
+    pub fn sys_lines(&self) -> &str {
+        &self.sys_lines
+    }
+}
+
+/// One operation of [`all`], with the types of its input and output out of sight.
+#[derive(Debug)]
+pub struct Operation {
+    declaration: Declaration,
+    fields: &'static [Field],
+    call: fn(&Requester, &Value, &Host) -> Result<Answer>,
+    targets: fn(&Value) -> Result<Vec<Target>>,
+    /// The input read and written again, which the test of the fields compares with them (OP4).
+    #[cfg(test)]
+    round_trip: fn(&Value) -> Result<Value>,
+}
+
+impl Operation {
+    /// The facts that hold for every call.
+    pub fn declaration(&self) -> &Declaration {
+        &self.declaration
+    }
+
+    /// The fields of the input.
+    pub fn fields(&self) -> &'static [Field] {
+        self.fields
+    }
+
+    /// Checks that `requester` may call the operation (OP6), reads `input` and runs it on `host`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] when the requester may not call it or `input` is not its input; otherwise what the operation reports.
+    pub fn call(&self, requester: &Requester, input: &Value, host: &Host) -> Result<Answer> {
+        (self.call)(requester, input, host)
+    }
+
+    /// The resources a call with `input` touches (OP5). This touches none of them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] when `input` is not the input of the operation.
+    pub fn targets(&self, input: &Value) -> Result<Vec<Target>> {
+        (self.targets)(input)
+    }
+
+    fn read<R: Read>() -> Operation {
+        Operation {
+            declaration: R::DECLARATION,
+            fields: R::FIELDS,
+            call: run_read::<R>,
+            targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
+            #[cfg(test)]
+            round_trip: |input| {
+                serde_json::to_value(read_input::<R>(input)?)
+                    .map_err(|error| Error::failed(error.to_string()).because(error))
+            },
+        }
+    }
+}
+
+fn run_read<R: Read>(requester: &Requester, input: &Value, host: &Host) -> Result<Answer> {
+    requester::check(requester, &R::DECLARATION)?;
+    let input = read_input::<R>(input)?;
+    let output = R::read(&input, host)?;
+    Ok(Answer {
+        sys_lines: output.sys_lines(),
+    })
+}
+
+/// The input of `R` from `value`; refused with what serde says when it is not one.
+fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
+    R::Input::deserialize(value).map_err(|error| Error::refused(error.to_string()).because(error))
+}
+
+/// Every operation, in one hand-written list (OP2).
+pub fn all() -> Vec<Operation> {
+    vec![]
+}
+
+/// The operation called `name`.
+pub fn find(name: &str) -> Option<Operation> {
+    all()
+        .into_iter()
+        .find(|operation| operation.declaration.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+    use serde_json::json;
+    use std::collections::HashSet;
+
+    /// Each operation that the command line or the web interface cannot call, with the reason (ADR 0033 D1).
+    const LACKS: &[(&str, &str)] = &[];
+
+    /// An operation that only the checks of a call need: for administrators at the command line.
+    struct TestRead;
+
+    struct TestLines;
+
+    impl SysLines for TestLines {
+        fn sys_lines(&self) -> String {
+            "ran\n".to_string()
+        }
+    }
+
+    impl Read for TestRead {
+        type Input = NoInput;
+        type Output = TestLines;
+        const DECLARATION: Declaration = Declaration {
+            name: "test read",
+            summary: "A read for tests",
+            role: Role::Admin,
+            callers: &[Caller::Cli],
+        };
+        const FIELDS: &'static [Field] = &[];
+
+        fn targets(_input: &NoInput) -> Vec<Target> {
+            vec![Target {
+                resource: Resource::Instances,
+                access: Access::Reads,
+            }]
+        }
+
+        fn read(_input: &NoInput, _host: &Host) -> Result<TestLines> {
+            Ok(TestLines)
+        }
+    }
+
+    fn call(requester: &Requester, input: &Value) -> Result<Answer> {
+        let host = Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(FakeScripts::default()),
+        );
+        Operation::read::<TestRead>().call(requester, input, &host)
+    }
+
+    fn person(role: Role, front_end: FrontEnd) -> Requester {
+        Requester::person("anna", role, front_end)
+    }
+
+    /// An input with a value of the right kind in every field.
+    fn example(fields: &[Field]) -> Value {
+        let values = fields.iter().map(|field| {
+            let value = match field.kind {
+                FieldKind::Text => json!("x"),
+                FieldKind::Integer => json!(1),
+                FieldKind::Boolean => json!(true),
+            };
+            (field.name.to_string(), value)
+        });
+        Value::Object(values.collect())
+    }
+
+    fn sorted_keys(value: &Value) -> Vec<&str> {
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn fields_match_the_input_type() {
+        for operation in all() {
+            let name = operation.declaration().name;
+            let given = example(operation.fields());
+            let written = (operation.round_trip)(&given).expect(name);
+            assert_eq!(sorted_keys(&written), sorted_keys(&given), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_read_declares_no_changes() {
+        // every operation is a read until `Change` comes
+        for operation in all() {
+            let name = operation.declaration().name;
+            let input = example(operation.fields());
+            let targets = operation.targets(&input).expect(name);
+            let only_reads = targets.iter().all(|target| target.access == Access::Reads);
+            assert!(only_reads, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_targets_need_the_input_of_the_operation() {
+        let operation = Operation::read::<TestRead>();
+        let targets = operation.targets(&json!({})).expect("targets");
+        let all_instances = Target {
+            resource: Resource::Instances,
+            access: Access::Reads,
+        };
+        assert_eq!(targets, [all_instances]);
+        let refused = operation.targets(&json!({"name": "x"}));
+        assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn all_instances_are_written_as_instance_star() {
+        assert_eq!(Resource::Instances.to_string(), "instance:*");
+    }
+
+    fn refusal(outcome: Result<Answer>) -> String {
+        match outcome {
+            Err(error @ Error::Refused(_)) => error.message().to_string(),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
+
+    fn is_lower_case_words(name: &str) -> bool {
+        name.split(' ').all(|word| {
+            !word.is_empty()
+                && word
+                    .chars()
+                    .all(|letter| letter.is_ascii_lowercase() || letter == '-')
+        })
+    }
+
+    #[test]
+    fn names_are_unique() {
+        let mut seen = HashSet::new();
+        for operation in all() {
+            let name = operation.declaration().name;
+            assert!(seen.insert(name), "{name} is there twice");
+        }
+    }
+
+    #[test]
+    fn names_are_lower_case_words() {
+        assert!(is_lower_case_words("instance list"));
+        for wrong in ["", "Instance list", "instance  list", "instance_list"] {
+            assert!(!is_lower_case_words(wrong), "{wrong:?}");
+        }
+        for operation in all() {
+            let name = operation.declaration().name;
+            assert!(is_lower_case_words(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn operations_a_front_end_lacks_are_named_with_a_reason() {
+        let lacking: Vec<&str> = all()
+            .iter()
+            .map(Operation::declaration)
+            .filter(|declaration| {
+                [Caller::Cli, Caller::Web]
+                    .iter()
+                    .any(|caller| !declaration.callers.contains(caller))
+            })
+            .map(|declaration| declaration.name)
+            .collect();
+        let named: Vec<&str> = LACKS.iter().map(|(name, _)| *name).collect();
+        assert_eq!(lacking, named);
+        assert!(LACKS.iter().all(|(_, reason)| !reason.is_empty()));
+    }
+
+    #[test]
+    fn a_viewer_cannot_call_an_admin_operation() {
+        let viewer = person(Role::Viewer, FrontEnd::Cli);
+        assert_eq!(
+            refusal(call(&viewer, &json!({}))),
+            "test read needs the role admin; anna has the role viewer"
+        );
+    }
+
+    #[test]
+    fn the_web_cannot_call_a_cli_only_operation() {
+        let admin = person(Role::Admin, FrontEnd::Web);
+        assert_eq!(
+            refusal(call(&admin, &json!({}))),
+            "test read cannot be called from the web interface"
+        );
+    }
+
+    #[test]
+    fn a_timer_cannot_call_an_operation_without_timer() {
+        for trigger in [Trigger::Timer, Trigger::Hook, Trigger::Boot] {
+            let system = Requester::system(trigger, "nightly.service");
+            let reason = refusal(call(&system, &json!({})));
+            assert!(
+                reason.starts_with("test read needs a person; the "),
+                "{reason}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_admin_from_the_cli_may_call_it() {
+        let admin = person(Role::Admin, FrontEnd::Cli);
+        for input in [json!({}), Value::Null] {
+            let answer = call(&admin, &input).expect("an answer");
+            assert_eq!(answer.sys_lines(), "ran\n");
+        }
+    }
+
+    #[test]
+    fn an_unknown_input_key_is_refused() {
+        let admin = person(Role::Admin, FrontEnd::Cli);
+        let reason = refusal(call(&admin, &json!({"name": "x"})));
+        assert!(reason.starts_with("unknown field `name`"), "{reason}");
+    }
+
+    #[test]
+    fn no_input_is_written_as_an_empty_object() {
+        assert_eq!(serde_json::to_value(NoInput).expect("a value"), json!({}));
+    }
+}

@@ -5,6 +5,7 @@ pub mod error;
 pub mod events;
 pub mod jobs;
 pub mod log;
+pub mod ops;
 pub mod pair;
 mod pair_host;
 pub mod secret;
