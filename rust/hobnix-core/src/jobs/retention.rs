@@ -1,6 +1,6 @@
 //! How long records are kept.
 
-use super::store::{Store, record_id};
+use super::store::{Store, record_id, remove_leftover};
 use super::timestamp::{now_epoch_seconds, seconds_between};
 use std::fs;
 use std::time::UNIX_EPOCH;
@@ -57,7 +57,7 @@ impl Store {
             );
         }
         for victim in victims {
-            let _ = fs::remove_file(self.dir.join(victim));
+            remove_leftover(&self.dir.join(victim));
         }
     }
 }

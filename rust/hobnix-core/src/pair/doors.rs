@@ -28,7 +28,10 @@ impl Refusal {
 
 /// The outside world of a door: the account work (shell, remote.sh), the mount and the event log.
 pub trait Host {
-    /// Make or reuse the login for `server`, set a new password, READ on `share`. `Err(Refusal::Unknown)` for a name another server owns (Q4).
+    /// Make or reuse the login for `server`, set a new password, READ on `share`.
+    ///
+    /// # Errors
+    /// [`Refusal::Unknown`] for a name another server owns (Q4), [`Refusal::Unavailable`] when the account work cannot be done.
     fn grant(
         &self,
         server: &str,
@@ -37,6 +40,9 @@ pub trait Host {
         bound: bool,
     ) -> Result<Inner, Refusal>;
     /// Store what a server pushed and mount it.
+    ///
+    /// # Errors
+    /// [`Refusal::Unknown`] when what was pushed is not accepted, [`Refusal::Unavailable`] when the work cannot be done.
     fn mount(&self, inner: &Inner) -> Result<(), Refusal>;
     /// Write one event (never a code, id, key or password in the payload).
     fn event(&self, kind: &str, subject: &str, level: &str, payload: &Value);

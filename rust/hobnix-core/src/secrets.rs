@@ -92,6 +92,10 @@ pub struct Paths {
 }
 
 impl Paths {
+    /// The paths under `HS_SCRIPTS`; `HS_VAULT` and `HS_SECRETS` name another vault or secrets script.
+    ///
+    /// # Errors
+    /// `Missing` when `HS_SCRIPTS` is not set or empty, also when the other two are set.
     pub fn from_env() -> Result<Paths> {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let scripts = var("HS_SCRIPTS")
@@ -130,6 +134,9 @@ pub trait Host {
     /// stdout of `bash <vault> usage` (stdin /dev/null, stderr dropped); "" when it cannot run
     fn vault_usage(&self, vault: &str) -> String;
     /// starts the job through `hs_job` of `job_lib`, returns the unit name
+    ///
+    /// # Errors
+    /// `Failed` when the job cannot be started.
     fn start_job(&self, job_lib: &str, job: &JobSpec) -> Result<String>;
 }
 
@@ -317,7 +324,11 @@ fn secrets_fix_plan(secrets: &str) -> Plan {
     }
 }
 
-/// What the action would do. Refuses when the vault is not in the state the action needs.
+/// What the action would do. Changes nothing.
+///
+/// # Errors
+/// `Refused` when the vault is not in the state the action needs: every action but `secrets-fix` needs an open one. A vault whose
+/// state cannot be asked counts as absent.
 pub fn plan(action: &Action, paths: &Paths, host: &dyn Host) -> Result<Plan> {
     require_open_vault(action, paths, host)?;
     Ok(match action {
@@ -329,6 +340,10 @@ pub fn plan(action: &Action, paths: &Paths, host: &dyn Host) -> Result<Plan> {
 }
 
 /// Starts the job of the action; returns the unit name. `close` needs the typed word.
+///
+/// # Errors
+/// Those of [`plan`]; `Refused` when `close` comes without the confirmation word `close`; what [`Host::start_job`] returns when the job
+/// cannot be started.
 pub fn start(
     action: &Action,
     confirm: Option<&str>,
@@ -426,39 +441,42 @@ mod tests {
     #[test]
     fn plans_with_an_open_vault() {
         let h = FakeHost::new("open");
-        let p = plan(&Action::HeaderBackup, &paths(), &h).unwrap();
-        assert_eq!(p.heading, "save the LUKS header of the vault");
-        assert_eq!(p.command, "hs vault header-backup");
-        assert_eq!(p.job.argv, ["bash", "/s/vault.sh", "header-backup"]);
-        assert!(p.confirm_name.is_none() && p.dangers.is_empty() && !p.long);
-        assert!(p.note.unwrap().starts_with("Keep a copy elsewhere"));
+        let backup = plan(&Action::HeaderBackup, &paths(), &h).unwrap();
+        assert_eq!(backup.heading, "save the LUKS header of the vault");
+        assert_eq!(backup.command, "hs vault header-backup");
+        assert_eq!(backup.job.argv, ["bash", "/s/vault.sh", "header-backup"]);
+        assert!(backup.confirm_name.is_none() && backup.dangers.is_empty() && !backup.long);
+        assert!(backup.note.unwrap().starts_with("Keep a copy elsewhere"));
 
-        let p = plan(&Action::Move(vec![]), &paths(), &h).unwrap();
-        assert_eq!(p.command, "hs vault move ");
+        let move_usual = plan(&Action::Move(vec![]), &paths(), &h).unwrap();
+        assert_eq!(move_usual.command, "hs vault move ");
         assert_eq!(
-            p.steps[0],
+            move_usual.steps[0],
             "copy the usual secrets that exist into the vault, check the copy, overwrite the old file and leave a link at the old path"
         );
-        assert_eq!(p.job.slug, "vault-move");
-        assert_eq!(p.job.argv, ["bash", "/s/vault.sh", "move"]);
+        assert_eq!(move_usual.job.slug, "vault-move");
+        assert_eq!(move_usual.job.argv, ["bash", "/s/vault.sh", "move"]);
 
-        let p = plan(&Action::Move(vec![name("a"), name("b.c")]), &paths(), &h).unwrap();
-        assert_eq!(p.command, "hs vault move a b.c");
-        assert!(p.steps[0].starts_with("copy a b.c into the vault"));
-        assert_eq!(p.job.argv, ["bash", "/s/vault.sh", "move", "a", "b.c"]);
+        let move_named = plan(&Action::Move(vec![name("a"), name("b.c")]), &paths(), &h).unwrap();
+        assert_eq!(move_named.command, "hs vault move a b.c");
+        assert!(move_named.steps[0].starts_with("copy a b.c into the vault"));
+        assert_eq!(
+            move_named.job.argv,
+            ["bash", "/s/vault.sh", "move", "a", "b.c"]
+        );
 
-        let p = plan(&Action::Close, &paths(), &h).unwrap();
-        assert_eq!(p.confirm_name, Some("close"));
-        assert_eq!(p.dangers.len(), 1);
-        assert!(p.note.is_none());
-        assert_eq!(p.command, "hs vault close --yes");
-        assert_eq!(p.job.description, "hs vault close");
+        let close = plan(&Action::Close, &paths(), &h).unwrap();
+        assert_eq!(close.confirm_name, Some("close"));
+        assert_eq!(close.dangers.len(), 1);
+        assert!(close.note.is_none());
+        assert_eq!(close.command, "hs vault close --yes");
+        assert_eq!(close.job.description, "hs vault close");
 
-        let p = plan(&Action::SecretsFix, &paths(), &h).unwrap();
-        assert_eq!(p.command, "hs secrets fix");
-        assert_eq!(p.job.slug, "vault-secrets-fix");
-        assert_eq!(p.job.description, "hs vault secrets-fix");
-        assert_eq!(p.job.argv, ["bash", "/s/secrets.sh", "fix"]);
+        let fix = plan(&Action::SecretsFix, &paths(), &h).unwrap();
+        assert_eq!(fix.command, "hs secrets fix");
+        assert_eq!(fix.job.slug, "vault-secrets-fix");
+        assert_eq!(fix.job.description, "hs vault secrets-fix");
+        assert_eq!(fix.job.argv, ["bash", "/s/secrets.sh", "fix"]);
     }
 
     // every field of every plan: a changed word shows up in one of these four

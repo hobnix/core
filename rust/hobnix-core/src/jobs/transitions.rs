@@ -31,6 +31,10 @@ fn end_with_exit(record: &mut Record, exit: i64) {
 }
 
 impl Store {
+    /// The job has started: state `running`, whatever the state was.
+    ///
+    /// # Errors
+    /// `Failed` when the record cannot be locked, read or written back.
     pub fn run(&self, id: &str) -> Result<()> {
         self.update(id, |record| {
             record.state = Some("running".to_string());
@@ -40,6 +44,9 @@ impl Store {
     }
 
     /// `finish`: a cancelled or skipped record stays as it is (the exit is stored, `ended` and `cancel` stay).
+    ///
+    /// # Errors
+    /// `Failed` when the record cannot be locked, read or written back; the stamps and the lock file stay then.
     pub fn finish(&self, id: &str, exit: i64) -> Result<()> {
         self.update(id, |record| {
             end_with_exit(record, exit);
@@ -50,6 +57,9 @@ impl Store {
     }
 
     /// `skip`: a job that found the same work running ends as skipped (exit 0, the message in `result.message`). Not an error.
+    ///
+    /// # Errors
+    /// `Failed` for a job that has ended already, and when the record cannot be locked, read or written back.
     pub fn skip(&self, id: &str, message: &str) -> Result<()> {
         self.update(id, |record| {
             if !record.is_active() {
@@ -70,6 +80,11 @@ impl Store {
         })
     }
 
+    /// Mark an active job as cancelled and note who asked (`by`, empty: nobody named) and whether the job may be stopped safely. Only
+    /// the record changes: stopping the unit is the caller's work.
+    ///
+    /// # Errors
+    /// `Failed` for a job that has ended already, and when the record cannot be locked, read or written back.
     pub fn cancel(&self, id: &str, by: &str, safe: bool) -> Result<()> {
         self.update(id, |record| {
             if !record.is_active() {
@@ -91,6 +106,10 @@ impl Store {
     }
 
     /// `uncancel`: the stop of the unit failed after the record was marked cancelled; the job still runs, so the record says so again.
+    ///
+    /// # Errors
+    /// `Failed` for a job that is not cancelled or has an exit status already, and when the record cannot be locked, read or written
+    /// back.
     pub fn uncancel(&self, id: &str) -> Result<()> {
         self.update(id, |record| {
             if record.state.as_deref() != Some("cancelled") || record.exit.is_some() {

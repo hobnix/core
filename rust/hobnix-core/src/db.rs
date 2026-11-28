@@ -121,8 +121,12 @@ fn require_wal(connection: &Connection) -> Result<()> {
 }
 
 impl StateDb {
-    /// Open an existing state.db. `Missing` when there is no file; `Refused` for a `SQLite` with the WAL-reset bug, for a schema this program
-    /// must not write and for a file that is not in WAL mode.
+    /// Open an existing state.db.
+    ///
+    /// # Errors
+    /// `Missing` when there is no file. `Refused` for a `SQLite` with the WAL-reset bug, for a schema this program must not write (of a
+    /// newer release, or an older one that only Python migrates) and for a file that is not in WAL mode. `Failed` with the `SQLite`
+    /// message when it cannot open or read the file or set up the connection (a file that is no database, one that stays locked).
     pub fn open_rw(path: &Path) -> Result<Self> {
         check_sqlite(rusqlite::version_number(), rusqlite::version())?;
         if !path.is_file() {
@@ -145,6 +149,7 @@ impl StateDb {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use std::io::ErrorKind;
     use std::path::PathBuf;
 
     /// A copy of the tables of `SCHEMA` in scripts/state-db.py that the writer touches. The shell test tests/event-writer-rust.sh, which
@@ -162,7 +167,7 @@ pub(crate) mod tests {
     impl TempDir {
         pub(crate) fn new(name: &str) -> Self {
             let path = std::env::temp_dir().join(format!("hobnix-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
+            remove_directory(&path);
             std::fs::create_dir_all(&path).expect("temp dir");
             Self(path)
         }
@@ -170,7 +175,17 @@ pub(crate) mod tests {
 
     impl Drop for TempDir {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            remove_directory(&self.0);
+        }
+    }
+
+    /// Removes a test directory with all in it. One that is not there is fine; any other failure fails the test (but not one that
+    /// fails already: a second panic would abort the run and hide the first).
+    pub(crate) fn remove_directory(path: &Path) {
+        if let Err(error) = std::fs::remove_dir_all(path)
+            && !std::thread::panicking()
+        {
+            assert_eq!(error.kind(), ErrorKind::NotFound, "cannot remove {path:?}");
         }
     }
 

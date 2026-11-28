@@ -34,7 +34,10 @@ fn expand(norm: &str, info: &str) -> Result<[u8; 32]> {
     Ok(out)
 }
 
-/// Fails only when HKDF gives no output.
+/// The id and the key of a normalized code.
+///
+/// # Errors
+/// `Failed` when HKDF gives no output. It refuses only an output far longer than the 32 bytes asked for here, so this does not happen.
 pub fn derive(norm: &str) -> Result<Keys> {
     Ok(Keys {
         id: hex(&expand(norm, "hobnix remote v1 id")?),
@@ -53,6 +56,9 @@ impl Keys {
 }
 
 /// ChaCha20-Poly1305 with the derived key; `aad` is authenticated, not sent inside.
+///
+/// # Errors
+/// `Failed` when the cipher refuses the input: only a text far longer than anything a pairing seals.
 pub fn seal(keys: &Keys, nonce: &[u8; 12], aad: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
     ChaCha20Poly1305::new(Key::from_slice(&keys.key))
         .encrypt(Nonce::from_slice(nonce), Payload { msg: plain, aad })
@@ -69,6 +75,9 @@ pub fn open(keys: &Keys, nonce: &[u8], aad: &[u8], boxed: &[u8]) -> Option<Vec<u
 }
 
 /// `{"v":1,"nonce":..,"box":..}`; `aad` is the request body of the claim (or the id of a push).
+///
+/// # Errors
+/// What `rng` returns when it has no bytes for the nonce, and the errors of [`seal`].
 pub fn seal_answer(keys: &Keys, rng: &mut dyn Random, aad: &[u8], inner: &[u8]) -> Result<Value> {
     let mut nonce = [0u8; 12];
     rng.fill(&mut nonce)?;

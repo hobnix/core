@@ -37,6 +37,14 @@ fn replace_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Resu
     fs::rename(temporary, path)
 }
 
+/// Removes a file the job store no longer needs.
+pub(super) fn remove_leftover(path: &Path) {
+    if fs::remove_file(path).is_err() {
+        // Nothing to do, and no caller that could: its own work is done or has failed for another reason, and a file that stays (or
+        // never was there) changes no answer. `retention` removes every `<id>.*` file with its record, and tries again next time.
+    }
+}
+
 /// The directory of records and its rate limit.
 #[derive(Debug)]
 pub struct Store {
@@ -88,6 +96,11 @@ impl Store {
         )
     }
 
+    /// Read one record. No lock is taken: a writer replaces the file in one step.
+    ///
+    /// # Errors
+    /// `Failed` for a bad job id, a record that cannot be read (also: no such record), and a file that is not JSON, not an object, or
+    /// has a field of the wrong type.
     pub fn load(&self, id: &str) -> Result<Record> {
         let path = self.path_of(id)?;
         let bytes = fs::read(&path)
@@ -109,7 +122,7 @@ impl Store {
         temporary.push(format!(".{}.tmp", std::process::id()));
         let temporary = PathBuf::from(temporary);
         replace_file(&path, &temporary, record).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
+            remove_leftover(&temporary);
             failed(format!("cannot write record: {}", strerror(&error)))
         })
     }

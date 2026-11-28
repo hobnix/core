@@ -1,13 +1,14 @@
 //! Small encodings (no extra crates): hex, base64 and the fingerprint of an SSH host key.
 
 use sha2::{Digest, Sha256};
-use std::fmt::Write;
 
 pub(super) fn hex(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        // writing into a String cannot fail
-        let _ = write!(text, "{byte:02x}");
+        for half in [byte >> 4, byte & 0x0f] {
+            // always a digit: a half byte is below 16
+            text.extend(char::from_digit(u32::from(half), 16));
+        }
     }
     text
 }

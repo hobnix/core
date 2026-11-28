@@ -166,7 +166,11 @@ impl<'a> Store<'a> {
         Ok(out)
     }
 
-    /// Make a code and keep only the derived values. Refused when 5 are open or the life time is out of range.
+    /// Make a code and keep only the derived values.
+    ///
+    /// # Errors
+    /// `Refused` when [`MAX_OPEN`] codes are open or `minutes` is not 1 to [`MAX_MINUTES`]. `Failed` when `rng` gives no bytes, the keys
+    /// cannot be derived, or the code store cannot be locked or written.
     pub fn make(
         &self,
         kind: Kind,
@@ -206,6 +210,11 @@ impl<'a> Store<'a> {
         })
     }
 
+    /// The open codes, without anything that opens them.
+    ///
+    /// # Errors
+    /// `Failed` when the code store cannot be locked or written back (what ran out is removed on the way). A store that cannot be read
+    /// is no error: it counts as empty.
     pub fn list(&self) -> Result<Vec<Listed>> {
         self.update(|st, now| {
             st.codes
@@ -221,6 +230,9 @@ impl<'a> Store<'a> {
     }
 
     /// End every open code; how many there were.
+    ///
+    /// # Errors
+    /// `Failed` when the code store cannot be locked or written; the codes stay open then.
     pub fn cancel_all(&self) -> Result<usize> {
         self.update(|st, _| {
             let n = st.codes.len();
@@ -231,6 +243,9 @@ impl<'a> Store<'a> {
 
     /// Look up `id` for one claim from `source` and remove the code in the same step (one use). A miss counts as a failure: 5 from one source
     /// in a minute end that source's tries, 20 from all sources in 10 minutes end every open code.
+    ///
+    /// # Errors
+    /// `Failed` when the code store cannot be locked or written. A miss and a rate limit are no errors but answers ([`Taken`]).
     pub fn take(&self, kind: Kind, id: &str, source: &str) -> Result<Taken> {
         self.update(|st, now| {
             let mine = st

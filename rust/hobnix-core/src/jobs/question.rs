@@ -52,6 +52,10 @@ fn pending(question: &Question<'_>) -> Waiting {
 
 impl Store {
     /// `wait`: a question is pending, the state is `waiting`.
+    ///
+    /// # Errors
+    /// `Failed` for a question kind that is not one of [`ASK_KINDS`], for a job that is neither running nor waiting, and when the
+    /// record cannot be locked, read or written back.
     pub fn wait(&self, id: &str, q: &Question<'_>) -> Result<()> {
         if !ASK_KINDS.contains(&q.kind) {
             return Err(failed(format!("bad question kind: {}", q.kind)));
@@ -67,6 +71,9 @@ impl Store {
     }
 
     /// `resume`: the question was answered, waiting goes back to running.
+    ///
+    /// # Errors
+    /// `Failed` for a job that is not waiting, and when the record cannot be locked, read or written back.
     pub fn resume(&self, id: &str) -> Result<()> {
         self.update(id, |record| {
             if record.state.as_deref() != Some("waiting") {

@@ -189,11 +189,11 @@ mod tests {
         assert_eq!(reconciled.errors, vec!["bad job id".to_string()]);
         assert_eq!(store.load(&id).unwrap().state.as_deref(), Some("queued"));
         // without a boot time the unit decides
-        let system = FakeSystem {
+        let without_boot_time = FakeSystem {
             alive: vec![],
             boot: None,
         };
-        assert_eq!(store.reconcile(&system).lines.len(), 1);
+        assert_eq!(store.reconcile(&without_boot_time).lines.len(), 1);
         assert_eq!(
             store.load(&id).unwrap().state.as_deref(),
             Some("interrupted")

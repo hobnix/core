@@ -8,6 +8,9 @@ pub const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 pub const CODE_LEN: usize = 16;
 
 /// A new code, written as four groups of four.
+///
+/// # Errors
+/// What `rng` returns when it has no random bytes.
 pub fn new_code(rng: &mut dyn Random) -> Result<String> {
     let mut random = [0u8; CODE_LEN];
     rng.fill(&mut random)?;

@@ -41,6 +41,10 @@ impl Clock for SystemClock {
 
 /// Where random bytes come from; a parameter so tests are repeatable.
 pub trait Random {
+    /// Fill all of `buf` with random bytes.
+    ///
+    /// # Errors
+    /// `Failed` when the source cannot give them all; what `buf` holds then must not be used.
     fn fill(&mut self, buf: &mut [u8]) -> Result<()>;
 }
 
@@ -60,6 +64,7 @@ mod tests {
     use super::store::ct_eq;
     use super::*;
     use crate::Secret;
+    use crate::db::tests::remove_directory;
     use hkdf::Hkdf;
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
@@ -146,7 +151,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hobnix-pair-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        remove_directory(&d);
         d.join("codes.json")
     }
 
@@ -227,11 +232,11 @@ mod tests {
         assert_eq!(entry.key, key);
         let shown = format!("{keys:?}");
         assert!(!shown.contains(&key) && shown.contains(&keys.id), "{shown}");
-        for shown in [format!("{entry:?}"), format!("{taken:?}")] {
-            assert!(!shown.contains(&key), "{shown}");
+        for wrapped in [format!("{entry:?}"), format!("{taken:?}")] {
+            assert!(!wrapped.contains(&key), "{wrapped}");
             assert!(
-                shown.contains(&keys.id) && shown.contains("media"),
-                "{shown}"
+                wrapped.contains(&keys.id) && wrapped.contains("media"),
+                "{wrapped}"
             );
         }
     }
@@ -262,10 +267,12 @@ mod tests {
             st.take(Kind::Offer, &id, "10.0.0.2").unwrap(),
             Taken::Unknown { .. }
         ));
-        let m = st
+        let short_lived = st
             .make(Kind::Offer, "media", "-", 1, &mut Counter(9))
             .unwrap();
-        let id2 = derive(&normalize(m.code.expose()).unwrap()).unwrap().id;
+        let id2 = derive(&normalize(short_lived.code.expose()).unwrap())
+            .unwrap()
+            .id;
         clock.0.set(1000 + 61);
         assert!(matches!(
             st.take(Kind::Offer, &id2, "10.0.0.2").unwrap(),
@@ -382,21 +389,24 @@ mod tests {
         let bad = claim_request("ABCDEFGHJKLMNPQR", "beta", KEY).unwrap();
         let r = claim(&st, &host, &mut Counter(1), bad.as_bytes(), "10.0.0.5");
         assert_eq!(r.body, json!({"v": 1, "error": "code.unknown"}));
-        let r = claim(&st, &host, &mut Counter(1), b"not json", "10.0.0.5");
-        assert_eq!(r.body, json!({"v": 1, "error": "code.unknown"}));
+        let garbled = claim(&st, &host, &mut Counter(1), b"not json", "10.0.0.5");
+        assert_eq!(garbled.body, json!({"v": 1, "error": "code.unknown"}));
         let taken = FakeHost {
             taken: true,
             ..FakeHost::new()
         };
-        let (r, _, _) = offer_flow("f2", &taken, "-");
-        assert_eq!(r.error, Some(Refusal::Unknown));
-        assert_eq!(r.body, json!({"v": 1, "error": "code.unknown"}));
+        let (name_taken, _, _) = offer_flow("f2", &taken, "-");
+        assert_eq!(name_taken.error, Some(Refusal::Unknown));
+        assert_eq!(name_taken.body, json!({"v": 1, "error": "code.unknown"}));
         let down = FakeHost {
             down: true,
             ..FakeHost::new()
         };
-        let (r, _, _) = offer_flow("f3", &down, "-");
-        assert_eq!(r.body, json!({"v": 1, "error": "code.unavailable"}));
+        let (unavailable, _, _) = offer_flow("f3", &down, "-");
+        assert_eq!(
+            unavailable.body,
+            json!({"v": 1, "error": "code.unavailable"})
+        );
     }
 
     #[test]
@@ -565,6 +575,14 @@ mod tests {
             fingerprint(KEY).unwrap(),
             "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
         );
+    }
+
+    #[test]
+    fn hex_is_two_lower_case_digits_for_every_byte() {
+        let every: Vec<u8> = (0..=255).collect();
+        let expected: Vec<String> = every.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(hex(&every), expected.concat());
+        assert_eq!(hex(&[]), "");
     }
 
     #[test]

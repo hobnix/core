@@ -26,6 +26,10 @@ pub struct NewJob<'a> {
 
 impl Store {
     /// `new`: write a queued record, return its id.
+    ///
+    /// # Errors
+    /// `Failed` for a source or kind that is not in [`SOURCES`] or [`KINDS`], a parent that is not a job id, a directory that cannot be
+    /// made and a record that cannot be written.
     pub fn new_record(&self, job: &NewJob<'_>) -> Result<String> {
         let NewJob {
             slug,
@@ -148,7 +152,7 @@ mod tests {
             source: "cli",
             ..NewJob::default()
         };
-        let refusal = |job: NewJob<'_>| store.new_record(&job).unwrap_err().to_string();
+        let refusal = |refused: NewJob<'_>| store.new_record(&refused).unwrap_err().to_string();
         assert_eq!(
             refusal(NewJob {
                 source: "bogus",

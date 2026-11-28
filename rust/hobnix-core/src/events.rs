@@ -167,6 +167,10 @@ fn trim(
 
 /// Write the event with the time `now` and trim the log, in one transaction. The files are read before it begins. A busy database is
 /// waited for (30 s); there is no second try. The caller pokes the web server ([`poke`]) after a success.
+///
+/// # Errors
+/// `Failed` with the `SQLite` message when the transaction cannot begin (another writer holds the database too long), or when the insert,
+/// the retention or the commit fails. Nothing is written or removed then.
 pub fn emit(
     db: &mut StateDb,
     now: i64,
