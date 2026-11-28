@@ -1,12 +1,12 @@
 //! Pairing of remote shares by code: `hobnix remote-codes|remote-claim|remote-accept` (the rows of `hs sys remote ...`) and the internal
 //! `hobnix pair ...` that remote.sh calls. A code or a password is read from stdin and written to stdout only, never taken from an argument.
 
+use crate::output;
 use hobnix_core::pair::{self, Clock, DEFAULT_MINUTES, Inner, Kind, OsRandom, Store, SystemClock};
 use hobnix_core::pair_host::SystemHost;
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::Value;
-use std::fmt::Write as _;
-use std::io::{Read, Write};
+use std::io::Read;
 
 const LIMIT: u64 = 16 * 1024;
 
@@ -16,7 +16,8 @@ fn stdin_bytes() -> Result<Vec<u8>> {
         .lock()
         .take(LIMIT + 1)
         .read_to_end(&mut b)
-        .map_err(|_| Error::Failed("cannot read standard input".into()))?;
+        // the line a caller reads is fixed, and hobnix_core::Error holds only text: the system's reason has no place to go
+        .map_err(|_no_place_for_the_cause| Error::Failed("cannot read standard input".into()))?;
     if b.len() as u64 > LIMIT {
         return Err(Error::Refused("the input is too long".into()));
     }
@@ -25,8 +26,9 @@ fn stdin_bytes() -> Result<Vec<u8>> {
 
 /// Standard input as `key<TAB>value` lines (a code or a password never travels in an argument).
 fn stdin_fields() -> Result<Value> {
+    // the error of from_utf8 holds the whole input, which may be a code or a password: it must not travel on
     let text = String::from_utf8(stdin_bytes()?)
-        .map_err(|_| Error::Refused("standard input is not text".into()))?;
+        .map_err(|_holds_the_input| Error::Refused("standard input is not text".into()))?;
     let mut m = serde_json::Map::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let (k, v) = line
@@ -35,13 +37,6 @@ fn stdin_fields() -> Result<Value> {
         m.insert(k.to_string(), Value::String(v.to_string()));
     }
     Ok(Value::Object(m))
-}
-
-fn write_out(text: &str) -> Result<()> {
-    let mut o = std::io::stdout().lock();
-    o.write_all(text.as_bytes())
-        .and_then(|()| o.flush())
-        .map_err(|_| Error::Failed("cannot write the answer".into()))
 }
 
 fn source(args: &[String]) -> Result<String> {
@@ -64,11 +59,12 @@ pub(crate) fn codes(args: &[String]) -> Result<u8> {
         ));
     }
     let clock = SystemClock;
-    let mut o = String::new();
-    for c in store(&clock).list()? {
-        let _ = writeln!(o, "{}\t{}\t{}", c.share, c.server, c.expires_in);
-    }
-    write_out(&o)?;
+    let lines: Vec<String> = store(&clock)
+        .list()?
+        .iter()
+        .map(|c| format!("{}\t{}\t{}\n", c.share, c.server, c.expires_in))
+        .collect();
+    output::answer(&lines.concat())?;
     Ok(EXIT_OK)
 }
 
@@ -83,7 +79,7 @@ fn door(args: &[String], accept: bool) -> Result<u8> {
     } else {
         pair::claim(&st, &host, &mut OsRandom, &body, &src)
     };
-    write_out(&format!("{}\n", reply.body))?;
+    output::answer(&format!("{}\n", reply.body))?;
     Ok(if reply.error.is_none() {
         EXIT_OK
     } else {
@@ -147,13 +143,14 @@ fn make(words: &[String]) -> Result<()> {
     let minutes = if minutes == "-" {
         DEFAULT_MINUTES
     } else {
+        // the line says what is wanted; the parser has nothing to add to it
         minutes
             .parse()
-            .map_err(|_| Error::Refused("minutes is a number".into()))?
+            .map_err(|_not_a_number| Error::Refused("minutes is a number".into()))?
     };
     let clock = SystemClock;
     let made = store(&clock).make(kind, share, server, minutes, &mut OsRandom)?;
-    write_out(&format!(
+    output::answer(&format!(
         "code\t{}\nexpires_in\t{}\n",
         made.code.expose(),
         made.expires_in
@@ -163,7 +160,7 @@ fn make(words: &[String]) -> Result<()> {
 fn cancel() -> Result<()> {
     let clock = SystemClock;
     let count = store(&clock).cancel_all()?;
-    write_out(&format!("cancelled\t{count}\n"))
+    output::answer(&format!("cancelled\t{count}\n"))
 }
 
 /// stdin: one line, the code as typed (maybe with @host); prints the code in groups, then the part after @ (or -).
@@ -171,7 +168,7 @@ fn check() -> Result<()> {
     let line = String::from_utf8_lossy(&stdin_bytes()?).trim().to_string();
     let (code, at) = line.split_once('@').unwrap_or((line.as_str(), "-"));
     let norm = pair::normalize(code).ok_or_else(not_a_code)?;
-    write_out(&format!(
+    output::answer(&format!(
         "{}\t{}\n",
         pair::format_code(&norm),
         if at.is_empty() { "-" } else { at }
@@ -186,7 +183,7 @@ fn request() -> Result<()> {
         text(&fields, "name"),
         text(&fields, "hostkey"),
     )?;
-    write_out(&format!("{body}\n"))
+    output::answer(&format!("{body}\n"))
 }
 
 /// The calling side: opens the answer of a claim.
@@ -201,22 +198,21 @@ fn open() -> Result<()> {
             )
         },
     )?;
-    write_out(&opened_lines(&inner))
+    output::answer(&opened_lines(&inner))
 }
 
 /// The opened answer as `key<TAB>value` lines, with the fingerprint of the host key.
 fn opened_lines(inner: &Value) -> String {
     let fingerprint = pair::fingerprint(text(inner, "hostkey")).unwrap_or_else(|| "-".into());
-    let mut lines = String::new();
-    for key in ["server", "host", "share", "login", "domain", "password"] {
-        let _ = writeln!(lines, "{key}\t{}", text(inner, key));
-    }
-    let _ = write!(
-        lines,
-        "hostkey\t{}\nfingerprint\t{fingerprint}\n",
+    let fields: Vec<String> = ["server", "host", "share", "login", "domain", "password"]
+        .iter()
+        .map(|key| format!("{key}\t{}\n", text(inner, key)))
+        .collect();
+    format!(
+        "{}hostkey\t{}\nfingerprint\t{fingerprint}\n",
+        fields.concat(),
         text(inner, "hostkey")
-    );
-    lines
+    )
 }
 
 /// The reverse direction: the push body for a typed receive code.
@@ -226,5 +222,21 @@ fn push() -> Result<()> {
     let inner = Inner::from_json(&fields)
         .ok_or_else(|| Error::Refused("the inner document is not valid".into()))?;
     let body = pair::push_body(&norm, &inner, &mut OsRandom)?;
-    write_out(&format!("{body}\n"))
+    output::answer(&format!("{body}\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_opened_answer_is_one_line_per_field_in_a_fixed_order() {
+        let inner = serde_json::json!({
+            "password": "p", "server": "s", "host": "h", "share": "x", "login": "l", "hostkey": "no key"
+        });
+        assert_eq!(
+            opened_lines(&inner),
+            "server\ts\nhost\th\nshare\tx\nlogin\tl\ndomain\t\npassword\tp\nhostkey\tno key\nfingerprint\t-\n"
+        );
+    }
 }

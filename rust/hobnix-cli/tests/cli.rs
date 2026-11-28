@@ -1,4 +1,9 @@
+//! The built `hobnix` program, run as the shell scripts run it: for given words, environment and standard input, its exit code and
+//! the lines it writes.
+
+use std::ffi::OsStr;
 use std::io::{self, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -27,6 +32,20 @@ fn unknown_subcommand_is_refused() -> io::Result<()> {
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.starts_with("hobnix: "));
     assert!(err.contains("unknown subcommand: frobnicate"));
+    assert!(o.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_argument_that_is_not_utf_8_is_refused() -> io::Result<()> {
+    let o = command(&["--version"])
+        .arg(OsStr::from_bytes(b"\xff"))
+        .output()?;
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "hobnix: argument is not valid UTF-8\n"
+    );
     assert!(o.stdout.is_empty());
     Ok(())
 }
@@ -112,10 +131,19 @@ fn secrets_without_hs_scripts_is_exit_2() -> io::Result<()> {
     Ok(())
 }
 
-fn job_dir(name: &str) -> PathBuf {
+/// Removes a job folder; one that is not there is fine.
+fn remove_job_dir(dir: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(dir) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// The job folder of one test, not there yet.
+fn job_dir(name: &str) -> io::Result<PathBuf> {
     let d = std::env::temp_dir().join(format!("hobnix-cli-jobs-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    d
+    remove_job_dir(&d)?;
+    Ok(d)
 }
 
 fn job(dir: &Path, args: &[&str]) -> io::Result<Output> {
@@ -131,8 +159,8 @@ fn text(b: &[u8]) -> String {
 
 #[test]
 fn job_record_life_of_a_job() -> io::Result<()> {
-    let dir = job_dir("life");
-    let o = job(
+    let dir = job_dir("life")?;
+    let created = job(
         &dir,
         &[
             "new",
@@ -146,8 +174,8 @@ fn job_record_life_of_a_job() -> io::Result<()> {
             "alice",
         ],
     )?;
-    assert_eq!(o.status.code(), Some(0));
-    let id = text(&o.stdout).trim().to_string();
+    assert_eq!(created.status.code(), Some(0));
+    let id = text(&created.stdout).trim().to_string();
     assert!(id.contains("-pool-sync-"), "{id}");
     assert_eq!(job(&dir, &["run", &id])?.status.code(), Some(0));
     assert_eq!(
@@ -155,26 +183,26 @@ fn job_record_life_of_a_job() -> io::Result<()> {
         Some(0)
     );
     assert_eq!(job(&dir, &["cancelled", &id])?.status.code(), Some(1));
-    let o = job(&dir, &["find-unit", "hs-job-x-1.service"])?;
-    assert_eq!(text(&o.stdout), format!("{id}\n"));
+    let found = job(&dir, &["find-unit", "hs-job-x-1.service"])?;
+    assert_eq!(text(&found.stdout), format!("{id}\n"));
     assert_eq!(job(&dir, &["finish", &id, "0"])?.status.code(), Some(0));
-    let o = job(&dir, &["get", &id])?;
-    let rec = text(&o.stdout);
+    let got = job(&dir, &["get", &id])?;
+    let rec = text(&got.stdout);
     assert!(rec.starts_with("{\n  \"id\": "), "{rec}");
     assert!(rec.contains("\"state\": \"ok\""));
     assert!(
         rec.contains("\"step\": {\n    \"n\": 2,\n    \"of\": 2,\n    \"text\": \"last\"\n  }")
     );
-    let o = job(&dir, &["cancel", &id, "--by", "bob", "--safe", "yes"])?;
-    assert_eq!(o.status.code(), Some(1));
-    assert_eq!(text(&o.stderr), "hobnix: job already finished\n");
-    let _ = std::fs::remove_dir_all(&dir);
+    let refused = job(&dir, &["cancel", &id, "--by", "bob", "--safe", "yes"])?;
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(text(&refused.stderr), "hobnix: job already finished\n");
+    remove_job_dir(&dir)?;
     Ok(())
 }
 
 #[test]
 fn job_record_failures_are_one_line_and_exit_1() -> io::Result<()> {
-    let dir = job_dir("fail");
+    let dir = job_dir("fail")?;
     for (args, line) in [
         (vec!["get", "nope"], "hobnix: bad job id\n"),
         (vec!["bogus"], "hobnix: bad arguments\n"),
@@ -201,7 +229,7 @@ fn job_record_failures_are_one_line_and_exit_1() -> io::Result<()> {
         assert_eq!(text(&o.stderr), line, "{args:?}");
         assert!(o.stdout.is_empty(), "{args:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    remove_job_dir(&dir)?;
     Ok(())
 }
 
@@ -277,14 +305,14 @@ const BAD_JOB_RECORD_WORDS: &[&[&str]] = &[
 
 #[test]
 fn job_record_refuses_wrong_words_for_every_command() -> io::Result<()> {
-    let dir = job_dir("words");
+    let dir = job_dir("words")?;
     for args in BAD_JOB_RECORD_WORDS {
         let o = job(&dir, args)?;
         assert_eq!(o.status.code(), Some(1), "{args:?}");
         assert_eq!(text(&o.stderr), "hobnix: bad arguments\n", "{args:?}");
         assert!(o.stdout.is_empty(), "{args:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    remove_job_dir(&dir)?;
     Ok(())
 }
 
