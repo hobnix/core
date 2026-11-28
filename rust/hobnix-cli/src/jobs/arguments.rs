@@ -21,7 +21,11 @@ pub(super) fn whole_number(text: &str) -> Result<i64> {
     if !is_well_formed {
         return Err(bad());
     }
-    trimmed.replace('_', "").parse().map_err(|_| bad())
+    // the shape is checked above: only a number outside i64 can fail here, and every unreadable word gets the same line
+    trimmed
+        .replace('_', "")
+        .parse()
+        .map_err(|_out_of_range| bad())
 }
 
 /// argparse's "looks like a negative number" (the parser has no option that does).
@@ -131,7 +135,7 @@ impl Arguments {
 
     /// The positionals, when there are exactly `N` of them.
     pub(super) fn positionals<const N: usize>(&self) -> Result<&[String; N]> {
-        self.positionals.as_slice().try_into().map_err(|_| bad())
+        self.positionals.as_slice().as_array().ok_or_else(bad)
     }
 }
 

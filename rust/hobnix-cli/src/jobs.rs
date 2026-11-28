@@ -52,10 +52,11 @@ fn open_store() -> Result<Store> {
     let mut store = Store::new(dir);
     // job-record.py reads the knob before anything else, and a bad value ends every command
     let raw = std::env::var("HS_JOB_RATE").unwrap_or_else(|_| "1".to_string());
+    // the line names the variable and shows its value, which is all there is to say about a text that is no number
     store.rate = raw
         .trim()
         .parse()
-        .map_err(|_| Error::Failed(format!("invalid HS_JOB_RATE: {raw}")))?;
+        .map_err(|_not_a_number| Error::Failed(format!("invalid HS_JOB_RATE: {raw}")))?;
     Ok(store)
 }
 
