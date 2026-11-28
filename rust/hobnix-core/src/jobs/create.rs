@@ -3,7 +3,7 @@
 use super::failure::failed;
 use super::job_id::{clean_slug, new_id};
 use super::record::{Record, non_empty};
-use super::store::Store;
+use super::store::{Claim, Store};
 use super::timestamp::{format_iso, now_whole_seconds};
 use crate::Result;
 
@@ -11,6 +11,9 @@ use crate::Result;
 pub const SOURCES: [&str; 4] = ["cli", "web", "timer", "extension"];
 /// The values of `--kind` of `new` (ADR 0018).
 pub const KINDS: [&str; 2] = ["orchestration", "step"];
+
+/// How many ids a new record tries before it gives up.
+const ID_TRIES: u32 = 10;
 
 /// What a new job is: one field per flag of `new`. An empty text means "not given"; `source` must be one of [`SOURCES`].
 #[derive(Debug, Clone, Copy, Default)]
@@ -36,7 +39,7 @@ impl Store {
     ///
     /// # Errors
     /// `Failed` for a source or kind that is not in [`SOURCES`] or [`KINDS`], a parent that is not a job id, a directory that cannot be
-    /// made and a record that cannot be written.
+    /// made, a record that cannot be written and ids that are all in use.
     pub fn new_record(&self, job: &NewJob<'_>) -> Result<String> {
         let NewJob {
             slug,
@@ -59,10 +62,8 @@ impl Store {
         self.ensure_dir()?;
         let queued = now_whole_seconds();
         let slug = clean_slug(slug);
-        let id = new_id(queued, &slug);
         let record = Record {
-            id: Some(id.clone()),
-            slug: Some(slug),
+            slug: Some(slug.clone()),
             description: Some(description.to_string()),
             source: Some(source.to_string()),
             initiator: non_empty(initiator),
@@ -74,16 +75,152 @@ impl Store {
             kind: non_empty(kind),
             ..Record::default()
         };
-        self.save(&record)?;
+        let id = self.save_under_free_id(record, || new_id(queued, &slug))?;
         self.retention();
         Ok(id)
+    }
+
+    /// Save a new record under the first id from `next_id` that is free, return that id. An existing record is never replaced.
+    fn save_under_free_id(
+        &self,
+        mut record: Record,
+        mut next_id: impl FnMut() -> String,
+    ) -> Result<String> {
+        let mut refusal = None;
+        for _ in 0..ID_TRIES {
+            let id = next_id();
+            record.id = Some(id.clone());
+            match self.save_new(&record)? {
+                Claim::Made => return Ok(id),
+                Claim::Taken(error) => refusal = Some(error),
+            }
+        }
+        let gave_up = failed(format!(
+            "cannot write record: no free job id in {ID_TRIES} tries"
+        ));
+        Err(match refusal {
+            Some(error) => gave_up.because(error),
+            None => gave_up,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::ID_TRIES;
+    use crate::jobs::record::Record;
     use crate::jobs::test_support::{TemporaryDirectory, read_file};
     use crate::jobs::{NewJob, Store, valid_id};
+    use std::error::Error as _;
+    use std::fs;
+
+    const FIRST: &str = "20240101-120000-pool-sync-aaaa";
+    const SECOND: &str = "20240101-120000-pool-sync-bbbb";
+
+    fn described(description: &str) -> Record {
+        Record {
+            description: Some(description.to_string()),
+            ..Record::default()
+        }
+    }
+
+    /// An id source that gives these ids in this order.
+    fn ids<'a>(order: &'a [&str]) -> impl FnMut() -> String + 'a {
+        let mut rest = order.iter();
+        move || rest.next().unwrap().to_string()
+    }
+
+    /// The names of everything in the directory of the store, sorted.
+    fn files(store: &Store) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(&store.dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_taken_id_gives_another_one_and_keeps_the_first_record() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        store.ensure_dir().unwrap();
+        let first = store.save_under_free_id(described("one"), ids(&[FIRST]));
+        assert_eq!(first.unwrap(), FIRST);
+        let before = read_file(&store, FIRST);
+        let second = store.save_under_free_id(described("two"), ids(&[FIRST, SECOND]));
+        assert_eq!(second.unwrap(), SECOND);
+        assert_eq!(read_file(&store, FIRST), before);
+        let other = store.load(SECOND).unwrap();
+        assert_eq!(other.id.as_deref(), Some(SECOND));
+        assert_eq!(other.description.as_deref(), Some("two"));
+        assert_eq!(
+            files(&store),
+            [format!("{FIRST}.json"), format!("{SECOND}.json")]
+        );
+    }
+
+    #[test]
+    fn gives_up_after_the_limit_of_tries() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        store.ensure_dir().unwrap();
+        store
+            .save_under_free_id(described("one"), ids(&[FIRST]))
+            .unwrap();
+        let before = read_file(&store, FIRST);
+        let mut tries = 0;
+        let error = store
+            .save_under_free_id(described("two"), || {
+                tries += 1;
+                FIRST.to_string()
+            })
+            .unwrap_err();
+        assert_eq!(tries, ID_TRIES);
+        assert_eq!(
+            error.to_string(),
+            "cannot write record: no free job id in 10 tries"
+        );
+        let cause = error.source().unwrap().downcast_ref::<std::io::Error>();
+        assert_eq!(cause.unwrap().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(read_file(&store, FIRST), before);
+        assert_eq!(files(&store), [format!("{FIRST}.json")]);
+    }
+
+    #[test]
+    fn writers_that_want_the_same_id_at_once_never_share_it() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        store.ensure_dir().unwrap();
+        let writers = ["one", "two", "three", "four"];
+        let order = [
+            FIRST,
+            SECOND,
+            "20240101-120000-pool-sync-cccc",
+            "20240101-120000-pool-sync-dddd",
+        ];
+        let made: Vec<(String, &str)> = std::thread::scope(|scope| {
+            let running: Vec<_> = writers
+                .iter()
+                .map(|name| {
+                    let (store, order) = (&store, &order);
+                    scope.spawn(move || {
+                        let id = store.save_under_free_id(described(name), ids(order));
+                        (id.unwrap(), *name)
+                    })
+                })
+                .collect();
+            running
+                .into_iter()
+                .map(|writer| writer.join().unwrap())
+                .collect()
+        });
+        for (id, name) in &made {
+            let record = store.load(id).unwrap();
+            assert_eq!(record.description.as_deref(), Some(*name), "{id}");
+        }
+        assert_eq!(files(&store), order.map(|id| format!("{id}.json")));
+    }
 
     fn queue_cafe_sync(store: &Store) -> String {
         store
@@ -144,7 +281,7 @@ mod tests {
         let temporary = TemporaryDirectory::new();
         let store = temporary.store();
         let id = queue_cafe_sync(&store);
-        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&store.dir), 0o755);
         assert_eq!(mode(&store.dir.join(format!("{id}.json"))), 0o644);
     }
