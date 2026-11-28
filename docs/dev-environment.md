@@ -269,6 +269,13 @@ the secret.
 On the bump pull request, CI runs as on any other. The DCO check passes the workflow's commit, because its author is `github-actions[bot]`
 (`scripts/dev/dco-check.sh` exempts bots). A commit that a person adds to that branch needs a sign-off (`git commit -s`).
 
+A later run replaces an older bump pull request (it deletes the branch and closes the pull request) only when every commit on that branch
+that the base branch lacks is the job's own: author and committer are `github-actions[bot]`. One other commit, also an amended or rebased
+one or a merge made with **Update branch**, and the job leaves the branch and its pull request as they are and says so in the run's log (a
+warning). It still opens the new pull request, so two can be open: merge or close the older one by hand. When the branch of this week's name
+holds such a commit, the job pushes nothing, closes nothing and opens no pull request (a warning, the run stays green). When it cannot check
+a branch, it does not touch it; for this week's branch the run then fails. It also never deletes or pushes over the base branch of the run.
+
 ## Agents
 
 The main session orchestrates and keeps its context small. It delegates to the agents in `.claude/agents/`, each with its own model and effort:
