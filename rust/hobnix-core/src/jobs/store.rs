@@ -3,10 +3,11 @@
 use super::failure::{failed, strerror};
 use super::job_id::valid_id;
 use super::record::Record;
-use crate::Result;
+use crate::{Error, Result};
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
 fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
@@ -24,17 +25,52 @@ pub(super) fn record_id(file_name: &str) -> Option<&str> {
     file_name.strip_suffix(".json")
 }
 
-/// Atomic write: temp file in the same directory, fsync, mode 0644, rename.
-fn replace_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Result<()> {
+/// Fill the temporary file of a record: all of its bytes, fsync, mode 0644.
+fn write_whole(mut file: fs::File, temporary: &Path, record: &Record) -> std::io::Result<()> {
     let mut text = serde_json::to_string_pretty(record).map_err(std::io::Error::other)?;
     text.push('\n');
-    let mut file = fs::File::create(temporary)?;
     file.write_all(text.as_bytes())?;
     file.flush()?;
     file.sync_all()?;
     drop(file);
-    set_mode(temporary, 0o644)?;
+    set_mode(temporary, 0o644)
+}
+
+/// Atomic write: temp file in the same directory, fsync, mode 0644, rename.
+fn replace_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Result<()> {
+    write_whole(fs::File::create(temporary)?, temporary, record)?;
     fs::rename(temporary, path)
+}
+
+/// Atomic write that never replaces: as `replace_file`, but a hard link gives the file its name, which fails when the name exists.
+/// The temporary file must not exist yet, and it is removed afterwards.
+fn create_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Result<()> {
+    // a failure here means the temporary file is not ours: nothing to remove
+    let file = fs::File::create_new(temporary)?;
+    let linked = write_whole(file, temporary, record).and_then(|()| fs::hard_link(temporary, path));
+    remove_leftover(temporary);
+    linked
+}
+
+/// `<path>.<ending>`: where a record is written before it gets its name.
+fn temporary_path(path: &Path, ending: &str) -> PathBuf {
+    let mut temporary = path.as_os_str().to_os_string();
+    temporary.push(".");
+    temporary.push(ending);
+    PathBuf::from(temporary)
+}
+
+fn cannot_write(error: std::io::Error) -> Error {
+    failed(format!("cannot write record: {}", strerror(&error))).because(error)
+}
+
+/// How [`Store::save_new`] ended when nothing went wrong.
+#[derive(Debug)]
+pub(super) enum Claim {
+    /// The record is there, under the id it carries.
+    Made,
+    /// The id is in use; nothing was written. The error is what the system said.
+    Taken(std::io::Error),
 }
 
 /// Removes a file the job store no longer needs.
@@ -122,13 +158,29 @@ impl Store {
     pub(super) fn save(&self, record: &Record) -> Result<()> {
         // mirrored: the file name comes from the id inside the record, not from the id asked for
         let path = self.path_of(record.id.as_deref().unwrap_or(""))?;
-        let mut temporary = path.clone().into_os_string();
-        temporary.push(format!(".{}.tmp", std::process::id()));
-        let temporary = PathBuf::from(temporary);
+        let temporary = temporary_path(&path, &format!("{}.tmp", std::process::id()));
         replace_file(&path, &temporary, record).map_err(|error| {
             remove_leftover(&temporary);
-            failed(format!("cannot write record: {}", strerror(&error))).because(error)
+            cannot_write(error)
         })
+    }
+
+    /// Write a record that must not exist yet, see `create_file`: also between processes, no record is ever replaced.
+    pub(super) fn save_new(&self, record: &Record) -> Result<Claim> {
+        // two threads of one process must not want the same temporary file
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        let path = self.path_of(record.id.as_deref().unwrap_or(""))?;
+        // never the name `save` uses: after a crash this file can be a second name of the record, and `save` would truncate it
+        let ending = format!(
+            "{}.{}.new.tmp",
+            std::process::id(),
+            NUMBER.fetch_add(1, Ordering::Relaxed)
+        );
+        match create_file(&path, &temporary_path(&path, &ending), record) {
+            Ok(()) => Ok(Claim::Made),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(Claim::Taken(error)),
+            Err(error) => Err(cannot_write(error)),
+        }
     }
 
     /// Run `work` under an exclusive lock `<id>.lock`.

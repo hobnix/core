@@ -1,6 +1,6 @@
 # 0004: The job record
 
-Status: Accepted (2026-11-10). Later: ADR 0034 (accepted 2026-11-26, Decided items) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written.
+Status: Accepted (2026-11-10). Later: ADR 0034 (accepted 2026-11-26, Decided items) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written. Later (2026-11-28, #1462): in decision 1, "temporary file, then rename" holds for updates of a record. A new record gets its name by a hard link from the completely written temporary file, which never replaces an existing file; when the id is taken, the writer takes another one, with a limit on the tries.
 Issue: hobnix/server#131 (epic #128)
 
 ## Context

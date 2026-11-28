@@ -35,6 +35,7 @@ except ImportError:   # not Linux (a developer machine): no lock, one writer per
 
 KEEP_COUNT = 200
 KEEP_DAYS = 30
+ID_TRIES = 10   # how many ids a new record tries before it gives up
 RATE_SECONDS = float(os.environ.get("HS_JOB_RATE", "1"))   # the test sets a long time so it cannot depend on speed
 SOURCES = ("cli", "web", "timer", "extension")
 FIELDS = ("id", "slug", "description", "source", "initiator", "unit", "queued", "started", "ended",
@@ -86,23 +87,68 @@ def load(job_id):
     return rec
 
 
+def write_whole(f, tmp, rec):
+    """Fill the open temporary file of a record: all of its bytes, fsync, mode 0644."""
+    with f:
+        json.dump({k: rec.get(k) for k in FIELDS}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+
+
+def remove_leftover(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
 def save(rec):
     p = path_of(rec["id"])
     tmp = "%s.%d.tmp" % (p, os.getpid())
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({k: rec.get(k) for k in FIELDS}, f, ensure_ascii=False, indent=2)
-            f.write("\n")
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, 0o644)
+        write_whole(open(tmp, "w", encoding="utf-8"), tmp, rec)
         os.replace(tmp, p)
     except OSError as e:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        remove_leftover(tmp)
         raise Fail("cannot write record: %s" % e.strerror)
+
+
+def save_new(rec):
+    """Write a record that must not exist yet: a hard link gives the file its name, which fails when the name exists, also between processes.
+    Returns None when the record is made, else the FileExistsError: the id is in use and nothing was written."""
+    p = path_of(rec["id"])
+    # never the name save() uses: after a crash this file can be a second name of the record, and save() would truncate it
+    tmp = "%s.%d.new.tmp" % (p, os.getpid())
+    try:
+        f = open(tmp, "x", encoding="utf-8")   # "x": a file that is there is not ours, never truncated or removed
+        try:
+            write_whole(f, tmp, rec)
+            os.link(tmp, p)
+        finally:
+            remove_leftover(tmp)
+    except FileExistsError as e:
+        return e
+    except OSError as e:
+        raise Fail("cannot write record: %s" % e.strerror)
+    return None
+
+
+def save_under_free_id(rec, next_id):
+    """Save a new record under the first id from next_id() that is free, return that id. An existing record is never replaced."""
+    refusal = None
+    for _ in range(ID_TRIES):
+        rec["id"] = next_id()
+        refusal = save_new(rec)
+        if refusal is None:
+            return rec["id"]
+    raise Fail("cannot write record: no free job id in %d tries" % ID_TRIES) from refusal
+
+
+def new_id(queued, slug):
+    suffix = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
+    return "%s-%s-%s" % (queued.strftime("%Y%m%d-%H%M%S"), slug, suffix)
 
 
 @contextlib.contextmanager
@@ -179,17 +225,15 @@ def cmd_new(a):
     ensure_dir()
     ts = datetime.datetime.now(datetime.timezone.utc)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", a.slug).strip("-") or "job"
-    suffix = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
-    job_id = "%s-%s-%s" % (ts.strftime("%Y%m%d-%H%M%S"), slug, suffix)
     rec = {k: None for k in FIELDS}
-    rec.update(id=job_id, slug=slug, description=a.desc, source=a.source, initiator=a.initiator or None,
+    rec.update(slug=slug,description=a.desc, source=a.source, initiator=a.initiator or None,
                unit=a.unit or None, queued=ts.strftime("%Y-%m-%dT%H:%M:%SZ"), state="queued", version=1)
     if a.kind and a.kind not in KINDS:
         raise Fail("bad kind: %s" % a.kind)
     if a.parent:
         path_of(a.parent)   # shape check only: the parent may live in another directory state
     rec.update(parent=a.parent or None, kind=a.kind or None)
-    save(rec)
+    job_id = save_under_free_id(rec, lambda: new_id(ts, slug))
     retention()
     sys.stdout.write(job_id + "\n")
 
