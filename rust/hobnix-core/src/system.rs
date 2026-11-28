@@ -5,6 +5,7 @@
 //!
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`socket`]: the datagram to the web server.
 //!
 //! Every program is started by one runner (SA6, module `process`).
 
@@ -14,6 +15,7 @@ mod kernel;
 mod process;
 mod program;
 mod shlex;
+pub mod socket;
 mod systemd;
 
 pub use config::Config;

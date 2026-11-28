@@ -1,6 +1,5 @@
 use super::*;
 use crate::db::tests::{TempDir, make};
-use std::os::unix::net::UnixDatagram;
 
 const NOW: i64 = 1_000_000_000;
 
@@ -207,16 +206,4 @@ fn a_failed_trim_writes_no_row() {
     };
     assert!(emit(&mut log.open(), NOW, &request, keep_one, &log.files).is_err());
     assert_eq!(log.subjects(), ["first"]);
-}
-
-#[test]
-fn a_poke_is_one_datagram_and_nobody_listening_is_no_error() {
-    let dir = TempDir::new("events-poke");
-    let path = dir.0.join("live.sock");
-    assert!(!poke(&path));
-    let server = UnixDatagram::bind(&path).expect("bind");
-    assert!(poke(&path));
-    let mut got = [0; 16];
-    let length = server.recv(&mut got).expect("datagram");
-    assert_eq!(got.get(..length), Some(b"1".as_slice()));
 }

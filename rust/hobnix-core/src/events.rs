@@ -11,7 +11,6 @@ use crate::db::{StateDb, database_error};
 use kinds::ShortLived;
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::fmt;
-use std::path::Path;
 
 /// The longest subject and text, in characters.
 const LINE_MAX: usize = 500;
@@ -177,7 +176,8 @@ fn trim(
 }
 
 /// Write the event with the time `now` and trim the log, in one transaction. The files are read before it begins. A busy database is
-/// waited for (30 s); there is no second try. The caller pokes the web server ([`poke`]) after a success.
+/// waited for (30 s); there is no second try. The caller pokes the web server
+/// ([`crate::system::socket::poke`]) after a success.
 ///
 /// # Errors
 /// `Failed` with the `SQLite` message when the transaction cannot begin (another writer holds the database too long), or when the insert,
@@ -213,18 +213,6 @@ pub fn emit(
     ))?;
     database_error(trim(&transaction, now, retention, &short_lived))?;
     database_error(transaction.commit())
-}
-
-/// ADR 0026 decision 9: one datagram `1` to the web server, "look at the counters now". It never blocks and never fails the write: every
-/// error is ignored (no socket, nobody listening, a full queue). Gives whether the datagram was handed over.
-pub fn poke(socket_path: &Path) -> bool {
-    use std::os::unix::net::UnixDatagram;
-    let send = || -> std::io::Result<usize> {
-        let socket = UnixDatagram::unbound()?;
-        socket.set_nonblocking(true)?;
-        socket.send_to(b"1", socket_path)
-    };
-    send().is_ok()
 }
 
 #[cfg(test)]
