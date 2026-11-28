@@ -1,3 +1,6 @@
+//! The built `hobnix` program, run as the shell scripts run it: for given words, environment and standard input, its exit code and
+//! the lines it writes.
+
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
