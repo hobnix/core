@@ -17,20 +17,35 @@ pub trait Ctx: Send + Sync {
     fn integrations(&self) -> &[Integration];
 
     /// Ask the host to write an event. Fails with `InvalidInput` for a kind that is not `pkg.<package>.<kind>`.
+    ///
+    /// # Errors
+    /// `InvalidInput` for a kind that is not `pkg.<package>.<kind>`, else when the line cannot be written to the host.
     fn emit(&self, ev: &Event) -> io::Result<()>;
 
     /// Send a log line; `text` is cut to 1000 characters. Not for secrets.
+    ///
+    /// # Errors
+    /// When the line cannot be written to the host.
     fn log(&self, level: LogLevel, text: &str) -> io::Result<()>;
 
     /// Report progress of a command; a service does nothing.
+    ///
+    /// # Errors
+    /// When the line cannot be written to the host.
     fn progress(&self, fraction: Option<f64>, text: &str) -> io::Result<()>;
 
     /// Same as [`Ctx::emit`].
+    ///
+    /// # Errors
+    /// As [`Ctx::emit`].
     fn event(&self, ev: &Event) -> io::Result<()> {
         self.emit(ev)
     }
 
     /// Add to the monthly rollup; a service only. A command gets `Unsupported`.
+    ///
+    /// # Errors
+    /// `Unsupported` where there is no rollup (a command); in a service, when the line cannot be written to the host.
     fn rollup(&self, _kind: &str, _user: &str, _n: f64, _sum: f64) -> io::Result<()> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -39,6 +54,9 @@ pub trait Ctx: Send + Sync {
     }
 
     /// Publish the newest state of `topic`; a service only. A command gets `Unsupported`.
+    ///
+    /// # Errors
+    /// `Unsupported` where there is no snapshot (a command); in a service, when the line cannot be written to the host.
     fn snapshot(&self, _topic: &str, _data: Value) -> io::Result<()> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,

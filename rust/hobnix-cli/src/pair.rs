@@ -17,7 +17,7 @@ fn stdin_bytes() -> Result<Vec<u8>> {
         .take(LIMIT + 1)
         .read_to_end(&mut b)
         // the line a caller reads is fixed, and hobnix_core::Error holds only text: the system's reason has no place to go
-        .map_err(|_no_place_for_the_cause| Error::Failed("cannot read standard input".into()))?;
+        .map_err(|_| Error::Failed("cannot read standard input".into()))?;
     if b.len() as u64 > LIMIT {
         return Err(Error::Refused("the input is too long".into()));
     }
@@ -28,7 +28,7 @@ fn stdin_bytes() -> Result<Vec<u8>> {
 fn stdin_fields() -> Result<Value> {
     // the error of from_utf8 holds the whole input, which may be a code or a password: it must not travel on
     let text = String::from_utf8(stdin_bytes()?)
-        .map_err(|_holds_the_input| Error::Refused("standard input is not text".into()))?;
+        .map_err(|_| Error::Refused("standard input is not text".into()))?;
     let mut m = serde_json::Map::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let (k, v) = line
@@ -146,7 +146,7 @@ fn make(words: &[String]) -> Result<()> {
         // the line says what is wanted; the parser has nothing to add to it
         minutes
             .parse()
-            .map_err(|_not_a_number| Error::Refused("minutes is a number".into()))?
+            .map_err(|_| Error::Refused("minutes is a number".into()))?
     };
     let clock = SystemClock;
     let made = store(&clock).make(kind, share, server, minutes, &mut OsRandom)?;
