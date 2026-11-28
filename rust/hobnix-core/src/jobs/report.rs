@@ -11,7 +11,7 @@ const RESULT_MAX_CHARS: usize = 4096;
 /// A `result` value: one flat JSON object whose values are strings or numbers (no booleans, nulls, lists, objects).
 fn parse_flat_result(json: &str) -> Result<serde_json::Map<String, serde_json::Value>> {
     let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|_| failed("result is not JSON"))?;
+        serde_json::from_str(json).map_err(|error| failed("result is not JSON").because(error))?;
     let not_flat =
         || failed("result must be one flat JSON object of strings and numbers, at most 4 KB");
     let serde_json::Value::Object(map) = value else {

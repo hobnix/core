@@ -22,7 +22,10 @@ pub(super) fn whole_number(text: &str) -> Result<i64> {
         return Err(bad());
     }
     // the shape is checked above: only a number outside i64 can fail here, and every unreadable word gets the same line
-    trimmed.replace('_', "").parse().map_err(|_| bad())
+    trimmed
+        .replace('_', "")
+        .parse()
+        .map_err(|error| bad().because(error))
 }
 
 /// argparse's "looks like a negative number" (the parser has no option that does).
