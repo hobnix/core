@@ -30,11 +30,18 @@ impl Shell {
             args,
             search_path: &self.search_path,
             env: &[],
-            stdin: Stdin::Closed,
-            stderr: Stderr::Dropped,
+            streams: reading(Stdin::Closed),
             time_limit: Some(Duration::from_secs(20)),
             output_limit: 1 << 20,
         }
+    }
+}
+
+/// This input, with the error output dropped.
+fn reading(stdin: Stdin<'_>) -> Streams<'_> {
+    Streams::Unkept {
+        stdin,
+        stderr: Stderr::Dropped,
     }
 }
 
@@ -120,7 +127,7 @@ fn a_secret_reaches_the_program_only_on_stdin() {
     let script = r#"read -r line; echo "stdin:$line"; tr '\0' ' ' < /proc/$$/cmdline; echo; env"#;
     let args = ["-c", script];
     let call = Call {
-        stdin: Stdin::Secret(&secret),
+        streams: reading(Stdin::Secret(&secret)),
         ..shell.call(&args)
     };
     assert!(!format!("{call:?}").contains("hunter2"));
@@ -137,7 +144,7 @@ fn a_program_that_does_not_take_its_input_is_an_error() {
     // more than a pipe holds, to a program that ends without reading
     let secret = Secret::new("x".repeat(1 << 20));
     let call = Call {
-        stdin: Stdin::Secret(&secret),
+        streams: reading(Stdin::Secret(&secret)),
         ..shell.call(&["-c", "exit 0"])
     };
     let error = run_it(&call).expect_err("not taken");
@@ -243,7 +250,7 @@ fn the_time_out_stops_the_grandchild(name: &str, script: &str, stdin: Stdin<'_>)
     let (id_file, marker) = (folder.file("id"), folder.file("marker"));
     let args = ["-c", script, &id_file, &marker];
     let call = Call {
-        stdin,
+        streams: reading(stdin),
         // long enough for a loaded machine to start the grandchild, shorter than the grandchild takes
         time_limit: Some(Duration::from_secs(2)),
         ..shell.call(&args)

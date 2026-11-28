@@ -10,7 +10,7 @@ mod tests;
 
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::process::{self, Call, Stderr, Stdin};
+use super::process::{self, Call, Streams};
 use super::program::Program;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -142,8 +142,7 @@ impl IncusTool {
             args,
             search_path: &self.search_path,
             env: &environment,
-            stdin: Stdin::Closed,
-            stderr: Stderr::Captured,
+            streams: Streams::KeptErrors,
             time_limit: Some(self.time_limit),
             output_limit: self.output_limit,
         };

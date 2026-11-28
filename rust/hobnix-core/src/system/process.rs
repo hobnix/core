@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 /// How often the runner looks whether a program with a time limit has ended.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
+/// How many bytes of error output are kept. An error shows one short line of it.
+const KEPT_ERRORS_LIMIT: usize = 16 << 10;
 /// Ends kept error output that is not all the program wrote.
 const CUT_MARK: &[u8] = b"[cut]";
 
@@ -28,14 +30,68 @@ pub(crate) enum Stdin<'a> {
     Secret(&'a Secret),
 }
 
-/// Where the error output of a program goes. The runner keeps it only when asked to, so that otherwise no error can show it.
+/// Where error output goes that the runner does not keep, so that no error can show it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Stderr {
-    /// Kept in [`Finished::stderr`]. Only for a program whose error output cannot hold a secret.
-    Captured,
     Dropped,
     /// To the terminal (or wherever this process writes its errors).
     Terminal,
+}
+
+/// What a program reads and where its error output goes. The two are one choice, so that the runner cannot be asked to keep the
+/// error output of a program that is given a secret: such text could repeat it.
+#[derive(Debug)]
+pub(crate) enum Streams<'a> {
+    /// The program reads nothing, and its error output is kept in [`Finished::stderr`]. Only for a program whose error output
+    /// cannot hold a secret.
+    KeptErrors,
+    /// The error output is not kept.
+    Unkept { stdin: Stdin<'a>, stderr: Stderr },
+}
+
+impl Streams<'_> {
+    fn input(&self) -> Stdio {
+        match self {
+            Streams::KeptErrors
+            | Streams::Unkept {
+                stdin: Stdin::Closed,
+                ..
+            } => Stdio::null(),
+            Streams::Unkept {
+                stdin: Stdin::Terminal,
+                ..
+            } => Stdio::inherit(),
+            Streams::Unkept {
+                stdin: Stdin::Secret(_),
+                ..
+            } => Stdio::piped(),
+        }
+    }
+
+    fn errors(&self) -> Stdio {
+        match self {
+            Streams::KeptErrors => Stdio::piped(),
+            Streams::Unkept {
+                stderr: Stderr::Dropped,
+                ..
+            } => Stdio::null(),
+            Streams::Unkept {
+                stderr: Stderr::Terminal,
+                ..
+            } => Stdio::inherit(),
+        }
+    }
+
+    /// What is written to the program.
+    fn secret(&self) -> Option<&Secret> {
+        match self {
+            Streams::Unkept {
+                stdin: Stdin::Secret(secret),
+                ..
+            } => Some(secret),
+            Streams::KeptErrors | Streams::Unkept { .. } => None,
+        }
+    }
 }
 
 /// One start of one program.
@@ -47,11 +103,10 @@ pub(crate) struct Call<'a> {
     pub(crate) search_path: &'a OsStr,
     /// The other variables the program gets, beside `PATH` and `LC_ALL=C`. Never a secret.
     pub(crate) env: &'a [(&'a str, &'a OsStr)],
-    pub(crate) stdin: Stdin<'a>,
-    pub(crate) stderr: Stderr,
+    pub(crate) streams: Streams<'a>,
     /// None only for a change whose method doc says so.
     pub(crate) time_limit: Option<Duration>,
-    /// How many bytes of standard output, and of captured error output, are kept each; the rest is read and dropped.
+    /// How many bytes of standard output are kept; the rest is read and dropped.
     pub(crate) output_limit: usize,
 }
 
@@ -63,7 +118,7 @@ pub(crate) struct Finished {
     pub(crate) stdout: Vec<u8>,
     /// True when `stdout` is not all the program wrote: it passed the limit, or it could not be read to the end.
     pub(crate) is_stdout_cut: bool,
-    /// Empty unless captured; ends with `[cut]` when it is not all the program wrote.
+    /// Empty unless [`Streams::KeptErrors`]; ends with `[cut]` when it is not all the program wrote.
     pub(crate) stderr: Vec<u8>,
 }
 
@@ -121,9 +176,9 @@ pub(crate) fn run(
         .time_limit
         .and_then(|limit| Instant::now().checked_add(limit));
     let pipes = Pipes {
-        input: feed(&mut child, &call.stdin),
+        input: feed(&mut child, &call.streams),
         output: collect(child.stdout.take(), call.output_limit),
-        errors: collect(child.stderr.take(), call.output_limit),
+        errors: collect(child.stderr.take(), KEPT_ERRORS_LIMIT),
     };
     let late = || failure(SystemErrorKind::TimedOut);
     // Output and input come first and the program is collected last: until it is collected, its id, which is also the id of its
@@ -176,17 +231,9 @@ fn command(call: &Call<'_>) -> Command {
         .env("PATH", call.search_path)
         .env("LC_ALL", "C")
         .envs(call.env.iter().copied())
-        .stdin(match call.stdin {
-            Stdin::Closed => Stdio::null(),
-            Stdin::Terminal => Stdio::inherit(),
-            Stdin::Secret(_) => Stdio::piped(),
-        })
+        .stdin(call.streams.input())
         .stdout(Stdio::piped())
-        .stderr(match call.stderr {
-            Stderr::Captured => Stdio::piped(),
-            Stderr::Dropped => Stdio::null(),
-            Stderr::Terminal => Stdio::inherit(),
-        });
+        .stderr(call.streams.errors());
     if call.time_limit.is_some() {
         // 0: a new group with the id of the program, which can be killed as a whole
         command.process_group(0);
@@ -219,11 +266,8 @@ fn receive<T>(answer: &Receiver<T>, deadline: Option<Instant>, lost: T) -> Optio
 }
 
 /// Writes the secret, if there is one, to the program and closes its input, while the caller watches the clock.
-fn feed(child: &mut Child, stdin: &Stdin<'_>) -> Receiver<io::Result<()>> {
-    let secret = match stdin {
-        Stdin::Secret(secret) => Some(Secret::new(secret.expose())),
-        Stdin::Closed | Stdin::Terminal => None,
-    };
+fn feed(child: &mut Child, streams: &Streams<'_>) -> Receiver<io::Result<()>> {
+    let secret = streams.secret().map(|secret| Secret::new(secret.expose()));
     let pipe = child.stdin.take();
     in_background(move || match (secret, pipe) {
         // the pipe is dropped at the end of this arm, which ends the input of the program

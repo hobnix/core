@@ -2,7 +2,7 @@
 
 use super::config::{CommandLine, Config};
 use super::error::SystemName;
-use super::process::{self, Call, Stderr, Stdin};
+use super::process::{self, Call, Stderr, Stdin, Streams};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::time::Duration;
@@ -59,8 +59,10 @@ impl Systemd for SystemctlTool {
             args: &args,
             search_path: &self.search_path,
             env: &environment,
-            stdin: Stdin::Closed,
-            stderr: Stderr::Dropped,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
             time_limit: Some(IS_ACTIVE_TIME_LIMIT),
             output_limit: IS_ACTIVE_OUTPUT_LIMIT,
         };

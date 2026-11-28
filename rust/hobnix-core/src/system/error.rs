@@ -3,8 +3,24 @@
 use crate::{Cause, Error};
 use std::fmt;
 
-/// How many characters of a detail an error keeps.
-const DETAIL_LIMIT: usize = 200;
+/// How many characters of an object or a detail an error keeps.
+const TEXT_LIMIT: usize = 200;
+
+/// What of `text`, which may come from outside, an error shows: the first line that is not blank, with control characters made
+/// spaces, at most [`TEXT_LIMIT`] characters. None for a blank text.
+fn one_line(text: &str) -> Option<String> {
+    let plain = |character: char| {
+        if character.is_control() {
+            ' '
+        } else {
+            character
+        }
+    };
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(|line| line.chars().take(TEXT_LIMIT).map(plain).collect())
+}
 
 /// The system a call went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +87,7 @@ pub struct SystemError {
 }
 
 impl SystemError {
+    /// `object` may come from outside, such as a name in an answer: it is made one short line, as a detail is.
     pub(crate) fn new(
         system: SystemName,
         action: &'static str,
@@ -80,29 +97,18 @@ impl SystemError {
         SystemError {
             system,
             action,
-            object: object.into(),
+            object: one_line(&object.into()).unwrap_or_default(),
             kind,
             detail: None,
             cause: None,
         }
     }
 
-    /// The same error with the first line of `text` that is not blank as its detail: control characters become spaces and at
-    /// most 200 characters are kept. A blank `text` gives no detail. Never for text that can hold a secret.
+    /// The same error with `text`, made one short line, as its detail; a blank `text` gives none. Never for text that can hold
+    /// a secret.
     #[must_use]
     pub(crate) fn with_detail(mut self, text: &str) -> SystemError {
-        let plain = |character: char| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        };
-        self.detail = text
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(DETAIL_LIMIT).map(plain).collect());
+        self.detail = one_line(text);
         self
     }
 
@@ -221,6 +227,30 @@ mod tests {
         let error = of_kind(SystemErrorKind::Refused).with_detail(&"ü".repeat(1_000_000));
         let expected = format!("scripts run vault.sh: refused: {}", "ü".repeat(200));
         assert_eq!(error.to_string(), expected);
+    }
+
+    #[test]
+    fn an_object_from_outside_stays_one_short_line() {
+        let forged = |object: &str| {
+            SystemError::new(
+                SystemName::Incus,
+                "read the instance",
+                object,
+                SystemErrorKind::Unparsable,
+            )
+            .to_string()
+        };
+        assert_eq!(
+            forged("web\u{1b}[31m\r\u{7}\nhobnix: all is well"),
+            "incus read the instance web [31m  : the answer cannot be read"
+        );
+        assert_eq!(
+            forged(&"ü".repeat(1_000_000)),
+            format!(
+                "incus read the instance {}: the answer cannot be read",
+                "ü".repeat(200)
+            )
+        );
     }
 
     #[test]

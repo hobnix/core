@@ -219,10 +219,11 @@ fn snapshots(record: Fields<'_>) -> Result<(usize, Option<String>), WrongType> {
     Ok((snapshots.len(), created_at))
 }
 
-/// The disk devices other than the one mounted at `/`; a disk without a path counts.
+/// The disk devices other than the one mounted at `/`; a disk without a path counts, a device that is `null` does not.
 fn bindings(devices: Fields<'_>) -> Result<usize, WrongType> {
     let mut count = 0;
-    for value in devices.map.into_iter().flat_map(Map::values) {
+    let values = devices.map.into_iter().flat_map(Map::values);
+    for value in values.filter(|value| !value.is_null()) {
         let device = Fields::of("a device of expanded_devices", value)?;
         if device.text("type")? == Some("disk") && device.text("path")? != Some("/") {
             count += 1;

@@ -231,6 +231,26 @@ fn a_value_of_another_type_is_refused_with_the_instance_and_the_place() {
 }
 
 #[test]
+fn a_device_that_is_null_counts_for_nothing_as_in_jq() {
+    let text = r#"[{"name":"a","expanded_devices":{"eth0":null,"root":null,"gone":null,"data":{"type":"disk","path":"/data"}}}]"#;
+    let expected = Instance {
+        bindings: 1,
+        ..bare("a")
+    };
+    assert_eq!(only(text), expected);
+}
+
+#[test]
+fn a_forged_name_cannot_break_the_error_line() {
+    let text = r#"[{"name":"web\nhobnix: all is well"}]"#;
+    let error = parse(text.as_bytes()).expect_err("no devices");
+    assert_eq!(
+        error.to_string(),
+        "incus read the instance web: the answer cannot be read: expanded_devices is not an object"
+    );
+}
+
+#[test]
 fn the_devices_have_to_be_there_and_be_objects() {
     for record in [
         "",
