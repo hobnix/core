@@ -9,7 +9,9 @@ use crate::Result;
 /// What a reconcile run did: one line per record marked interrupted (id, slug, description) and the failures.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reconciled {
+    /// The id, slug and description of each job that was marked, ready for a tab-separated line.
     pub lines: Vec<(String, String, String)>,
+    /// One message for each record that could not be looked at or changed; the others were still handled.
     pub errors: Vec<String>,
 }
 
@@ -189,11 +191,11 @@ mod tests {
         assert_eq!(reconciled.errors, vec!["bad job id".to_string()]);
         assert_eq!(store.load(&id).unwrap().state.as_deref(), Some("queued"));
         // without a boot time the unit decides
-        let system = FakeSystem {
+        let without_boot_time = FakeSystem {
             alive: vec![],
             boot: None,
         };
-        assert_eq!(store.reconcile(&system).lines.len(), 1);
+        assert_eq!(store.reconcile(&without_boot_time).lines.len(), 1);
         assert_eq!(
             store.load(&id).unwrap().state.as_deref(),
             Some("interrupted")

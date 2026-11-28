@@ -1,12 +1,13 @@
 //! How long records are kept.
 
-use super::store::{Store, record_id};
+use super::store::{Store, record_id, remove_leftover};
 use super::timestamp::{now_epoch_seconds, seconds_between};
 use std::fs;
 use std::time::UNIX_EPOCH;
 
 /// Records beyond the newest `KEEP_COUNT` are removed when they are also older than `KEEP_DAYS`.
 pub const KEEP_COUNT: usize = 200;
+/// The age in days (since the last change) up to which a record stays, however many newer ones there are.
 pub const KEEP_DAYS: f64 = 30.0;
 
 impl Store {
@@ -57,7 +58,7 @@ impl Store {
             );
         }
         for victim in victims {
-            let _ = fs::remove_file(self.dir.join(victim));
+            remove_leftover(&self.dir.join(victim));
         }
     }
 }

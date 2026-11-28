@@ -12,11 +12,15 @@ pub const EXIT_MISSING: u8 = 2;
 /// What went wrong, in terms the caller can act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    /// The request is not carried out as asked: bad input, not allowed, or not in the present state. The text says why.
     Refused(String),
+    /// Something the request needs is not there, such as a database or an environment variable. It has an exit code of its own.
     Missing(String),
+    /// The work did not succeed: a file, a program, the database or a record let it down.
     Failed(String),
 }
 
+/// What a function of this library returns: its value, or the [`Error`] to show.
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {

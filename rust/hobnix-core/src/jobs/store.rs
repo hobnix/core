@@ -37,15 +37,25 @@ fn replace_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Resu
     fs::rename(temporary, path)
 }
 
+/// Removes a file the job store no longer needs.
+pub(super) fn remove_leftover(path: &Path) {
+    if fs::remove_file(path).is_err() {
+        // Nothing to do, and no caller that could: its own work is done or has failed for another reason. Most often the file was
+        // never there. One that stays is clutter; while its record exists, `retention` tries it again when it removes the record.
+    }
+}
+
 /// The directory of records and its rate limit.
 #[derive(Debug)]
 pub struct Store {
+    /// Where the record files are.
     pub dir: PathBuf,
     /// Seconds between two step (or progress) writes of one job (`HS_JOB_RATE`, default 1).
     pub rate: f64,
 }
 
 impl Store {
+    /// A store of the records in `dir`, with a rate limit of one second. Nothing is read or made yet.
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Store {
             dir: dir.into(),
@@ -88,6 +98,11 @@ impl Store {
         )
     }
 
+    /// Read one record. No lock is taken: a writer replaces the file in one step.
+    ///
+    /// # Errors
+    /// `Failed` for a bad job id, a record that cannot be read (also: no such record), and a file that is not JSON, not an object, or
+    /// has a field of the wrong type.
     pub fn load(&self, id: &str) -> Result<Record> {
         let path = self.path_of(id)?;
         let bytes = fs::read(&path)
@@ -109,7 +124,7 @@ impl Store {
         temporary.push(format!(".{}.tmp", std::process::id()));
         let temporary = PathBuf::from(temporary);
         replace_file(&path, &temporary, record).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
+            remove_leftover(&temporary);
             failed(format!("cannot write record: {}", strerror(&error)))
         })
     }

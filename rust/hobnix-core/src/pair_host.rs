@@ -6,12 +6,17 @@ use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// The [`Host`] of a real server: every effect is a script run with bash.
 #[derive(Debug)]
 pub struct SystemHost {
     scripts: String,
 }
 
 impl SystemHost {
+    /// The host of this server, with the scripts named by `HS_SCRIPTS`.
+    ///
+    /// # Errors
+    /// `Missing` when `HS_SCRIPTS` is not set or empty.
     pub fn from_env() -> Result<SystemHost> {
         let scripts = std::env::var("HS_SCRIPTS")
             .ok()
@@ -107,7 +112,7 @@ impl Host for SystemHost {
     }
 
     fn event(&self, kind: &str, subject: &str, level: &str, payload: &Value) {
-        let _ = Command::new("bash")
+        let emitted = Command::new("bash")
             .args([
                 "-c",
                 r#". "$1/lib/event.sh"; shift; event_emit "$@""#,
@@ -125,6 +130,10 @@ impl Host for SystemHost {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+        if !emitted.is_ok_and(|status| status.success()) {
+            // The event log is a side record: what it reports has happened, and failing to report it must neither undo nor refuse a
+            // pairing. `Host::event` has no way to hand the error on, and this library writes no output.
+        }
     }
 }
 

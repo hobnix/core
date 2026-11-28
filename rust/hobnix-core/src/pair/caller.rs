@@ -5,6 +5,10 @@ use crate::{Error, Result};
 use serde_json::{Value, json};
 
 /// The claim request body for a typed code (`normalize` it first).
+///
+/// # Errors
+/// `Refused` when `name` is not a valid server name or `hostkey` is not an SSH public key. `Failed` when the keys of the code cannot
+/// be derived.
 pub fn claim_request(norm: &str, name: &str, hostkey: &str) -> Result<String> {
     if !valid_name(name) {
         return Err(Error::Refused(
@@ -18,7 +22,9 @@ pub fn claim_request(norm: &str, name: &str, hostkey: &str) -> Result<String> {
 }
 
 /// Open the answer of a claim; `Ok(None)` for a box that does not open (wrong code, fake server, changed request) or holds something else.
-/// Fails when the keys of the code cannot be derived.
+///
+/// # Errors
+/// `Failed` when the keys of the code cannot be derived.
 pub fn open_claim(norm: &str, request: &[u8], answer: &Value) -> Result<Option<Value>> {
     let keys = derive(norm)?;
     Ok(open_answer(&keys, request, answer).and_then(|plain| inner_value(&plain)))
@@ -32,6 +38,9 @@ fn inner_value(plain: &[u8]) -> Option<Value> {
 }
 
 /// The push body for a typed receive code: the inner JSON in a box, the id as associated data.
+///
+/// # Errors
+/// `Failed` when the keys of the code cannot be derived, `rng` gives no nonce or the box cannot be sealed.
 pub fn push_body(norm: &str, inner: &Inner, rng: &mut dyn Random) -> Result<String> {
     let keys = derive(norm)?;
     let mut body = seal_answer(
