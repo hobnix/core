@@ -21,7 +21,7 @@ impl SystemHost {
         let scripts = std::env::var("HS_SCRIPTS")
             .ok()
             .filter(|v| !v.is_empty())
-            .ok_or_else(|| Error::Missing("HS_SCRIPTS is not set (run it through hs)".into()))?;
+            .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))?;
         Ok(SystemHost { scripts })
     }
 

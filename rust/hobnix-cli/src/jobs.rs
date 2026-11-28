@@ -41,7 +41,7 @@ const CANCEL_OPTIONS: &[&str] = &["--by", "--safe"];
 fn write_out(bytes: &[u8]) -> Result<()> {
     std::io::stdout()
         .write_all(bytes)
-        .map_err(|e| Error::Failed(e.to_string()))
+        .map_err(|e| Error::failed(e.to_string()).because(e))
 }
 
 fn open_store() -> Result<Store> {
@@ -56,7 +56,7 @@ fn open_store() -> Result<Store> {
     store.rate = raw
         .trim()
         .parse()
-        .map_err(|_| Error::Failed(format!("invalid HS_JOB_RATE: {raw}")))?;
+        .map_err(|_| Error::failed(format!("invalid HS_JOB_RATE: {raw}")))?;
     Ok(store)
 }
 

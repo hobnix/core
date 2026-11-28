@@ -3,7 +3,7 @@
 use crate::Error;
 
 pub(super) fn failed(message: impl Into<String>) -> Error {
-    Error::Failed(message.into())
+    Error::failed(message)
 }
 
 /// The OS text of an I/O error without Rust's " (os error N)" (what Python calls strerror).

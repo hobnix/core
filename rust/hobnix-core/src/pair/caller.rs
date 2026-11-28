@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 /// be derived.
 pub fn claim_request(norm: &str, name: &str, hostkey: &str) -> Result<String> {
     if !valid_name(name) {
-        return Err(Error::Refused(
-            "the server name of this machine is not valid".into(),
+        return Err(Error::refused(
+            "the server name of this machine is not valid",
         ));
     }
     if fingerprint(hostkey).is_none() {
-        return Err(Error::Refused("no SSH host key of this machine".into()));
+        return Err(Error::refused("no SSH host key of this machine"));
     }
     Ok(json!({"v": 1, "id": derive(norm)?.id, "name": name, "hostkey": hostkey}).to_string())
 }
@@ -50,7 +50,7 @@ pub fn push_body(norm: &str, inner: &Inner, rng: &mut dyn Random) -> Result<Stri
         inner.to_json().to_string().as_bytes(),
     )?;
     body.as_object_mut()
-        .ok_or_else(|| Error::Failed("cannot seal".into()))?
+        .ok_or_else(|| Error::failed("cannot seal"))?
         .insert("id".into(), Value::String(keys.id));
     Ok(body.to_string())
 }

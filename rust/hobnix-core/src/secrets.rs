@@ -112,7 +112,7 @@ impl Paths {
     pub fn from_env() -> Result<Paths> {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let scripts = var("HS_SCRIPTS")
-            .ok_or_else(|| Error::Missing("HS_SCRIPTS is not set (run it through hs)".into()))?;
+            .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))?;
         Ok(Paths {
             vault: var("HS_VAULT").unwrap_or_else(|| format!("{scripts}/vault.sh")),
             secrets: var("HS_SECRETS").unwrap_or_else(|| format!("{scripts}/secrets.sh")),
@@ -206,7 +206,7 @@ impl Host for SystemHost {
     }
 
     fn start_job(&self, job_lib: &str, job: &JobSpec) -> Result<String> {
-        let failed = || Error::Failed("the job could not be started".into());
+        let failed = || Error::failed("the job could not be started");
         let o = self
             .command("bash")
             .arg("-c")
@@ -252,7 +252,7 @@ fn require_open_vault(action: &Action, paths: &Paths, host: &dyn Host) -> Result
         }
         VaultState::Absent => "There is no vault on this server (hs vault init).",
     };
-    Err(Error::Refused(refusal.into()))
+    Err(Error::refused(refusal))
 }
 
 fn header_backup_plan(vault: &str) -> Plan {
@@ -377,7 +377,7 @@ pub fn start(
 ) -> Result<String> {
     let p = plan(action, paths, host)?;
     if matches!(action, Action::Close) && confirm != Some("close") {
-        return Err(Error::Refused("type the word to confirm: close".into()));
+        return Err(Error::refused("type the word to confirm: close"));
     }
     host.start_job(&paths.job_lib, &p.job)
 }
@@ -389,7 +389,7 @@ mod tests {
 
     struct FakeHost {
         usage: String,
-        job: Result<String>,
+        is_job_failing: bool,
         calls: RefCell<Vec<String>>,
         jobs: RefCell<Vec<JobSpec>>,
     }
@@ -402,7 +402,7 @@ mod tests {
                 } else {
                     format!("state\t{state}\n")
                 },
-                job: Ok("hs-job-1".into()),
+                is_job_failing: false,
                 calls: RefCell::new(Vec::new()),
                 jobs: RefCell::new(Vec::new()),
             }
@@ -416,8 +416,19 @@ mod tests {
         }
         fn start_job(&self, _job_lib: &str, job: &JobSpec) -> Result<String> {
             self.jobs.borrow_mut().push(job.clone());
-            self.job.clone()
+            if self.is_job_failing {
+                Err(Error::failed("the job could not be started"))
+            } else {
+                Ok("hs-job-1".into())
+            }
         }
+    }
+
+    fn assert_refused(error: &Error, text: &str) {
+        assert!(
+            matches!(error, Error::Refused(reason) if reason.message() == text),
+            "{error:?}"
+        );
     }
 
     fn paths() -> Paths {
@@ -612,15 +623,10 @@ mod tests {
     fn refuses_when_the_vault_is_closed() {
         let h = FakeHost::new("closed");
         let refused = |a: &Action| plan(a, &paths(), &h).unwrap_err();
-        let unlock = Error::Refused(
-            "The vault is closed: unlock it first (the unlock page, or hs unlock).".into(),
-        );
-        assert_eq!(refused(&Action::HeaderBackup), unlock);
-        assert_eq!(refused(&Action::Move(vec![])), unlock);
-        assert_eq!(
-            refused(&Action::Close),
-            Error::Refused("The vault is closed already.".into())
-        );
+        let unlock = "The vault is closed: unlock it first (the unlock page, or hs unlock).";
+        assert_refused(&refused(&Action::HeaderBackup), unlock);
+        assert_refused(&refused(&Action::Move(vec![])), unlock);
+        assert_refused(&refused(&Action::Close), "The vault is closed already.");
         assert!(plan(&Action::SecretsFix, &paths(), &h).is_ok());
         assert_eq!(h.calls.borrow().len(), 3);
     }
@@ -635,9 +641,9 @@ mod tests {
     #[test]
     fn refuses_without_a_vault() {
         let h = FakeHost::new("");
-        assert_eq!(
-            plan(&Action::Close, &paths(), &h).unwrap_err(),
-            Error::Refused("There is no vault on this server (hs vault init).".into())
+        assert_refused(
+            &plan(&Action::Close, &paths(), &h).unwrap_err(),
+            "There is no vault on this server (hs vault init).",
         );
     }
 
@@ -645,9 +651,9 @@ mod tests {
     fn close_needs_the_typed_word() {
         let h = FakeHost::new("open");
         for c in [None, Some("nope")] {
-            assert_eq!(
-                start(&Action::Close, c, &paths(), &h).unwrap_err(),
-                Error::Refused("type the word to confirm: close".into())
+            assert_refused(
+                &start(&Action::Close, c, &paths(), &h).unwrap_err(),
+                "type the word to confirm: close",
             );
         }
         assert!(h.jobs.borrow().is_empty());
@@ -663,19 +669,20 @@ mod tests {
     #[test]
     fn state_comes_before_the_typed_word() {
         let h = FakeHost::new("closed");
-        assert_eq!(
-            start(&Action::Close, None, &paths(), &h).unwrap_err(),
-            Error::Refused("The vault is closed already.".into())
+        assert_refused(
+            &start(&Action::Close, None, &paths(), &h).unwrap_err(),
+            "The vault is closed already.",
         );
     }
 
     #[test]
     fn a_job_error_is_failed() {
         let mut h = FakeHost::new("open");
-        h.job = Err(Error::Failed("the job could not be started".into()));
-        assert_eq!(
-            start(&Action::HeaderBackup, None, &paths(), &h).unwrap_err(),
-            Error::Failed("the job could not be started".into())
+        h.is_job_failing = true;
+        let error = start(&Action::HeaderBackup, None, &paths(), &h).unwrap_err();
+        assert!(
+            matches!(&error, Error::Failed(reason) if reason.message() == "the job could not be started"),
+            "{error:?}"
         );
     }
 }
