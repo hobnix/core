@@ -141,7 +141,7 @@ impl<'a> Store<'a> {
     fn lock(&self) -> Result<File> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)
-                .map_err(|_| Error::failed("cannot make the code folder"))?;
+                .map_err(|error| Error::failed("cannot make the code folder").because(error))?;
         }
         let lock_path = self.path.with_extension("lock");
         let f = OpenOptions::new()
@@ -149,9 +149,9 @@ impl<'a> Store<'a> {
             .truncate(false)
             .write(true)
             .open(lock_path)
-            .map_err(|_| Error::failed("cannot open the code store lock"))?;
+            .map_err(|error| Error::failed("cannot open the code store lock").because(error))?;
         f.lock()
-            .map_err(|_| Error::failed("cannot lock the code store"))?;
+            .map_err(|error| Error::failed("cannot lock the code store").because(error))?;
         Ok(f)
     }
 
@@ -171,12 +171,12 @@ impl<'a> Store<'a> {
             use std::os::unix::fs::OpenOptionsExt;
             o.mode(0o600);
         }
-        let text =
-            serde_json::to_string(st).map_err(|_| Error::failed("cannot write the code store"))?;
+        let text = serde_json::to_string(st)
+            .map_err(|error| Error::failed("cannot write the code store").because(error))?;
         o.open(&tmp)
             .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()))
             .and_then(|()| std::fs::rename(&tmp, &self.path))
-            .map_err(|_| Error::failed("cannot write the code store"))
+            .map_err(|error| Error::failed("cannot write the code store").because(error))
     }
 
     /// Lock, read, drop what ran out, run `f`, write. One writer at a time, shared by HTTP and SSH.

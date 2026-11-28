@@ -26,12 +26,33 @@ impl std::fmt::Debug for Keys {
     }
 }
 
+/// What HKDF or the cipher said: without their `std` feature their errors are not [`std::error::Error`]. Both are unit structs, so a
+/// cause of this type can hold neither the code, nor a key, nor a text to be sealed.
+#[derive(Debug)]
+enum KeyError {
+    Derive(hkdf::InvalidLength),
+    Seal(chacha20poly1305::aead::Error),
+}
+
+impl std::fmt::Display for KeyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            KeyError::Derive(error) => std::fmt::Display::fmt(error, f),
+            KeyError::Seal(error) => std::fmt::Display::fmt(error, f),
+        }
+    }
+}
+
+impl std::error::Error for KeyError {}
+
 /// 32 bytes of HKDF-SHA256 over the code. HKDF refuses only an output above 8160 bytes.
 fn expand(norm: &str, info: &str) -> Result<[u8; 32]> {
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::new(None, norm.as_bytes())
         .expand(info.as_bytes(), &mut out)
-        .map_err(|_| Error::failed("cannot derive the keys of the code"))?;
+        .map_err(|error| {
+            Error::failed("cannot derive the keys of the code").because(KeyError::Derive(error))
+        })?;
     Ok(out)
 }
 
@@ -63,7 +84,7 @@ impl Keys {
 pub fn seal(keys: &Keys, nonce: &[u8; 12], aad: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
     ChaCha20Poly1305::new(Key::from_slice(&keys.key))
         .encrypt(Nonce::from_slice(nonce), Payload { msg: plain, aad })
-        .map_err(|_| Error::failed("cannot seal"))
+        .map_err(|error| Error::failed("cannot seal").because(KeyError::Seal(error)))
 }
 
 /// Open a box of [`seal`]: None when the nonce is not 12 bytes, or the box was not made with this key, nonce and `aad`, or was changed.

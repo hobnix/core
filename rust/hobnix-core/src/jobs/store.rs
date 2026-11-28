@@ -146,12 +146,13 @@ impl Store {
             failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
         })?;
         let not_json = || failed(format!("record {id} is not valid JSON"));
-        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| not_json())?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|error| not_json().because(error))?;
         if !value.is_object() {
             return Err(failed(format!("record {id} is not an object")));
         }
         // mirrored difference: a field of the wrong type is "not valid JSON" here; Python carries it along
-        serde_json::from_value(value).map_err(|_| not_json())
+        serde_json::from_value(value).map_err(|error| not_json().because(error))
     }
 
     /// Write one record, see `replace_file`.

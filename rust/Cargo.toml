@@ -84,6 +84,7 @@ let_underscore_must_use = "warn"
 renamed_function_params = "warn"
 shadow_unrelated = "warn"
 wildcard_enum_match_arm = "warn"
+map_err_ignore = "warn"
 
 # A wrapping integer is a bug in release too (debug builds check anyway). panic stays "unwind": the SDK's command runner catches a panicking handler (the service runner does not).
 [profile.release]

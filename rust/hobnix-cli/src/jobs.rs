@@ -57,7 +57,7 @@ fn open_store() -> Result<Store> {
     store.rate = raw
         .trim()
         .parse()
-        .map_err(|_| Error::failed(format!("invalid HS_JOB_RATE: {raw}")))?;
+        .map_err(|error| Error::failed(format!("invalid HS_JOB_RATE: {raw}")).because(error))?;
     Ok(store)
 }
 

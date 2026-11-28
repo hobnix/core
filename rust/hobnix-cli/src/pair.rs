@@ -16,8 +16,7 @@ fn stdin_bytes() -> Result<Vec<u8>> {
         .lock()
         .take(LIMIT + 1)
         .read_to_end(&mut b)
-        // the cause is not kept yet: attaching it leaves the line as it is and comes with map_err_ignore (#1446)
-        .map_err(|_| Error::failed("cannot read standard input"))?;
+        .map_err(|error| Error::failed("cannot read standard input").because(error))?;
     if b.len() as u64 > LIMIT {
         return Err(Error::refused("the input is too long"));
     }
@@ -26,9 +25,10 @@ fn stdin_bytes() -> Result<Vec<u8>> {
 
 /// Standard input as `key<TAB>value` lines (a code or a password never travels in an argument).
 fn stdin_fields() -> Result<Value> {
-    // the error of from_utf8 holds the whole input, which may be a code or a password: it must not travel on
-    let text = String::from_utf8(stdin_bytes()?)
-        .map_err(|_| Error::refused("standard input is not text"))?;
+    // the error of from_utf8 holds the whole input, which may be a code or a password: only the position in it travels on
+    let text = String::from_utf8(stdin_bytes()?).map_err(|error| {
+        Error::refused("standard input is not text").because(error.utf8_error())
+    })?;
     let mut m = serde_json::Map::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let (k, v) = line
@@ -145,7 +145,7 @@ fn make(words: &[String], config: &Config) -> Result<()> {
         // the line says what is wanted; the parser has nothing to add to it
         minutes
             .parse()
-            .map_err(|_| Error::refused("minutes is a number"))?
+            .map_err(|error| Error::refused("minutes is a number").because(error))?
     };
     let clock = SystemClock;
     let made = store(config, &clock).make(kind, share, server, minutes, &mut OsRandom)?;
