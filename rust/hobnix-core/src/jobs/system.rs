@@ -22,3 +22,35 @@ impl System for Host {
         uptime.is_finite().then(|| now_epoch_seconds() - uptime)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::SystemErrorKind;
+    use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+
+    fn host(uptime: Result<f64, SystemErrorKind>) -> Host {
+        Host::with(
+            Box::new(FakeSystemd {
+                active: vec!["hs-job-live"],
+            }),
+            Box::new(FakeKernel { uptime }),
+            Box::new(FakeScripts::default()),
+        )
+    }
+
+    #[test]
+    fn a_unit_is_alive_when_systemd_says_so() {
+        assert!(host(Ok(1.0)).unit_alive("hs-job-live"));
+        assert!(!host(Ok(1.0)).unit_alive("hs-job-gone"));
+    }
+
+    #[test]
+    fn the_boot_time_is_now_less_the_uptime_or_unknown() {
+        let before = now_epoch_seconds();
+        let boot = host(Ok(100.0)).boot_time().expect("known");
+        assert!(boot >= before - 100.0 && boot <= now_epoch_seconds() - 100.0);
+        assert_eq!(host(Ok(f64::NAN)).boot_time(), None);
+        assert_eq!(host(Err(SystemErrorKind::Unparsable)).boot_time(), None);
+    }
+}

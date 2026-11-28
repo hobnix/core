@@ -37,7 +37,7 @@ mkserver() {   # mkserver <dir> <name>
 "$WORK/rec.sh" "$d/rec.log" "\$@"
 if [ -e "$d/mu-fail" ]; then case "\$1" in --add|--password) exit 1 ;; esac; fi
 case "\$1" in
-  --list) awk '{ print \$1 "\tx" }' "$d/users" ;;
+  --list) awk '{ print \$1 "\tx" }' "$d/users"; printf 'other\tJürgen Müller\n' ;;   # a full name with umlauts passes through
   --add) echo "\$2" >> "$d/users"; cat > "$d/last-pw" ;;
   --password) cat > "$d/last-pw" ;;
   --delete) grep -vx "\$2" "$d/users" > "$d/users.new"; mv "$d/users.new" "$d/users" ;;

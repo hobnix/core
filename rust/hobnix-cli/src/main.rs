@@ -20,7 +20,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         }
         Some("event-emit") => events::run(rest),
         Some("job-record") => jobs::run(rest, config),
-        Some("secrets") => secrets::run(rest),
+        Some("secrets") => secrets::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),

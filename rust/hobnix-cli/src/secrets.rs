@@ -1,7 +1,8 @@
 //! `hobnix secrets plan|start ...`: reads the words, calls hobnix-core and writes the lines vault-change.sh wrote.
 
 use crate::output;
-use hobnix_core::secrets::{self, Action, Paths, Plan, SecretName, SystemHost};
+use hobnix_core::secrets::{self, Action, Paths, Plan, SecretName};
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 
 const USAGE: &str =
@@ -83,7 +84,7 @@ fn parse(args: &[String]) -> std::result::Result<(Action, Option<String>), Strin
 }
 
 /// `args` = everything after `secrets`. Returns the exit code.
-pub(crate) fn run(args: &[String]) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let verb = args.first().map_or("", String::as_str);
     if verb != "plan" && verb != "start" {
         return Ok(output::exit_with(output::error_line(USAGE), EXIT_REFUSED));
@@ -95,8 +96,8 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
             return Ok(EXIT_REFUSED);
         }
     };
-    let paths = Paths::from_env()?;
-    let host = SystemHost::from_env();
+    let paths = Paths::from_config(config)?;
+    let host = Host::from_config(config);
     let answer = if verb == "plan" {
         secrets::plan(&action, &paths, &host).map(|p| plan_lines(&p))
     } else {

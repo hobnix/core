@@ -5,15 +5,19 @@
 //!
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`socket`]: the datagram to the web server.
 //!
 //! Every program is started by one runner (SA6, module `process`).
 
 mod config;
 mod error;
+#[cfg(test)]
+pub(crate) mod fake;
 mod kernel;
 mod process;
 mod program;
+mod scripts;
 mod shlex;
 pub mod socket;
 mod systemd;
@@ -22,6 +26,7 @@ pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
+pub use scripts::{JobSpec, Scripts};
 pub use systemd::Systemd;
 
 /// The machine as the core sees it: one adapter per system.
@@ -29,6 +34,7 @@ pub use systemd::Systemd;
 pub struct Host {
     systemd: Box<dyn Systemd>,
     kernel: Box<dyn Kernel>,
+    scripts: Box<dyn Scripts>,
 }
 
 impl Host {
@@ -37,6 +43,7 @@ impl Host {
         Host {
             systemd: Box::new(systemd::SystemctlTool::new(config)),
             kernel: Box::new(kernel::ProcKernel::new(config)),
+            scripts: Box::new(scripts::BashScripts::new(config)),
         }
     }
 
@@ -48,5 +55,24 @@ impl Host {
     /// The kernel.
     pub fn kernel(&self) -> &dyn Kernel {
         self.kernel.as_ref()
+    }
+
+    /// The bash scripts.
+    pub fn scripts(&self) -> &dyn Scripts {
+        self.scripts.as_ref()
+    }
+
+    /// A bundle of other adapters, such as those of [`fake`].
+    #[cfg(test)]
+    pub(crate) fn with(
+        systemd: Box<dyn Systemd>,
+        kernel: Box<dyn Kernel>,
+        scripts: Box<dyn Scripts>,
+    ) -> Host {
+        Host {
+            systemd,
+            kernel,
+            scripts,
+        }
     }
 }

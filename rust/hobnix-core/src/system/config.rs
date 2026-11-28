@@ -3,6 +3,7 @@
 use super::program::Program;
 use super::shlex::shlex_split;
 use crate::log::Level;
+use crate::{Error, Result};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -68,6 +69,42 @@ impl Config {
         self.variable("HS_REMOTE_CODES")
             .filter(|value| !value.is_empty())
             .map_or_else(|| PathBuf::from(DEFAULT_REMOTE_CODES), PathBuf::from)
+    }
+
+    /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
+    ///
+    /// # Errors
+    /// `Missing` when `HS_SCRIPTS` is not set or empty.
+    pub fn require_scripts(&self) -> Result<()> {
+        self.scripts_folder()
+            .map(|_| ())
+            .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))
+    }
+
+    pub(crate) fn scripts_folder(&self) -> Option<&str> {
+        self.filled("HS_SCRIPTS")
+    }
+
+    /// The vault script: `HS_VAULT`, else vault.sh of the scripts folder.
+    pub(crate) fn vault_script(&self) -> Option<String> {
+        self.script("HS_VAULT", "vault.sh")
+    }
+
+    /// The script that looks after the files with secrets: `HS_SECRETS`, else secrets.sh of the scripts folder.
+    pub(crate) fn secrets_script(&self) -> Option<String> {
+        self.script("HS_SECRETS", "secrets.sh")
+    }
+
+    /// The script of the remote shares: `HS_REMOTE`, else remote.sh of the scripts folder.
+    pub(crate) fn remote_script(&self) -> Option<String> {
+        self.script("HS_REMOTE", "remote.sh")
+    }
+
+    fn script(&self, setting: &str, file: &str) -> Option<String> {
+        self.filled(setting).map(str::to_string).or_else(|| {
+            self.scripts_folder()
+                .map(|folder| format!("{folder}/{file}"))
+        })
     }
 
     /// The `PATH` that programs are looked up in and get.
@@ -164,6 +201,24 @@ mod tests {
                 config(&[("HS_SYSTEMCTL", bad)]).systemctl().is_none(),
                 "{bad}"
             );
+        }
+    }
+
+    #[test]
+    fn the_scripts_are_in_their_folder_unless_another_one_is_named() {
+        let folder = config(&[
+            ("HS_SCRIPTS", "/s"),
+            ("HS_VAULT", "/v.sh"),
+            ("HS_REMOTE", ""),
+        ]);
+        assert!(folder.require_scripts().is_ok());
+        assert_eq!(folder.vault_script().as_deref(), Some("/v.sh"));
+        assert_eq!(folder.secrets_script().as_deref(), Some("/s/secrets.sh"));
+        assert_eq!(folder.remote_script().as_deref(), Some("/s/remote.sh"));
+        for unset in [config(&[]), config(&[("HS_SCRIPTS", "")])] {
+            let error = unset.require_scripts().expect_err("no folder");
+            assert!(matches!(error, Error::Missing(_)), "{error:?}");
+            assert_eq!(error.message(), "HS_SCRIPTS is not set (run it through hs)");
         }
     }
 

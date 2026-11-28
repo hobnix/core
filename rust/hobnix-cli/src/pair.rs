@@ -3,8 +3,7 @@
 
 use crate::output;
 use hobnix_core::pair::{self, Clock, DEFAULT_MINUTES, Inner, Kind, OsRandom, Store, SystemClock};
-use hobnix_core::pair_host::SystemHost;
-use hobnix_core::system::Config;
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::Value;
 use std::io::Read;
@@ -72,7 +71,8 @@ fn door(args: &[String], config: &Config, accept: bool) -> Result<u8> {
     let body = stdin_bytes()?;
     let clock = SystemClock;
     let st = store(config, &clock);
-    let host = SystemHost::from_env()?;
+    config.require_scripts()?;
+    let host = Host::from_config(config);
     let reply = if accept {
         pair::accept(&st, &host, &body, &src)
     } else {
