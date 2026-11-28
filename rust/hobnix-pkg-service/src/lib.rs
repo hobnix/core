@@ -44,14 +44,21 @@ use crate::output::{AbandonOnDrop, Output};
 
 /// What a service does; every method has a default, so implement only what you need.
 pub trait Service {
-    /// Called once after `init`, before `ready`. An `Err` ends the process with status 1 (the core marks the start failed); the error
-    /// and its causes go to stderr. What is written through `ctx` here is sent after `ready` (see "Before `ready`" in the crate text).
+    /// Called once after `init`, before `ready`. What is written through `ctx` here is sent after `ready` (see "Before `ready`" in
+    /// the crate text).
+    ///
+    /// # Errors
+    /// Return one when the service cannot run: the process ends with status 1 (the core marks the start failed), and the error and its
+    /// causes go to stderr. The default never fails.
     fn start(&mut self, _init: &Init, _ctx: &dyn Ctx) -> Result<(), Error> {
         Ok(())
     }
-    /// Handle one event. `Ok` sends the `ack`. `Err` logs the error with its causes, sends no ack and keeps going: the event comes again
-    /// after a restart, and the core stops delivering when 100 events are unacknowledged, so a service that cannot handle events should
-    /// report `Health::degraded` from [`Service::tick`].
+    /// Handle one event. `Ok` sends the `ack`.
+    ///
+    /// # Errors
+    /// Return one when the event could not be handled: the runner logs the error with its causes, sends no ack and keeps going. The
+    /// event comes again after a restart, and the core stops delivering when 100 events are unacknowledged, so a service that cannot
+    /// handle events should report `Health::degraded` from [`Service::tick`]. The default never fails.
     fn on_event(&mut self, _event: &EventRow, _ctx: &dyn Ctx) -> Result<(), Error> {
         Ok(())
     }
@@ -74,7 +81,12 @@ fn to_io(e: ProtocolError) -> io::Error {
     match e {
         ProtocolError::Io(e) => e,
         ProtocolError::Encode(e) => io::Error::other(e),
-        e => io::Error::new(io::ErrorKind::InvalidInput, e.to_string()),
+        refused @ (ProtocolError::NotJson(_)
+        | ProtocolError::UnsupportedVersion(_)
+        | ProtocolError::MissingType
+        | ProtocolError::Invalid { .. }
+        | ProtocolError::TooLong
+        | _) => io::Error::new(io::ErrorKind::InvalidInput, refused.to_string()),
     }
 }
 
@@ -204,8 +216,11 @@ fn handle(service: &mut impl Service, ev: &EventRow, ctx: &StdioCtx) -> io::Resu
         Ok(()) => ctx.send(&FromService::Ack(Ack::new(ev.id))),
         Err(e) => {
             let text = format!("event {} not handled: {}", ev.id, e.chain());
-            let _ = ctx.log(LogLevel::Error, &text);
-            Ok(())
+            // This line cannot be written only when stdout is gone. The service goes on either way: the next `health` or `ack` line
+            // cannot be written then either, and that ends the run.
+            match ctx.log(LogLevel::Error, &text) {
+                Ok(()) | Err(_) => Ok(()),
+            }
         }
     }
 }
@@ -233,11 +248,11 @@ fn read_init(input: &mut impl BufRead) -> Result<Init, String> {
 
 /// The stderr text of a line that is not JSON or not version 1.
 fn bad_line(e: &ProtocolError) -> String {
-    match e {
-        ProtocolError::UnsupportedVersion(_) => "unsupported protocol version (this SDK speaks 1)",
-        _ => "a line that is not JSON",
+    if matches!(e, ProtocolError::UnsupportedVersion(_)) {
+        "unsupported protocol version (this SDK speaks 1)".into()
+    } else {
+        "a line that is not JSON".into()
     }
-    .into()
 }
 
 /// Reads stdin on its own thread so `tick` keeps its period while no line comes. It ends after the first message that is not an
@@ -291,6 +306,8 @@ fn send_health(out: &Output, h: Health) -> Result<(), ProtocolError> {
 
 /// The one error line on stderr and exit status 1 (the bridge discards a service's stderr today, #1368).
 fn die(reason: &str) -> u8 {
-    let _ = writeln!(io::stderr(), "hobnix-pkg-service: {reason}");
-    1
+    // The status says that the service failed, with or without the line: when stderr cannot be written, no place is left to say why.
+    match writeln!(io::stderr(), "hobnix-pkg-service: {reason}") {
+        Ok(()) | Err(_) => 1,
+    }
 }

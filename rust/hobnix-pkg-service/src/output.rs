@@ -139,14 +139,16 @@ impl Output {
             let mut inner = self.lock();
             match std::mem::replace(&mut inner.state, State::Closed) {
                 State::Holding(held) => held,
-                other => {
-                    inner.state = other;
+                unchanged @ (State::Open | State::Closed) => {
+                    inner.state = unchanged;
                     return;
                 }
             }
         };
-        // a failing stderr leaves no other place to say it
-        let _ = report_unsent(&held, diagnostics);
+        // `diagnostics` is stderr, the last place to say what was not sent: when writing there fails, nothing is left to do
+        match report_unsent(&held, diagnostics) {
+            Ok(()) | Err(_) => {}
+        }
     }
 }
 
@@ -234,12 +236,12 @@ mod tests {
     struct FailsAfter(usize);
 
     impl Write for FailsAfter {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.0 = self
                 .0
                 .checked_sub(1)
                 .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
-            Ok(bytes.len())
+            Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
             Ok(())

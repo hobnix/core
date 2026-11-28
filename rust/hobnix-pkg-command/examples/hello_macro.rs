@@ -4,9 +4,10 @@
 //! cargo run --features macros --example hello_macro -- --commands-tsv
 //! python3 ../../scripts/lib/ext_proto.py call --command greet --arg Ada -- target/debug/examples/hello_macro
 //! ```
+use std::io::Write as _;
 use std::process::ExitCode;
 
-use hobnix_pkg::{Event, LogLevel};
+use hobnix_pkg::{Error, Event, LogLevel};
 use hobnix_pkg_command::{Args, Commands, Ctx, Failure, Success, command, commands};
 use serde_json::json;
 
@@ -25,9 +26,10 @@ struct GreetArgs {
 )]
 fn greet(ctx: &dyn Ctx, GreetArgs { name }: GreetArgs) -> Result<Success, Failure> {
     let name = name.unwrap_or_else(|| "world".to_owned());
-    let _ = ctx.log(LogLevel::Info, "greeting");
+    // a write fails when the core is gone; `?` ends the command then
+    ctx.log(LogLevel::Info, "greeting").map_err(Error::from)?;
     ctx.emit(&Event::new("pkg.hello.greeted", &name))
-        .map_err(|e| Failure::failed(e.to_string()))?;
+        .map_err(Error::from)?;
     let greeting = format!("hello {name}");
     Ok(Success::data(json!({ "greeting": greeting })).with_text(greeting))
 }
@@ -49,10 +51,11 @@ fn count(ctx: &dyn Ctx, CountArgs { n }: CountArgs) -> Result<Success, Failure> 
         return Err(Failure::bad_request("count needs a number from 1 to 10"));
     }
     for i in 1..=n {
-        let _ = ctx.progress(
+        ctx.progress(
             Some(f64::from(i) / f64::from(n)),
             &format!("step {i} of {n}"),
-        );
+        )
+        .map_err(Error::from)?;
     }
     Ok(Success::data(json!({ "counted": n })))
 }
@@ -64,8 +67,10 @@ fn table() -> Commands {
 fn main() -> ExitCode {
     // for the author, never used by the core (it starts the program without arguments): the rows commands.tsv must hold
     if std::env::args().nth(1).as_deref() == Some("--commands-tsv") {
-        let _ = std::io::Write::write_all(&mut std::io::stdout(), table().tsv().as_bytes());
-        return ExitCode::SUCCESS;
+        return match std::io::stdout().write_all(table().tsv().as_bytes()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
     }
     table().run()
 }

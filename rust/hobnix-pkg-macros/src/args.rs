@@ -30,21 +30,26 @@ fn kind_of(ty: &Type) -> (Kind, String) {
     (Kind::Required, tokens(ty))
 }
 
+/// The text of one line of a doc comment (`#[doc = "..."]`); `None` for every other attribute.
+fn doc_line(attribute: &syn::Attribute) -> Option<String> {
+    let Meta::NameValue(pair) = &attribute.meta else {
+        return None;
+    };
+    if !pair.path.is_ident("doc") {
+        return None;
+    }
+    let Expr::Lit(expression) = &pair.value else {
+        return None;
+    };
+    let Lit::Str(text) = &expression.lit else {
+        return None;
+    };
+    Some(text.value().trim().to_owned())
+}
+
 /// The doc comment of a field as one line.
 fn help_of(attrs: &[syn::Attribute]) -> String {
-    let lines: Vec<String> = attrs
-        .iter()
-        .filter_map(|a| match &a.meta {
-            Meta::NameValue(nv) if nv.path.is_ident("doc") => match &nv.value {
-                Expr::Lit(e) => match &e.lit {
-                    Lit::Str(s) => Some(s.value().trim().to_owned()),
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
+    let lines: Vec<String> = attrs.iter().filter_map(doc_line).collect();
     lines
         .join(" ")
         .split_whitespace()
@@ -94,18 +99,18 @@ fn expand_checked(input: TokenStream) -> Result<TokenStream> {
             "Args has no generic parameters",
         ));
     }
-    let fields = match &d.data {
-        Data::Struct(s) => match &s.fields {
-            Fields::Named(n) => n.named.iter().collect::<Vec<_>>(),
-            Fields::Unit => Vec::new(),
-            Fields::Unnamed(u) => {
-                return Err(Error::new_spanned(
-                    u,
-                    "Args needs named fields: the names are the argument names",
-                ));
-            }
-        },
-        _ => return Err(Error::new_spanned(&d.ident, "Args goes on a struct")),
+    let Data::Struct(data) = &d.data else {
+        return Err(Error::new_spanned(&d.ident, "Args goes on a struct"));
+    };
+    let fields = match &data.fields {
+        Fields::Named(n) => n.named.iter().collect::<Vec<_>>(),
+        Fields::Unit => Vec::new(),
+        Fields::Unnamed(u) => {
+            return Err(Error::new_spanned(
+                u,
+                "Args needs named fields: the names are the argument names",
+            ));
+        }
     };
     let p = quote!(::hobnix_pkg_command::__private);
     let (mut specs, mut reads, mut last) = (Vec::new(), Vec::new(), Kind::Required);
@@ -116,7 +121,7 @@ fn expand_checked(input: TokenStream) -> Result<TokenStream> {
         reads.push(read);
     }
     let ident = &d.ident;
-    let body = if matches!(&d.data, Data::Struct(s) if matches!(s.fields, Fields::Unit)) {
+    let body = if matches!(data.fields, Fields::Unit) {
         quote!(Self)
     } else {
         quote!(Self { #(#reads),* })
@@ -145,6 +150,8 @@ mod tests {
         let out = expand(quote! {
             struct A {
                 /// the user
+                #[doc(hidden)]
+                #[other = "not help"]
                 user_name: String,
                 /// minutes
                 ///   watched
@@ -156,6 +163,15 @@ mod tests {
         assert!(out.contains("arg (\"user-name\" , :: hobnix_pkg_command :: __private :: ArgKind :: Required , \"String\" , \"the user\")"), "{out}");
         assert!(out.contains("\"u32\" , \"minutes watched\""), "{out}");
         assert!(out.contains("rest (argv , 2usize , \"titles\")"), "{out}");
+    }
+
+    #[test]
+    fn a_unit_struct_is_built_without_braces() {
+        let out = expand(quote!(
+            struct A;
+        ))
+        .to_string();
+        assert!(out.contains("Result :: Ok (Self)"), "{out}");
     }
 
     #[test]
