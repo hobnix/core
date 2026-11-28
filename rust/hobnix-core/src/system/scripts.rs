@@ -1,0 +1,257 @@
+//! The bash scripts the core still calls while they exist (ADR 0036 SA2). Their answers are lines of text. A script can read and
+//! write secrets, so no error takes in anything a script read or wrote (SA8).
+
+mod environment;
+
+use self::environment::{Caller, Environment};
+use super::config::Config;
+use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::process::{self, Call, Finished, Stderr, Stdin};
+use super::program::Program;
+use crate::{Error, Result, Secret};
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::time::Duration;
+
+const VAULT_USAGE_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// The pairing: remote.sh makes a login or mounts a share.
+const REMOTE_TIME_LIMIT: Duration = Duration::from_mins(10);
+/// `hs_job` returns once the job record is written and `systemd-run` has taken the job.
+const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// The writer of the event log waits up to 30 s for a busy database.
+const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// How much of the answer of a script is kept; a longer one counts as no answer.
+const OUTPUT_LIMIT: usize = 1 << 20;
+
+/// A background job: what `hs_job` gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobSpec {
+    /// The short name that the unit and the record are named after.
+    pub slug: String,
+    /// What the job does, as the job list shows it.
+    pub description: String,
+    /// The command to run, program first. Names only: no secret goes into an argument.
+    pub argv: Vec<String>,
+}
+
+/// The bash scripts.
+pub trait Scripts: fmt::Debug + Send + Sync {
+    /// Read. What `vault.sh usage` prints, whatever its exit status; "" when it cannot run or does not end in time.
+    fn vault_usage(&self) -> String;
+
+    /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
+    /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
+    ///
+    /// # Errors
+    /// `Failed` when the job cannot be started or the start does not end in time. At the time-out the shell that ran `hs_job` is
+    /// stopped with what it started; the job may still have been recorded, or handed to systemd, which then runs it.
+    fn start_job(&self, job: &JobSpec) -> Result<String>;
+
+    /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
+    /// printed. None when it cannot run or does not end in time; then it is stopped with what it started, in the middle of its
+    /// work.
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
+
+    /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
+    /// success also when it wrote nothing.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        level: &str,
+        payload: &str,
+    ) -> std::result::Result<(), SystemError>;
+}
+
+/// The scripts of this installation, run with bash.
+#[derive(Debug)]
+pub(crate) struct BashScripts {
+    bash: Option<Program>,
+    search_path: OsString,
+    /// None when `HS_SCRIPTS` names no folder: then no script runs.
+    folder: Option<String>,
+    vault: Option<String>,
+    remote: Option<String>,
+    vault_environment: Environment,
+    job_environment: Environment,
+    remote_environment: Environment,
+    event_environment: Environment,
+    /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
+    start_job_time_limit: Duration,
+}
+
+/// One run of one script.
+#[derive(Debug)]
+struct Run<'a> {
+    action: &'static str,
+    /// None when the folder of the scripts is not known.
+    script: Option<&'a str>,
+    args: &'a [&'a str],
+    environment: &'a Environment,
+    stdin: Stdin<'a>,
+    stderr: Stderr,
+    time_limit: Option<Duration>,
+}
+
+impl BashScripts {
+    pub(crate) fn new(config: &Config) -> BashScripts {
+        let environment = |lists, caller| Environment::of(config, lists, caller);
+        BashScripts {
+            bash: config.program("bash"),
+            search_path: config.search_path().to_os_string(),
+            folder: config.scripts_folder().map(str::to_string),
+            vault: config.vault_script(),
+            remote: config.remote_script(),
+            vault_environment: environment(environment::VAULT_USAGE, Caller::OrUi),
+            job_environment: environment(environment::START_JOB, Caller::OrUi),
+            remote_environment: environment(environment::REMOTE_SCRIPT, Caller::AsGiven),
+            event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
+            start_job_time_limit: START_JOB_TIME_LIMIT,
+        }
+    }
+
+    /// A file under the folder of the scripts.
+    fn in_folder(&self, file: &str) -> Option<String> {
+        self.folder
+            .as_ref()
+            .map(|folder| format!("{folder}/{file}"))
+    }
+
+    fn run(&self, run: Run<'_>) -> std::result::Result<Finished, SystemError> {
+        let missing = |object| {
+            SystemError::new(
+                SystemName::Scripts,
+                run.action,
+                object,
+                SystemErrorKind::NotFound,
+            )
+        };
+        let script = run.script.ok_or_else(|| missing("HS_SCRIPTS"))?;
+        let bash = self.bash.as_ref().ok_or_else(|| missing("bash"))?;
+        let mut args = vec![script];
+        args.extend_from_slice(run.args);
+        let environment: Vec<(&str, &OsStr)> = run
+            .environment
+            .variables
+            .iter()
+            .map(|(name, value)| (*name, value.as_os_str()))
+            .collect();
+        let call = Call {
+            program: bash,
+            args: &args,
+            search_path: &self.search_path,
+            env: &environment,
+            stdin: run.stdin,
+            stderr: run.stderr,
+            time_limit: run.time_limit,
+            output_limit: OUTPUT_LIMIT,
+        };
+        process::run(&call, SystemName::Scripts, run.action, script)
+    }
+
+    /// The name of the unit of the started job.
+    fn started_unit(&self, job: &JobSpec) -> std::result::Result<String, SystemError> {
+        const ACTION: &str = "start the job";
+        let script = self.in_folder("lib/job-start.sh");
+        let mut args = vec![job.slug.as_str(), job.description.as_str(), "--"];
+        args.extend(job.argv.iter().map(String::as_str));
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &args,
+            environment: &self.job_environment,
+            stdin: Stdin::Terminal,
+            stderr: Stderr::Terminal,
+            time_limit: Some(self.start_job_time_limit),
+        })?;
+        let failure = |kind| SystemError::new(SystemName::Scripts, ACTION, job.slug.as_str(), kind);
+        if finished.code != Some(0) {
+            return Err(failure(SystemErrorKind::Exited(finished.code)));
+        }
+        if finished.is_stdout_cut {
+            return Err(failure(SystemErrorKind::Unparsable));
+        }
+        Ok(String::from_utf8_lossy(&finished.stdout)
+            .trim_end_matches('\n')
+            .to_string())
+    }
+}
+
+/// The text of a whole answer.
+fn whole_text(finished: &Finished) -> Option<String> {
+    (!finished.is_stdout_cut).then(|| String::from_utf8_lossy(&finished.stdout).into_owned())
+}
+
+impl Scripts for BashScripts {
+    fn vault_usage(&self) -> String {
+        let finished = self.run(Run {
+            action: "ask the state of the vault with",
+            script: self.vault.as_deref(),
+            args: &["usage"],
+            environment: &self.vault_environment,
+            stdin: Stdin::Closed,
+            stderr: Stderr::Dropped,
+            time_limit: Some(VAULT_USAGE_TIME_LIMIT),
+        });
+        finished
+            .ok()
+            .and_then(|finished| whole_text(&finished))
+            .unwrap_or_default()
+    }
+
+    fn start_job(&self, job: &JobSpec) -> Result<String> {
+        self.started_unit(job)
+            .map_err(|error| Error::failed("the job could not be started").because(error))
+    }
+
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)> {
+        let finished = self.run(Run {
+            action: "run",
+            script: self.remote.as_deref(),
+            args,
+            environment: &self.remote_environment,
+            stdin: stdin.map_or(Stdin::Closed, Stdin::Secret),
+            stderr: Stderr::Dropped,
+            time_limit: Some(REMOTE_TIME_LIMIT),
+        });
+        // the caller has one answer for every way of not getting one: the other side is told "not possible now"
+        let finished = finished.ok()?;
+        Some((finished.code.unwrap_or(-1), whole_text(&finished)?))
+    }
+
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        level: &str,
+        payload: &str,
+    ) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "write the event";
+        let script = self.in_folder("lib/event-emit.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            // `-`: the event has no text
+            args: &[kind, subject, "-", "--level", level, "--payload", payload],
+            environment: &self.event_environment,
+            stdin: Stdin::Closed,
+            stderr: Stderr::Dropped,
+            time_limit: Some(EMIT_EVENT_TIME_LIMIT),
+        })?;
+        match finished.code {
+            Some(0) => Ok(()),
+            code => Err(SystemError::new(
+                SystemName::Scripts,
+                ACTION,
+                kind,
+                SystemErrorKind::Exited(code),
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -3,7 +3,7 @@
 
 use crate::output;
 use hobnix_core::pair::{self, Clock, DEFAULT_MINUTES, Inner, Kind, OsRandom, Store, SystemClock};
-use hobnix_core::pair_host::SystemHost;
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::Value;
 use std::io::Read;
@@ -47,17 +47,17 @@ fn source(args: &[String]) -> Result<String> {
     }
 }
 
-fn store(clock: &dyn Clock) -> Store<'_> {
-    Store::new(pair::default_store_path(), clock)
+fn store<'a>(config: &Config, clock: &'a dyn Clock) -> Store<'a> {
+    Store::new(config.remote_codes_path(), clock)
 }
 
 /// `hs sys remote codes`: `share  server  expires_in`, one line per open code, `-` for an empty field.
-pub(crate) fn codes(args: &[String]) -> Result<u8> {
+pub(crate) fn codes(args: &[String], config: &Config) -> Result<u8> {
     if !args.is_empty() {
         return Err(Error::refused("hs sys remote codes takes no arguments"));
     }
     let clock = SystemClock;
-    let lines: Vec<String> = store(&clock)
+    let lines: Vec<String> = store(config, &clock)
         .list()?
         .iter()
         .map(|c| format!("{}\t{}\t{}\n", c.share, c.server, c.expires_in))
@@ -66,12 +66,13 @@ pub(crate) fn codes(args: &[String]) -> Result<u8> {
     Ok(EXIT_OK)
 }
 
-fn door(args: &[String], accept: bool) -> Result<u8> {
+fn door(args: &[String], config: &Config, accept: bool) -> Result<u8> {
     let src = source(args)?;
     let body = stdin_bytes()?;
     let clock = SystemClock;
-    let st = store(&clock);
-    let host = SystemHost::from_env()?;
+    let st = store(config, &clock);
+    config.require_scripts()?;
+    let host = Host::from_config(config);
     let reply = if accept {
         pair::accept(&st, &host, &body, &src)
     } else {
@@ -86,13 +87,13 @@ fn door(args: &[String], accept: bool) -> Result<u8> {
 }
 
 /// `hs sys remote claim [--source <ip>]`: the request on stdin, the answer body on stdout; exit 1 and the refusal body for a refusal.
-pub(crate) fn claim(args: &[String]) -> Result<u8> {
-    door(args, false)
+pub(crate) fn claim(args: &[String], config: &Config) -> Result<u8> {
+    door(args, config, false)
 }
 
 /// `hs sys remote accept [--source <ip>]`: the push on stdin (the reverse direction).
-pub(crate) fn accept(args: &[String]) -> Result<u8> {
-    door(args, true)
+pub(crate) fn accept(args: &[String], config: &Config) -> Result<u8> {
+    door(args, config, true)
 }
 
 fn not_a_code() -> Error {
@@ -111,10 +112,10 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 /// `hobnix pair <word>`: make | cancel | check | request | open | push (internal, called by remote.sh).
-pub(crate) fn run(args: &[String]) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args.first().map(String::as_str) {
-        Some("make") => make(args.get(1..).unwrap_or_default()),
-        Some("cancel") => cancel(),
+        Some("make") => make(args.get(1..).unwrap_or_default(), config),
+        Some("cancel") => cancel(config),
         Some("check") => check(),
         Some("request") => request(),
         Some("open") => open(),
@@ -127,7 +128,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
 }
 
 /// `pair make <offer|receive> <share|-> <server|-> <minutes|->`: a new code and how long it is good for.
-fn make(words: &[String]) -> Result<()> {
+fn make(words: &[String], config: &Config) -> Result<()> {
     let [kind, share, server, minutes] = words else {
         return Err(Error::refused(
             "usage: pair make <offer|receive> <share|-> <server|-> <minutes>",
@@ -147,7 +148,7 @@ fn make(words: &[String]) -> Result<()> {
             .map_err(|_| Error::refused("minutes is a number"))?
     };
     let clock = SystemClock;
-    let made = store(&clock).make(kind, share, server, minutes, &mut OsRandom)?;
+    let made = store(config, &clock).make(kind, share, server, minutes, &mut OsRandom)?;
     output::answer(&format!(
         "code\t{}\nexpires_in\t{}\n",
         made.code.expose(),
@@ -155,9 +156,9 @@ fn make(words: &[String]) -> Result<()> {
     ))
 }
 
-fn cancel() -> Result<()> {
+fn cancel(config: &Config) -> Result<()> {
     let clock = SystemClock;
-    let count = store(&clock).cancel_all()?;
+    let count = store(config, &clock).cancel_all()?;
     output::answer(&format!("cancelled\t{count}\n"))
 }
 

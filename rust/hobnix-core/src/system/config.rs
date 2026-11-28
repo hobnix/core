@@ -1,0 +1,241 @@
+//! What the system layer takes from the environment, read once at start (ADR 0036 SA3). No other code of the core reads it.
+
+use super::program::Program;
+use super::shlex::shlex_split;
+use crate::log::Level;
+use crate::{Error, Result};
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::path::PathBuf;
+
+/// The `PATH` when none is set: the one the C library searches then.
+const DEFAULT_SEARCH_PATH: &str = "/bin:/usr/bin";
+const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
+/// Under `/run`, so that a restart ends every pairing code.
+const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
+
+/// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
+#[derive(Debug, Clone)]
+pub(crate) struct CommandLine {
+    pub(crate) program: Program,
+    pub(crate) arguments: Vec<String>,
+}
+
+/// The settings of one start of a program, taken from its environment.
+pub struct Config {
+    variables: BTreeMap<OsString, OsString>,
+}
+
+/// The names only: a variable of the environment may hold a secret.
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("variables", &self.variables.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+impl Config {
+    /// Reads the environment of this process, once.
+    pub fn from_env() -> Config {
+        Config::from_variables(std::env::vars_os())
+    }
+
+    pub(crate) fn from_variables<Name, Value>(
+        variables: impl IntoIterator<Item = (Name, Value)>,
+    ) -> Config
+    where
+        Name: Into<OsString>,
+        Value: Into<OsString>,
+    {
+        Config {
+            variables: variables
+                .into_iter()
+                .map(|(name, value)| (name.into(), value.into()))
+                .collect(),
+        }
+    }
+
+    /// How chatty the log is: `HOBNIX_LOG`, info when it is not set or names no level.
+    pub fn log_level(&self) -> Level {
+        self.text("HOBNIX_LOG")
+            .and_then(Level::parse)
+            .unwrap_or(Level::Info)
+    }
+
+    /// Where a server keeps its pairing codes: `HS_REMOTE_CODES` if set and not empty, else a file under `/run`.
+    pub fn remote_codes_path(&self) -> PathBuf {
+        self.variable("HS_REMOTE_CODES")
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| PathBuf::from(DEFAULT_REMOTE_CODES), PathBuf::from)
+    }
+
+    /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
+    ///
+    /// # Errors
+    /// `Missing` when `HS_SCRIPTS` is not set or empty.
+    pub fn require_scripts(&self) -> Result<()> {
+        self.scripts_folder()
+            .map(|_| ())
+            .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))
+    }
+
+    pub(crate) fn scripts_folder(&self) -> Option<&str> {
+        self.filled("HS_SCRIPTS")
+    }
+
+    /// The vault script: `HS_VAULT`, else vault.sh of the scripts folder.
+    pub(crate) fn vault_script(&self) -> Option<String> {
+        self.script("HS_VAULT", "vault.sh")
+    }
+
+    /// The script that looks after the files with secrets: `HS_SECRETS`, else secrets.sh of the scripts folder.
+    pub(crate) fn secrets_script(&self) -> Option<String> {
+        self.script("HS_SECRETS", "secrets.sh")
+    }
+
+    /// The script of the remote shares: `HS_REMOTE`, else remote.sh of the scripts folder.
+    pub(crate) fn remote_script(&self) -> Option<String> {
+        self.script("HS_REMOTE", "remote.sh")
+    }
+
+    fn script(&self, setting: &str, file: &str) -> Option<String> {
+        self.filled(setting).map(str::to_string).or_else(|| {
+            self.scripts_folder()
+                .map(|folder| format!("{folder}/{file}"))
+        })
+    }
+
+    /// The `PATH` that programs are looked up in and get.
+    pub(crate) fn search_path(&self) -> &OsStr {
+        self.variable("PATH")
+            .unwrap_or_else(|| OsStr::new(DEFAULT_SEARCH_PATH))
+    }
+
+    pub(crate) fn program(&self, name: &str) -> Option<Program> {
+        Program::find(name, self.search_path())
+    }
+
+    /// `HS_SYSTEMCTL` split into words like Python's `shlex.split`, `systemctl` when it is not set. None for an unclosed quote, no
+    /// word at all, or a program that is not found.
+    pub(crate) fn systemctl(&self) -> Option<CommandLine> {
+        let mut words =
+            shlex_split(self.filled("HS_SYSTEMCTL").unwrap_or("systemctl"))?.into_iter();
+        let program = self.program(&words.next()?)?;
+        Some(CommandLine {
+            program,
+            arguments: words.collect(),
+        })
+    }
+
+    /// The file with the seconds since boot: `HS_UPTIME_FILE`, else the one of the kernel.
+    pub(crate) fn uptime_file(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_UPTIME_FILE").unwrap_or(DEFAULT_UPTIME_FILE))
+    }
+
+    /// Those of `names` that are set, with their values, empty ones too.
+    pub(crate) fn named<'a>(
+        &'a self,
+        names: impl IntoIterator<Item = &'static str> + 'a,
+    ) -> impl Iterator<Item = (&'static str, &'a OsStr)> {
+        names
+            .into_iter()
+            .filter_map(|name| self.variable(name).map(|value| (name, value)))
+    }
+
+    /// A variable that is set, not empty and UTF-8.
+    pub(crate) fn filled(&self, name: &str) -> Option<&str> {
+        self.text(name).filter(|value| !value.is_empty())
+    }
+
+    fn text(&self, name: &str) -> Option<&str> {
+        self.variable(name).and_then(OsStr::to_str)
+    }
+
+    fn variable(&self, name: &str) -> Option<&OsStr> {
+        self.variables
+            .get(OsStr::new(name))
+            .map(OsString::as_os_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(variables: &[(&str, &str)]) -> Config {
+        Config::from_variables(variables.iter().copied())
+    }
+
+    #[test]
+    fn the_log_level_comes_from_the_environment() {
+        assert_eq!(config(&[]).log_level(), Level::Info);
+        assert_eq!(config(&[("HOBNIX_LOG", "debug")]).log_level(), Level::Debug);
+        assert_eq!(config(&[("HOBNIX_LOG", "loud")]).log_level(), Level::Info);
+    }
+
+    #[test]
+    fn the_codes_are_under_run_unless_another_file_is_named() {
+        let standard = PathBuf::from("/run/hs/remote-codes.json");
+        assert_eq!(config(&[]).remote_codes_path(), standard);
+        assert_eq!(
+            config(&[("HS_REMOTE_CODES", "")]).remote_codes_path(),
+            standard
+        );
+        assert_eq!(
+            config(&[("HS_REMOTE_CODES", "/tmp/c")]).remote_codes_path(),
+            PathBuf::from("/tmp/c")
+        );
+    }
+
+    #[test]
+    fn systemctl_may_be_a_command_with_arguments() {
+        let command = config(&[("HS_SYSTEMCTL", "/bin/fake -q 'a b'")])
+            .systemctl()
+            .expect("a command");
+        assert_eq!(command.program.path(), std::path::Path::new("/bin/fake"));
+        assert_eq!(command.arguments, ["-q", "a b"]);
+        for bad in ["'open", "  ", "no-such-program-here"] {
+            assert!(
+                config(&[("HS_SYSTEMCTL", bad)]).systemctl().is_none(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_scripts_are_in_their_folder_unless_another_one_is_named() {
+        let folder = config(&[
+            ("HS_SCRIPTS", "/s"),
+            ("HS_VAULT", "/v.sh"),
+            ("HS_REMOTE", ""),
+        ]);
+        assert!(folder.require_scripts().is_ok());
+        assert_eq!(folder.vault_script().as_deref(), Some("/v.sh"));
+        assert_eq!(folder.secrets_script().as_deref(), Some("/s/secrets.sh"));
+        assert_eq!(folder.remote_script().as_deref(), Some("/s/remote.sh"));
+        for unset in [config(&[]), config(&[("HS_SCRIPTS", "")])] {
+            let error = unset.require_scripts().expect_err("no folder");
+            assert!(matches!(error, Error::Missing(_)), "{error:?}");
+            assert_eq!(error.message(), "HS_SCRIPTS is not set (run it through hs)");
+        }
+    }
+
+    #[test]
+    fn only_the_named_variables_are_handed_on() {
+        let config = config(&[("HOME", "/root"), ("TZ", ""), ("OTHER", "x")]);
+        let named: Vec<_> = config.named(["HOME", "TZ", "TMPDIR"]).collect();
+        assert_eq!(
+            named,
+            [("HOME", OsStr::new("/root")), ("TZ", OsStr::new(""))]
+        );
+    }
+
+    #[test]
+    fn debug_shows_no_value() {
+        let text = format!("{:?}", config(&[("HS_TOKEN", "hunter2")]));
+        assert!(text.contains("HS_TOKEN"));
+        assert!(!text.contains("hunter2"));
+    }
+}

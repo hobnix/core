@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hs sys secrets plan|start (scripts/vault-change.sh): header backup, move, close (red) and root-only permissions of the secrets.
-# Fake vault.sh and secrets.sh stand in: no LUKS, no vault. HS_VAULT_STATE picks the state the fake vault reports.
+# Fake vault.sh and secrets.sh stand in: no LUKS, no vault. The file vault-state picks the state the fake vault reports (a file, not a
+# variable: the Rust implementation gives a script named variables only).
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_PLAIN=1 HS_LANG=en
@@ -8,8 +9,10 @@ unset HS_CALLER HS_GUIDED_TTY
 T=$'\t'
 cat > "$WORK/vault.sh" <<FAKE
 #!/usr/bin/env bash
-case "\$1" in usage) [ "\$HS_VAULT_STATE" = none ] || printf 'state${T}%s\n' "\$HS_VAULT_STATE" ;; esac
+state=\$(cat "$WORK/vault-state")
+case "\$1" in usage) [ "\$state" = none ] || printf 'state${T}%s\n' "\$state" ;; esac
 FAKE
+vault_state() { printf '%s\n' "$1" > "$WORK/vault-state"; }
 cp "$WORK/vault.sh" "$WORK/secrets.sh"
 export HS_VAULT=$WORK/vault.sh HS_SECRETS=$WORK/secrets.sh
 # a stand-in for the job runner: remember the command instead of starting a unit
@@ -20,7 +23,7 @@ run() { rc=0; out=$(timeout 20 bash "$WORK/vault-change.sh" "$@" </dev/null 2>/d
 has() { grep -q -- "$1" <<<"$out"; }
 : > "$WORK/jobs"
 
-export HS_VAULT_STATE=open
+vault_state open
 run plan header-backup; check_eq "header-backup plan: exit 0" 0 "$rc"
 has "^command${T}hs vault header-backup" && pass "names the command" || fail "$out"
 has "^confirm_name" && fail "a header backup is not red" || pass "no typed word"
@@ -38,12 +41,12 @@ has "^status${T}started" && pass "a job was started" || fail "$out"
 grep -q "JOB bash .*vault.sh close --yes" "$WORK/jobs" && pass "vault.sh close --yes ran as a job" || fail "$(cat "$WORK/jobs")"
 run plan secrets-fix; check_eq "secrets-fix plan: exit 0" 0 "$rc"
 
-export HS_VAULT_STATE=closed
+vault_state closed
 run plan header-backup; check_eq "closed vault: header-backup refused" 1 "$rc"; has "closed" && pass "reason" || fail "$out"
 run plan move;          check_eq "closed vault: move refused" 1 "$rc"
 run plan close;         check_eq "closed already: refused" 1 "$rc"
 run plan secrets-fix;   check_eq "secrets-fix does not need the vault" 0 "$rc"
-export HS_VAULT_STATE=none
+vault_state none
 run plan header-backup; check_eq "no vault: refused" 1 "$rc"; has "no vault" && pass "reason" || fail "$out"
 
 run plan init;          check_eq "init is not offered" 1 "$rc"

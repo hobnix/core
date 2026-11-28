@@ -1,8 +1,7 @@
 //! Job ids: `<date>-<time>-<slug>-<four letters>`. They become file names, so an id from outside is checked.
 
 use super::timestamp::format_id_time;
-use std::fs;
-use std::io::Read;
+use crate::system::os_random;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// `[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]+-[a-z]{4}` as a full match.
@@ -62,8 +61,7 @@ fn random_suffix() -> String {
 /// Up to four letters from /dev/urandom; none when it cannot be read.
 fn urandom_letters() -> String {
     let mut bytes = [0u8; 32];
-    let filled = fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes));
-    if filled.is_err() {
+    if os_random(&mut bytes).is_err() {
         return String::new();
     }
     bytes

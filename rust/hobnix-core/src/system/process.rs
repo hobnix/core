@@ -1,0 +1,309 @@
+//! The one process runner (ADR 0036 SA6): an absolute program path, arguments as a list, a cleared environment with `PATH`,
+//! `LC_ALL=C` and named variables only, a time limit, bounded output, and the program always waited for. A program stopped at its
+//! time limit is stopped together with what it started.
+
+use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::program::Program;
+use crate::Secret;
+use std::ffi::OsStr;
+use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+/// How often the runner looks whether a program with a time limit has ended.
+const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// What a program reads. A secret reaches a program this way only.
+#[derive(Debug)]
+pub(crate) enum Stdin<'a> {
+    /// Nothing: the program reads an end of file.
+    Closed,
+    /// The terminal (or whatever this process reads).
+    Terminal,
+    /// This text, then the end of the input.
+    Secret(&'a Secret),
+}
+
+/// Where the error output of a program goes. The runner keeps none of it, so no error can show it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Stderr {
+    Dropped,
+    /// To the terminal (or wherever this process writes its errors).
+    Terminal,
+}
+
+/// One start of one program.
+#[derive(Debug)]
+pub(crate) struct Call<'a> {
+    pub(crate) program: &'a Program,
+    pub(crate) args: &'a [&'a str],
+    /// The `PATH` the program gets.
+    pub(crate) search_path: &'a OsStr,
+    /// The other variables the program gets, beside `PATH` and `LC_ALL=C`. Never a secret.
+    pub(crate) env: &'a [(&'a str, &'a OsStr)],
+    pub(crate) stdin: Stdin<'a>,
+    pub(crate) stderr: Stderr,
+    /// None only for a change whose method doc says so.
+    pub(crate) time_limit: Option<Duration>,
+    /// How many bytes of standard output are kept; the rest is read and dropped.
+    pub(crate) output_limit: usize,
+}
+
+/// A program that ran to its end, whatever its exit code says: callers give the codes their meaning.
+#[derive(Debug)]
+pub(crate) struct Finished {
+    /// None when a signal ended the program.
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    /// True when `stdout` is not all the program wrote: it passed the limit, or it could not be read to the end.
+    pub(crate) is_stdout_cut: bool,
+}
+
+/// Standard output as far as it was kept.
+#[derive(Debug, Default)]
+struct Kept {
+    bytes: Vec<u8>,
+    is_cut: bool,
+}
+
+/// Runs the program of `call` and waits for it. `system`, `action` and `object` name the call in an error.
+///
+/// A program with a time limit starts in a process group of its own. Past the limit the whole group is killed and the program
+/// waited for. The limit also covers its output and input: when a process the program left behind keeps one open past the limit,
+/// the group is killed too. A call that ends in time kills nothing. A process that left the group is not reached: one under
+/// `timeout` (which makes a group of its own), one after `setsid`, or one that systemd runs, such as a job.
+///
+/// Signals of the terminal (Ctrl-C) go to the foreground group only, so they do not reach a program with a time limit; when this
+/// process ends before the program does, nothing stops that program at its limit any more. It cannot ask on the terminal either.
+pub(crate) fn run(
+    call: &Call<'_>,
+    system: SystemName,
+    action: &'static str,
+    object: &str,
+) -> Result<Finished, SystemError> {
+    let failure = |kind| SystemError::new(system, action, object, kind);
+    let mut child = command(call).spawn().map_err(|error| {
+        let program = call.program.path().display().to_string();
+        SystemError::new(system, action, program, SystemErrorKind::NotFound).because(error)
+    })?;
+    let deadline = call
+        .time_limit
+        .and_then(|limit| Instant::now().checked_add(limit));
+    let input = feed(&mut child, &call.stdin);
+    let output = collect(&mut child, call.output_limit);
+    let late = || failure(SystemErrorKind::TimedOut);
+    // Output and input come first and the program is collected last: until it is collected, its id, which is also the id of its
+    // group, cannot go to another process. Something else may collect it (the kernel does when SIGCHLD is ignored); `stopped`
+    // looks for that before it kills.
+    let Some((kept, written)) = exchanged(&output, &input, deadline) else {
+        return Err(stopped(&mut child, call.search_path, late()));
+    };
+    let status = match wait_until(&mut child, deadline) {
+        Ok(Some(status)) => status,
+        Ok(None) => return Err(stopped(&mut child, call.search_path, late())),
+        // whether the program is still there to be collected is not known, so nothing is killed by its id
+        Err(error) => {
+            let reason = format!("waiting for the program failed: {error}");
+            return Err(failure(SystemErrorKind::Exited(None)).because(may_run_on(&reason)));
+        }
+    };
+    // a program that did not take all of its input did not do what it was asked, whatever its exit code says
+    written.map_err(|error| failure(SystemErrorKind::Exited(status.code())).because(error))?;
+    Ok(Finished {
+        code: status.code(),
+        stdout: kept.bytes,
+        is_stdout_cut: kept.is_cut,
+    })
+}
+
+/// The kept output and how writing the input went; None when one of the two is not over by `deadline`.
+fn exchanged(
+    output: &Receiver<Kept>,
+    input: &Receiver<io::Result<()>>,
+    deadline: Option<Instant>,
+) -> Option<(Kept, io::Result<()>)> {
+    // the threads do not panic, so a thread that ended without an answer cannot happen; it counts as an answer that is not whole
+    let lost_output = Kept {
+        bytes: Vec::new(),
+        is_cut: true,
+    };
+    let kept = receive(output, deadline, lost_output)?;
+    let lost_input = Err(io::Error::other("the input writer ended early"));
+    Some((kept, receive(input, deadline, lost_input)?))
+}
+
+fn command(call: &Call<'_>) -> Command {
+    let mut command = Command::new(call.program.path());
+    command
+        .args(call.args)
+        .env_clear()
+        .env("PATH", call.search_path)
+        .env("LC_ALL", "C")
+        .envs(call.env.iter().copied())
+        .stdin(match call.stdin {
+            Stdin::Closed => Stdio::null(),
+            Stdin::Terminal => Stdio::inherit(),
+            Stdin::Secret(_) => Stdio::piped(),
+        })
+        .stdout(Stdio::piped())
+        .stderr(match call.stderr {
+            Stderr::Dropped => Stdio::null(),
+            Stderr::Terminal => Stdio::inherit(),
+        });
+    if call.time_limit.is_some() {
+        // 0: a new group with the id of the program, which can be killed as a whole
+        command.process_group(0);
+    }
+    command
+}
+
+/// Runs `work` on a thread of its own. The answer comes on the receiver; a caller that gave up drops it.
+fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        if sender.send(work()).is_err() {
+            // the time limit of the call passed and nobody waits for the answer
+        }
+    });
+    receiver
+}
+
+/// The answer of a background thread, `lost` when it ended without one; None when it is not there by `deadline`.
+fn receive<T>(answer: &Receiver<T>, deadline: Option<Instant>, lost: T) -> Option<T> {
+    let received = match deadline {
+        Some(deadline) => answer.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+        None => answer.recv().map_err(RecvTimeoutError::from),
+    };
+    match received {
+        Ok(value) => Some(value),
+        Err(RecvTimeoutError::Timeout) => None,
+        Err(RecvTimeoutError::Disconnected) => Some(lost),
+    }
+}
+
+/// Writes the secret, if there is one, to the program and closes its input, while the caller watches the clock.
+fn feed(child: &mut Child, stdin: &Stdin<'_>) -> Receiver<io::Result<()>> {
+    let secret = match stdin {
+        Stdin::Secret(secret) => Some(Secret::new(secret.expose())),
+        Stdin::Closed | Stdin::Terminal => None,
+    };
+    let pipe = child.stdin.take();
+    in_background(move || match (secret, pipe) {
+        // the pipe is dropped at the end of this arm, which ends the input of the program
+        (Some(secret), Some(mut pipe)) => pipe.write_all(secret.expose().as_bytes()),
+        _ => Ok(()),
+    })
+}
+
+/// Reads standard output to its end, keeping at most `limit` bytes.
+fn collect(child: &mut Child, limit: usize) -> Receiver<Kept> {
+    let pipe = child.stdout.take();
+    in_background(move || pipe.map_or_else(Kept::default, |pipe| read_bounded(pipe, limit)))
+}
+
+fn read_bounded(mut source: impl Read, limit: usize) -> Kept {
+    let mut kept = Kept::default();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let read = match source.read(&mut chunk) {
+            Ok(0) => return kept,
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                kept.is_cut = true;
+                return kept;
+            }
+        };
+        let room = limit.saturating_sub(kept.bytes.len());
+        kept.is_cut |= read > room;
+        kept.bytes
+            .extend(chunk.iter().take(read.min(room)).copied());
+    }
+}
+
+/// The exit status of a program that ends by `deadline`; Ok(None) when it does not. Without a deadline it waits as long as it takes.
+fn wait_until(child: &mut Child, deadline: Option<Instant>) -> io::Result<Option<ExitStatus>> {
+    let Some(deadline) = deadline else {
+        return child.wait().map(Some);
+    };
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+/// Stops a program with a time limit, which has a group of its own, and gives `error` back; when what the program started could
+/// not be stopped too, the cause of the error says so.
+fn stopped(child: &mut Child, search_path: &OsStr, error: SystemError) -> SystemError {
+    if !is_uncollected(child.id()) {
+        // The id may be a stranger's by now, so neither the group nor the program is signalled. Between this look and a kill the
+        // program could still be collected; a stranger would then need that very id within that moment.
+        return error.because(may_run_on("the program was collected elsewhere"));
+    }
+    let group = kill_group(child.id(), search_path);
+    // the program itself, also when the group could not be killed
+    stop(child);
+    match group {
+        Ok(()) => error,
+        Err(reason) => error.because(may_run_on(&format!(
+            "its process group was not killed: {reason}"
+        ))),
+    }
+}
+
+/// The cause of an error after which something the program started may be left.
+fn may_run_on(reason: &str) -> io::Error {
+    io::Error::other(format!("processes it started may still run, {reason}"))
+}
+
+/// True while the process `id` is a child of this one that nobody has collected, running or ended.
+fn is_uncollected(id: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{id}/stat")).is_ok_and(|stat| {
+        // `<id> (<name>) <state> <parent> ...`; the name may hold spaces and brackets
+        stat.rsplit_once(") ")
+            .and_then(|(_, fields)| fields.split(' ').nth(1))
+            .and_then(|parent| parent.parse().ok())
+            == Some(std::process::id())
+    })
+}
+
+/// Kills every process in the group that `leader` leads, with the system tool: the standard library signals one process only, and
+/// the system call for a group is unsafe code. The caller must not have collected the leader yet. `kill` waits for nothing, so it
+/// has no time limit.
+fn kill_group(leader: u32, search_path: &OsStr) -> io::Result<()> {
+    let program = Program::find("kill", search_path)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no kill program in the PATH"))?;
+    let status = Command::new(program.path())
+        // this spelling: procps does not take a group after `-s KILL`; util-linux, coreutils and procps all take this one
+        .args(["-KILL", "--", &format!("-{leader}")])
+        .env_clear()
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("kill failed, {status}")))
+    }
+}
+
+/// Kills the program and collects it, so that no zombie stays.
+fn stop(child: &mut Child) {
+    let killed = child.kill();
+    let collected = child.wait();
+    if killed.is_err() || collected.is_err() {
+        // nothing more can be done to the program, and the caller already gets the error that led here
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,164 @@
+//! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
+//! calls in order, never the reads (SA4).
+
+use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::{JobSpec, Kernel, Scripts, Systemd};
+use crate::{Error, Result, Secret};
+use std::sync::{Arc, Mutex};
+
+/// The change calls made on the fakes, shared with the test that looks at them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Changes {
+    calls: Arc<Mutex<Vec<String>>>,
+}
+
+impl Changes {
+    fn record(&self, call: String) {
+        self.calls.lock().expect("the calls").push(call);
+    }
+
+    /// The change calls so far, in order.
+    pub(crate) fn calls(&self) -> Vec<String> {
+        self.calls.lock().expect("the calls").clone()
+    }
+}
+
+/// A systemd where the named units are active.
+#[derive(Debug, Default)]
+pub(crate) struct FakeSystemd {
+    pub(crate) active: Vec<&'static str>,
+}
+
+impl Systemd for FakeSystemd {
+    fn is_unit_active(&self, unit: &str) -> bool {
+        self.active.contains(&unit)
+    }
+}
+
+/// A kernel that is up for `uptime` seconds, or fails that way; its random bytes are all 7.
+#[derive(Debug)]
+pub(crate) struct FakeKernel {
+    pub(crate) uptime: std::result::Result<f64, SystemErrorKind>,
+}
+
+impl Default for FakeKernel {
+    fn default() -> FakeKernel {
+        FakeKernel { uptime: Ok(0.0) }
+    }
+}
+
+impl Kernel for FakeKernel {
+    fn uptime_seconds(&self) -> std::result::Result<f64, SystemError> {
+        self.uptime
+            .map_err(|kind| SystemError::new(SystemName::Kernel, "read", "uptime", kind))
+    }
+
+    fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
+        buf.fill(7);
+        Ok(())
+    }
+}
+
+/// Scripts that answer as told.
+#[derive(Debug, Default)]
+pub(crate) struct FakeScripts {
+    /// What `vault.sh usage` prints.
+    pub(crate) vault_usage: &'static str,
+    /// What remote.sh answers.
+    pub(crate) remote: Option<(i32, &'static str)>,
+    /// When set, every script fails this way: a time-out, say.
+    pub(crate) failure: Option<SystemErrorKind>,
+    pub(crate) changes: Changes,
+}
+
+impl FakeScripts {
+    fn outcome(&self, object: &str) -> std::result::Result<(), SystemError> {
+        self.failure.map_or(Ok(()), |kind| {
+            Err(SystemError::new(SystemName::Scripts, "run", object, kind))
+        })
+    }
+}
+
+impl Scripts for FakeScripts {
+    fn vault_usage(&self) -> String {
+        match self.failure {
+            Some(_) => String::new(),
+            None => self.vault_usage.to_string(),
+        }
+    }
+
+    fn start_job(&self, job: &JobSpec) -> Result<String> {
+        self.changes
+            .record(format!("start_job {} {}", job.slug, job.argv.join(" ")));
+        self.outcome(&job.slug).map_err(Error::from)?;
+        Ok(format!("hs-job-{}-1", job.slug))
+    }
+
+    /// The secret is recorded as a line of its own, so that a test sees by which way it came.
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)> {
+        self.changes.record(format!("remote {}", args.join(" ")));
+        if let Some(secret) = stdin {
+            self.changes.record(format!("stdin {}", secret.expose()));
+        }
+        self.outcome("remote.sh").ok()?;
+        self.remote.map(|(code, output)| (code, output.to_string()))
+    }
+
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        level: &str,
+        payload: &str,
+    ) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("emit_event {kind} {subject} {level} {payload}"));
+        self.outcome(kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::Host;
+
+    #[test]
+    fn the_fake_records_change_calls_and_not_reads() {
+        let scripts = FakeScripts::default();
+        let changes = scripts.changes.clone();
+        let host = Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(scripts),
+        );
+        host.systemd().is_unit_active("u");
+        host.kernel().uptime_seconds().expect("uptime");
+        host.kernel().fill_random(&mut [0; 4]).expect("random");
+        host.scripts().vault_usage();
+        assert_eq!(changes.calls(), Vec::<String>::new());
+        host.scripts()
+            .emit_event("a.b", "-", "info", "{}")
+            .expect("written");
+        host.scripts().remote(&["grant"], None);
+        assert_eq!(
+            changes.calls(),
+            ["emit_event a.b - info {}", "remote grant"]
+        );
+    }
+
+    #[test]
+    fn a_scripted_failure_reaches_the_caller() {
+        let scripts = FakeScripts {
+            vault_usage: "state\topen\n",
+            remote: Some((0, "")),
+            failure: Some(SystemErrorKind::TimedOut),
+            ..FakeScripts::default()
+        };
+        assert_eq!(scripts.vault_usage(), "");
+        assert_eq!(scripts.remote(&[], None), None);
+        let kernel = FakeKernel {
+            uptime: Err(SystemErrorKind::NotFound),
+        };
+        assert!(kernel.uptime_seconds().is_err());
+    }
+}

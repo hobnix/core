@@ -1,10 +1,9 @@
 //! hs sys secrets plan|start: the vault and the secrets (the rows scripts/vault-change.sh answered). No output, no argv.
 
+use crate::system::{self, Config};
 use crate::{Error, Result};
-use std::process::{Command, Stdio};
 
-/// Runs the job library, then `hs_job <slug> <description> -- <argv...>`; prints the unit name.
-const JOB_WRAPPER: &str = r#"set -uo pipefail; . "$1" || exit 1; shift; hs_job "$@""#;
+pub use crate::system::JobSpec;
 
 /// The name of a secret: `^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,15 +92,13 @@ impl VaultState {
     }
 }
 
-/// Where the scripts are (`HS_SCRIPTS`, as `hs` exports it).
+/// The scripts that the jobs of the actions run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
     /// The vault script (`vault.sh`).
     pub vault: String,
     /// The script that looks after the files with secrets (`secrets.sh`).
     pub secrets: String,
-    /// The shell library that starts background jobs (`lib/job.sh`).
-    pub job_lib: String,
 }
 
 impl Paths {
@@ -109,27 +106,14 @@ impl Paths {
     ///
     /// # Errors
     /// `Missing` when `HS_SCRIPTS` is not set or empty, also when the other two are set.
-    pub fn from_env() -> Result<Paths> {
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let scripts = var("HS_SCRIPTS")
-            .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))?;
+    pub fn from_config(config: &Config) -> Result<Paths> {
+        config.require_scripts()?;
         Ok(Paths {
-            vault: var("HS_VAULT").unwrap_or_else(|| format!("{scripts}/vault.sh")),
-            secrets: var("HS_SECRETS").unwrap_or_else(|| format!("{scripts}/secrets.sh")),
-            job_lib: format!("{scripts}/lib/job.sh"),
+            // both are there once the folder is known
+            vault: config.vault_script().unwrap_or_default(),
+            secrets: config.secrets_script().unwrap_or_default(),
         })
     }
-}
-
-/// A background job: what `hs_job` gets.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JobSpec {
-    /// The short name that the unit and the record are named after.
-    pub slug: String,
-    /// What the job does, as the job list shows it.
-    pub description: String,
-    /// The command to run, program first. Names only: no secret goes into an argument.
-    pub argv: Vec<String>,
 }
 
 /// What the page shows before the user confirms.
@@ -155,79 +139,23 @@ pub struct Plan {
 
 /// The outside world: the vault script and the job runner.
 pub trait Host {
-    /// stdout of `bash <vault> usage` (stdin /dev/null, stderr dropped); "" when it cannot run
-    fn vault_usage(&self, vault: &str) -> String;
-    /// starts the job through `hs_job` of `job_lib`, returns the unit name
+    /// What `vault.sh usage` prints; "" when it cannot run.
+    fn vault_usage(&self) -> String;
+    /// Starts the job through `hs_job`, returns the unit name.
     ///
     /// # Errors
     /// `Failed` when the job cannot be started.
-    fn start_job(&self, job_lib: &str, job: &JobSpec) -> Result<String>;
+    fn start_job(&self, job: &JobSpec) -> Result<String>;
 }
 
-/// The real host: child processes.
-#[derive(Debug)]
-pub struct SystemHost {
-    caller: String,
-}
-
-impl SystemHost {
-    /// The real host. The scripts it runs learn who calls them from `HS_CALLER`, `ui` when that is not set or empty.
-    pub fn from_env() -> SystemHost {
-        let caller = std::env::var("HS_CALLER")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "ui".to_string());
-        SystemHost { caller }
+/// The real machine, asked through the system layer.
+impl Host for system::Host {
+    fn vault_usage(&self) -> String {
+        self.scripts().vault_usage()
     }
 
-    fn command(&self, program: &str) -> Command {
-        let mut c = Command::new(program);
-        c.env("HS_PLAIN", "1")
-            .env("HS_LANG", "en")
-            .env("HS_CALLER", &self.caller)
-            .env_remove("HS_GUIDED_TTY");
-        c
-    }
-}
-
-impl Host for SystemHost {
-    fn vault_usage(&self, vault: &str) -> String {
-        match self
-            .command("bash")
-            .arg(vault)
-            .arg("usage")
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-        {
-            Ok(o) => String::from_utf8_lossy(&o.stdout).into_owned(),
-            Err(_) => String::new(),
-        }
-    }
-
-    fn start_job(&self, job_lib: &str, job: &JobSpec) -> Result<String> {
-        let failed = || Error::failed("the job could not be started");
-        let o = self
-            .command("bash")
-            .arg("-c")
-            .arg(JOB_WRAPPER)
-            .arg("hobnix-job")
-            .arg(job_lib)
-            .arg(&job.slug)
-            .arg(&job.description)
-            .arg("--")
-            .args(&job.argv)
-            .stdin(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .stdout(Stdio::piped())
-            .output()
-            .map_err(|_| failed())?;
-        if !o.status.success() {
-            return Err(failed());
-        }
-        Ok(String::from_utf8_lossy(&o.stdout)
-            .trim_end_matches('\n')
-            .to_string())
+    fn start_job(&self, job: &JobSpec) -> Result<String> {
+        self.scripts().start_job(job)
     }
 }
 
@@ -240,11 +168,11 @@ fn job(slug: &str, description: &str, argv: Vec<String>) -> JobSpec {
 }
 
 /// Every action but `secrets-fix` needs an open vault.
-fn require_open_vault(action: &Action, paths: &Paths, host: &dyn Host) -> Result<()> {
+fn require_open_vault(action: &Action, host: &dyn Host) -> Result<()> {
     if matches!(action, Action::SecretsFix) {
         return Ok(());
     }
-    let refusal = match VaultState::from_usage(&host.vault_usage(&paths.vault)) {
+    let refusal = match VaultState::from_usage(&host.vault_usage()) {
         VaultState::Open => return Ok(()),
         VaultState::Closed if matches!(action, Action::Close) => "The vault is closed already.",
         VaultState::Closed => {
@@ -355,7 +283,7 @@ fn secrets_fix_plan(secrets: &str) -> Plan {
 /// `Refused` when the vault is not in the state the action needs: every action but `secrets-fix` needs an open one. A vault whose
 /// state cannot be asked counts as absent.
 pub fn plan(action: &Action, paths: &Paths, host: &dyn Host) -> Result<Plan> {
-    require_open_vault(action, paths, host)?;
+    require_open_vault(action, host)?;
     Ok(match action {
         Action::HeaderBackup => header_backup_plan(&paths.vault),
         Action::Move(names) => move_plan(&paths.vault, names),
@@ -379,18 +307,19 @@ pub fn start(
     if matches!(action, Action::Close) && confirm != Some("close") {
         return Err(Error::refused("type the word to confirm: close"));
     }
-    host.start_job(&paths.job_lib, &p.job)
+    host.start_job(&p.job)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+    use std::cell::{Cell, RefCell};
 
     struct FakeHost {
         usage: String,
         is_job_failing: bool,
-        calls: RefCell<Vec<String>>,
+        usage_calls: Cell<u32>,
         jobs: RefCell<Vec<JobSpec>>,
     }
 
@@ -403,18 +332,18 @@ mod tests {
                     format!("state\t{state}\n")
                 },
                 is_job_failing: false,
-                calls: RefCell::new(Vec::new()),
+                usage_calls: Cell::new(0),
                 jobs: RefCell::new(Vec::new()),
             }
         }
     }
 
     impl Host for FakeHost {
-        fn vault_usage(&self, vault: &str) -> String {
-            self.calls.borrow_mut().push(vault.to_string());
+        fn vault_usage(&self) -> String {
+            self.usage_calls.set(self.usage_calls.get() + 1);
             self.usage.clone()
         }
-        fn start_job(&self, _job_lib: &str, job: &JobSpec) -> Result<String> {
+        fn start_job(&self, job: &JobSpec) -> Result<String> {
             self.jobs.borrow_mut().push(job.clone());
             if self.is_job_failing {
                 Err(Error::failed("the job could not be started"))
@@ -435,7 +364,6 @@ mod tests {
         Paths {
             vault: "/s/vault.sh".into(),
             secrets: "/s/secrets.sh".into(),
-            job_lib: "/s/lib/job.sh".into(),
         }
     }
 
@@ -628,14 +556,14 @@ mod tests {
         assert_refused(&refused(&Action::Move(vec![])), unlock);
         assert_refused(&refused(&Action::Close), "The vault is closed already.");
         assert!(plan(&Action::SecretsFix, &paths(), &h).is_ok());
-        assert_eq!(h.calls.borrow().len(), 3);
+        assert_eq!(h.usage_calls.get(), 3);
     }
 
     #[test]
     fn secrets_fix_never_asks_the_vault() {
         let h = FakeHost::new("");
         assert!(plan(&Action::SecretsFix, &paths(), &h).is_ok());
-        assert!(h.calls.borrow().is_empty());
+        assert_eq!(h.usage_calls.get(), 0);
     }
 
     #[test]
@@ -683,6 +611,28 @@ mod tests {
         assert!(
             matches!(&error, Error::Failed(reason) if reason.message() == "the job could not be started"),
             "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_system_host_asks_the_scripts_and_a_plan_changes_nothing() {
+        let scripts = FakeScripts {
+            vault_usage: "state\topen\n",
+            ..FakeScripts::default()
+        };
+        let changes = scripts.changes.clone();
+        let host = system::Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(scripts),
+        );
+        plan(&Action::HeaderBackup, &paths(), &host).unwrap();
+        assert_eq!(changes.calls(), Vec::<String>::new());
+        let unit = start(&Action::HeaderBackup, None, &paths(), &host).unwrap();
+        assert_eq!(unit, "hs-job-vault-header-backup-1");
+        assert_eq!(
+            changes.calls(),
+            ["start_job vault-header-backup bash /s/vault.sh header-backup"]
         );
     }
 }

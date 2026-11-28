@@ -34,14 +34,6 @@ impl Level {
             _ => None,
         }
     }
-
-    /// Maximum level from `HOBNIX_LOG` (default info).
-    pub fn from_env() -> Level {
-        std::env::var("HOBNIX_LOG")
-            .ok()
-            .and_then(|v| Level::parse(&v))
-            .unwrap_or(Level::Info)
-    }
 }
 
 /// True when an event of `level` should be written under maximum `max`.

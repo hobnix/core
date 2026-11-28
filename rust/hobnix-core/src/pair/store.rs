@@ -6,7 +6,7 @@ use crate::{Error, Result, Secret};
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// How many codes may be open at the same time.
 pub const MAX_OPEN: usize = 5;
@@ -314,14 +314,4 @@ pub(super) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
         d |= x ^ y;
     }
     d == 0
-}
-
-/// Where a server keeps its codes: `HS_REMOTE_CODES` if set and not empty, else a file under `/run`, so that a restart ends them all.
-pub fn default_store_path() -> PathBuf {
-    std::env::var_os("HS_REMOTE_CODES")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || Path::new("/run/hs/remote-codes.json").to_path_buf(),
-            PathBuf::from,
-        )
 }

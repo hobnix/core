@@ -137,6 +137,18 @@ confirms none of those items as a whole.
     never in arguments or the environment. A read always has a time limit; a long storage change may instead be stopped only by cancel, and its
     method says so. The two `bash -c` calls of today (`secrets.rs`, `pair_host.rs`) go in #1338. Tests with a fake program: a time-out kills and
     reaps, the output limit holds, the environment is cleared, a secret is not in the arguments.
+
+    *Note (2026-11-28, #1338, decided by the owner): a program stopped at its time limit is stopped together with everything it started.* The
+    runner starts a program with a limit in a process group of its own and kills the group with the system's `kill`, also when the program has
+    ended and something it started still holds its output or input open. A call that ends in time kills nothing. The limit of the pairing calls
+    (`remote.sh grant` and `accept-mount`) is 10 minutes. What this does not reach: a process that leaves the group (coreutils `timeout` makes a
+    group of its own, and the scripts use it with limits of its own; `setsid`) and units that systemd runs. When something else has already
+    collected the program (the kernel does when SIGCHLD is ignored), its id may belong to another process: then nothing is killed, and the
+    error says that processes may still run. Signals of the terminal (Ctrl-C)
+    no longer reach such a program. A caller that kills only the `hobnix` program, or only its group, leaves the program running, and then no
+    limit applies to it. **Known gap:** the web server (`scripts/web-serve.py`, `_pair_door`, `timeout=40`) stops waiting after 40 s and kills
+    only the `hobnix` program (`hs` hands over to it with `exec`), so for a pairing request through the web the 10 minutes are never reached
+    and `remote.sh` runs on without a limit. It is left for the move to hobnix-web (ADR 0037).
 22. **SA7. Followers.** A watched stream (`incus monitor`, `journalctl -f`, `busctl monitor`, `udevadm monitor`) is a handle that yields lines up to
     a maximum length; dropping it kills the program and waits for it. Reconnecting is the daemon's job, and after a reconnect it reads again
     (ADR 0033 P-d, still Planned). (Test.)

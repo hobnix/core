@@ -6,6 +6,7 @@
 use crate::output;
 use hobnix_core::db::StateDb;
 use hobnix_core::events::{self, EmitRequest, EventName, KindFiles, Level, Retention};
+use hobnix_core::system::socket;
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -134,7 +135,7 @@ fn write(request: &EmitRequest) -> Result<()> {
     events::emit(&mut db, now, request, retention, &environment.kind_files())?;
     drop(db);
     // best effort: whether anybody listens does not change the result
-    events::poke(&environment.socket());
+    socket::poke(&environment.socket());
     Ok(())
 }
 

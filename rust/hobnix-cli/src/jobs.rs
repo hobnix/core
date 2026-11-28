@@ -6,7 +6,8 @@
 
 use crate::output;
 use arguments::{Arguments, bad, whole_number};
-use hobnix_core::jobs::{NewJob, Question, RealSystem, Store};
+use hobnix_core::jobs::{NewJob, Question, Store};
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use std::io::Write;
 
@@ -60,7 +61,7 @@ fn open_store() -> Result<Store> {
     Ok(store)
 }
 
-pub(crate) fn run(args: &[String]) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     // hs_job_record asks this before it trusts the binary: an older build answers "unknown subcommand" (exit 1) instead
     if args == ["--probe"] {
         return Ok(output::exit_with(output::line("job-record"), EXIT_OK));
@@ -68,7 +69,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     let store = open_store()?;
     let (command, words) = args.split_first().ok_or_else(bad)?;
     let done = match command.as_str() {
-        "reconcile" => return reconcile(&store, words),
+        "reconcile" => return reconcile(&store, words, config),
         "cancelled" => return cancelled(&store, words),
         "new" => new_record(&store, words),
         "wait" => wait(&store, words),
@@ -196,10 +197,10 @@ fn cancel(store: &Store, words: &[String]) -> Result<()> {
 }
 
 /// One line per record marked interrupted on stdout, one per failure on stderr; exit 1 when there was a failure.
-fn reconcile(store: &Store, words: &[String]) -> Result<u8> {
+fn reconcile(store: &Store, words: &[String], config: &Config) -> Result<u8> {
     let arguments = Arguments::parse(words, &[])?;
     let [] = arguments.positionals()?;
-    let report = store.reconcile(&RealSystem);
+    let report = store.reconcile(&Host::from_config(config));
     for (id, slug, description) in &report.lines {
         write_out(format!("{id}\t{slug}\t{description}\n").as_bytes())?;
     }
