@@ -5,6 +5,7 @@ use crate::{Error, Result};
 
 /// The alphabet of the setup code (`scripts/first_run.py)`: no 0 O 1 I. 32 letters, so one random byte masked with 31 is uniform.
 pub const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/// The letters of a code, not counting the dashes between its groups.
 pub const CODE_LEN: usize = 16;
 
 /// A new code, written as four groups of four.

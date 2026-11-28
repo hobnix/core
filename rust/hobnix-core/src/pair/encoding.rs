@@ -54,10 +54,13 @@ pub(super) fn b64_with(bytes: &[u8], pad: bool) -> String {
     text
 }
 
+/// Standard base64 (`+` and `/`), padded with `=`.
 pub fn b64(b: &[u8]) -> String {
     b64_with(b, true)
 }
 
+/// The bytes of standard base64 text, lenient about its end: any padding or none, and left-over bits are dropped. None for any other
+/// character, white space included.
 pub fn unb64(s: &str) -> Option<Vec<u8>> {
     let s = s.trim_end_matches('=');
     let mut out = Vec::with_capacity(s.len() * 3 / 4);

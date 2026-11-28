@@ -40,20 +40,22 @@ fn replace_file(path: &Path, temporary: &Path, record: &Record) -> std::io::Resu
 /// Removes a file the job store no longer needs.
 pub(super) fn remove_leftover(path: &Path) {
     if fs::remove_file(path).is_err() {
-        // Nothing to do, and no caller that could: its own work is done or has failed for another reason, and a file that stays (or
-        // never was there) changes no answer. `retention` removes every `<id>.*` file with its record, and tries again next time.
+        // Nothing to do, and no caller that could: its own work is done or has failed for another reason. Most often the file was
+        // never there. One that stays is clutter; while its record exists, `retention` tries it again when it removes the record.
     }
 }
 
 /// The directory of records and its rate limit.
 #[derive(Debug)]
 pub struct Store {
+    /// Where the record files are.
     pub dir: PathBuf,
     /// Seconds between two step (or progress) writes of one job (`HS_JOB_RATE`, default 1).
     pub rate: f64,
 }
 
 impl Store {
+    /// A store of the records in `dir`, with a rate limit of one second. Nothing is read or made yet.
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Store {
             dir: dir.into(),

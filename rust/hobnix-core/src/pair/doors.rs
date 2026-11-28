@@ -7,12 +7,16 @@ use serde_json::{Value, json};
 /// Error names of the refusal shape (docs/errors.md): one answer for unknown, expired and used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
+    /// No such open code. A request that cannot be read or is not accepted gets the same answer, so that it tells nothing.
     Unknown,
+    /// This source has failed too often and has to wait.
     Rate,
+    /// This side could not do its part; the fault is not in what was sent.
     Unavailable,
 }
 
 impl Refusal {
+    /// The error name the other side gets.
     pub fn name(self) -> &'static str {
         match self {
             Refusal::Unknown => "code.unknown",
@@ -51,7 +55,9 @@ pub trait Host {
 /// What the HTTP handler sends: status class as the error name (or none) and the body.
 #[derive(Debug)]
 pub struct Reply {
+    /// Why the request was refused; None when it was done.
     pub error: Option<Refusal>,
+    /// The JSON to send back, for a refusal too.
     pub body: Value,
 }
 

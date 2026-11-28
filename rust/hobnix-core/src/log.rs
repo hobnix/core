@@ -1,10 +1,15 @@
 //! One-line structured log events for stderr; journald reads the `<P>` prefix.
 
+/// How serious a log line is. The most serious sorts first, so "at most this chatty" is a `<=`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
+    /// Something failed.
     Error,
+    /// Something is wrong that someone should look at.
     Warn,
+    /// A fact about the normal course of work.
     Info,
+    /// Detail for whoever looks for a fault.
     Debug,
 }
 
@@ -19,6 +24,7 @@ impl Level {
         }
     }
 
+    /// The level named `error`, `warn`, `info` or `debug`, in any case and with space around it; None for any other text.
     pub fn parse(s: &str) -> Option<Level> {
         match s.trim().to_ascii_lowercase().as_str() {
             "error" => Some(Level::Error),

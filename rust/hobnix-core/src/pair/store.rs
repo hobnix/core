@@ -8,14 +8,19 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// How many codes may be open at the same time.
 pub const MAX_OPEN: usize = 5;
+/// The longest a code may live, in minutes.
 pub const MAX_MINUTES: u64 = 60;
+/// How long a code lives, in minutes, when the person does not say.
 pub const DEFAULT_MINUTES: u64 = 10;
 /// Failed claims per source and window before that source gets `code.rate`.
 pub const RATE_FAILS: usize = 5;
+/// The seconds a failed claim counts against its source.
 pub const RATE_WINDOW: u64 = 60;
 /// Failed claims of all sources in the burn window that end every open code.
 pub const BURN_FAILS: usize = 20;
+/// The seconds a failed claim is remembered, and so counts toward ending every code.
 pub const BURN_WINDOW: u64 = 600;
 
 /// Which door a code opens.
@@ -28,16 +33,20 @@ pub enum Kind {
     Receive,
 }
 
+/// An open code as the store keeps it: what was derived from it, never the code.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
+    /// The id derived from the code; a claim names it.
     pub id: String,
     /// The derived key in hex: never printed (see the Debug below).
     pub key: String,
+    /// Which door the code opens.
     pub kind: Kind,
     /// The share, or `-` for a code that waits for any share (a receive code).
     pub share: String,
     /// The server name the code is bound to, or `-`.
     pub server: String,
+    /// When the code stops working, in seconds since the epoch.
     pub expires: u64,
 }
 
@@ -72,25 +81,40 @@ struct State {
 /// A made code: the only moment the code itself exists on this server.
 #[derive(Debug)]
 pub struct Made {
+    /// The code to show to the person, once.
     pub code: Secret,
+    /// The seconds it works from now.
     pub expires_in: u64,
 }
 
+/// An open code as it may be shown: nothing in it opens a door.
 #[derive(Debug)]
 pub struct Listed {
+    /// Which door the code opens.
     pub kind: Kind,
+    /// The share, or `-`.
     pub share: String,
+    /// The server name the code is bound to, or `-`.
     pub server: String,
+    /// The seconds it still works.
     pub expires_in: u64,
 }
 
+/// What became of one try to use a code.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
+    /// The code was open. It is used up now.
     Found(Entry),
-    Unknown { burned: bool },
+    /// No open code has this id for this door. The try is counted as a failure.
+    Unknown {
+        /// This failure was one too many: every open code has been ended.
+        burned: bool,
+    },
+    /// The source has failed too often of late: nothing was looked up.
     RateLimited,
 }
 
+/// The codes of this server in their file. Every call that changes or lists them holds the file's lock.
 pub struct Store<'a> {
     pub(super) path: PathBuf,
     clock: &'a dyn Clock,
@@ -106,6 +130,7 @@ impl std::fmt::Debug for Store<'_> {
 }
 
 impl<'a> Store<'a> {
+    /// The store in the file `path`, which need not exist yet; `clock` decides when a code or a failure has run out.
     pub fn new(path: impl Into<PathBuf>, clock: &'a dyn Clock) -> Store<'a> {
         Store {
             path: path.into(),
@@ -292,6 +317,7 @@ pub(super) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     d == 0
 }
 
+/// Where a server keeps its codes: `HS_REMOTE_CODES` if set and not empty, else a file under `/run`, so that a restart ends them all.
 pub fn default_store_path() -> PathBuf {
     std::env::var_os("HS_REMOTE_CODES")
         .filter(|v| !v.is_empty())

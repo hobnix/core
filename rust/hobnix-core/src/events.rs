@@ -51,12 +51,16 @@ impl fmt::Display for EventName {
 /// How serious an event is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
+    /// A fact.
     Info,
+    /// Someone should look soon.
     Warn,
+    /// Something failed.
     Error,
 }
 
 impl Level {
+    /// The level written as `info`, `warn` or `error`, exactly so; None for any other text.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
@@ -79,8 +83,11 @@ impl Level {
 /// One event as the caller gives it. Subject, text and payload are brought into their stored form by [`emit`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmitRequest {
+    /// Which kind of event this is.
     pub name: EventName,
+    /// What it is about, such as a pool, a disk or a job id; may be empty.
     pub subject: String,
+    /// The line a person reads; may be empty.
     pub text: String,
     /// `None`: the level the kind has in its list.
     pub level: Option<Level>,
@@ -92,9 +99,13 @@ pub struct EmitRequest {
 /// their own retention not older than their days.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Retention {
+    /// How many rows stay at most (`HS_EVENT_KEEP`).
     pub keep: i64,
+    /// The age in days past which any row goes (`HS_EVENT_DAYS`).
     pub days: i64,
+    /// The age limit of the package kinds declared `ephemeral` (`HS_EVENT_EPHEMERAL_DAYS`).
     pub ephemeral_days: i64,
+    /// The age limit of the package kinds declared `metric` (`HS_EVENT_METRIC_DAYS`).
     pub metric_days: i64,
 }
 

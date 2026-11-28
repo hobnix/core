@@ -11,6 +11,7 @@ use sha2::Sha256;
 
 /// The two values both sides derive from the code (HKDF-SHA256, empty salt): the id is sent, the key never.
 pub struct Keys {
+    /// The public name of a code, in hex: what is sent and looked up in place of the code.
     pub id: String,
     pub(super) key: [u8; 32],
 }
@@ -65,6 +66,7 @@ pub fn seal(keys: &Keys, nonce: &[u8; 12], aad: &[u8], plain: &[u8]) -> Result<V
         .map_err(|_| Error::Failed("cannot seal".into()))
 }
 
+/// Open a box of [`seal`]: None when the nonce is not 12 bytes, or the box was not made with this key, nonce and `aad`, or was changed.
 pub fn open(keys: &Keys, nonce: &[u8], aad: &[u8], boxed: &[u8]) -> Option<Vec<u8>> {
     if nonce.len() != 12 {
         return None;
@@ -85,6 +87,7 @@ pub fn seal_answer(keys: &Keys, rng: &mut dyn Random, aad: &[u8], inner: &[u8]) 
     Ok(json!({"v": 1, "nonce": b64(&nonce), "box": b64(&boxed)}))
 }
 
+/// Open the JSON of [`seal_answer`]: None for another version, a missing or garbled field, or a box that does not open.
 pub fn open_answer(keys: &Keys, aad: &[u8], answer: &Value) -> Option<Vec<u8>> {
     if answer.get("v")? != 1 {
         return None;

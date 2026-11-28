@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 /// Records beyond the newest `KEEP_COUNT` are removed when they are also older than `KEEP_DAYS`.
 pub const KEEP_COUNT: usize = 200;
+/// The age in days (since the last change) up to which a record stays, however many newer ones there are.
 pub const KEEP_DAYS: f64 = 30.0;
 
 impl Store {

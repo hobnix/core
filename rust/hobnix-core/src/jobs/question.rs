@@ -12,14 +12,23 @@ pub const ASK_KINDS: [&str; 3] = ["text", "secret", "choice"];
 /// The question given to `wait`.
 #[derive(Debug, Clone, Default)]
 pub struct Question<'a> {
+    /// The number of the question; an answer names it, so that a late one cannot answer the next question.
     pub seq: i64,
+    /// The name of the setting the answer is for.
     pub key: &'a str,
+    /// The question as a person reads it.
     pub label: &'a str,
+    /// What sort of answer is asked for: one of [`ASK_KINDS`].
     pub kind: &'a str,
+    /// What is taken when the answer is left empty; empty for none. Not stored for a `secret`.
     pub default: &'a str,
+    /// The pattern the answer has to match; empty for none. The record only carries it.
     pub pattern: &'a str,
+    /// The answers to choose from, separated by commas; empty for none.
     pub choices: &'a str,
+    /// Why the answer before was not accepted; empty for a first question.
     pub error: &'a str,
+    /// How many times this has been asked, this time included.
     pub attempt: i64,
 }
 

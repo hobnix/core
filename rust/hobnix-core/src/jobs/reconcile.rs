@@ -9,7 +9,9 @@ use crate::Result;
 /// What a reconcile run did: one line per record marked interrupted (id, slug, description) and the failures.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reconciled {
+    /// The id, slug and description of each job that was marked, ready for a tab-separated line.
     pub lines: Vec<(String, String, String)>,
+    /// One message for each record that could not be looked at or changed; the others were still handled.
     pub errors: Vec<String>,
 }
 

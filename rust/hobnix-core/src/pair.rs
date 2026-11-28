@@ -26,9 +26,11 @@ use std::io::Read;
 
 /// Seconds since the epoch; a parameter so tests do not sleep.
 pub trait Clock {
+    /// The time now, in seconds since the epoch.
     fn now(&self) -> u64;
 }
 
+/// The clock of this machine; a time before 1970 counts as 0.
 #[derive(Debug)]
 pub struct SystemClock;
 impl Clock for SystemClock {
@@ -48,6 +50,7 @@ pub trait Random {
     fn fill(&mut self, buf: &mut [u8]) -> Result<()>;
 }
 
+/// The random bytes of the kernel (`/dev/urandom`): the source for real codes and nonces.
 #[derive(Debug)]
 pub struct OsRandom;
 impl Random for OsRandom {

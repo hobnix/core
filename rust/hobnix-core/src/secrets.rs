@@ -11,6 +11,7 @@ const JOB_WRAPPER: &str = r#"set -uo pipefail; . "$1" || exit 1; shift; hs_job "
 pub struct SecretName(String);
 
 impl SecretName {
+    /// `s` as the name of a secret, None when it has another form. A name that passes is no path and no option.
     pub fn parse(s: &str) -> Option<Self> {
         let bytes = s.as_bytes();
         let first_ok = bytes.first().is_some_and(u8::is_ascii_alphanumeric);
@@ -25,6 +26,7 @@ impl SecretName {
         }
     }
 
+    /// The name itself.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -33,9 +35,13 @@ impl SecretName {
 /// What the vault page can ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
+    /// Save a copy of the LUKS header of the vault.
     HeaderBackup,
+    /// Move these secrets into the vault; with no names, the usual ones that exist.
     Move(Vec<SecretName>),
+    /// Close the vault. It has to be confirmed.
     Close,
+    /// Make the files that hold secrets readable by root only.
     SecretsFix,
 }
 
@@ -51,6 +57,7 @@ impl Action {
         }
     }
 
+    /// The word that names the action, as [`Action::parse`] reads it.
     pub fn word(&self) -> &'static str {
         match self {
             Action::HeaderBackup => "header-backup",
@@ -64,8 +71,11 @@ impl Action {
 /// State of the vault as `vault.sh usage` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultState {
+    /// Unlocked: its content can be used.
     Open,
+    /// There is a vault, and it is locked.
     Closed,
+    /// No vault, or no answer that says it is open or closed.
     Absent,
 }
 
@@ -86,8 +96,11 @@ impl VaultState {
 /// Where the scripts are (`HS_SCRIPTS`, as `hs` exports it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
+    /// The vault script (`vault.sh`).
     pub vault: String,
+    /// The script that looks after the files with secrets (`secrets.sh`).
     pub secrets: String,
+    /// The shell library that starts background jobs (`lib/job.sh`).
     pub job_lib: String,
 }
 
@@ -111,21 +124,32 @@ impl Paths {
 /// A background job: what `hs_job` gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobSpec {
+    /// The short name that the unit and the record are named after.
     pub slug: String,
+    /// What the job does, as the job list shows it.
     pub description: String,
+    /// The command to run, program first. Names only: no secret goes into an argument.
     pub argv: Vec<String>,
 }
 
 /// What the page shows before the user confirms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
+    /// What will happen, in a few words.
     pub heading: &'static str,
+    /// What is done, in order.
     pub steps: Vec<String>,
+    /// Warnings to show before the person agrees.
     pub dangers: Vec<&'static str>,
+    /// Advice that is no warning.
     pub note: Option<&'static str>,
+    /// The `hs` command that does the same in a terminal.
     pub command: String,
+    /// The word the person has to type to agree; None when none is needed.
     pub confirm_name: Option<&'static str>,
+    /// True when the page has to expect the work to take long.
     pub long: bool,
+    /// What [`start`] runs.
     pub job: JobSpec,
 }
 
@@ -147,6 +171,7 @@ pub struct SystemHost {
 }
 
 impl SystemHost {
+    /// The real host. The scripts it runs learn who calls them from `HS_CALLER`, `ui` when that is not set or empty.
     pub fn from_env() -> SystemHost {
         let caller = std::env::var("HS_CALLER")
             .ok()

@@ -2,9 +2,11 @@
 
 use std::fmt;
 
+/// A password, key or code. `Debug` and `Display` print `***`; it has no comparison and no serialization.
 pub struct Secret(String);
 
 impl Secret {
+    /// Wrap a value; do it where the secret enters, so that it is never held bare.
     pub fn new(value: impl Into<String>) -> Self {
         Secret(value.into())
     }

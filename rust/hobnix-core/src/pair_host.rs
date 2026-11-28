@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// The [`Host`] of a real server: every effect is a script run with bash.
 #[derive(Debug)]
 pub struct SystemHost {
     scripts: String,
@@ -129,7 +130,7 @@ impl Host for SystemHost {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
-        if emitted.is_err() {
+        if !emitted.is_ok_and(|status| status.success()) {
             // The event log is a side record: what it reports has happened, and failing to report it must neither undo nor refuse a
             // pairing. `Host::event` has no way to hand the error on, and this library writes no output.
         }
