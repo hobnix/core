@@ -1,5 +1,7 @@
 //! The runner against `sh`, found through `PATH`.
 
+mod error_output;
+
 use super::*;
 use crate::db::tests::remove_directory;
 use std::error::Error as _;

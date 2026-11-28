@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 /// How often the runner looks whether a program with a time limit has ended.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
+/// Ends kept error output that is not all the program wrote.
+const CUT_MARK: &[u8] = b"[cut]";
 
 /// What a program reads. A secret reaches a program this way only.
 #[derive(Debug)]
@@ -26,9 +28,11 @@ pub(crate) enum Stdin<'a> {
     Secret(&'a Secret),
 }
 
-/// Where the error output of a program goes. The runner keeps none of it, so no error can show it.
+/// Where the error output of a program goes. The runner keeps it only when asked to, so that otherwise no error can show it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Stderr {
+    /// Kept in [`Finished::stderr`]. Only for a program whose error output cannot hold a secret.
+    Captured,
     Dropped,
     /// To the terminal (or wherever this process writes its errors).
     Terminal,
@@ -47,7 +51,7 @@ pub(crate) struct Call<'a> {
     pub(crate) stderr: Stderr,
     /// None only for a change whose method doc says so.
     pub(crate) time_limit: Option<Duration>,
-    /// How many bytes of standard output are kept; the rest is read and dropped.
+    /// How many bytes of standard output, and of captured error output, are kept each; the rest is read and dropped.
     pub(crate) output_limit: usize,
 }
 
@@ -59,13 +63,38 @@ pub(crate) struct Finished {
     pub(crate) stdout: Vec<u8>,
     /// True when `stdout` is not all the program wrote: it passed the limit, or it could not be read to the end.
     pub(crate) is_stdout_cut: bool,
+    /// Empty unless captured; ends with `[cut]` when it is not all the program wrote.
+    pub(crate) stderr: Vec<u8>,
 }
 
-/// Standard output as far as it was kept.
+/// One output of a program as far as it was kept.
 #[derive(Debug, Default)]
 struct Kept {
     bytes: Vec<u8>,
     is_cut: bool,
+}
+
+impl Kept {
+    fn into_marked_bytes(mut self) -> Vec<u8> {
+        if self.is_cut {
+            self.bytes.extend_from_slice(CUT_MARK);
+        }
+        self.bytes
+    }
+}
+
+/// The pipes of a program, each served by a thread of its own.
+struct Pipes {
+    input: Receiver<io::Result<()>>,
+    output: Receiver<Kept>,
+    errors: Receiver<Kept>,
+}
+
+/// What went through the pipes of a program.
+struct Exchange {
+    written: io::Result<()>,
+    output: Kept,
+    errors: Kept,
 }
 
 /// Runs the program of `call` and waits for it. `system`, `action` and `object` name the call in an error.
@@ -91,13 +120,16 @@ pub(crate) fn run(
     let deadline = call
         .time_limit
         .and_then(|limit| Instant::now().checked_add(limit));
-    let input = feed(&mut child, &call.stdin);
-    let output = collect(&mut child, call.output_limit);
+    let pipes = Pipes {
+        input: feed(&mut child, &call.stdin),
+        output: collect(child.stdout.take(), call.output_limit),
+        errors: collect(child.stderr.take(), call.output_limit),
+    };
     let late = || failure(SystemErrorKind::TimedOut);
     // Output and input come first and the program is collected last: until it is collected, its id, which is also the id of its
     // group, cannot go to another process. Something else may collect it (the kernel does when SIGCHLD is ignored); `stopped`
     // looks for that before it kills.
-    let Some((kept, written)) = exchanged(&output, &input, deadline) else {
+    let Some(exchange) = exchanged(&pipes, deadline) else {
         return Err(stopped(&mut child, call.search_path, late()));
     };
     let status = match wait_until(&mut child, deadline) {
@@ -110,28 +142,30 @@ pub(crate) fn run(
         }
     };
     // a program that did not take all of its input did not do what it was asked, whatever its exit code says
-    written.map_err(|error| failure(SystemErrorKind::Exited(status.code())).because(error))?;
+    exchange
+        .written
+        .map_err(|error| failure(SystemErrorKind::Exited(status.code())).because(error))?;
     Ok(Finished {
         code: status.code(),
-        stdout: kept.bytes,
-        is_stdout_cut: kept.is_cut,
+        stdout: exchange.output.bytes,
+        is_stdout_cut: exchange.output.is_cut,
+        stderr: exchange.errors.into_marked_bytes(),
     })
 }
 
-/// The kept output and how writing the input went; None when one of the two is not over by `deadline`.
-fn exchanged(
-    output: &Receiver<Kept>,
-    input: &Receiver<io::Result<()>>,
-    deadline: Option<Instant>,
-) -> Option<(Kept, io::Result<()>)> {
+/// The kept outputs and how writing the input went; None when one of the three is not over by `deadline`.
+fn exchanged(pipes: &Pipes, deadline: Option<Instant>) -> Option<Exchange> {
     // the threads do not panic, so a thread that ended without an answer cannot happen; it counts as an answer that is not whole
-    let lost_output = Kept {
+    let lost_output = || Kept {
         bytes: Vec::new(),
         is_cut: true,
     };
-    let kept = receive(output, deadline, lost_output)?;
     let lost_input = Err(io::Error::other("the input writer ended early"));
-    Some((kept, receive(input, deadline, lost_input)?))
+    Some(Exchange {
+        output: receive(&pipes.output, deadline, lost_output())?,
+        errors: receive(&pipes.errors, deadline, lost_output())?,
+        written: receive(&pipes.input, deadline, lost_input)?,
+    })
 }
 
 fn command(call: &Call<'_>) -> Command {
@@ -149,6 +183,7 @@ fn command(call: &Call<'_>) -> Command {
         })
         .stdout(Stdio::piped())
         .stderr(match call.stderr {
+            Stderr::Captured => Stdio::piped(),
             Stderr::Dropped => Stdio::null(),
             Stderr::Terminal => Stdio::inherit(),
         });
@@ -197,9 +232,8 @@ fn feed(child: &mut Child, stdin: &Stdin<'_>) -> Receiver<io::Result<()>> {
     })
 }
 
-/// Reads standard output to its end, keeping at most `limit` bytes.
-fn collect(child: &mut Child, limit: usize) -> Receiver<Kept> {
-    let pipe = child.stdout.take();
+/// Reads one output to its end, keeping at most `limit` bytes. An output without a pipe gives nothing.
+fn collect(pipe: Option<impl Read + Send + 'static>, limit: usize) -> Receiver<Kept> {
     in_background(move || pipe.map_or_else(Kept::default, |pipe| read_bounded(pipe, limit)))
 }
 

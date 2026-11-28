@@ -1,0 +1,20 @@
+[
+  {
+    "name": "vm1",
+    "type": "virtual-machine",
+    "status": "Running",
+    "config": { "boot.autostart": "false" },
+    "expanded_devices": {
+      "eth0": { "type": "nic", "network": "incusbr0", "hwaddr": "00:16:3e:00:00:03" },
+      "root": { "type": "disk", "path": "/", "pool": "default" },
+      "install": { "type": "disk", "source": "/var/lib/hs/iso/install.iso" }
+    },
+    "state": {
+      "network": {
+        "enp5s0": { "addresses": [{ "family": "inet", "address": "10.10.95.40" }] }
+      },
+      "memory": { "usage": 0 },
+      "cpu": { "usage": 0 }
+    }
+  }
+]
