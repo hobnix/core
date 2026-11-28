@@ -2,7 +2,7 @@
 # The Rust package SDK (rust/hobnix-pkg, hobnix-pkg-command, hobnix-pkg-service; issues #240, #1262): its example extensions built with cargo and driven by the reference
 # runners of the protocols (scripts/lib/ext_proto.py for commands, ADR 0010; scripts/lib/ext_service.py for services, ADR 0011).
 # The API example (http client, integration listing, credential) runs against a local python server; the musl build only when the target is installed.
-# The SDK's own unit tests are `cargo test -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service -p hobnix-ext-sdk` (CI runs them).
+# The SDK's own unit tests are `cargo test -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service` (CI runs them).
 # Skipped (77) without cargo or python3, or off Linux.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"

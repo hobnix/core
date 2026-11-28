@@ -24,7 +24,8 @@ import re
 import stat
 import tomllib
 
-# the SDK crates (docs/PLAN-package-sdk.md); hobnix-ext-sdk is the deprecated re-export of 0.14
+# the SDK crates (docs/PLAN-package-sdk.md). hobnix-ext-sdk stays in the list: the crate left this tree after 0.14, but core tags up to
+# v0.14.x hold it, so a package can still take it from one of them, and a release must pin it by tag like the others
 SDK = ("hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-ext-sdk")
 SDK_URLS = ("https://github.com/hobnix/core", "https://github.com/hobnix/core.git")
 SDK_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?")
