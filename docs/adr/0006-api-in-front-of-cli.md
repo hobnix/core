@@ -1,6 +1,6 @@
 # 0006: The `hs sys` contract is the API; the web interface is a client of it
 
-Status: Accepted (2026-11-10). Later: ADR 0033 (accepted 2026-11-26, Decided items) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written.
+Status: Accepted (2026-11-10). Later: ADR 0033 (accepted 2026-11-26, Decided items) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written. ADR 0037 (accepted 2026-11-28) ends rules 1 and 2 route group by route group, as ADR 0033 says, and moves the allowlists into the core.
 Issue: hobnix/server#213 (epic #207). Records decisions already made in docs/PLAN-web-backend.md; nothing here is new.
 
 ## Context
