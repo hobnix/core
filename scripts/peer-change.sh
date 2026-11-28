@@ -27,7 +27,7 @@ verb=${1:-}; action=${2:-}
 case "$verb" in plan|start) ;; *) echo "usage: peer-change.sh plan|start add|remove|revoke|attach|detach ..." >&2; exit 1 ;; esac
 case "$action" in offer|add|remove|revoke|attach|detach|code|receive-code|add-code|send-code) ;; *) refuse_code action.unknown "unknown action (offer, add, remove, revoke, attach, detach, code, receive-code, add-code or send-code)" ;; esac
 shift 2 || true
-valid() { [[ "$2" =~ $3 ]] || refuse_code peer.invalid "that is not a valid $1"; }
+valid() { ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || refuse_code peer.invalid "that is not a valid $1"; }   # C locale: ASCII ranges only, as in remote.sh
 
 # Pairing by code (docs/PLAN-remote-shares.md D9). These four take no <peer> first:
 #   code <share> [--peer <name>] [--minutes N]    make a code the other server types (give access). Answered in the start answer itself, never a
@@ -101,7 +101,7 @@ case "$action" in code|receive-code|add-code|send-code)
   exit 0 ;;
 esac
 
-valid() { [[ "$2" =~ $3 ]] || refuse_code peer.invalid "that is not a valid $1"; }
+valid() { ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || refuse_code peer.invalid "that is not a valid $1"; }
 peer=${1:-}; valid "peer name (lower-case letters, digits and dashes, at most 20)" "$peer" '^[a-z0-9][a-z0-9-]{0,19}$'
 shift
 a="" b="" login="" domain="" path="" confirm="" newpw=false

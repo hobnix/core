@@ -78,4 +78,24 @@ run plan offer 'a b' films; check_eq "bad peer: refused" 1 "$rc"
 echo "-- bad calls"
 run plan remove 'A b'; check_eq "bad peer name: refused" 1 "$rc"
 run plan attach kim jellyfin --bogus; check_eq "unknown option: refused" 1 "$rc"
+
+echo "-- names are ASCII in every locale"
+# a UTF-8 locale where a plain range takes 'ü' (what the old check did); a locale that is not installed falls back to C and is not picked
+wide=""
+for l in en_US.UTF-8 en_GB.UTF-8 de_DE.UTF-8 de_AT.UTF-8; do
+  if LC_ALL=$l bash -c '[[ $1 =~ ^[A-Za-z]+$ ]]' _ Büro 2>/dev/null; then wide=$l; break; fi
+done
+[ -n "$wide" ] || skip "umlaut names under a UTF-8 locale: none installed here where [A-Za-z] takes 'ü'; only C runs"
+refused() {   # refused <words of peer-change.sh...>: in the locale $l, with the usual refusal
+  LC_ALL=$l run "$@"
+  check_eq "$l: $*: refused" 1 "$rc"
+  check_match "$l: $*: as an invalid share name" "that is not a valid share name" "$out"
+}
+for l in C $wide; do
+  : > "$CALLS"
+  refused plan offer dan Büro   # the check after the peer name
+  refused plan code Büro        # the check of the pairing actions
+  refused start offer dan Büro
+  check_eq "$l: remote.sh was not asked to do anything" "" "$(cat "$CALLS")"
+done
 finish

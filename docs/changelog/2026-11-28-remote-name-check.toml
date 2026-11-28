@@ -1,0 +1,4 @@
+date  = "2026-11-28"
+type  = "fix"
+title = "Remote shares: a name with an umlaut is refused at once"
+body  = """Pairing with another server takes only the letters A to Z, digits and a few signs in share, server, login and instance names. Depending on the language setting of the system, hs remote let a name such as Büro through, made the login and the read permission, and the other server then refused the answer. Such a name is now refused by the first check, before anything is made."""
