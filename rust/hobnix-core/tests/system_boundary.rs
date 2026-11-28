@@ -2,21 +2,28 @@
 //! service or reads kernel files. The test reads the sources and names the file and line of anything else that does.
 //!
 //! Test code is left out: an inline module under `#[cfg(test)]` or `#[cfg(all(test, ...))]`, the files of a module that is declared
-//! under such an attribute (found from the declaration), and the `tests/` folders, which are not read. Comment lines do not count.
+//! under such an attribute (found from the declaration), and the `tests/` folders, which are not read. Comments do not count. `use`
+//! trees are taken apart, so that a grouped or renamed import is seen. A file the scan cannot read to its end is a finding.
+
+#[cfg(test)]
+#[path = "system_boundary/source.rs"]
+mod source;
 
 #[cfg(test)]
 mod tests {
+    use super::source::{Line, imports, production};
     use std::fs;
     use std::path::{Path, PathBuf};
 
     /// A program start, a socket of another service, a kernel path.
-    const PATTERNS: [&str; 8] = [
+    const PATTERNS: [&str; 9] = [
         // also matches `std::process::Command`
         "process::Command",
         "Command::new",
         "UnixStream::connect",
         "UnixDatagram",
         "TcpStream",
+        "UdpSocket",
         "\"/proc/",
         "\"/sys/",
         "\"/dev/",
@@ -27,77 +34,6 @@ mod tests {
 
     /// The system layer, inside the first of [`SCANNED`].
     const SYSTEM_LAYER: [&str; 2] = ["src/system.rs", "src/system"];
-
-    /// A source file without its test code.
-    #[derive(Debug, Default)]
-    struct Production<'a> {
-        /// The lines that count, with their numbers.
-        lines: Vec<(usize, &'a str)>,
-        /// The modules declared as test code whose text is in files of their own.
-        test_modules: Vec<&'a str>,
-    }
-
-    fn is_test_attribute(line: &str) -> bool {
-        line.starts_with("#[cfg(test)]") || line.starts_with("#[cfg(all(test,")
-    }
-
-    /// A line that declares a module.
-    enum Module<'a> {
-        /// `mod name;`: its text is in files of their own.
-        InFiles(&'a str),
-        /// `mod name {`: its text follows.
-        Inline,
-    }
-
-    fn module_declared(line: &str) -> Option<Module<'_>> {
-        let item = ["pub(crate) ", "pub(super) ", "pub "]
-            .iter()
-            .find_map(|visibility| line.strip_prefix(visibility))
-            .unwrap_or(line);
-        let module = item.strip_prefix("mod ")?;
-        match module.strip_suffix(';') {
-            Some(name) => Some(Module::InFiles(name)),
-            None => module.ends_with('{').then_some(Module::Inline),
-        }
-    }
-
-    /// The line that ends the block that `opening` begins: rustfmt puts the brace where the block begins.
-    fn closing_line(opening: &str) -> String {
-        let indent = opening
-            .strip_suffix(opening.trim_start())
-            .unwrap_or_default();
-        format!("{indent}}}")
-    }
-
-    fn production(text: &str) -> Production<'_> {
-        let mut found = Production::default();
-        let mut is_under_test_attribute = false;
-        let mut lines = text.lines().enumerate();
-        while let Some((index, line)) = lines.next() {
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("//") {
-                continue;
-            }
-            // more attributes may stand between the test attribute and its item
-            if is_test_attribute(trimmed) || (is_under_test_attribute && trimmed.starts_with("#["))
-            {
-                is_under_test_attribute = true;
-                continue;
-            }
-            let module = module_declared(trimmed).filter(|_| is_under_test_attribute);
-            is_under_test_attribute = false;
-            match module {
-                Some(Module::InFiles(name)) => found.test_modules.push(name),
-                Some(Module::Inline) => {
-                    let end = closing_line(line);
-                    // takes the lines of the module, its closing brace included
-                    lines.find(|(_, inside)| *inside == end);
-                }
-                None => found.lines.push((index + 1, line)),
-            }
-        }
-        found
-    }
 
     /// Where the modules declared in `file` have their files.
     fn module_folder(file: &Path) -> PathBuf {
@@ -135,7 +71,8 @@ mod tests {
             .collect();
         let mut outside: Vec<PathBuf> = left_out.to_vec();
         for (file, text) in &sources {
-            for module in production(text).test_modules {
+            // a file that cannot be read declares nothing here; [`findings`] names it
+            for module in production(text).map_or_else(|_| Vec::new(), |read| read.test_modules) {
                 let base = module_folder(file).join(module);
                 outside.push(base.with_extension("rs"));
                 outside.push(base);
@@ -148,11 +85,43 @@ mod tests {
             .collect()
     }
 
+    /// True for an import that brings in, or gives another name to, what only the system layer may use. `UnixStream` itself is allowed
+    /// (Hobnix's own sockets), another name for it is not: then `UnixStream::connect` would not be seen. The same holds for the
+    /// modules `process` and `net`.
+    fn is_forbidden(path: &[String], is_renamed: bool) -> bool {
+        let mut from_the_end = path.iter().rev().map(String::as_str);
+        let last = from_the_end.next().unwrap_or_default();
+        let parent = from_the_end.next().unwrap_or_default();
+        match last {
+            "Command" => parent == "process",
+            "TcpStream" | "UdpSocket" | "UnixDatagram" => true,
+            "*" => matches!(parent, "process" | "net"),
+            "UnixStream" | "process" | "net" => is_renamed,
+            _ => false,
+        }
+    }
+
     fn findings(file: &str, text: &str) -> Vec<String> {
+        let lines: Vec<Line> = match production(text) {
+            Ok(read) => read.lines,
+            Err(unread) => return vec![format!("{file}:{}: {}", unread.line, unread.why)],
+        };
         let mut found = Vec::new();
-        for (number, line) in production(text).lines {
-            for pattern in PATTERNS.iter().filter(|pattern| line.contains(**pattern)) {
-                found.push(format!("{file}:{number}: {pattern}"));
+        for line in &lines {
+            for pattern in PATTERNS
+                .iter()
+                .filter(|pattern| line.code.contains(**pattern))
+            {
+                found.push(format!("{file}:{}: {pattern}", line.number));
+            }
+        }
+        for import in imports(&lines) {
+            if is_forbidden(&import.path, import.alias.is_some()) {
+                let alias = import
+                    .alias
+                    .map_or_else(String::new, |alias| format!(" as {alias}"));
+                let path = import.path.join("::");
+                found.push(format!("{file}:{}: import of {path}{alias}", import.line));
             }
         }
         found
@@ -194,7 +163,9 @@ mod tests {
     #[test]
     fn each_pattern_is_found() {
         for pattern in PATTERNS {
-            let text = format!("fn f() {{\n    let x = {pattern}x;\n}}\n");
+            // a pattern that begins a literal needs its end
+            let end = if pattern.starts_with('"') { "\"" } else { "" };
+            let text = format!("fn f() {{\n    let x = {pattern}x{end};\n}}\n");
             let found = findings("a.rs", &text);
             assert!(found.contains(&format!("a.rs:2: {pattern}")), "{pattern}");
         }
@@ -221,6 +192,127 @@ mod tests {
     }
 
     #[test]
+    fn a_udp_socket_is_found() {
+        let text = "fn f() {\n    let s = std::net::UdpSocket::bind(\"0.0.0.0:0\");\n}\n";
+        assert_eq!(findings("a.rs", text), ["a.rs:2: UdpSocket"]);
+    }
+
+    #[test]
+    fn a_renamed_or_grouped_import_is_found() {
+        for (text, import) in [
+            (
+                "use std::process::{Command as C};\n",
+                "std::process::Command as C",
+            ),
+            (
+                "use std::{\n    fs,\n    process::{Command, Stdio},\n};\n",
+                "std::process::Command",
+            ),
+            (
+                "pub(crate) use std::process::{self as p, Stdio};\n",
+                "std::process as p",
+            ),
+            ("use std::process as p;\n", "std::process as p"),
+            ("use std::process::*;\n", "std::process::*"),
+            (
+                "use std::os::unix::{\n    fs::PermissionsExt,\n    net::{UnixStream as Socket},\n};\n",
+                "std::os::unix::net::UnixStream as Socket",
+            ),
+            ("use std::os::unix::net as n;\n", "std::os::unix::net as n"),
+            (
+                "use std::{net::{TcpStream as T}};\n",
+                "std::net::TcpStream as T",
+            ),
+        ] {
+            let found = findings("a.rs", text);
+            assert!(
+                found.contains(&format!("a.rs:1: import of {import}")),
+                "{text}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_import_that_reaches_nothing_is_not_a_finding() {
+        let text = "use std::process::{self, ExitCode};\nuse std::os::unix::net::{UnixListener, UnixStream};\nuse crate::{Error as E, Result};\nfn f() -> impl Sized + use<> {}\n";
+        assert_eq!(findings("a.rs", text), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_stands_in_a_block_comment_does_not_count() {
+        for text in [
+            "/* Command::new */\n",
+            "/*\n Command::new\n /* nested */ \"/proc/x\"\n*/\n",
+            "fn f() { /* \"/sys/x\" */ } // TcpStream\n",
+        ] {
+            assert_eq!(findings("a.rs", text), Vec::<String>::new(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_block_comment_hides_nothing_that_follows_it() {
+        // a test module that is only written in a comment must not take the code after it along
+        let text = "/*\n#[cfg(test)]\nmod old {\n*/\nfn f() {\n    Command::new(\"sh\");\n}\n";
+        assert_eq!(findings("a.rs", text), ["a.rs:6: Command::new"]);
+        let after = "/* a */ const A: &str = \"/dev/x\"; /* b */\n";
+        assert_eq!(findings("a.rs", after), ["a.rs:1: \"/dev/"]);
+    }
+
+    #[test]
+    fn what_looks_like_a_comment_inside_a_literal_is_not_one() {
+        for first in [
+            "const A: &str = \"/*\";",
+            "const A: &str = \"\\\"/*\";",
+            "const A: &str = r#\"\"/*\"#;",
+            "const A: &[u8] = br\"//*\";",
+            "const A: (char, char) = ('\"', '\\''); const B: &str = \"/*\";",
+            "fn f<'a>(x: &'a str) -> &'a str { x } // /*",
+        ] {
+            let text = format!("{first}\nfn g() {{ Command::new(\"sh\"); }}\n");
+            assert_eq!(findings("a.rs", &text), ["a.rs:2: Command::new"], "{text}");
+        }
+    }
+
+    #[test]
+    fn braces_in_literals_and_comments_do_not_end_a_test_module() {
+        let text = "#[cfg(test)]\nmod tests {\n    const A: &str = \"\n}\n\";\n    /*\n}\n    */\n    const B: char = '{';\n    fn f() {}\n}\nfn g() { Command::new(\"sh\"); }\n";
+        assert_eq!(findings("a.rs", text), ["a.rs:12: Command::new"]);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_to_its_end_is_a_finding() {
+        for (text, line, why) in [
+            (
+                "#[cfg(test)]\nmod tests {\n    fn f() {}\n\nfn g() { Command::new(\"sh\"); }\n",
+                2,
+                "the closing brace of this test module is not found",
+            ),
+            (
+                "#[cfg(test)]\nmod tests {\n} fn g() { Command::new(\"sh\"); }\n",
+                3,
+                "code follows the closing brace of a test module on its line",
+            ),
+            (
+                "fn f() {}\n/* open\nCommand::new\n",
+                2,
+                "this comment does not end",
+            ),
+            ("const A: &str = \"open;\n", 1, "this literal does not end"),
+            (
+                "const A: &str = r#\"open\";\n",
+                1,
+                "this literal does not end",
+            ),
+        ] {
+            assert_eq!(
+                findings("a.rs", text),
+                [format!("a.rs:{line}: {why}")],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn what_follows_a_test_module_is_still_read() {
         let text = "mod outer {\n    #[cfg(test)]\n    mod tests {\n        fn f() {}\n    }\n\n    const A: &str = \"/sys/x\";\n}\n";
         assert_eq!(findings("a.rs", text), ["a.rs:7: \"/sys/"]);
@@ -236,7 +328,8 @@ mod tests {
     fn a_module_declared_as_test_code_is_found_from_its_declaration() {
         let declarations =
             "#[cfg(test)]\nmod tests;\n#[cfg(test)]\npub(crate) mod fake;\nmod real;\n";
-        assert_eq!(production(declarations).test_modules, ["tests", "fake"]);
+        let read = production(declarations).expect("read");
+        assert_eq!(read.test_modules, ["tests", "fake"]);
         assert_eq!(module_folder(Path::new("s/lib.rs")), Path::new("s"));
         assert_eq!(
             module_folder(Path::new("s/events.rs")),
