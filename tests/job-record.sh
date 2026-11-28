@@ -282,6 +282,46 @@ jr.retention()
 PY
 grep -q '^KEEP_COUNT' "$here/scripts/job-record.py" && check "retention spares an active (waiting) record and removes an old finished one" "keep wait" "$(ls "$RT" | sed -E 's/^[0-9]{8}-[0-9]{6}-([a-z]+)-.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
 rm -rf "$RT"
+# equal ids (#1462): a new record never replaces one; new takes another id and gives up after ID_TRIES; no temporary file stays
+CL=$(mktemp -d)
+grep -q '^KEEP_COUNT' "$here/scripts/job-record.py" || echo "ok:   equal id checks skipped (not the Python writer; the Rust unit tests cover it)"
+grep -q '^KEEP_COUNT' "$here/scripts/job-record.py" && check "equal ids: another id, the first record unchanged, a limit, no temporary file" \
+  "second-bbbb unchanged 0644 refused after 10: FileExistsError files aaaa bbbb leftover kept" "$(HS_JOBS_DIR=$CL python3 - "$here" <<'PY'
+import argparse, contextlib, importlib.util, io, os, sys
+spec = importlib.util.spec_from_file_location("jr", sys.argv[1] + "/scripts/job-record.py"); jr = importlib.util.module_from_spec(spec); spec.loader.exec_module(jr)
+d = os.environ["HS_JOBS_DIR"]
+first, second = "20240101-120000-x-aaaa", "20240101-120000-x-bbbb"
+def new(description, ids):
+    order = iter(ids)
+    jr.new_id = lambda queued, slug: next(order)   # the id source, forced
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        jr.cmd_new(argparse.Namespace(slug="x", desc=description, unit="", source="cli", initiator="", parent="", kind=""))
+    return out.getvalue().strip()
+def content(job_id):
+    with open("%s/%s.json" % (d, job_id), "rb") as f:
+        return f.read()
+new("one", [first])
+before = content(first)
+got = new("two", [first, second])
+print("second-" + got[-4:] if jr.load(got)["description"] == "two" else "wrong", end=" ")
+print("unchanged" if content(first) == before else "replaced", end=" ")
+print("%04o" % (os.stat("%s/%s.json" % (d, got)).st_mode & 0o777), end=" ")
+try:
+    new("three", [first] * jr.ID_TRIES)
+except jr.Fail as e:
+    print("refused after %d: %s" % (jr.ID_TRIES, type(e.__cause__).__name__) if str(e).endswith("no free job id in 10 tries") else str(e), end=" ")
+print("files", " ".join(sorted(n.replace(".json", "")[-4:] for n in os.listdir(d))), end=" ")
+# a temporary file that is there already (a crash left it) is neither truncated nor removed
+leftover = "%s/20240101-120000-x-cccc.json.%d.new.tmp" % (d, os.getpid())
+with open(leftover, "w") as f:
+    f.write("not ours")
+new("four", ["20240101-120000-x-cccc", "20240101-120000-x-dddd"])
+with open(leftover) as f:
+    print("leftover kept" if f.read() == "not ours" else "leftover changed")
+PY
+)"
+rm -rf "$CL"
 BAD_EV=$(HS_STATE_DB=/nonexistent/x/ev.db hr new --slug evb --desc "no log" --unit hs-job-evb-1 --source cli >/dev/null; echo "rc=$?")
 check "an unwritable event log changes nothing for the job" "1" "$(grep -c 'rc=0' <<<"$BAD_EV")"
 
