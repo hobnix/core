@@ -5,6 +5,7 @@ use super::*;
 use crate::db::tests::TempDir;
 use std::error::Error as _;
 use std::fs;
+use std::time::Instant;
 
 /// A folder of stand-in scripts, with a `name with ü` in its path.
 struct Scripted {
@@ -98,6 +99,24 @@ fn a_job_that_cannot_start_is_failed_with_the_reason_as_cause() {
         .and_then(|source| source.downcast_ref::<SystemError>())
         .expect("the system error");
     assert_eq!(*cause.kind(), SystemErrorKind::Exited(Some(4)));
+}
+
+#[test]
+fn a_job_start_that_does_not_end_is_stopped_at_its_time_limit() {
+    let scripted = Scripted::new("job-hangs");
+    // `exec`: the sleeping program is the one the runner stops
+    scripted.write("lib/job-start.sh", "exec sleep 30\n");
+    let mut adapter = scripted.adapter(&[]);
+    assert_eq!(adapter.start_job_time_limit, START_JOB_TIME_LIMIT);
+    adapter.start_job_time_limit = Duration::from_millis(100);
+    let began = Instant::now();
+    let error = adapter.start_job(&job()).expect_err("too long");
+    assert!(began.elapsed() < Duration::from_secs(5));
+    let cause = error
+        .source()
+        .and_then(|source| source.downcast_ref::<SystemError>())
+        .expect("the system error");
+    assert_eq!(*cause.kind(), SystemErrorKind::TimedOut);
 }
 
 #[test]

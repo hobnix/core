@@ -15,6 +15,8 @@ use std::time::Duration;
 
 const VAULT_USAGE_TIME_LIMIT: Duration = Duration::from_secs(30);
 const REMOTE_TIME_LIMIT: Duration = Duration::from_mins(2);
+/// `hs_job` returns once the job record is written and `systemd-run` has taken the job.
+const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// The writer of the event log waits up to 30 s for a busy database.
 const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
@@ -37,10 +39,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     fn vault_usage(&self) -> String;
 
     /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
-    /// the unit. There is no time limit: `hs_job` returns once `systemd-run` has taken the job.
+    /// the unit. Only the start has a time limit; the job itself runs without this program.
     ///
     /// # Errors
-    /// `Failed` when the job cannot be started.
+    /// `Failed` when the job cannot be started or the start does not end in time. After a time-out the job may still have been
+    /// recorded or started: only the shell that ran `hs_job` is stopped.
     fn start_job(&self, job: &JobSpec) -> Result<String>;
 
     /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
@@ -74,6 +77,8 @@ pub(crate) struct BashScripts {
     job_environment: Environment,
     remote_environment: Environment,
     event_environment: Environment,
+    /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
+    start_job_time_limit: Duration,
 }
 
 /// One run of one script.
@@ -102,6 +107,7 @@ impl BashScripts {
             job_environment: environment(environment::START_JOB, Caller::OrUi),
             remote_environment: environment(environment::REMOTE_SCRIPT, Caller::AsGiven),
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
+            start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
 
@@ -157,7 +163,7 @@ impl BashScripts {
             environment: &self.job_environment,
             stdin: Stdin::Terminal,
             stderr: Stderr::Terminal,
-            time_limit: None,
+            time_limit: Some(self.start_job_time_limit),
         })?;
         let failure = |kind| SystemError::new(SystemName::Scripts, ACTION, job.slug.as_str(), kind);
         if finished.code != Some(0) {
