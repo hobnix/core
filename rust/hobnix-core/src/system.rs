@@ -1,0 +1,50 @@
+//! The only code of the core that starts a program, reads a kernel file or reaches a socket of another service (ADR 0036 SA1).
+//!
+//! There is one trait per system, with a real adapter and, for tests, a fake. [`Host`] holds one of each and is built once from
+//! [`Config`], the only place that reads the environment (SA3). The adapters use the system's own tools (SA9):
+//!
+//! - [`Systemd`]: `systemctl is-active`, which answers with one word of text.
+//! - [`Kernel`]: the files under `/proc` and `/dev`.
+//!
+//! Every program is started by one runner (SA6, module `process`).
+
+mod config;
+mod error;
+mod kernel;
+mod process;
+mod program;
+mod shlex;
+mod systemd;
+
+pub use config::Config;
+pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use kernel::Kernel;
+pub(crate) use kernel::os_random;
+pub use systemd::Systemd;
+
+/// The machine as the core sees it: one adapter per system.
+#[derive(Debug)]
+pub struct Host {
+    systemd: Box<dyn Systemd>,
+    kernel: Box<dyn Kernel>,
+}
+
+impl Host {
+    /// This machine, set up as `config` says. Programs are looked up here, once.
+    pub fn from_config(config: &Config) -> Host {
+        Host {
+            systemd: Box::new(systemd::SystemctlTool::new(config)),
+            kernel: Box::new(kernel::ProcKernel::new(config)),
+        }
+    }
+
+    /// The service manager.
+    pub fn systemd(&self) -> &dyn Systemd {
+        self.systemd.as_ref()
+    }
+
+    /// The kernel.
+    pub fn kernel(&self) -> &dyn Kernel {
+        self.kernel.as_ref()
+    }
+}

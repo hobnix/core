@@ -9,6 +9,7 @@ pub mod pair;
 pub mod pair_host;
 pub mod secret;
 pub mod secrets;
+pub mod system;
 
 pub use error::{Cause, EXIT_MISSING, EXIT_OK, EXIT_REFUSED, Error, Reason, Result};
 pub use secret::Secret;

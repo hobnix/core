@@ -17,12 +17,11 @@ pub use inner::{Inner, valid_host, valid_login, valid_name, valid_share};
 pub use keys::{Keys, derive, open, open_answer, seal, seal_answer};
 pub use store::{
     BURN_FAILS, BURN_WINDOW, DEFAULT_MINUTES, Entry, Kind, Listed, MAX_MINUTES, MAX_OPEN, Made,
-    RATE_FAILS, RATE_WINDOW, Store, Taken, default_store_path,
+    RATE_FAILS, RATE_WINDOW, Store, Taken,
 };
 
+use crate::system::os_random;
 use crate::{Error, Result};
-use std::fs::File;
-use std::io::Read;
 
 /// Seconds since the epoch; a parameter so tests do not sleep.
 pub trait Clock {
@@ -55,9 +54,7 @@ pub trait Random {
 pub struct OsRandom;
 impl Random for OsRandom {
     fn fill(&mut self, buf: &mut [u8]) -> Result<()> {
-        File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(buf))
-            .map_err(|_| Error::failed("no random source"))
+        os_random(buf).map_err(|error| Error::failed("no random source").because(error))
     }
 }
 
