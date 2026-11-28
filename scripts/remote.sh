@@ -55,7 +55,8 @@ sure() {   # sure <yes> <question>: the question unless --yes; no terminal witho
   confirm "$2" || fail "cancelled"
 }
 valid() {   # valid <what> <value> <regex>
-  [[ "$2" =~ $3 ]] || fail "$(t "Invalid %s '%s'." "$1" "$2")"
+  # matched in the C locale: elsewhere a range like [A-Za-z] can take 'ü', and the other server refuses such a name. A subshell: only the match
+  ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || fail "$(t "Invalid %s '%s'." "$1" "$2")"
 }
 v_peer()  { valid "peer name (lowercase letters, digits, -; at most 20)" "$1" '^[a-z0-9][a-z0-9-]{0,19}$'; }
 v_share() { valid "share name" "$1" '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; }
