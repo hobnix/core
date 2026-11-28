@@ -31,7 +31,7 @@ pub(crate) fn answer(text: &str) -> Result<()> {
     let mut out = io::stdout().lock();
     out.write_all(text.as_bytes())
         .and_then(|()| out.flush())
-        // the line a caller reads is fixed
+        // the cause is not kept yet: attaching it leaves the line as it is and comes with map_err_ignore (#1446)
         .map_err(|_| Error::failed("cannot write the answer"))
 }
 

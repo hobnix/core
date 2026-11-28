@@ -63,7 +63,7 @@ impl Error {
         Error::Failed(Reason::new(message))
     }
 
-    /// The same error with `cause` as its source.
+    /// The same error with `cause` as its source. A cause that is already there is replaced.
     #[must_use]
     pub fn because(mut self, cause: impl Into<Cause>) -> Error {
         match &mut self {

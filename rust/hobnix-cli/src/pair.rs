@@ -16,7 +16,7 @@ fn stdin_bytes() -> Result<Vec<u8>> {
         .lock()
         .take(LIMIT + 1)
         .read_to_end(&mut b)
-        // the line a caller reads is fixed
+        // the cause is not kept yet: attaching it leaves the line as it is and comes with map_err_ignore (#1446)
         .map_err(|_| Error::failed("cannot read standard input"))?;
     if b.len() as u64 > LIMIT {
         return Err(Error::refused("the input is too long"));
