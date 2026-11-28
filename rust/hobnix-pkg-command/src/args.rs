@@ -1,6 +1,5 @@
 //! The arguments of a command written with [`command`](crate::command): a struct whose fields are read from the request's `argv` in order.
 
-use std::fmt::Write as _;
 use std::str::FromStr;
 
 use crate::Failure;
@@ -54,15 +53,15 @@ impl Args for () {
 
 /// `usage: <words> <required> [optional] [rest...]`.
 pub(crate) fn usage(words: &str, spec: &[ArgSpec]) -> String {
-    let mut out = format!("usage: {words}");
-    for a in spec {
-        let _ = match a.kind {
-            ArgKind::Required => write!(out, " <{}>", a.name),
-            ArgKind::Optional => write!(out, " [{}]", a.name),
-            ArgKind::Rest => write!(out, " [{}...]", a.name),
-        };
-    }
-    out
+    let arguments: String = spec
+        .iter()
+        .map(|a| match a.kind {
+            ArgKind::Required => format!(" <{}>", a.name),
+            ArgKind::Optional => format!(" [{}]", a.name),
+            ArgKind::Rest => format!(" [{}...]", a.name),
+        })
+        .collect();
+    format!("usage: {words}{arguments}")
 }
 
 /// At most 60 characters of a value in a message.
@@ -75,13 +74,16 @@ fn shown(value: &str) -> String {
 }
 
 fn read<T: FromStr>(value: &str, name: &str) -> Result<T, Failure> {
-    let type_name = std::any::type_name::<T>().rsplit("::").next().unwrap_or("");
-    value.parse().map_err(|_| {
-        Failure::bad_request(format!(
+    // `T::Err` has no bound (any `FromStr` type can be an argument, its error need not be printable), so the failure cannot carry the
+    // cause: it says which value could not be read as which type
+    let Ok(parsed) = value.parse() else {
+        let type_name = std::any::type_name::<T>().rsplit("::").next().unwrap_or("");
+        return Err(Failure::bad_request(format!(
             "argument {name}: cannot read '{}' as {type_name}",
             shown(value)
-        ))
-    })
+        )));
+    };
+    Ok(parsed)
 }
 
 /// Not more arguments than `spec` takes.
@@ -127,7 +129,8 @@ pub fn rest<T: FromStr>(argv: &[String], index: usize, name: &str) -> Result<Vec
 #[doc(hidden)]
 pub fn parse_for<A: Args>(argv: &[String], words: &str) -> Result<A, Failure> {
     A::parse(argv).map_err(|mut f| {
-        let _ = write!(f.message, "; {}", usage(words, A::SPEC));
+        f.message.push_str("; ");
+        f.message.push_str(&usage(words, A::SPEC));
         f
     })
 }

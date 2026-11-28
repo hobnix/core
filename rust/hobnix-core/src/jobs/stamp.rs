@@ -1,6 +1,6 @@
 //! The files beside a record: the stamps of the rate limit, removed with the lock file when a job ends.
 
-use super::store::Store;
+use super::store::{Store, remove_leftover};
 use super::timestamp::seconds_between;
 use std::fs;
 use std::path::PathBuf;
@@ -20,13 +20,16 @@ impl Store {
     }
 
     pub(super) fn touch_stamp(&self, id: &str, kind: &str) {
-        let _ = fs::File::create(self.stamp_path(id, kind));
+        if fs::File::create(self.stamp_path(id, kind)).is_err() {
+            // The record is written already, so the caller must not fail. Without a new stamp the next write of this kind may not be
+            // rate limited: one write more, nothing lost.
+        }
     }
 
     pub(super) fn remove_stamps_and_lock(&self, id: &str) {
         for kind in ["step", "progress"] {
-            let _ = fs::remove_file(self.stamp_path(id, kind));
+            remove_leftover(&self.stamp_path(id, kind));
         }
-        let _ = fs::remove_file(self.lock_path(id));
+        remove_leftover(&self.lock_path(id));
     }
 }

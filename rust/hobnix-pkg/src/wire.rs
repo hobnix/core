@@ -92,7 +92,10 @@ impl Log {
 /// [`service::FromService`]). Its `Serialize` writes the fields and `type`.
 pub trait Message: Serialize + Sized {
     /// The message of type `message_type` from the whole line as JSON (it still holds `v` and `type`, which the message types ignore);
-    /// `Ok(None)` for a type this enum does not know. Fails with [`ProtocolError::Invalid`] when the fields do not fit the type.
+    /// `Ok(None)` for a type this enum does not know.
+    ///
+    /// # Errors
+    /// [`ProtocolError::Invalid`] when the fields do not fit the type.
     fn from_typed(message_type: &str, value: Value) -> Result<Option<Self>, ProtocolError>;
 }
 
@@ -156,13 +159,18 @@ impl std::error::Error for ProtocolError {
             | ProtocolError::Encode(e)
             | ProtocolError::Invalid { source: e, .. } => Some(e),
             ProtocolError::Io(e) => Some(e),
-            _ => None,
+            ProtocolError::UnsupportedVersion(_)
+            | ProtocolError::MissingType
+            | ProtocolError::TooLong => None,
         }
     }
 }
 
-/// One message as a line without the newline: its fields, `type` and `v`, keys sorted. Fails with [`ProtocolError::TooLong`] when the
-/// line with its newline is longer than [`MAX_LINE`], with [`ProtocolError::Encode`] when serde refuses a value.
+/// One message as a line without the newline: its fields, `type` and `v`, keys sorted.
+///
+/// # Errors
+/// [`ProtocolError::TooLong`] when the line with its newline is longer than [`MAX_LINE`], [`ProtocolError::Encode`] when serde refuses
+/// a value (such as [`Lang::Other`]).
 pub fn encode<M: Message>(msg: &M) -> Result<String, ProtocolError> {
     let mut value = serde_json::to_value(msg).map_err(ProtocolError::Encode)?;
     if let Value::Object(m) = &mut value {
@@ -175,7 +183,15 @@ pub fn encode<M: Message>(msg: &M) -> Result<String, ProtocolError> {
     Ok(line)
 }
 
-/// One line (without its newline) as a message: checks `v` first, then `type`. See [`ProtocolError`] for the failures.
+/// One line (without its newline) as a message: checks `v` first, then `type`. A type that `M` does not know is no error
+/// ([`Decoded::Unknown`]).
+///
+/// # Errors
+/// Checked in this order:
+/// - [`ProtocolError::NotJson`] when the line is not JSON.
+/// - [`ProtocolError::UnsupportedVersion`] when `v` is missing or not [`VERSION`] (also for JSON that is not an object).
+/// - [`ProtocolError::MissingType`] when there is no `type` with a text value.
+/// - [`ProtocolError::Invalid`] when the fields do not fit a type that `M` knows.
 pub fn decode<M: Message>(line: &str) -> Result<Decoded<M>, ProtocolError> {
     let value: Value = serde_json::from_str(line).map_err(ProtocolError::NotJson)?;
     let version = value.get("v").and_then(Value::as_u64);
@@ -219,7 +235,10 @@ impl Writer {
         Writer(Arc::new(Mutex::new(Box::new(w))))
     }
 
-    /// Write `msg` as one line ([`encode`]) and flush. Fails as [`encode`] does, or with [`ProtocolError::Io`].
+    /// Write `msg` as one line ([`encode`]) and flush.
+    ///
+    /// # Errors
+    /// As [`encode`], before anything is written; [`ProtocolError::Io`] when writing or flushing fails (the other side is gone).
     pub fn send<M: Message>(&self, msg: &M) -> Result<(), ProtocolError> {
         let mut line = encode(msg)?;
         line.push('\n');
@@ -233,7 +252,11 @@ impl Writer {
 }
 
 /// Read one line of at most [`MAX_LINE`] bytes; the newline (and a `\r` before it) is cut, invalid UTF-8 is replaced. `Ok(None)` at
-/// the end of the input. Fails with [`ProtocolError::TooLong`] or [`ProtocolError::Io`].
+/// the end of the input.
+///
+/// # Errors
+/// [`ProtocolError::TooLong`] when the line is longer than [`MAX_LINE`] (what was not read of it stays in the input),
+/// [`ProtocolError::Io`] when reading fails.
 pub fn read_line(r: &mut impl BufRead) -> Result<Option<String>, ProtocolError> {
     let mut buf = Vec::new();
     let n = r
@@ -260,20 +283,22 @@ pub fn read_line(r: &mut impl BufRead) -> Result<Option<String>, ProtocolError> 
 struct Sorted<'a>(&'a Value);
 
 impl Serialize for Sorted<'_> {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         match self.0 {
             Value::Object(m) => {
                 let mut entries: Vec<(&String, &Value)> = m.iter().collect();
                 entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
-                let mut map = s.serialize_map(Some(entries.len()))?;
+                let mut map = serializer.serialize_map(Some(entries.len()))?;
                 for (k, v) in entries {
                     map.serialize_entry(k, &Sorted(v))?;
                 }
                 map.end()
             }
-            Value::Array(a) => s.collect_seq(a.iter().map(Sorted)),
-            v => v.serialize(s),
+            Value::Array(a) => serializer.collect_seq(a.iter().map(Sorted)),
+            scalar @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+                scalar.serialize(serializer)
+            }
         }
     }
 }

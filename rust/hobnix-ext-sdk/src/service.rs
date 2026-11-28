@@ -11,10 +11,16 @@ pub use hobnix_pkg_service::{EventRow, Health, Init, Lang};
 /// The 0.13 form of `hobnix_pkg_service::Service`: errors are `String`.
 pub trait Service {
     /// Called once after `init`, before `ready`. An `Err` ends the process with status 1.
+    ///
+    /// # Errors
+    /// The extension's own reason; the service does not start.
     fn start(&mut self, _init: &Init, _ctx: &dyn Ctx) -> Result<(), String> {
         Ok(())
     }
     /// Handle one event. `Ok` sends the `ack`; `Err` logs the reason and sends no ack.
+    ///
+    /// # Errors
+    /// The extension's own reason; the event is not acknowledged.
     fn on_event(&mut self, _event: &EventRow, _ctx: &dyn Ctx) -> Result<(), String> {
         Ok(())
     }

@@ -1,13 +1,14 @@
 //! Small encodings (no extra crates): hex, base64 and the fingerprint of an SSH host key.
 
 use sha2::{Digest, Sha256};
-use std::fmt::Write;
 
 pub(super) fn hex(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        // writing into a String cannot fail
-        let _ = write!(text, "{byte:02x}");
+        for half in [byte >> 4, byte & 0x0f] {
+            // always a digit: a half byte is below 16
+            text.extend(char::from_digit(u32::from(half), 16));
+        }
     }
     text
 }
@@ -53,10 +54,13 @@ pub(super) fn b64_with(bytes: &[u8], pad: bool) -> String {
     text
 }
 
+/// Standard base64 (`+` and `/`), padded with `=`.
 pub fn b64(b: &[u8]) -> String {
     b64_with(b, true)
 }
 
+/// The bytes of standard base64 text, lenient about its end: any padding or none, and left-over bits are dropped. None for any other
+/// character, white space included.
 pub fn unb64(s: &str) -> Option<Vec<u8>> {
     let s = s.trim_end_matches('=');
     let mut out = Vec::with_capacity(s.len() * 3 / 4);

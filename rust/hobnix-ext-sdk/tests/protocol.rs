@@ -17,9 +17,9 @@ mod tests {
     #[derive(Clone, Default)]
     struct Buf(Arc<Mutex<Vec<u8>>>);
     impl Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
@@ -86,8 +86,8 @@ mod tests {
         );
         assert!(out[0].get("data").is_none());
         let req = request(&["x"], &[]);
-        let (_, out) = call(&req, |_, _| Err(Failure::new(ErrorCode::Cancelled, "stop")));
-        assert_eq!(out[0]["error"]["code"], "cancelled");
+        let (_, cancelled) = call(&req, |_, _| Err(Failure::new(ErrorCode::Cancelled, "stop")));
+        assert_eq!(cancelled[0]["error"]["code"], "cancelled");
     }
 
     #[test]
@@ -233,11 +233,11 @@ mod tests {
             service::run_with(svc_input(&[init()]), buf.clone(), Probe::default()),
             0
         );
-        let buf = Buf::default();
+        let refused = Buf::default();
         let mut bad = svc_input(&[init()]).into_inner();
         bad.extend_from_slice(b"garbage\n");
         assert_eq!(
-            service::run_with(Cursor::new(bad), buf.clone(), Probe::default()),
+            service::run_with(Cursor::new(bad), refused.clone(), Probe::default()),
             1
         );
     }

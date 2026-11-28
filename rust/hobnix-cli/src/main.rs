@@ -43,8 +43,9 @@ fn main() -> ExitCode {
     let args: hobnix_core::Result<Vec<String>> = std::env::args_os()
         .skip(1)
         .map(|a| {
-            a.into_string()
-                .map_err(|_| Error::Refused("argument is not valid UTF-8".to_string()))
+            a.to_str()
+                .map(str::to_string)
+                .ok_or_else(|| Error::Refused("argument is not valid UTF-8".to_string()))
         })
         .collect();
     match args.and_then(|a| run(&a)) {

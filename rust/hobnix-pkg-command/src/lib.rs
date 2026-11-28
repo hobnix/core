@@ -166,7 +166,7 @@ impl From<hobnix_pkg::Error> for Failure {
             ErrorKind::BadRequest => ErrorCode::BadRequest,
             ErrorKind::NotFound => ErrorCode::NotFound,
             ErrorKind::Cancelled => ErrorCode::Cancelled,
-            _ => ErrorCode::Failed,
+            ErrorKind::Failed | _ => ErrorCode::Failed,
         };
         Failure::new(code, e.chain())
     }
@@ -215,7 +215,12 @@ fn to_io(e: ProtocolError) -> io::Error {
     match e {
         ProtocolError::Io(e) => e,
         ProtocolError::Encode(e) => io::Error::other(e),
-        e => io::Error::new(io::ErrorKind::InvalidInput, e.to_string()),
+        refused @ (ProtocolError::NotJson(_)
+        | ProtocolError::UnsupportedVersion(_)
+        | ProtocolError::MissingType
+        | ProtocolError::Invalid { .. }
+        | ProtocolError::TooLong
+        | _) => io::Error::new(io::ErrorKind::InvalidInput, refused.to_string()),
     }
 }
 
@@ -325,6 +330,9 @@ fn read_request(input: &mut impl BufRead) -> Result<Request, ResultError> {
 }
 
 fn fail(out: &Writer, error: ResultError) -> u8 {
-    let _ = out.send(&FromExtension::Result(Outcome::Err(error)));
-    1
+    // The line is not written when stdout is gone or the message makes it longer than 1 MiB. Nothing else is sent then: the core
+    // sees a call that ends without a result, with this exit status.
+    match out.send(&FromExtension::Result(Outcome::Err(error))) {
+        Ok(()) | Err(_) => 1,
+    }
 }
