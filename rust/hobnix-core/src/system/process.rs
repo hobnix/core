@@ -94,17 +94,19 @@ pub(crate) fn run(
     let input = feed(&mut child, &call.stdin);
     let output = collect(&mut child, call.output_limit);
     let late = || failure(SystemErrorKind::TimedOut);
-    // Output and input come first and the program is collected last: until then its id, which is also the id of its group, cannot
-    // go to another process, so a group kill cannot hit a stranger.
+    // Output and input come first and the program is collected last: until it is collected, its id, which is also the id of its
+    // group, cannot go to another process. Something else may collect it (the kernel does when SIGCHLD is ignored); `stopped`
+    // looks for that before it kills.
     let Some((kept, written)) = exchanged(&output, &input, deadline) else {
-        return Err(stopped(&mut child, call, late()));
+        return Err(stopped(&mut child, call.search_path, late()));
     };
     let status = match wait_until(&mut child, deadline) {
         Ok(Some(status)) => status,
-        Ok(None) => return Err(stopped(&mut child, call, late())),
+        Ok(None) => return Err(stopped(&mut child, call.search_path, late())),
+        // whether the program is still there to be collected is not known, so nothing is killed by its id
         Err(error) => {
-            let failed = failure(SystemErrorKind::Exited(None)).because(error);
-            return Err(stopped(&mut child, call, failed));
+            let reason = format!("waiting for the program failed: {error}");
+            return Err(failure(SystemErrorKind::Exited(None)).because(may_run_on(&reason)));
         }
     };
     // a program that did not take all of its input did not do what it was asked, whatever its exit code says
@@ -237,22 +239,39 @@ fn wait_until(child: &mut Child, deadline: Option<Instant>) -> io::Result<Option
     }
 }
 
-/// Stops the program of `call` and gives `error` back; when what the program started could not be stopped too, the cause of the
-/// error says so.
-fn stopped(child: &mut Child, call: &Call<'_>, error: SystemError) -> SystemError {
-    let group = match call.time_limit {
-        Some(_) => kill_group(child.id(), call.search_path),
-        // it has no group of its own: it shares the one of this process
-        None => Ok(()),
-    };
+/// Stops a program with a time limit, which has a group of its own, and gives `error` back; when what the program started could
+/// not be stopped too, the cause of the error says so.
+fn stopped(child: &mut Child, search_path: &OsStr, error: SystemError) -> SystemError {
+    if !is_uncollected(child.id()) {
+        // The id may be a stranger's by now, so neither the group nor the program is signalled. Between this look and a kill the
+        // program could still be collected; a stranger would then need that very id within that moment.
+        return error.because(may_run_on("the program was collected elsewhere"));
+    }
+    let group = kill_group(child.id(), search_path);
     // the program itself, also when the group could not be killed
     stop(child);
     match group {
         Ok(()) => error,
-        Err(reason) => error.because(io::Error::other(format!(
-            "processes it started may still run, its process group was not killed: {reason}"
+        Err(reason) => error.because(may_run_on(&format!(
+            "its process group was not killed: {reason}"
         ))),
     }
+}
+
+/// The cause of an error after which something the program started may be left.
+fn may_run_on(reason: &str) -> io::Error {
+    io::Error::other(format!("processes it started may still run, {reason}"))
+}
+
+/// True while the process `id` is a child of this one that nobody has collected, running or ended.
+fn is_uncollected(id: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{id}/stat")).is_ok_and(|stat| {
+        // `<id> (<name>) <state> <parent> ...`; the name may hold spaces and brackets
+        stat.rsplit_once(") ")
+            .and_then(|(_, fields)| fields.split(' ').nth(1))
+            .and_then(|parent| parent.parse().ok())
+            == Some(std::process::id())
+    })
 }
 
 /// Kills every process in the group that `leader` leads, with the system tool: the standard library signals one process only, and

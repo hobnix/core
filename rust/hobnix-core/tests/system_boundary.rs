@@ -16,7 +16,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     /// A program start, a socket of another service, a kernel path.
-    const PATTERNS: [&str; 9] = [
+    const PATTERNS: [&str; 11] = [
         // also matches `std::process::Command`
         "process::Command",
         "Command::new",
@@ -27,6 +27,9 @@ mod tests {
         "\"/proc/",
         "\"/sys/",
         "\"/dev/",
+        // the folder alone, which is joined with the rest of the path
+        "\"/proc\"",
+        "\"/sys\"",
     ];
 
     /// The crates in scope. The daemon and the web server join when they exist.
@@ -163,8 +166,9 @@ mod tests {
     #[test]
     fn each_pattern_is_found() {
         for pattern in PATTERNS {
-            // a pattern that begins a literal needs its end
-            let end = if pattern.starts_with('"') { "\"" } else { "" };
+            // a pattern that begins a literal and does not end it needs its end
+            let is_open = pattern.starts_with('"') && !pattern.ends_with('"');
+            let end = if is_open { "\"" } else { "" };
             let text = format!("fn f() {{\n    let x = {pattern}x{end};\n}}\n");
             let found = findings("a.rs", &text);
             assert!(found.contains(&format!("a.rs:2: {pattern}")), "{pattern}");
@@ -173,6 +177,14 @@ mod tests {
             findings("a.rs", "std::process::exit(0);\nstd::process::id();\n"),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_kernel_folder_named_without_a_file_is_found() {
+        for folder in ["proc", "sys"] {
+            let text = format!("fn f() {{\n    Path::new(\"/{folder}\").join(\"x\");\n}}\n");
+            assert_eq!(findings("a.rs", &text), [format!("a.rs:2: \"/{folder}\"")]);
+        }
     }
 
     #[test]

@@ -287,6 +287,72 @@ fn a_call_that_ends_in_time_leaves_what_it_started_alone() {
     wait_for("the marker", || fs::exists(&marker).expect("marker"));
 }
 
+/// Set in the copy of this test program that runs with SIGCHLD ignored.
+const IGNORING_CHILDREN: &str = "HOBNIX_TEST_IGNORING_CHILDREN";
+
+/// Runs the test `name` of this program again, alone, with SIGCHLD ignored: then the kernel collects every child itself. A
+/// process can only get this from its parent without unsafe code.
+fn run_again_ignoring_children(name: &str) {
+    let again = Command::new("env")
+        .arg("--ignore-signal=CHLD")
+        .arg(std::env::current_exe().expect("this program"))
+        .args(["--exact", &format!("system::process::tests::{name}")])
+        .env(IGNORING_CHILDREN, "1")
+        .output()
+        .expect("env");
+    let report = String::from_utf8_lossy(&again.stdout);
+    assert!(report.contains("test result: ok. 1 passed"), "{report}");
+}
+
+/// Runs `script`, whose grandchild keeps the group alive and writes the marker `$0`. The program is collected by the kernel, so
+/// the runner must kill nothing: the error of `kind` says so, and the grandchild writes its marker.
+fn nothing_is_killed_by_id(name: &str, script: &str, limit: Duration, kind: SystemErrorKind) {
+    let shell = Shell::find();
+    let folder = Folder::new(name);
+    let marker = folder.file("marker");
+    let args = ["-c", script, &marker];
+    let call = Call {
+        time_limit: Some(limit),
+        ..shell.call(&args)
+    };
+    let error = run_it(&call).expect_err("the end of the program cannot be seen");
+    assert_eq!(*error.kind(), kind);
+    let cause = error.source().expect("a cause").to_string();
+    assert!(
+        cause.starts_with("processes it started may still run, "),
+        "{cause}"
+    );
+    wait_for("the marker", || fs::exists(&marker).expect("marker"));
+}
+
+#[test]
+fn a_program_that_cannot_be_waited_for_leads_to_no_kill() {
+    if std::env::var_os(IGNORING_CHILDREN).is_none() {
+        return run_again_ignoring_children("a_program_that_cannot_be_waited_for_leads_to_no_kill");
+    }
+    nothing_is_killed_by_id(
+        "no-wait",
+        r#"(sleep 1; : > "$0") >/dev/null 2>&1 & echo done"#,
+        Duration::from_secs(20),
+        SystemErrorKind::Exited(None),
+    );
+}
+
+#[test]
+fn a_late_output_of_a_collected_program_leads_to_no_kill() {
+    if std::env::var_os(IGNORING_CHILDREN).is_none() {
+        return run_again_ignoring_children(
+            "a_late_output_of_a_collected_program_leads_to_no_kill",
+        );
+    }
+    nothing_is_killed_by_id(
+        "collected",
+        r#"(sleep 4; : > "$0") 2>/dev/null & echo started"#,
+        Duration::from_secs(2),
+        SystemErrorKind::TimedOut,
+    );
+}
+
 #[test]
 fn without_kill_the_program_is_stopped_and_the_error_says_what_may_run_on() {
     let shell = Shell::find();
