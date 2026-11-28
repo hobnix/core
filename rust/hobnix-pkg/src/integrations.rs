@@ -10,8 +10,8 @@ use crate::Secret;
 /// One integration row. Also the shape of one entry of `init.integrations` (docs/api/ext-service-v1.schema.json): absent optional fields
 /// are `None` or empty. Written the way the core writes it: `api_url` and `key_header` always (`null` when `None`), `key_file` only when set.
 ///
-/// Not `#[non_exhaustive]` yet: extensions of 0.13 build rows with a struct literal in their tests. Use [`Integration::new`] in new code;
-/// the attribute comes when the deprecated `hobnix-ext-sdk` is removed.
+/// Not `#[non_exhaustive]` yet: extensions written for 0.13 build rows with a struct literal in their tests. Use [`Integration::new`] in
+/// new code; adding the attribute breaks those literals and is still to do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Integration {
     /// The provider package; names the credential `integration-<integration>-<package>`.

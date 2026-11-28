@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["hobnix-core", "hobnix-cli", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros", "hobnix-ext-sdk"]
+members = ["hobnix-core", "hobnix-cli", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,8 +22,7 @@ hobnix-core = { path = "hobnix-core" }
 # state.db (hobnix/core#1336), with the system SQLite, not `bundled`: the python writers of the same file link that one. No default
 # features: the statement cache and the SQLite built for wasm are not used.
 rusqlite = { version = "0.43", default-features = false }
-# The package SDK (docs/PLAN-package-sdk.md). An extension takes them by git tag from this repository (ADR 0031); inside the git checkout
-# these paths resolve, so hobnix-ext-sdk (the deprecated re-export) finds the crates it wraps.
+# The package SDK (docs/PLAN-package-sdk.md). An extension takes these crates by git tag from this repository (ADR 0031).
 hobnix-pkg = { path = "hobnix-pkg" }
 hobnix-pkg-command = { path = "hobnix-pkg-command" }
 hobnix-pkg-service = { path = "hobnix-pkg-service" }

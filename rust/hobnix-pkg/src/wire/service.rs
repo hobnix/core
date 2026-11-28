@@ -104,8 +104,8 @@ impl Shutdown {
 /// The answer to a heartbeat. `ok: false` marks the service `degraded`; the text is one English line (the runner cuts it to
 /// [`HEALTH_TEXT_MAX`] characters).
 ///
-/// Not `#[non_exhaustive]` yet: services of 0.13 build it with a struct literal. The attribute comes when the deprecated
-/// `hobnix-ext-sdk` is removed.
+/// Not `#[non_exhaustive]` yet: services written for 0.13 build it with a struct literal. Adding the attribute breaks those literals
+/// and is still to do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Health {
     /// `false` marks the service `degraded`.

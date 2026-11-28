@@ -1,0 +1,4 @@
+date  = "2026-11-28"
+type  = "change"
+title = "Breaking for package authors: the old Rust SDK crate hobnix-ext-sdk is removed"
+body  = """The deprecated crate hobnix-ext-sdk, which re-exported the hobnix-pkg crates in 0.14, is gone. Take hobnix-pkg together with hobnix-pkg-command or hobnix-pkg-service. A crate pinned to a core tag up to v0.14.x keeps building against that tag; the edits are needed when you move the pin. The protocols and the shell and Python helpers do not change. docs/extensions-sdk.md "Write it in Rust" lists what to edit."""
