@@ -73,6 +73,7 @@ const EVENTS_AND_LIVE: &[&str] = &[
     "HS_STATE_SMART_EVERY",
     "HS_STATE_STALE",
     "HS_STATE_WORSE_DAYS",
+    "HS_USAGE_EVERY",
 ];
 
 /// lib/job.sh as far as it runs here (the job itself gets its environment from `systemd-run`), and the job record writer:
