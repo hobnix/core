@@ -68,9 +68,10 @@ mod tests {
         let req = h.join().unwrap();
         assert!(req.contains("Content-Type: application/json"));
         assert!(req.ends_with("{\"a\":1}"));
-        let (port, _h) = serve(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 3\r\n\r\nbad");
+        let (refusing_port, _refusing) =
+            serve(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 3\r\n\r\nbad");
         let e = Client::new()
-            .get_json(&format!("http://127.0.0.1:{port}/"))
+            .get_json(&format!("http://127.0.0.1:{refusing_port}/"))
             .unwrap_err();
         assert!(matches!(e, HttpError::Status(401, ref b) if b == "bad"));
     }
@@ -80,16 +81,16 @@ mod tests {
         let e = Client::new().get("https://127.0.0.1/").unwrap_err();
         assert!(matches!(e, HttpError::TlsUnsupported));
         // a silent server: the read timeout ends it
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        let e = Client::new()
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let silent_port = silent.local_addr().unwrap().port();
+        let timed_out = Client::new()
             .timeout(Duration::from_millis(200))
-            .get(&format!("http://127.0.0.1:{port}/"))
+            .get(&format!("http://127.0.0.1:{silent_port}/"))
             .unwrap_err();
-        assert!(matches!(e, HttpError::Io(_)));
+        assert!(matches!(timed_out, HttpError::Io(_)));
         let bad = Client::new()
             .header("X", "a\r\nInjected: 1")
-            .get(&format!("http://127.0.0.1:{port}/"));
+            .get(&format!("http://127.0.0.1:{silent_port}/"));
         assert!(bad.is_err());
     }
 }
