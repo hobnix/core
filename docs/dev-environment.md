@@ -221,10 +221,60 @@ A new test needs no entry in the workflow. A test never hard-codes a TCP port: `
   request and says so in its text. `rust-version` in `rust/Cargo.toml` is the oldest rustc that must build the crates (hobnix/official's
   pinned toolchain builds the SDK, job `ext-crates`), so it can be lower than the toolchain.
 - **A NixOS release change** changes `channel` too and is a project decision, not a bump: [Move to a new NixOS release](operations.md#move-to-a-new-nixos-release).
-- The bump workflow needs repository settings that only the owner can change (see the comment at the top of `.github/workflows/nixpkgs-bump.yml`).
+- The bump workflow needs one secret that only the owner can create: [`BUMP_TOKEN`](#the-token-of-the-pin-bump-bump_token).
 
 Update channels (Stable, Beta, Edge) are designed in docs/PLAN-channels.md; they build on these branches and tags.
 Not tested on hardware yet.
+
+#### The token of the pin bump (BUMP_TOKEN)
+
+The workflow `nixpkgs-bump` opens its pull request with the repository secret `BUMP_TOKEN`, a fine-grained personal access token. The
+repository setting **Allow GitHub Actions to create and approve pull requests** stays off. No run has opened a pull request with such a
+token yet.
+
+Why this should work with the setting off (GitHub's documentation, read on 2026-11-28):
+
+- [Managing GitHub Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
+  says the setting configures "whether `GITHUB_TOKEN` can create and approve pull requests". It does not mention personal access tokens. That
+  they are not affected follows from this; no page we read says it in so many words.
+- [GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token): to have workflows run on a pull request that a workflow
+  made, without an approval, use "a GitHub App installation access token or a personal access token". So CI starts by itself.
+- [Permissions required for fine-grained personal access tokens](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens):
+  opening and closing a pull request need "Pull requests" (write). Merging one needs "Contents" (write), which this token does not get.
+  The workflow pushes and deletes the bump branch with the job's own `GITHUB_TOKEN`.
+
+Create the token (the owner; the steps follow
+[Managing your personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)).
+Use an account that is a member of the organization `hobnix` with write access to `hobnix/core`: the pull requests appear under its name.
+
+1. GitHub, profile picture > **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained tokens** >
+   **Generate new token**.
+2. **Token name:** `hobnix-core-nixpkgs-bump`.
+3. **Expiration:** choose a date, for example 90 days from today. Never "No expiration". Put a reminder in your calendar.
+4. **Resource owner:** `hobnix`, not your own account. If `hobnix` is not offered, the organization does not allow fine-grained tokens.
+5. **Repository access:** **Only select repositories**, then only `hobnix/core`.
+6. **Permissions**, repository permissions: **Pull requests: Read and write**. Add nothing else; GitHub adds **Metadata: Read-only** itself.
+   No organization permissions.
+7. **Generate token** and copy it. If the organization asks for approval and you are not one of its owners, the token stays `pending` until an
+   owner approves it, and the workflow cannot open a pull request with it before that.
+8. In `hobnix/core`: **Settings** > **Secrets and variables** > **Actions** > tab **Secrets** > **New repository secret**. **Name:**
+   `BUMP_TOKEN`; paste the token into **Secret**; **Add secret**. Do not store the token anywhere else.
+9. Leave **Settings** > **Actions** > **General** > **Allow GitHub Actions to create and approve pull requests** switched off.
+10. Check: **Actions** > **nixpkgs-bump** > **Run workflow**. A green run in which the pin did not move opened no pull request: it shows only
+    that the secret is set and a request with it works, not that it may open a pull request.
+
+When the token expires, the run fails at its step **Check BUMP_TOKEN**: make a new token (or **Regenerate token** on the old one) and replace
+the secret.
+
+On the bump pull request, CI runs as on any other. The DCO check passes the workflow's commit, because its author is `github-actions[bot]`
+(`scripts/dev/dco-check.sh` exempts bots). A commit that a person adds to that branch needs a sign-off (`git commit -s`).
+
+A later run replaces an older bump pull request (it deletes the branch and closes the pull request) only when every commit on that branch
+that the base branch lacks is the job's own: author and committer are `github-actions[bot]`. One other commit, also an amended or rebased
+one or a merge made with **Update branch**, and the job leaves the branch and its pull request as they are and says so in the run's log (a
+warning). It still opens the new pull request, so two can be open: merge or close the older one by hand. When the branch of this week's name
+holds such a commit, the job pushes nothing, closes nothing and opens no pull request (a warning, the run stays green). When it cannot check
+a branch, it does not touch it; for this week's branch the run then fails. It also never deletes or pushes over the base branch of the run.
 
 ## Agents
 
