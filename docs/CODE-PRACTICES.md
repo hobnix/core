@@ -59,7 +59,7 @@ For a macro crate (review; tool where named):
 These rules apply from 0.15, when the first async code and the daemon arrive. Until then no checker is configured for a crate that does not exist; review checks them.
 
 - **Do not block the runtime.** Bounded blocking work (a file read, a short command) goes to `spawn_blocking`. Endless loops get their own thread. A blocking task cannot be aborted, so it gets a time limit.
-- **Programs are started only by the system layer**, with a time limit, killed on cancel, and always waited for (no zombies).
+- **Programs are started only by the system layer** (ADR 0036 SA1: in the code built into the core, CLI, daemon and web crates, test code aside, that is `hobnix_core::system`; its runner is SA6), with a time limit, killed on cancel, and always waited for (no zombies). The code does not follow this yet: `jobs/system.rs`, `secrets.rs` and `pair_host.rs` of `hobnix-core` start programs themselves. #1338 moves them behind the layer, which makes the rule true, and adds the source scan test of SA1; until then review checks it.
 - **Actors own their state.** Other tasks talk to them over bounded channels; a reply comes back on a `oneshot`. There is no cycle of awaited sends between actors (a deadlock).
 - **Every long-lived task has an owner** that keeps its `JoinHandle`, joins it, and handles a panic or an early end.
 - **Shutdown** is a cancellation token, then waiting with a deadline. Jobs are systemd units and are never stopped by the daemon's shutdown.
