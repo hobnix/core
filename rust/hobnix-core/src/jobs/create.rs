@@ -15,17 +15,28 @@ pub const KINDS: [&str; 2] = ["orchestration", "step"];
 /// What a new job is: one field per flag of `new`. An empty text means "not given"; `source` must be one of [`SOURCES`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NewJob<'a> {
+    /// A short name that becomes part of the id; other characters than letters and digits become `-`.
     pub slug: &'a str,
+    /// What the job does, for a person to read. Never the command line: a record holds no secret.
     pub description: &'a str,
+    /// The systemd unit that runs the job; [`Store::find_unit`] and reconcile go by it.
     pub unit: &'a str,
+    /// What started the job.
     pub source: &'a str,
+    /// The login name of the person who started it.
     pub initiator: &'a str,
+    /// The id of the orchestration job this one is part of.
     pub parent: &'a str,
+    /// One of [`KINDS`], for the jobs of an orchestration.
     pub kind: &'a str,
 }
 
 impl Store {
     /// `new`: write a queued record, return its id.
+    ///
+    /// # Errors
+    /// `Failed` for a source or kind that is not in [`SOURCES`] or [`KINDS`], a parent that is not a job id, a directory that cannot be
+    /// made and a record that cannot be written.
     pub fn new_record(&self, job: &NewJob<'_>) -> Result<String> {
         let NewJob {
             slug,
@@ -148,7 +159,7 @@ mod tests {
             source: "cli",
             ..NewJob::default()
         };
-        let refusal = |job: NewJob<'_>| store.new_record(&job).unwrap_err().to_string();
+        let refusal = |refused: NewJob<'_>| store.new_record(&refused).unwrap_err().to_string();
         assert_eq!(
             refusal(NewJob {
                 source: "bogus",

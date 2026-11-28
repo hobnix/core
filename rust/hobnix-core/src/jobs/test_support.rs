@@ -1,6 +1,7 @@
 //! What the tests of the job store share.
 
 use super::{NewJob, Store, System};
+use crate::db::tests::remove_directory;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -31,7 +32,7 @@ impl TemporaryDirectory {
 
 impl Drop for TemporaryDirectory {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        remove_directory(&self.0);
     }
 }
 

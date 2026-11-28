@@ -13,9 +13,9 @@ mod tests {
     #[derive(Clone, Default)]
     struct Buf(Arc<Mutex<Vec<u8>>>);
     impl Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
@@ -114,11 +114,11 @@ mod tests {
             service::run_with(svc_input(&[init()]), buf.clone(), Probe::default()),
             0
         );
-        let buf = Buf::default();
+        let after_garbage = Buf::default();
         let mut bad = svc_input(&[init()]).into_inner();
         bad.extend_from_slice(b"garbage\n");
         assert_eq!(
-            service::run_with(Cursor::new(bad), buf.clone(), Probe::default()),
+            service::run_with(Cursor::new(bad), after_garbage, Probe::default()),
             1
         );
     }

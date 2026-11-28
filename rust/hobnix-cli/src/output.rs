@@ -1,8 +1,11 @@
-//! The lines that are not a command's answer: the version, the probe word, usage lines, errors and the debug line.
+//! Writing to the terminal: a command's answer, and the lines that are not an answer (the version, the probe word, usage lines,
+//! errors and the debug line).
 //!
-//! Rust ignores SIGPIPE, so a closed pipe is a write error. A line that cannot be written ends the program with the exit code of a
-//! panic, which is what `println!` and `eprintln!` did here: a caller that lost the line must not see a success or a refusal.
+//! Rust ignores SIGPIPE, so a closed pipe is a write error. A line (not an answer) that cannot be written ends the program with the
+//! exit code of a panic, which is what `println!` and `eprintln!` did here: a caller that lost the line must not see a success or a
+//! refusal.
 
+use hobnix_core::{Error, Result};
 use std::fmt::Display;
 use std::io::{self, Write};
 
@@ -14,12 +17,22 @@ pub(crate) fn error_line(line: impl Display) -> io::Result<()> {
     writeln!(io::stderr().lock(), "{line}")
 }
 
-/// Writes one line to standard output. When that fails, a line on standard error says why.
+/// Writes one line to standard output. When that fails, a line on standard error says why; when that line is lost too, its error is
+/// the one returned.
 pub(crate) fn line(line: impl Display) -> io::Result<()> {
-    writeln!(io::stdout().lock(), "{line}").inspect_err(|reason| {
-        // standard error may be gone too: then there is nobody left to tell
-        let _ = error_line(format_args!("failed printing to stdout: {reason}"));
+    writeln!(io::stdout().lock(), "{line}").or_else(|reason| {
+        error_line(format_args!("failed printing to stdout: {reason}"))?;
+        Err(reason)
     })
+}
+
+/// Writes the whole answer of a command to standard output.
+pub(crate) fn answer(text: &str) -> Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        // the line a caller reads is fixed, and hobnix_core::Error holds only text: the system's reason has no place to go
+        .map_err(|_| Error::Failed("cannot write the answer".into()))
 }
 
 /// The exit code of a command that ends with this write: `code` when the line was written.

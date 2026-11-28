@@ -49,12 +49,12 @@ trivial_casts = "warn"
 trivial_numeric_casts = "warn"
 unit_bindings = "warn"
 ambiguous_negative_literals = "warn"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 must_use_candidate = "allow"
 many_single_char_names = "allow"
-missing_errors_doc = "allow"
 # restriction lints, one by one
 unwrap_used = "warn"
 expect_used = "warn"
@@ -80,6 +80,10 @@ same_name_method = "warn"
 unneeded_field_pattern = "warn"
 unused_result_ok = "warn"
 verbose_file_reads = "warn"
+let_underscore_must_use = "warn"
+renamed_function_params = "warn"
+shadow_unrelated = "warn"
+wildcard_enum_match_arm = "warn"
 
 # A wrapping integer is a bug in release too (debug builds check anyway). panic stays "unwind": the SDK's command runner catches a panicking handler (the service runner does not).
 [profile.release]

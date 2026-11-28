@@ -8,6 +8,9 @@ use std::fs;
 
 impl Store {
     /// `find-unit`: the id of the newest queued/running record of a unit (with or without `.service`).
+    ///
+    /// # Errors
+    /// `Failed` when no record that can be read is an active job of the unit; also when the directory cannot be read.
     pub fn find_unit(&self, unit: &str) -> Result<String> {
         let mut ids: Vec<String> = self
             .record_file_names()
@@ -27,11 +30,17 @@ impl Store {
     }
 
     /// `cancelled`: true when the record says cancelled.
+    ///
+    /// # Errors
+    /// Those of [`Store::load`].
     pub fn is_cancelled(&self, id: &str) -> Result<bool> {
         Ok(self.load(id)?.state.as_deref() == Some("cancelled"))
     }
 
     /// `get`: the file as it is (after it was checked to be a record).
+    ///
+    /// # Errors
+    /// Those of [`Store::load`], and `Failed` when the file cannot be read the second time.
     pub fn get(&self, id: &str) -> Result<Vec<u8>> {
         self.load(id)?;
         fs::read(self.path_of(id)?)

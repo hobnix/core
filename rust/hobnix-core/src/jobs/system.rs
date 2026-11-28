@@ -64,15 +64,25 @@ fn output_within(command_line: &[String], limit: Duration) -> Option<Vec<u8>> {
         .spawn()
         .ok()?;
     if !has_ended_within(&mut child, limit) {
-        let _ = child.kill();
-        let _ = child.wait();
+        kill_and_collect(&mut child);
         return None;
     }
     let mut output = Vec::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let _ = stdout.read_to_end(&mut output);
+    if let Some(mut stdout) = child.stdout.take()
+        && stdout.read_to_end(&mut output).is_err()
+    {
+        // what was read before the failure stays in `output`: the caller judges the text, and a cut one means "gone"
     }
     Some(output)
+}
+
+/// Stops a program that took too long and collects it, so that no zombie stays.
+fn kill_and_collect(child: &mut Child) {
+    let killed = child.kill();
+    let collected = child.wait();
+    if killed.is_err() || collected.is_err() {
+        // nothing more can be done to the program, and the caller's answer is "no output" either way
+    }
 }
 
 fn has_ended_within(child: &mut Child, limit: Duration) -> bool {

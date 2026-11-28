@@ -7,12 +7,16 @@ use serde_json::{Value, json};
 /// Error names of the refusal shape (docs/errors.md): one answer for unknown, expired and used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
+    /// No such open code. A request that cannot be read or is not accepted gets the same answer, so that it tells nothing.
     Unknown,
+    /// This source has failed too often and has to wait.
     Rate,
+    /// This side could not do its part; the fault is not in what was sent.
     Unavailable,
 }
 
 impl Refusal {
+    /// The error name the other side gets.
     pub fn name(self) -> &'static str {
         match self {
             Refusal::Unknown => "code.unknown",
@@ -28,7 +32,10 @@ impl Refusal {
 
 /// The outside world of a door: the account work (shell, remote.sh), the mount and the event log.
 pub trait Host {
-    /// Make or reuse the login for `server`, set a new password, READ on `share`. `Err(Refusal::Unknown)` for a name another server owns (Q4).
+    /// Make or reuse the login for `server`, set a new password, READ on `share`.
+    ///
+    /// # Errors
+    /// [`Refusal::Unknown`] for a name another server owns (Q4), [`Refusal::Unavailable`] when the account work cannot be done.
     fn grant(
         &self,
         server: &str,
@@ -37,6 +44,9 @@ pub trait Host {
         bound: bool,
     ) -> Result<Inner, Refusal>;
     /// Store what a server pushed and mount it.
+    ///
+    /// # Errors
+    /// [`Refusal::Unknown`] when what was pushed is not accepted, [`Refusal::Unavailable`] when the work cannot be done.
     fn mount(&self, inner: &Inner) -> Result<(), Refusal>;
     /// Write one event (never a code, id, key or password in the payload).
     fn event(&self, kind: &str, subject: &str, level: &str, payload: &Value);
@@ -45,7 +55,9 @@ pub trait Host {
 /// What the HTTP handler sends: status class as the error name (or none) and the body.
 #[derive(Debug)]
 pub struct Reply {
+    /// Why the request was refused; None when it was done.
     pub error: Option<Refusal>,
+    /// The JSON to send back, for a refusal too.
     pub body: Value,
 }
 

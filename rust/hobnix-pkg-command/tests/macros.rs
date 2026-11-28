@@ -33,7 +33,7 @@ mod tests {
         if n == 0 {
             return Err(Failure::bad_request("n starts at 1"));
         }
-        let _ = ctx.progress(Some(1.0), "done");
+        ctx.progress(Some(1.0), "done").unwrap();
         Ok(Success::data(json!({ "n": n, "label": label })))
     }
 
@@ -57,9 +57,9 @@ mod tests {
     #[derive(Clone, Default)]
     struct Buf(Arc<Mutex<Vec<u8>>>);
     impl Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
@@ -106,8 +106,8 @@ mod tests {
             lines[1],
             json!({"v":1,"type":"result","ok":true,"data":{"n":3,"label":"x"}})
         );
-        let (code, lines) = call(&["who", "am-i"], &[]);
-        assert_eq!((code, lines[0]["text"].as_str()), (0, Some("Web")));
+        let (who_code, who_lines) = call(&["who", "am-i"], &[]);
+        assert_eq!((who_code, who_lines[0]["text"].as_str()), (0, Some("Web")));
     }
 
     #[test]
@@ -118,20 +118,20 @@ mod tests {
             (1, Some("not_found"))
         );
         assert_eq!(lines[0]["error"]["message"], "no such command: nothing");
-        let (_, lines) = call(&["count"], &["x"]);
-        assert_eq!(lines[0]["error"]["code"], "bad_request");
+        let (_, unreadable) = call(&["count"], &["x"]);
+        assert_eq!(unreadable[0]["error"]["code"], "bad_request");
         assert_eq!(
-            lines[0]["error"]["message"],
+            unreadable[0]["error"]["message"],
             "argument n: cannot read 'x' as u32; usage: count <n> [label]"
         );
-        let (_, lines) = call(&["count"], &[]);
+        let (_, missing) = call(&["count"], &[]);
         assert_eq!(
-            lines[0]["error"]["message"],
+            missing[0]["error"]["message"],
             "missing argument n; usage: count <n> [label]"
         );
-        let (_, lines) = call(&["who", "am-i"], &["extra"]);
+        let (_, too_many) = call(&["who", "am-i"], &["extra"]);
         assert_eq!(
-            lines[0]["error"]["message"],
+            too_many[0]["error"]["message"],
             "too many arguments; usage: who am-i"
         );
     }

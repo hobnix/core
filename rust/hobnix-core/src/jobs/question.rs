@@ -12,14 +12,23 @@ pub const ASK_KINDS: [&str; 3] = ["text", "secret", "choice"];
 /// The question given to `wait`.
 #[derive(Debug, Clone, Default)]
 pub struct Question<'a> {
+    /// The number of the question; an answer names it, so that a late one cannot answer the next question.
     pub seq: i64,
+    /// The name of the setting the answer is for.
     pub key: &'a str,
+    /// The question as a person reads it.
     pub label: &'a str,
+    /// What sort of answer is asked for: one of [`ASK_KINDS`].
     pub kind: &'a str,
+    /// What is taken when the answer is left empty; empty for none. Not stored for a `secret`.
     pub default: &'a str,
+    /// The pattern the answer has to match; empty for none. The record only carries it.
     pub pattern: &'a str,
+    /// The answers to choose from, separated by commas; empty for none.
     pub choices: &'a str,
+    /// Why the answer before was not accepted; empty for a first question.
     pub error: &'a str,
+    /// How many times this has been asked, this time included.
     pub attempt: i64,
 }
 
@@ -52,6 +61,10 @@ fn pending(question: &Question<'_>) -> Waiting {
 
 impl Store {
     /// `wait`: a question is pending, the state is `waiting`.
+    ///
+    /// # Errors
+    /// `Failed` for a question kind that is not one of [`ASK_KINDS`], for a job that is neither running nor waiting, and when the
+    /// record cannot be locked, read or written back.
     pub fn wait(&self, id: &str, q: &Question<'_>) -> Result<()> {
         if !ASK_KINDS.contains(&q.kind) {
             return Err(failed(format!("bad question kind: {}", q.kind)));
@@ -67,6 +80,9 @@ impl Store {
     }
 
     /// `resume`: the question was answered, waiting goes back to running.
+    ///
+    /// # Errors
+    /// `Failed` for a job that is not waiting, and when the record cannot be locked, read or written back.
     pub fn resume(&self, id: &str) -> Result<()> {
         self.update(id, |record| {
             if record.state.as_deref() != Some("waiting") {
