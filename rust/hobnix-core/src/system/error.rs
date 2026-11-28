@@ -29,7 +29,7 @@ impl fmt::Display for SystemName {
 pub enum SystemErrorKind {
     /// A program or a file is not there, or the program cannot be started.
     NotFound,
-    /// The program took longer than its time limit and was killed.
+    /// The program took longer than its time limit and was killed, with what it started.
     TimedOut,
     /// The program ended without success, with this exit code; None when a signal ended it.
     Exited(Option<i32>),

@@ -14,7 +14,8 @@ use std::fmt;
 use std::time::Duration;
 
 const VAULT_USAGE_TIME_LIMIT: Duration = Duration::from_secs(30);
-const REMOTE_TIME_LIMIT: Duration = Duration::from_mins(2);
+/// The pairing: remote.sh makes a login or mounts a share.
+const REMOTE_TIME_LIMIT: Duration = Duration::from_mins(10);
 /// `hs_job` returns once the job record is written and `systemd-run` has taken the job.
 const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// The writer of the event log waits up to 30 s for a busy database.
@@ -39,15 +40,16 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     fn vault_usage(&self) -> String;
 
     /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
-    /// the unit. Only the start has a time limit; the job itself runs without this program.
+    /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
     ///
     /// # Errors
-    /// `Failed` when the job cannot be started or the start does not end in time. After a time-out the job may still have been
-    /// recorded or started: only the shell that ran `hs_job` is stopped.
+    /// `Failed` when the job cannot be started or the start does not end in time. At the time-out the shell that ran `hs_job` is
+    /// stopped with what it started; the job may still have been recorded, or handed to systemd, which then runs it.
     fn start_job(&self, job: &JobSpec) -> Result<String>;
 
     /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
-    /// printed. None when it cannot run or does not end in time.
+    /// printed. None when it cannot run or does not end in time; then it is stopped with what it started, in the middle of its
+    /// work.
     fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
 
     /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with

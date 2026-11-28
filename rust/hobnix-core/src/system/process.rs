@@ -1,11 +1,13 @@
 //! The one process runner (ADR 0036 SA6): an absolute program path, arguments as a list, a cleared environment with `PATH`,
-//! `LC_ALL=C` and named variables only, a time limit, bounded output, and the program always waited for.
+//! `LC_ALL=C` and named variables only, a time limit, bounded output, and the program always waited for. A program stopped at its
+//! time limit is stopped together with what it started.
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::program::Program;
 use crate::Secret;
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -68,8 +70,13 @@ struct Kept {
 
 /// Runs the program of `call` and waits for it. `system`, `action` and `object` name the call in an error.
 ///
-/// Past its time limit the program is killed and waited for. The limit also covers its output: a process the program left behind
-/// that keeps the output open is not waited for (it is not killed either).
+/// A program with a time limit starts in a process group of its own. Past the limit the whole group is killed and the program
+/// waited for. The limit also covers its output and input: when a process the program left behind keeps one open past the limit,
+/// the group is killed too. A call that ends in time kills nothing. A process that left the group is not reached: one under
+/// `timeout` (which makes a group of its own), one after `setsid`, or one that systemd runs, such as a job.
+///
+/// Signals of the terminal (Ctrl-C) go to the foreground group only, so they do not reach a program with a time limit; when this
+/// process ends before the program does, nothing stops that program at its limit any more. It cannot ask on the terminal either.
 pub(crate) fn run(
     call: &Call<'_>,
     system: SystemName,
@@ -86,26 +93,20 @@ pub(crate) fn run(
         .and_then(|limit| Instant::now().checked_add(limit));
     let input = feed(&mut child, &call.stdin);
     let output = collect(&mut child, call.output_limit);
+    let late = || failure(SystemErrorKind::TimedOut);
+    // Output and input come first and the program is collected last: until then its id, which is also the id of its group, cannot
+    // go to another process, so a group kill cannot hit a stranger.
+    let Some((kept, written)) = exchanged(&output, &input, deadline) else {
+        return Err(stopped(&mut child, call, late()));
+    };
     let status = match wait_until(&mut child, deadline) {
         Ok(Some(status)) => status,
-        Ok(None) => {
-            stop(&mut child);
-            return Err(failure(SystemErrorKind::TimedOut));
-        }
+        Ok(None) => return Err(stopped(&mut child, call, late())),
         Err(error) => {
-            stop(&mut child);
-            return Err(failure(SystemErrorKind::Exited(None)).because(error));
+            let failed = failure(SystemErrorKind::Exited(None)).because(error);
+            return Err(stopped(&mut child, call, failed));
         }
     };
-    let late = || failure(SystemErrorKind::TimedOut);
-    // the threads do not panic, so a thread that ended without an answer cannot happen; it counts as an answer that is not whole
-    let lost_output = Kept {
-        bytes: Vec::new(),
-        is_cut: true,
-    };
-    let kept = receive(&output, deadline, lost_output).ok_or_else(late)?;
-    let lost_input = Err(io::Error::other("the input writer ended early"));
-    let written = receive(&input, deadline, lost_input).ok_or_else(late)?;
     // a program that did not take all of its input did not do what it was asked, whatever its exit code says
     written.map_err(|error| failure(SystemErrorKind::Exited(status.code())).because(error))?;
     Ok(Finished {
@@ -113,6 +114,22 @@ pub(crate) fn run(
         stdout: kept.bytes,
         is_stdout_cut: kept.is_cut,
     })
+}
+
+/// The kept output and how writing the input went; None when one of the two is not over by `deadline`.
+fn exchanged(
+    output: &Receiver<Kept>,
+    input: &Receiver<io::Result<()>>,
+    deadline: Option<Instant>,
+) -> Option<(Kept, io::Result<()>)> {
+    // the threads do not panic, so a thread that ended without an answer cannot happen; it counts as an answer that is not whole
+    let lost_output = Kept {
+        bytes: Vec::new(),
+        is_cut: true,
+    };
+    let kept = receive(output, deadline, lost_output)?;
+    let lost_input = Err(io::Error::other("the input writer ended early"));
+    Some((kept, receive(input, deadline, lost_input)?))
 }
 
 fn command(call: &Call<'_>) -> Command {
@@ -133,6 +150,10 @@ fn command(call: &Call<'_>) -> Command {
             Stderr::Dropped => Stdio::null(),
             Stderr::Terminal => Stdio::inherit(),
         });
+    if call.time_limit.is_some() {
+        // 0: a new group with the id of the program, which can be killed as a whole
+        command.process_group(0);
+    }
     command
 }
 
@@ -216,7 +237,47 @@ fn wait_until(child: &mut Child, deadline: Option<Instant>) -> io::Result<Option
     }
 }
 
-/// Stops a program that took too long and collects it, so that no zombie stays.
+/// Stops the program of `call` and gives `error` back; when what the program started could not be stopped too, the cause of the
+/// error says so.
+fn stopped(child: &mut Child, call: &Call<'_>, error: SystemError) -> SystemError {
+    let group = match call.time_limit {
+        Some(_) => kill_group(child.id(), call.search_path),
+        // it has no group of its own: it shares the one of this process
+        None => Ok(()),
+    };
+    // the program itself, also when the group could not be killed
+    stop(child);
+    match group {
+        Ok(()) => error,
+        Err(reason) => error.because(io::Error::other(format!(
+            "processes it started may still run, its process group was not killed: {reason}"
+        ))),
+    }
+}
+
+/// Kills every process in the group that `leader` leads, with the system tool: the standard library signals one process only, and
+/// the system call for a group is unsafe code. The caller must not have collected the leader yet. `kill` waits for nothing, so it
+/// has no time limit.
+fn kill_group(leader: u32, search_path: &OsStr) -> io::Result<()> {
+    let program = Program::find("kill", search_path)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no kill program in the PATH"))?;
+    let status = Command::new(program.path())
+        // this spelling: procps does not take a group after `-s KILL`; util-linux, coreutils and procps all take this one
+        .args(["-KILL", "--", &format!("-{leader}")])
+        .env_clear()
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("kill failed, {status}")))
+    }
+}
+
+/// Kills the program and collects it, so that no zombie stays.
 fn stop(child: &mut Child) {
     let killed = child.kill();
     let collected = child.wait();

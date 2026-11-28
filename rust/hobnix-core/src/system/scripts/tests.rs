@@ -104,7 +104,6 @@ fn a_job_that_cannot_start_is_failed_with_the_reason_as_cause() {
 #[test]
 fn a_job_start_that_does_not_end_is_stopped_at_its_time_limit() {
     let scripted = Scripted::new("job-hangs");
-    // `exec`: the sleeping program is the one the runner stops
     scripted.write("lib/job-start.sh", "exec sleep 30\n");
     let mut adapter = scripted.adapter(&[]);
     assert_eq!(adapter.start_job_time_limit, START_JOB_TIME_LIMIT);

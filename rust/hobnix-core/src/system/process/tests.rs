@@ -1,6 +1,10 @@
 //! The runner against `sh`, found through `PATH`.
 
 use super::*;
+use crate::db::tests::remove_directory;
+use std::error::Error as _;
+use std::fs;
+use std::path::PathBuf;
 
 /// One run of `sh -c <script>` with nothing named in its environment.
 struct Shell {
@@ -178,4 +182,135 @@ fn a_call_without_a_time_limit_waits_for_the_end() {
         ..shell.call(&["-c", "echo done"])
     };
     assert_eq!(text(&run_it(&call).expect("ran")), "done\n");
+}
+
+/// A folder for the files of one test.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let folder =
+            std::env::temp_dir().join(format!("hobnix-runner-{name}-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("folder");
+        Folder(folder)
+    }
+
+    fn file(&self, name: &str) -> String {
+        let path = self.0.join(name);
+        path.to_str().expect("UTF-8").to_string()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        remove_directory(&self.0);
+    }
+}
+
+/// Waits until `is_so` holds. The limit is far past what is expected, for a loaded machine.
+fn wait_for(what: &str, is_so: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        assert!(
+            start.elapsed() < Duration::from_mins(1),
+            "waited for {what}"
+        );
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+/// True when the process whose id is in `id_file` runs no more: it is gone, or only waits to be collected.
+fn has_ended(id_file: &str) -> bool {
+    let id = fs::read_to_string(id_file).expect("the grandchild was started");
+    fs::read_to_string(format!("/proc/{}/stat", id.trim())).map_or(true, |stat| {
+        stat.rsplit_once(") ")
+            .is_some_and(|(_, state)| state.starts_with(['Z', 'X']))
+    })
+}
+
+/// A grandchild that writes the marker `$1` after some seconds unless it is stopped; its id goes to the file `$0`.
+/// `redirections` decide which pipes of the program it keeps open.
+fn grandchild(redirections: &str) -> String {
+    format!(r#"(sleep 4; : > "$1") {redirections} & echo $! > "$0""#)
+}
+
+/// Runs `script`, which must run past its time limit, and checks that its grandchild was stopped before it wrote its marker.
+fn the_time_out_stops_the_grandchild(name: &str, script: &str, stdin: Stdin<'_>) {
+    let shell = Shell::find();
+    let folder = Folder::new(name);
+    let (id_file, marker) = (folder.file("id"), folder.file("marker"));
+    let args = ["-c", script, &id_file, &marker];
+    let call = Call {
+        stdin,
+        // long enough for a loaded machine to start the grandchild, shorter than the grandchild takes
+        time_limit: Some(Duration::from_secs(2)),
+        ..shell.call(&args)
+    };
+    let error = run_it(&call).expect_err("timed out");
+    assert_eq!(*error.kind(), SystemErrorKind::TimedOut);
+    assert!(error.source().is_none(), "{:?}", error.source());
+    wait_for("the end of the grandchild", || has_ended(&id_file));
+    // a grandchild that was left alone ends only after it wrote the marker
+    assert!(!fs::exists(&marker).expect("marker"), "it ran on");
+}
+
+#[test]
+fn a_time_out_stops_what_a_running_program_started() {
+    let script = format!("{}; sleep 30", grandchild(">/dev/null 2>&1"));
+    the_time_out_stops_the_grandchild("running", &script, Stdin::Closed);
+}
+
+#[test]
+fn a_time_out_stops_what_keeps_the_output_of_an_ended_program_open() {
+    let script = format!("{}; echo started", grandchild("2>/dev/null"));
+    the_time_out_stops_the_grandchild("output", &script, Stdin::Closed);
+}
+
+#[test]
+fn a_time_out_stops_what_keeps_the_input_of_an_ended_program_open() {
+    // more than a pipe holds, and nobody reads it
+    let secret = Secret::new("x".repeat(1 << 20));
+    // a shell gives a background command no input of its own accord: it gets the one of the program as file 3
+    let script = format!("exec 3<&0; {}", grandchild("<&3 >/dev/null 2>&1"));
+    the_time_out_stops_the_grandchild("input", &script, Stdin::Secret(&secret));
+}
+
+#[test]
+fn a_call_that_ends_in_time_leaves_what_it_started_alone() {
+    let shell = Shell::find();
+    let folder = Folder::new("in-time");
+    let marker = folder.file("marker");
+    let script = r#"(sleep 1; : > "$0") >/dev/null 2>&1 & echo done"#;
+    let args = ["-c", script, &marker];
+    let finished = run_it(&shell.call(&args)).expect("ran");
+    assert_eq!(text(&finished), "done\n");
+    wait_for("the marker", || fs::exists(&marker).expect("marker"));
+}
+
+#[test]
+fn without_kill_the_program_is_stopped_and_the_error_says_what_may_run_on() {
+    let shell = Shell::find();
+    let folder = Folder::new("no-kill");
+    let id_file = folder.file("id");
+    let sleep = Program::find("sleep", &shell.search_path).expect("sleep");
+    let sleep = sleep.path().to_str().expect("UTF-8");
+    let args = ["-c", r#"echo $$ > "$0"; exec "$1" 30"#, &id_file, sleep];
+    let call = Call {
+        search_path: OsStr::new("/nonexistent"),
+        time_limit: Some(Duration::from_secs(2)),
+        ..shell.call(&args)
+    };
+    let start = Instant::now();
+    let error = run_it(&call).expect_err("timed out");
+    assert!(start.elapsed() < Duration::from_secs(20));
+    assert_eq!(*error.kind(), SystemErrorKind::TimedOut);
+    assert_eq!(
+        error.source().map(ToString::to_string).as_deref(),
+        Some(
+            "processes it started may still run, its process group was not killed: no kill program in the PATH"
+        )
+    );
+    // collected, so not even a zombie is left
+    let id = fs::read_to_string(&id_file).expect("started");
+    assert!(!fs::exists(format!("/proc/{}", id.trim())).expect("/proc"));
 }
