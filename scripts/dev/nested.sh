@@ -137,14 +137,18 @@ if ! $installed; then
   echo "== stage iso: boot check and unattended install"
   "$py" -I "$lib" drive iso --vm "$name" --logdir "$logdir"; rc=$?
   [ "$rc" -eq 0 ] || exit "$rc"
+  # The power off is part of stage iso for the caller. Its result is put aside until the VM is off, so that however this ends, also
+  # by an exit or a signal, no passing one is left. The name is not result-*: the caller does not collect it.
+  rm -f "$logdir/result-poweroff.json"
+  mv "$logdir/result-iso.json" "$logdir/iso-result.pending" || infra "the result of the install is missing"
   ilock --try --wait "$lock_wait" "$name" -- power_off || {
     rc=$?
-    # the power off is part of stage iso for the caller: a failed check of it fails that stage, anything else leaves the exit code to say it
-    if [ "$rc" = 1 ]; then cp "$logdir/result-poweroff.json" "$logdir/result-iso.json"; exit 1; fi
-    rm -f "$logdir/result-iso.json"
+    # a failed check of the power off fails stage iso; without its result the exit code says it
+    if [ "$rc" = 1 ]; then [ ! -f "$logdir/result-poweroff.json" ] || cp "$logdir/result-poweroff.json" "$logdir/result-iso.json"; fi
     [ "$rc" != "$ilock_busy_status" ] || change_failed "$rc" "the power off after the install failed (the VM is still running)"
     exit "$rc"
   }
+  mv "$logdir/iso-result.pending" "$logdir/result-iso.json"
   ilock --try --wait "$lock_wait" "$name" -- ict config device remove "$name" iso || change_failed $? "detaching the ISO failed"
 fi
 if [ "$stage" != iso ]; then

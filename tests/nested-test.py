@@ -656,10 +656,46 @@ class RunTests(unittest.TestCase):
         # testlab.sh reads stage 1 from this file: it must not say ok for a run that stopped here
         self.assertFalse(os.path.exists(os.path.join(self.logs(), "result-iso.json")))
 
+    def patch(self, name, old, new):
+        path = os.path.join(self.repo, "scripts/dev", name)
+        with open(path) as f:
+            text = f.read()
+        self.assertEqual(text.count(old), 1, old)
+        with open(path, "w") as f:
+            f.write(text.replace(old, new))
+
+    def assert_no_passing_iso_result(self):
+        try:
+            with open(os.path.join(self.logs(), "result-iso.json")) as f:
+                self.assertFalse(json.load(f)["ok"])
+        except FileNotFoundError:
+            pass
+
+    def test_a_power_off_without_a_result_leaves_no_passing_iso_result(self):
+        # the driver ends with 1 and writes nothing, and a passing result-poweroff.json that is not of this power off lies in the folder
+        head = "def drive(stage, vm, logdir, password, pubkey, hostname, incus, backup_pass=\"\", disks=None):\n"
+        self.patch("nested_lib.py", head, head +
+                   "    if stage == 'iso':\n"
+                   "        os.makedirs(logdir, exist_ok=True)\n"
+                   "        open(os.path.join(logdir, 'result-poweroff.json'), 'w').write('{\"ok\": true}')\n"
+                   "    if stage == 'poweroff':\n"
+                   "        return 1\n")
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assert_no_passing_iso_result()
+
+    def test_a_vm_that_stays_on_leaves_no_passing_iso_result(self):
+        self.patch("nested.sh", "wait_state STOPPED 120", "wait_state NEVER 0")
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assert_no_passing_iso_result()
+
     def test_the_power_off_goes_on_when_the_lock_is_freed_in_time(self):
         r = self.run_sh("run", "--iso", self.iso, "--name", "t1", FAKE_UPDATE_AT_INSTALL="4", HS_TESTLAB_LOCK_WAIT="40")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("poweroff-typed via= held=[t1]", open(os.path.join(self.state, "locks")).read())
+        with open(os.path.join(self.logs(), "result-iso.json")) as f:
+            self.assertTrue(json.load(f)["ok"])
 
     def test_the_stage_poweroff_cannot_be_asked_for(self):
         self.assertEqual(self.run_sh("run", "--stage", "poweroff", "--name", "t1").returncode, 2)
