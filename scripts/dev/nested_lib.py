@@ -132,6 +132,11 @@ def build_scenario(stage, params):
             step("capture", "lsblk -dnb -e 7,11 -o NAME,SIZE", var="lsblk", what="a target disk is visible"),
             step("pick_disk", "", var="disk", src="lsblk", what="a disk was found"),
             step("run_var", install, timeout=1800, what="unattended hs-install finishes"),
+        ]
+    # a stage of its own: a stop typed into the console needs the lock of the VM (ADR 0038 JR27, JR32), which nested.sh takes around this
+    # stage only. It goes on in the root shell that the stage iso leaves open. No other stage may type a stop (tests/nested-test.py).
+    if stage == "poweroff":
+        return [
             # the console may close before the marker comes back: the shell is stopped as soon as the shutdown starts (rerun of 2026-11-10)
             step("run", "sync && poweroff", expect_rc=None, may_close=True, what="power off after the install"),
         ]
@@ -170,7 +175,7 @@ def _extra_stages():
     return tuple(nested_stages.SCENARIOS)
 
 
-STAGES = ("iso", "smoke") + _extra_stages()
+STAGES = ("iso", "poweroff", "smoke") + _extra_stages()
 
 
 # ---------------------------------------------------------------- console driver
