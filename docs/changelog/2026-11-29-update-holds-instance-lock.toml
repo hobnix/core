@@ -1,6 +1,8 @@
 date  = "2026-11-29"
 type  = "change"
 title = "Update, rebuild and rollback refuse while an instance is being changed"
-body  = """hs update, hs rebuild and hs system rollback (also from the web interface) now take the lock over all instances and keep it to the end of the run. While another command holds an instance lock, they stop at once, name that command or job and change nothing. While one of them runs, a command that takes an instance lock is refused or, for a scheduled job, waits.
+body  = """hs update, hs rebuild and hs system rollback (also from the web interface) now take the lock over all instances and keep it to the end of the run. While another command holds an instance lock, they stop at once, name that command or job and change nothing. The same happens at once, before anything is changed, when an app or package install, a blueprint or the gateway setup that ends in a rebuild is started, and when the web interface starts an update, rebuild or rollback.
+
+While one of these runs, a command that takes an instance lock is refused or, for a scheduled job, waits.
 
 Not every command that changes an instance takes this lock yet. Not tested on hardware yet."""

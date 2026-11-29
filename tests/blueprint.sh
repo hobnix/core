@@ -89,6 +89,7 @@ STUB
 chmod +x "$WORK"/*.sh
 export HS_PKG=$WORK/pkg.sh HS_PARTS=$WORK/parts.sh HS_PART_CHANGE=$WORK/part-change.sh HS_REBUILD=$WORK/rebuild.sh HS_DOCKER_SCRIPT=$WORK/docker.sh
 export HS_DOCKER_SETUP=$WORK/docker-setup.sh HS_APPS_CHANGE=$WORK/apps-change.sh HS_APPS_LIST=$WORK/apps-list.sh HS_JOB_LIB=$WORK/jl/job.sh
+flock_standin   # a blueprint with a rebuild asks for the instance lock first
 C="bash $SCRIPTS/blueprint-change.sh"
 run() { rc=0; out=$($C "$@" 2>&1 </dev/null) || rc=$?; }
 has() { grep -q -- "$1" <<<"$out"; }
@@ -201,6 +202,23 @@ check_eq "no such warning without edge-ports" 0 "$(grep -c '^warn.*edge-ports' <
 printf 'edge-ports\tcaps\t1.0.0\t-\tnew\t-\tfeature\tE\n' > "$CAPS"
 run run apply edgeports --tag v1.0.0
 if has "edge-ports opens public"; then pass "the job warns when it switches edge-ports on"; else fail "edge-ports job: $out"; fi
+
+echo "-- an instance is held: a blueprint that rebuilds is refused before the first change"
+if real_flock; then
+  reset; hold_instance
+  before_toml=$(cat "$HS_MACHINE_FILE")
+  for how in "start apply media" "run apply media --tag v1.0.0"; do
+    : > "$LOG"; run $how
+    check_busy "${how%% *}: refused, the holder is named"
+    check_eq "${how%% *}: no job, no part, no app" "" "$(grep -v '^docker-setup ' "$LOG" | grep -v '^apps plan ' || true)"
+    check_eq "${how%% *}: machine.toml and the settings are as they were" "$before_toml|0" "$(cat "$HS_MACHINE_FILE")|$(ls -A "$HS_SETTINGS_DIR" | wc -l | tr -d ' ')"
+  done
+  run plan apply media; check_eq "plan: checks no lock" 0 "$rc"
+  release_instance
+  : > "$LOG"; run run apply media --tag v1.0.0
+  check_eq "free: the job runs and rebuilds" "0 1" "$rc $(grep -c '^rebuild$' "$LOG")"
+  check "and keeps no lock" instances_free
+else skip "no real flock (Linux only): the lock check of a blueprint"; fi
 
 echo "-- failure rule"
 reset

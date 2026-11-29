@@ -183,6 +183,7 @@ fi
 
 # ── start: one job ──
 if [ "$verb" = start ]; then
+  if $need_rebuild; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
   # shellcheck source=scripts/lib/job.sh
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   utmp=$(mktemp)   # not a subshell: hs_job leaves the record id in HS_JOB_LAST_ID
@@ -217,6 +218,8 @@ stopped() {   # stopped <part...>: the rest is skipped
   finish_record; exit 1
 }
 all_parts=(config parts rebuild docker)
+
+if $need_rebuild; then . "$here/lib/ilock.sh"; ilock_check_switch; fi   # refused before the first setting is written
 
 step "Blueprint: $title"
 hs_job_step 1 5 config

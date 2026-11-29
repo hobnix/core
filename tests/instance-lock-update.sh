@@ -74,23 +74,12 @@ head_of() { $REAL_GIT -C "$REPO" rev-parse HEAD; }
 run() { out=$(timeout 60 "$@" </dev/null 2>&1); rc=$?; }
 run_yes() { out=$(echo y | HS_GUIDED_TTY=1 timeout 60 "$@" 2>&1); rc=$?; }
 
-# held_instance <tag> <name>: another command, as a job, that holds one instance until release
-holder() {
-  rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
-  HS_JOB_UNIT=hs-job-ct-web-101010 timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="manage-ct.sh"; ilock_hold web; : >"$2/holder.ready"
-    for _ in {1..500}; do [ -e "$2/holder.keep" ] || break; sleep 0.1; done' holder.sh "$SCRIPTS" "$WORK" >"$WORK/holder.out" 2>&1 &
-  HOLDER=$!
-  for _ in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done
-  fail "the holder did not start: $(cat "$WORK/holder.out")"
-}
-release() { rm -f "$WORK/holder.keep"; wait "$HOLDER" 2>/dev/null || true; }
-
 UPDATE="bash $SCRIPTS/update.sh"; REBUILD="bash $SCRIPTS/rebuild.sh"; VERBOSE="bash $SCRIPTS/rebuild.sh --verbose"
 ROLLBACK="bash $SCRIPTS/system.sh rollback --yes"
-BUSY="'web' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\); try again when it is done\."
+BUSY=$HOLDER_BUSY
 
 echo "-- one instance is held: refused at once, the job is named, nothing is changed"
-holder
+hold_instance
 before=$(head_of)
 for what in "$UPDATE" "$REBUILD" "$VERBOSE" "$ROLLBACK"; do
   name=${what#bash "$SCRIPTS"/}
@@ -123,7 +112,7 @@ check_eq "pool change: exit 0" 0 "$rc"
 check_match "and says so" "A pool change is running" "$out"
 check_eq "nothing was run" "" "$(cat "$LOG")"
 rm -f "$HS_LOCK_ADMIN"
-release
+release_instance
 
 echo "-- free: held for the whole run, released after it"
 reset; run $UPDATE
@@ -198,7 +187,7 @@ echo "-- plans and previews take no lock"
 printf '#!/usr/bin/env bash
 exit 0
 ' > "$WORK/preview"
-holder
+hold_instance
 run env HS_UPDATE_PREVIEW="$WORK/preview" bash "$SCRIPTS/system-change.sh" plan rebuild
 check_eq "plan rebuild" 0 "$rc"
 run env HS_UPDATE_PREVIEW="$WORK/preview" bash "$SCRIPTS/system-change.sh" plan update
@@ -208,6 +197,6 @@ check_eq "plan rollback" 0 "$rc"
 check_match "the job of the rollback is system.sh, which takes the lock" $'command\tbash .*system\.sh rollback --yes' "$out"
 run bash "$SCRIPTS/system.sh" gc 30
 check "gc takes no instance lock" bash -c '! grep -q "being changed" <<<"$1"' _ "$out"
-release
+release_instance
 
 finish

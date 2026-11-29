@@ -61,6 +61,12 @@ fi
 [ -z "$pool" ] || [[ "$pool" =~ ^[a-z][a-z0-9_-]*$ ]] || refuse_code name.invalid "invalid pool name"
 [[ "$days" =~ ^[0-9]+$ ]] && [ "$days" -ge 1 ] || refuse_code system.days-invalid "--days is a number of days (1 or more)"
 
+# update, rebuild and rollback hold the lock over all instances while their job runs: a person whose start would fail there is told now
+# (ADR 0038 N3), before the preview of an update fetches anything. A plan checks nothing.
+case "$verb:$action" in
+  start:update|start:rebuild|start:rollback) . "$here/lib/ilock.sh"; ilock_check_switch ;;
+esac
+
 snapraid=false
 { [ "$bulk_type" = snapraid ] && [ "$pool" = bulk ]; } && snapraid=true
 case "$action" in

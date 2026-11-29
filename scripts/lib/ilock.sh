@@ -7,6 +7,7 @@
 #   ilock_all_hold [--wait S] [--try]              take all instances (exclusive) for the rest of this process
 #   ilock_all [--wait S] [--try] -- <cmd>          the same around one command
 #   ilock_hold_for_switch                          update, rebuild, system rollback: all instances, without waiting, for the whole run
+#   ilock_check_switch                             for a caller of those: refuse now when they would be refused; nothing is kept
 #   ilock_require <incus arguments>                refuse unless every instance the arguments change is locked
 #   ict <incus arguments>                          ilock_require, then incus
 #   ilock_detach -- <cmd>                          run <cmd> without any lock descriptor: for what starts a long-lived process
@@ -337,6 +338,11 @@ ilock_hold_for_switch() {
   ilock_all_hold --wait 0
   unset -f refuse_terminal
 }
+
+# For what changes something and only then starts one of those, as a step or as a job (ADR 0038 N3, JR11): refused to the caller
+# now, with the refusal lines, before the first change. Nothing is kept: the run takes the lock itself, so another command can
+# still take an instance in between.
+ilock_check_switch() { ilock_all --wait 0 -- true; }
 
 # Runs ilock_cmd and releases ilock_new. No `||` around the command: that would switch off `set -e` inside it.
 ilock_run_and_release() {

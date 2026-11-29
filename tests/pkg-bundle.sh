@@ -34,6 +34,7 @@ printf '#!/usr/bin/env bash\necho rebuild >> "%s"\n' "$LOG" > "$WORK/rebuild.sh"
 mkdir -p "$WORK/jl"
 printf 'hs_job() { shift 2; "${@:2}" >/dev/null 2>&1; echo hs-job-test; }\n' > "$WORK/jl/job.sh"
 export HS_PKG=$WORK/pkg.sh HS_PARTS=$WORK/parts.sh HS_PART_CHANGE=$WORK/part-change.sh HS_REBUILD=$WORK/rebuild.sh HS_JOB_LIB=$WORK/jl/job.sh
+flock_standin   # the bundle ends in a rebuild: it asks for the instance lock first
 C="bash $SCRIPTS/pkg-bundle.sh"
 run() { rc=0; out=$($C "$@" 2>&1 </dev/null) || rc=$?; }
 has() { grep -q -- "$1" <<<"$out"; }
@@ -82,6 +83,23 @@ echo "-- start and the job"
 run start a
 if [ "$rc" = 0 ] && has "^status${tab}started" && has "^unit${tab}hs-job-test"; then pass "start a: one unit"; else fail "start a: $out"; fi
 check_eq "job order" "install b|install a|enable corepart|enable b|enable a|rebuild" "$(paste -sd'|' "$LOG")"
+: > "$LOG"
+echo "-- an instance is held: refused before the first change, by start and by the job"
+if real_flock; then
+  hold_instance
+  : > "$LOG"; run start a
+  check_busy "start: refused, the holder is named"
+  check_eq "start: no job, nothing installed or switched on" "" "$(cat "$LOG")"
+  rc=0; out=$($C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+  check_busy "the job: refused, the holder is named"
+  check_eq "the job: nothing installed or switched on" "" "$(cat "$LOG")"
+  run plan a; check_eq "plan: checks no lock" 0 "$rc"
+  release_instance
+  : > "$LOG"; run start a
+  check_eq "free: the bundle runs" "0 rebuild" "$rc $(tail -n 1 "$LOG")"
+  check "and keeps no lock" instances_free
+else skip "no real flock (Linux only): the lock check of the bundle"; fi
+
 : > "$LOG"
 rc=0; FAIL_INSTALL=b bash "$SCRIPTS/pkg-bundle.sh" run b,a corepart,b,a >/dev/null 2>&1 </dev/null || rc=$?
 check_eq "a failed install stops the job (no enable, no rebuild)" "install b" "$(paste -sd'|' "$LOG")"
