@@ -98,7 +98,7 @@ write_conf() {
   (
     exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
     flock -w 120 9 || exit 3
-    bash "${HS_BULK_MOUNT:-$here/bulk-mount.sh}" >/dev/null
+    bash "${HS_BULK_MOUNT:-$here/bulk-mount.sh}" >/dev/null 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
   ) || warn "The SnapRAID config could not be written now (a sync is running?). bulk-mount.sh writes it at the next start; the sync leaves the folders out in any case."
 }
 
