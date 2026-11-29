@@ -90,7 +90,7 @@ if real_flock; then
   : > "$LOG"; run start a
   check_busy "start: refused, the holder is named"
   check_eq "start: no job, nothing installed or switched on" "" "$(cat "$LOG")"
-  rc=0; out=$($C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+  rc=0; out=$(HS_JOB_ID=job-record-of-this-test $C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
   check_busy "the job: refused, the holder is named"
   check_eq "the job: nothing installed or switched on" "" "$(cat "$LOG")"
   run plan a; check_eq "plan: checks no lock" 0 "$rc"
@@ -98,7 +98,39 @@ if real_flock; then
   : > "$LOG"; run start a
   check_eq "free: the bundle runs" "0 rebuild" "$rc $(tail -n 1 "$LOG")"
   check "and keeps no lock" instances_free
-else skip "no real flock (Linux only): the lock check of the bundle"; fi
+
+  echo "-- the job holds the lock over all instances from before its first change to its end"
+  cp "$WORK/pkg.sh" "$WORK/pkg.sh.plain"; cp "$WORK/part-change.sh" "$WORK/part-change.sh.plain"; cp "$WORK/rebuild.sh" "$WORK/rebuild.sh.plain"
+  # each step asks as another command would: a descriptor of its own, which a hold over all instances refuses
+  probe='if flock -n -s "$HS_ILOCK_DIR/instance-all" true; then s=free; else s=held; fi; echo "$s" >>"$HELD_LOG"'
+  export HELD_LOG=$WORK/held.log
+  sed -i "1a [ \"\$1\" != install ] || { $probe; }" "$WORK/pkg.sh"
+  sed -i "1a $probe" "$WORK/part-change.sh"
+  # the rebuild takes the lock as the real rebuild.sh does: inside the bundle's hold it gets it
+  printf '#!/usr/bin/env bash
+%s
+. "%s/lib/ui.sh"; . "%s/lib/ilock.sh"; ilock_hold_for_switch
+echo rebuild >>"%s"
+exit "${REBUILD_FAILS:-0}"
+'     "$probe" "$SCRIPTS" "$SCRIPTS" "$LOG" > "$WORK/rebuild.sh"
+  for fails in 0 1; do
+    : > "$LOG"; : > "$HELD_LOG"
+    rc=0; out=$(REBUILD_FAILS=$fails $C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+    check_eq "rebuild exit $fails: the bundle ends with it, after all its steps" "$fails rebuild" "$rc $(tail -n 1 "$LOG")"
+    check_eq "rebuild exit $fails: every step ran under the hold (2 fetches, 3 parts, the rebuild)" "6 held" "$(uniq -c "$HELD_LOG" | awk '{ print $1, $2 }' | paste -sd,)"
+    check "rebuild exit $fails: the lock is free afterwards" instances_free
+  done
+  hold_instance
+  : > "$LOG"
+  rc=0; out=$(HS_JOB_ID=job-record-of-this-test $C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+  check_busy "a job with a record: refused with the code, the holder is named"
+  check_eq "and nothing was changed" "" "$(cat "$LOG")"
+  rc=0; out=$($C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+  check_match "a job without a record: one failure line that names the holder" "$HOLDER_BUSY" "$out"
+  check_eq "and nothing was changed" "1 " "$rc $(cat "$LOG")"
+  release_instance
+  for f in pkg part-change rebuild; do mv "$WORK/$f.sh.plain" "$WORK/$f.sh"; done
+else skip "no real flock (Linux only): the lock of the bundle"; fi
 
 : > "$LOG"
 rc=0; FAIL_INSTALL=b bash "$SCRIPTS/pkg-bundle.sh" run b,a corepart,b,a >/dev/null 2>&1 </dev/null || rc=$?

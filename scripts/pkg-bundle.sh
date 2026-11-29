@@ -33,7 +33,8 @@ if [ "$verb" = run ]; then
   . "$here/lib/ui.sh"
   inst_csv=$2; en_csv=$3
   . "$here/lib/install-steps.sh"   # the same code the Install job of hs sys apps start install runs
-  . "$here/lib/ilock.sh"; ilock_check_switch   # the job ends in a rebuild: refused before the first change
+  # all instances from before the first change to the end, so a rebuild that is refused leaves nothing half done (ADR 0038 JR33)
+  . "$here/lib/ilock.sh"; ilock_hold_for_switch
   if [ "$inst_csv" != - ]; then
     IFS=, read -ra todo <<<"$inst_csv"
     for n in "${todo[@]}"; do inst_fetch "$n" || exit 1; done

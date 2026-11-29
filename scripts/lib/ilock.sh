@@ -6,7 +6,7 @@
 #   ilock [--wait S] [--try] <name>... -- <cmd>    take, run <cmd>, release what this call took
 #   ilock_all_hold [--wait S] [--try]              take all instances (exclusive) for the rest of this process
 #   ilock_all [--wait S] [--try] -- <cmd>          the same around one command
-#   ilock_hold_for_switch                          update, rebuild, system rollback: all instances, without waiting, for the whole run
+#   ilock_hold_for_switch                          update, rebuild, system rollback, package bundle: all instances, no wait, whole run
 #   ilock_check_switch                             for a caller of those: refuse now when they would be refused; nothing is kept
 #   ilock_require <incus arguments>                refuse unless every instance the arguments change is locked
 #   ict <incus arguments>                          ilock_require, then incus
@@ -330,7 +330,7 @@ ilock_all_hold() {
   ilock_take exclusive || ilock_busy
 }
 
-# Update, rebuild and system rollback (ADR 0038 JR26, JR30): all instances, exclusive, without waiting, held to the end of the
+# Update, rebuild and system rollback (ADR 0038 JR26, JR30), and the package bundle (JR33): all instances, exclusive, without waiting, held to the end of the
 # run, so no instance is changed through Hobnix meanwhile. A person reads one failure line; a job gets the refusal lines, so
 # that its record has the code.
 ilock_hold_for_switch() {
