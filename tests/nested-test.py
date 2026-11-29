@@ -3,10 +3,13 @@
 import io
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -158,10 +161,28 @@ class ScenarioTests(unittest.TestCase):
                     self.closed, self.queue = True, []
                 else:
                     super().write(text)
-        t = Off(banner="[nixos@nixos:~]$ ", outputs={"lsblk": "sda 21474836480\n"})
-        ok, res = n.run_steps(n.Console(t, clock=Clock()), n.build_scenario("iso", self.P))
+        t = Off(banner="[root@nixos:~]# ")
+        ok, res = n.run_steps(n.Console(t, clock=Clock()), n.build_scenario("poweroff", self.P))
         self.assertTrue(ok, res)
         self.assertTrue(res[-1].get("closed"))
+
+    def test_only_the_poweroff_scenario_types_a_stop(self):
+        # a stop typed into the console needs the lock of the VM (ADR 0038 JR27): nested.sh takes it around the stage poweroff, and no
+        # other stage may hold one (the instance lock scanner cannot see console text). The words are the library's.
+        stop = re.compile(r"(?<![A-Za-z0-9_])(reboot|poweroff|halt|shutdown|kexec)(?![\w-])")
+        P = dict(self.P, backup_pass="x", candidate="develop", app="whoami",
+                 disks={k: k for k in ("backup", "pool1", "pool2", "fast1", "fast2", "unraid1", "unraid2", "unraidp")})
+        old = os.environ.get("HS_NESTED_ROLE")
+        try:
+            for role in ("minimal", "homeserver"):
+                os.environ["HS_NESTED_ROLE"] = role
+                found = [st for st in n.STAGES for s in n.build_scenario(st, P) if stop.search(s["text"])]
+                self.assertEqual(found, ["poweroff"], role)
+        finally:
+            if old is None:
+                os.environ.pop("HS_NESTED_ROLE", None)
+            else:
+                os.environ["HS_NESTED_ROLE"] = old
 
     def test_console_that_closes_elsewhere_is_an_error(self):
         t = FakeTransport()
@@ -414,7 +435,18 @@ def get(k, d=""):
 def put(k, v): open(os.path.join(st, k), "w").write(v)
 with open(os.path.join(st, "calls"), "a") as f: f.write(" ".join(sys.argv[1:]) + "\n")
 a = sys.argv[1:]
-if a[0] == "list": print(get("state", "STOPPED")); sys.exit(0)
+def held():   # the instance locks somebody holds while this command runs
+    import fcntl
+    folder = os.path.join(os.environ["HS_ILOCK_DIR"], "instance")
+    names = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if ".holder" in name: continue
+        with open(os.path.join(folder, name)) as f:
+            try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError: names.append(name)
+    return " ".join(names)
+with open(os.path.join(st, "locks"), "a") as f: f.write("%s via=%s held=[%s]\n" % (a[0], os.environ.get("HS_ILOCK_VIA", ""), held()))
+if a[0] == "list": print(get("names") if a[-1] == "n" else get("state", "STOPPED")); sys.exit(0)
 if a[0] == "start": put("state", "RUNNING"); sys.exit(0)
 if a[0] in ("init", "delete"): sys.exit(1 if os.environ.get("FAKE_INIT_FAILS") and a[0] == "init" else 0)
 if a[0] == "config": sys.exit(0)
@@ -437,6 +469,16 @@ for line in sys.stdin:
     if not m: continue
     cmd, tag = m.groups()
     rc = 1 if fail and fail in cmd else 0
+    if "poweroff" in cmd:
+        with open(os.path.join(st, "locks"), "a") as f: f.write("poweroff-typed via= held=[%s]\n" % held())
+    if "hs-install --role" in cmd and os.environ.get("FAKE_UPDATE_AT_INSTALL"):   # an update begins during the install
+        import subprocess, time
+        ready = os.path.join(st, "update-runs")
+        p = subprocess.Popen(["flock", "-x", os.path.join(os.environ["HS_ILOCK_DIR"], "instance-all"), "sh", "-c",
+                              ': >"$0"; exec sleep ' + os.environ["FAKE_UPDATE_AT_INSTALL"], ready],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        put("update-pid", str(p.pid))
+        while not os.path.exists(ready): time.sleep(0.05)
     if "lsblk" in cmd: say("sda 21474836480\n")
     if "poweroff" in cmd:
         put("state", "STOPPED"); put("installed", "1"); say("__%s__ rc=0\n" % tag); sys.exit(0)
@@ -444,7 +486,7 @@ for line in sys.stdin:
 '''
 
 
-@unittest.skipUnless(shutil.which("ssh-keygen"), "ssh-keygen missing")
+@unittest.skipUnless(shutil.which("ssh-keygen") and shutil.which("flock"), "ssh-keygen or flock missing")
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -462,6 +504,8 @@ class RunTests(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, "scripts/dev"))
         for f in ("nested.sh", "nested_lib.py", "nested_stages.py"):
             shutil.copy(os.path.join(ROOT, "scripts/dev", f), os.path.join(self.repo, "scripts/dev", f))
+        shutil.copytree(os.path.join(ROOT, "scripts/lib"), os.path.join(self.repo, "scripts/lib"))
+        self.lockdir = os.path.join(d, "lock")
         self.iso = os.path.join(d, "x.iso")
         with open(self.iso, "wb") as f:
             f.truncate(60_000_000)
@@ -469,14 +513,24 @@ class RunTests(unittest.TestCase):
             f.write(b"CD001")
 
     def tearDown(self):
+        try:
+            with open(os.path.join(self.state, "update-pid")) as f:
+                os.killpg(int(f.read()), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
         self.tmp.cleanup()
 
-    def run_sh(self, *args, **env):
+    def env(self, **extra):
         e = dict(os.environ, HS_NESTED_ROOT=os.path.join(self.d, "root"), HS_NESTED_INCUS=self.fake,
-                 FAKE_STATE=self.state, PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"])
-        e.pop("HS_NESTED_ISO", None)
-        e.update(env)
-        return subprocess.run(["bash", os.path.join(self.repo, "scripts/dev/nested.sh"), *args], env=e,
+                 FAKE_STATE=self.state, HS_ILOCK_DIR=self.lockdir, HS_PLAIN="1",
+                 PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"])
+        for k in ("HS_NESTED_ISO", "HS_ILOCK_HELD", "HS_CALLER", "HS_TESTLAB_LOCK_WAIT"):
+            e.pop(k, None)
+        e.update(extra)
+        return e
+
+    def run_sh(self, *args, **env):
+        return subprocess.run(["bash", os.path.join(self.repo, "scripts/dev/nested.sh"), *args], env=self.env(**env),
                               capture_output=True, text=True, timeout=120)
 
     def logs(self):
@@ -529,6 +583,171 @@ class RunTests(unittest.TestCase):
 
     def test_incus_failure_is_exit_4(self):
         self.assertEqual(self.run_sh("run", "--iso", self.iso, FAKE_INIT_FAILS="1").returncode, 4)
+
+    def hold_all(self, seconds):
+        """Another process holds the lock over all instances, as an update does (ADR 0038 JR30)."""
+        os.makedirs(os.path.join(self.lockdir, "instance"), exist_ok=True)
+        ready = os.path.join(self.d, "held")
+        p = subprocess.Popen(["flock", "-x", os.path.join(self.lockdir, "instance-all"), "sh", "-c",
+                              ': >"$0"; exec sleep %d' % seconds, ready], start_new_session=True)
+
+        def stop():
+            if p.poll() is None:
+                os.killpg(p.pid, 9)
+            p.wait()
+        self.addCleanup(stop)
+        for _ in range(100):
+            if os.path.exists(ready):
+                return
+            time.sleep(0.1)
+        self.fail("the holder did not start")
+
+    def calls(self):
+        try:
+            with open(os.path.join(self.state, "calls")) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def test_each_change_holds_the_lock_of_the_vm_and_nothing_else_does(self):
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        seen = open(os.path.join(self.state, "locks")).read().splitlines()
+        consoles = []
+        for line in seen:
+            verb = line.split()[0]
+            if verb == "console":
+                consoles.append(line)
+                continue
+            if verb == "list":   # a read: with the lock only while the power off waits for the VM to stop
+                self.assertIn(line, ("list via= held=[]", "list via= held=[t1]"))
+                continue
+            self.assertEqual(line, "%s %s" % (verb, "via= held=[t1]" if verb == "poweroff-typed" else "via=1 held=[t1]"))
+        self.assertIn("list via= held=[t1]", seen)
+        self.assertEqual({"init", "config", "start", "delete", "poweroff-typed"} - {s.split()[0] for s in seen}, set())
+        # the install and the smoke check run with nothing locked; only the console that types the power off is under the lock
+        self.assertEqual(consoles, ["console via= held=[]", "console via= held=[t1]", "console via= held=[]"])
+
+    def test_a_busy_lock_is_waited_for_then_the_step_fails(self):
+        self.hold_all(60)
+        start = time.monotonic()
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", HS_TESTLAB_LOCK_WAIT="2")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertGreaterEqual(time.monotonic() - start, 1)
+        self.assertIn("all instances are being changed", r.stdout + r.stderr)
+        self.assertIn("incus init failed", r.stdout)
+        self.assertNotIn("init ", self.calls())
+        self.assertNotIn("delete ", self.calls())
+        self.assertNotIn("is left", r.stdout + r.stderr)   # never made
+
+    def test_a_lock_freed_in_time_lets_the_run_go_on(self):
+        self.hold_all(3)
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", HS_TESTLAB_LOCK_WAIT="40")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("delete -f t1", self.calls())
+
+    def test_the_power_off_waits_for_the_lock_then_fails_without_typing_it(self):
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", FAKE_UPDATE_AT_INSTALL="60", HS_TESTLAB_LOCK_WAIT="2")
+        text = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 4, text)
+        self.assertIn("all instances are being changed", text)
+        self.assertIn("the power off after the install failed", text)
+        self.assertNotIn("poweroff-typed", open(os.path.join(self.state, "locks")).read())
+        # testlab.sh reads stage 1 from this file: it must not say ok for a run that stopped here
+        self.assertFalse(os.path.exists(os.path.join(self.logs(), "result-iso.json")))
+
+    def patch(self, name, old, new):
+        path = os.path.join(self.repo, "scripts/dev", name)
+        with open(path) as f:
+            text = f.read()
+        self.assertEqual(text.count(old), 1, old)
+        with open(path, "w") as f:
+            f.write(text.replace(old, new))
+
+    def assert_no_passing_iso_result(self):
+        try:
+            with open(os.path.join(self.logs(), "result-iso.json")) as f:
+                self.assertFalse(json.load(f)["ok"])
+        except FileNotFoundError:
+            pass
+
+    def test_a_power_off_without_a_result_leaves_no_passing_iso_result(self):
+        # the driver ends with 1 and writes nothing, and a passing result-poweroff.json that is not of this power off lies in the folder
+        head = "def drive(stage, vm, logdir, password, pubkey, hostname, incus, backup_pass=\"\", disks=None):\n"
+        self.patch("nested_lib.py", head, head +
+                   "    if stage == 'iso':\n"
+                   "        os.makedirs(logdir, exist_ok=True)\n"
+                   "        open(os.path.join(logdir, 'result-poweroff.json'), 'w').write('{\"ok\": true}')\n"
+                   "    if stage == 'poweroff':\n"
+                   "        return 1\n")
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assert_no_passing_iso_result()
+
+    def test_a_vm_that_stays_on_leaves_no_passing_iso_result(self):
+        self.patch("nested.sh", "wait_state STOPPED 120", "wait_state NEVER 0")
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assert_no_passing_iso_result()
+
+    def test_the_power_off_goes_on_when_the_lock_is_freed_in_time(self):
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", FAKE_UPDATE_AT_INSTALL="4", HS_TESTLAB_LOCK_WAIT="40")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("poweroff-typed via= held=[t1]", open(os.path.join(self.state, "locks")).read())
+        with open(os.path.join(self.logs(), "result-iso.json")) as f:
+            self.assertTrue(json.load(f)["ok"])
+
+    def test_the_stage_poweroff_cannot_be_asked_for(self):
+        self.assertEqual(self.run_sh("run", "--stage", "poweroff", "--name", "t1").returncode, 2)
+        self.assertEqual(self.calls(), "")
+
+    def test_a_cleanup_wait_that_is_killed_has_said_what_is_left(self):
+        # systemd stops a unit: every process of it gets TERM (tee too), and after the stop time limit KILL, in the middle of the wait
+        with open(os.path.join(self.state, "names"), "w") as f:
+            f.write("t1\n")
+        self.hold_all(90)
+        out = os.path.join(self.d, "out")
+        with open(out, "w") as sink:
+            p = subprocess.Popen(["bash", os.path.join(self.repo, "scripts/dev/nested.sh"), "run", "--stage", "smoke", "--name", "t1"],
+                                 env=self.env(HS_TESTLAB_LOCK_WAIT="80"), stdout=sink, stderr=sink, start_new_session=True)
+
+        def read(path):
+            try:
+                with open(path) as f:
+                    return f.read()
+            except OSError:
+                return ""
+
+        def until(path, what):
+            for _ in range(150):
+                if what in read(path):
+                    return True
+                time.sleep(0.1)
+            return False
+        try:
+            self.assertTrue(until(out, "== stage smoke"), read(out))
+            time.sleep(1)
+            os.killpg(p.pid, signal.SIGTERM)
+            log = os.path.join(self.repo, ".work/nested/latest/run.log")
+            self.assertTrue(until(log, "%s delete -f t1" % self.fake), read(log))
+            self.assertIn("Waiting up to 80 s to delete the VM t1", read(log))
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            p.wait()
+
+    def test_a_vm_that_cannot_be_deleted_is_named(self):
+        with open(os.path.join(self.state, "names"), "w") as f:
+            f.write("t1\n")
+        self.hold_all(60)
+        r = self.run_sh("run", "--stage", "smoke", "--name", "t1", HS_TESTLAB_LOCK_WAIT="1")
+        text = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 4, text)
+        self.assertNotIn("delete ", self.calls())
+        self.assertIn("The VM t1 is left", text)
+        self.assertIn("%s delete -f t1" % self.fake, text)
 
     def test_keep_does_not_delete(self):
         self.assertEqual(self.run_sh("run", "--iso", self.iso, "--keep").returncode, 0)

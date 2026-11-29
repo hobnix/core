@@ -2,6 +2,7 @@
 # help: (snapraid layout) update the parity now, or check part of the data with --scrub
 # help.de: (Bauart snapraid) aktualisiert die Parität jetzt, oder prüft mit --scrub einen Teil der Daten
 # args: [--force] [--force-uuid] [--scrub] [--no-mover]
+# HS_SYNC_DONE=<file>: "synced" is written into it only when a sync really ran and finished (manage-pool.sh adopt --spare).
 set -euo pipefail
 
 here=$(dirname "$0")
@@ -39,7 +40,8 @@ grep -q '^parity ' "$conf" 2>/dev/null || fail "No parity disk yet (hs pool bulk
 # held). While `hs pool bulk` replaces or removes a disk, a timer run is skipped, not failed.
 if [ -z "${HS_BULK_LOCKED:-}" ]; then
   . "$here/lib/bulklock.sh"
-  bulk_lock_job 1800
+  # a parent that holds the lock through bulk_lock_wait (hs pool <pool> add --role adopt --spare) waits for this sync: run under its lock, never during the pause
+  if bulk_held; then bulk_paused_exit; else bulk_lock_job 1800; fi
   export HS_BULK_LOCKED=1
 fi
 
@@ -66,7 +68,7 @@ while read -r l; do
     note "Replace it with: hs pool bulk replace"
     exit 1
   }
-done < <(cat /var/lib/snapraid/members 2>/dev/null || true)
+done < <(cat "${HS_SNAPRAID_MEMBERS:-/var/lib/snapraid/members}" 2>/dev/null || true)   # the list manage-pool.sh checks before adopt --spare
 
 if $scrub; then
   # 12% of the array, oldest-checked first: everything is re-read about every 2 months
@@ -91,7 +93,7 @@ fi
 
 # disks taken out earlier (hs pool bulk remove) are dropped by this sync (-E: empty is intended)
 removals=()
-while read -r r; do [ -z "$r" ] || removals+=("$r"); done < <(cat /var/lib/hs/removals 2>/dev/null || true)
+while read -r r; do [ -z "$r" ] || removals+=("$r"); done < <(cat "${HS_REMOVALS_FILE:-/var/lib/hs/removals}" 2>/dev/null || true)
 sync_args=()
 [ ${#removals[@]} -eq 0 ] || { sync_args=(-E); force=true; note "$(t 'Dropping the removed disk(s) from the parity: %s (files that moved count as removed here)' "${removals[*]}")"; }
 
@@ -213,10 +215,11 @@ fi
 if $ok_sync; then
   rm -f "$(parity_refused_file)"
   ok "Parity is up to date"
+  [ -z "${HS_SYNC_DONE:-}" ] || printf 'synced\n' > "$HS_SYNC_DONE"   # the caller's proof that a sync ran and finished; every skip leaves it empty
   if [ ${#removals[@]} -gt 0 ]; then
-    rm -f /var/lib/hs/removals
+    rm -f "${HS_REMOVALS_FILE:-/var/lib/hs/removals}"
     for r in "${removals[@]}"; do rmdir "/var/lib/hs/removed/$r" 2>/dev/null || true; done
-    bash "$here/bulk-mount.sh" >/dev/null 2>&1 || true   # config without the removed disks
+    bash "$here/bulk-mount.sh" >/dev/null 2>&1 9>&- || true   # config without the removed disks; a mergerfs it starts must not keep the lock (fd 9)
   fi
 else
   fail "The sync did not finish (see above)."

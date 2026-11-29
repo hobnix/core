@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR31); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR32); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -161,6 +161,8 @@ Each rule names how it is checked. A test named here is written by the change th
       request and the start of the job.)
       *Narrowed by the owner 2026-11-29 (JR31): an install that stops at its second instance has already changed things, unlike the job here
       that ends refused and has changed nothing.*
+      *Narrowed by the owner 2026-11-29 (JR32): a test-lab run waits for the lock of each of its changes, so it is not refused when a lock is held
+      as it starts, and it can fail after it has changed things.*
 12. **JR12. No gap** (B6). A core change for one kind of item ships only after every old command that changes that kind uses the same lock. (The
     change that ships the first core change of a kind names every old command that changes the kind, and for each a test shows that it and the core
     exclude each other; review that none is missing.)
@@ -174,6 +176,10 @@ Each rule names how it is checked. A test named here is written by the change th
     - **New (N8):** a person's change is refused at once (for the waits of JR25 see N7). The source is item 8 of the Locks list in the first
       draft of this record. The second half of that item, about timer jobs, was replaced by B7; whether the owner's "accepted as written" (B8) covers
       this first half is not clear, so merging confirms it.
+
+    *Narrowed by the owner 2026-11-29 (JR32): a change of a test-lab VM waits up to 30 minutes for its lock and then fails, also in a run that a
+    person started and in the background job that the nightly timer starts. This replaces "a person's change is refused at once" (N8) for these
+    changes.*
 
     (A test per case and per scheduled command.)
 15. **JR15. No queue** (B8). There is no general queue, so you start a refused change again yourself. (Review.)
@@ -333,7 +339,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 | N5 | The names that file may have in the jobs directory | JR4 |
 | N6 | "As today" means each command keeps its own behaviour, the cache mover included | JR14 |
 | N7 | The waits of the pause and of unlock, and the lock held through an install, go before JR14, JR22 and N3 | JR14, JR25 |
-| N8 | A person's change is refused at once (item 8 of the Locks list in the first draft) | JR14 |
+| N8 | A person's change is refused at once (item 8 of the Locks list in the first draft). *Narrowed by the owner 2026-11-29: not the changes of the test lab (JR32)* | JR14 |
 
 Also written for this record and not asked one by one: the checks in parentheses, the table below and "What changes in older records".
 
@@ -403,6 +409,7 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
 - **G:** the decision on the lock helper ([seventh comment](https://github.com/hobnix/core/issues/1339#issuecomment-7257659035)).
 - **H:** the decision on two more kinds of change ([eighth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7258903488)).
 - **I1, I2:** the two decisions on updates and on Pelican ([ninth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7259847291)).
+- **J:** the decision on how the test lab locks its VMs ([tenth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7260369312)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -415,6 +422,8 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     (Per command: with one instance held, also by an install that waits for an answer, it is refused at once, names the job and has switched
     nothing.)
     - How these commands hold the lock: JR30.
+    - *Made precise by the owner 2026-11-29 (JR32): a test-lab VM is being changed only while a change of it runs, so a test-lab run that is
+      between two changes does not make these commands refuse.*
 27. **JR27. What the instance lock covers** (E2, H). The lock covers what Hobnix changes about an instance from outside.
     - A command run inside an instance needs no lock, except a reboot or shutdown written out in Hobnix's own code (E2).
     - A command a person types that shuts the instance down is not blocked, as today (E2).
@@ -452,6 +461,8 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       so no such hold is possible during the run; a scheduled job that cannot get a lock follows JR14 with N6; a person's change follows N8 and
       N3; the storage incident pause, which takes single instances each with the shared hold (JR7), and unlock's start of the instances have JR25.
       A holder that has no job: open point 1.
+      *Narrowed by the owner 2026-11-29 (JR32): a change of a test-lab VM by the test lab, also by a person's run, waits for the update instead of
+      being refused.*
     (Per command: from its start to its end no change of an instance starts through Hobnix; the check of what the update starts is done before
     the lock is built in.)
 31. **JR31. A second instance of an app install** (I2). The lock work does not wait for an updated recipe. When an app install has a second
@@ -464,6 +475,25 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - The third point of JR24 is not changed by this: the Rust change takes over only after the updated recipes are released.
     (A free second instance is taken at its first change and stays held to the end; one that another job holds stops the install before that
     instance is changed, and the refusal names the job.)
+32. **JR32. The test lab locks per change, then waits** (J). Each change to a test VM locks it only while that change runs. When the lock is
+    busy, for example during an update, the step waits up to 30 minutes and then fails. This also applies to runs that a person starts, because
+    refusing halfway could leave test VMs behind, and to the background job that the nightly timer starts. No lock is held over a whole run. Part
+    of the decision: a person can still change a test VM between two steps, as today. Considered and not chosen: holding the lock for the whole
+    run, which would have refused updates, rebuilds and rollbacks until the run ends (JR30).
+    - Written for this amendment and not asked: a change of two VMs takes both locks in one call, and nothing waits while it holds a lock. The
+      deletion of an old golden copy does not wait: a busy one is kept and a later run deletes it. A cleanup that cannot get a lock names the VM
+      that is left and the command that removes it; before it waits it says both, so they are in the log also when the wait is cut off. The power
+      off that the harness types into the console after the install is a written-out stop (JR27): the VM is locked from before it is typed until
+      the VM has stopped. The test lab's virtual disks are custom volumes, no instances, and need no lock (JR27).
+    - **Not waited for:** during a pool change a caller marked as a timer (`HS_CALLER=timer`) keeps the quiet skip of JR14 and does not wait, so
+      the step fails at once (the background job that the nightly timer starts is marked as a job).
+    - **Limits:** the harness (`scripts/dev/nested.sh`) is that of the fetched ref and takes its locks with the library of its own checkout, so
+      the harness of a ref from before this rule takes none. The test lab also limits the time of one harness run (45 minutes by default), and a
+      wait of a step inside the harness counts within that limit. The `timeout` around a harness run does not cut the wait of a cleanup short, so
+      a run can overrun by up to 30 minutes for each VM its cleanup waits for. A job that systemd stops does not get 30 minutes for its cleanup:
+      the unit's stop time limit ends it.
+    (Per change: it runs under the locks of exactly the VMs it changes; no lock is held while the harness runs; with a held lock it waits, then
+    fails and changes nothing; with a lock that is freed in time it goes on.)
 
 ## What changes in older records on acceptance
 
