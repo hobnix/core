@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR29); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -15,6 +15,7 @@ line, it gives the number that one has here). **C1 to C3** are the owner's answe
 ([fourth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7253672414)). The questions behind the first answers came from a design
 written by an agent from the code; nothing was built or run. Text marked **New (N1)** to **(N8)** is in none of these comments; the owner accepted it with the record. The list
 "New since the owner's last decisions" gathers it.
+The sources **E** to **H** came after the record was merged; they are listed in the Amendment.
 
 ## Context
 
@@ -221,6 +222,9 @@ Each rule names how it is checked. A test named here is written by the change th
     - These refusals look at running units and held locks and not only at job records, so they also work when the job status cannot be saved (open
       point 5 for the step of a core job).
 
+    - *Widened by the owner 2026-11-29 (JR26): update, rebuild and system rollback also refuse while any instance is being changed, also when no
+      unsafe job is running. The rest of this rule stays.*
+
     (A test per command with an unsafe job running; for reboot and shutdown also one per part of the wider check; both refuse `--force` and no
     refusal text offers it; one with no readable record.)
 
@@ -270,6 +274,8 @@ Each rule names how it is checked. A test named here is written by the change th
       come before the Rust part.
     - The lock of an instance covers every change to it, not only the run state: settings, devices and shared folders, snapshots, create, delete,
       restore, pause, start and stop. The Rust change ships only after every old command that changes an instance takes this lock.
+      *Narrowed and made precise by the owner 2026-11-29 (JR27): "every change" means a change from outside; a command run inside needs no lock,
+      with one exception; a change of the instance's own disk volume counts, `incus file` does not. How the old commands are checked: JR28, JR29.*
     - Recipes (hobnix/recipes) change instances only through helpers the core provides, and a check in the recipes repository refuses direct
       commands. The Rust change takes over only after the updated recipes are released.
 
@@ -295,6 +301,8 @@ Each rule names how it is checked. A test named here is written by the change th
       skips the automatic instance start and names the job; you start the instances afterwards.
     - **App installs:** an install holds its instance's lock for the whole install, from its first change to the end, also while a terminal install
       waits for an answer. Other changes of that instance are refused and name the install job.
+      *Added by the owner 2026-11-29 (JR26): while an install holds the lock, also while it waits for an answer, update, rebuild and system
+      rollback are refused too.*
 
     **New (N7):** these waits and this holding go before JR14, JR22 and N3 where those say otherwise.
 
@@ -375,6 +383,54 @@ has a rule; for shell jobs "not guessed from the unit name" holds only once thei
 as a whole:** their parts marked open stay Planned. For item 10, JR12 means that the core never changes a kind of item while an old command that
 changes it does not use the same lock: the old commands of a kind change first, then the core change ships. That does not decide the other lock
 files, the order and waiting of old commands, the name of a holder that has no job, or a pool change beside an instance change (open point 9).
+
+## Amendment (#1339, owner decisions of 2026-11-29, after acceptance): the instance lock
+
+The owner made these decisions after this record was merged. The rules above keep their text; where a rule below widens or narrows one of them, a
+note in italics at that rule says so. The sources, comments of 2026-11-29 on #1339:
+
+- **E1, E2:** the two answers on two lock rules ([fifth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7254338912)).
+- **F:** the decision on the lock test ([sixth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7257027936)).
+- **G:** the decision on the lock helper ([seventh comment](https://github.com/hobnix/core/issues/1339#issuecomment-7257659035)).
+- **H:** the decision on two more kinds of change ([eighth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7258903488)).
+
+The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
+were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
+
+26. **JR26. Update, rebuild, rollback and a changing instance** (E1). Rebuild, update and system rollback refuse, without waiting and naming the
+    job, while any instance is being changed, including an app install that waits for an answer. This is wider than JR19 as it rests on B4 (unsafe
+    jobs only), which otherwise stays. The reason: NixOS restarts the Incus service during the switch when the service changed, which cannot be
+    told beforehand. This was read from the pinned nixpkgs module (a soft restart, running instances keep running). That Incus then starts
+    stopped instances which are set to start at boot is expected, not tested. A holder that has no job: open point 1.
+    (Per command: with one instance held, also by an install that waits for an answer, it is refused at once, names the job and has switched
+    nothing.)
+27. **JR27. What the instance lock covers** (E2, H). The lock covers what Hobnix changes about an instance from outside.
+    - A command run inside an instance needs no lock, except a reboot or shutdown written out in Hobnix's own code (E2).
+    - A command a person types that shuts the instance down is not blocked, as today (E2).
+    - A change to the instance's own disk volume from outside (`incus storage volume` set, delete, rename, snapshot and the like on that volume)
+      needs the instance lock (H). When H was written, the merged lock library (#1480) did not count it as a change; the pull requests that make
+      commands take the lock add it.
+    - Copying or deleting files in an instance from outside (`incus file`) needs no lock, like commands run inside (H). The merged library did
+      not count it as a change either.
+
+    (A test per case: with no lock held, a plain command run inside and an `incus file` copy or delete run; a reboot or shutdown written out in
+    Hobnix's code and a change of the instance's own disk volume are refused.)
+28. **JR28. One helper that checks when it runs** (F, G). Every change to an instance goes through one helper that checks the lock when it runs
+    (F). The helper reads each command it is given, works out which instances the command changes and refuses when they are not locked (G). The
+    library is split into one file for the locking and one for reading commands (G). Considered and not chosen (G): scripts that name the
+    instances themselves, and only requiring that some instance lock is held.
+    - **Limit** (G): the check at run time covers only commands that go through the helper.
+
+    (Tests of the helper: a change of an instance that is not locked is refused and not run.)
+29. **JR29. The test for changes that skip the helper** (F, G). A test finds changes which skip the helper. It refuses unusual script forms
+    instead of following them (F). Considered and not chosen (F): merging the test as it was in #1475, and sending reads through the helper too.
+    A study estimated that the second would shorten the test by less than half and could mean editing about five times as many places
+    (estimates, nothing built).
+    - **Limit** (G): the scanner cannot prove that no change is missing. Code built as text at run time that does not name the program is
+      invisible to any scan of the text. So a pass of this test, with the check of JR28, does not show that every change takes the lock; where
+      JR12 and JR24 ask for review that no old command is missing, that review stays.
+
+    (A test of the test: an unusual script form is refused.)
 
 ## What changes in older records on acceptance
 
