@@ -6,7 +6,7 @@ mod environment;
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::process::{self, Call, Finished, Stderr, Stdin};
+use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
 use crate::{Error, Result, Secret};
 use std::ffi::{OsStr, OsString};
@@ -91,8 +91,7 @@ struct Run<'a> {
     script: Option<&'a str>,
     args: &'a [&'a str],
     environment: &'a Environment,
-    stdin: Stdin<'a>,
-    stderr: Stderr,
+    streams: Streams<'a>,
     time_limit: Option<Duration>,
 }
 
@@ -144,8 +143,7 @@ impl BashScripts {
             args: &args,
             search_path: &self.search_path,
             env: &environment,
-            stdin: run.stdin,
-            stderr: run.stderr,
+            streams: run.streams,
             time_limit: run.time_limit,
             output_limit: OUTPUT_LIMIT,
         };
@@ -163,8 +161,10 @@ impl BashScripts {
             script: script.as_deref(),
             args: &args,
             environment: &self.job_environment,
-            stdin: Stdin::Terminal,
-            stderr: Stderr::Terminal,
+            streams: Streams::Unkept {
+                stdin: Stdin::Terminal,
+                stderr: Stderr::Terminal,
+            },
             time_limit: Some(self.start_job_time_limit),
         })?;
         let failure = |kind| SystemError::new(SystemName::Scripts, ACTION, job.slug.as_str(), kind);
@@ -192,8 +192,10 @@ impl Scripts for BashScripts {
             script: self.vault.as_deref(),
             args: &["usage"],
             environment: &self.vault_environment,
-            stdin: Stdin::Closed,
-            stderr: Stderr::Dropped,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
             time_limit: Some(VAULT_USAGE_TIME_LIMIT),
         });
         finished
@@ -213,8 +215,10 @@ impl Scripts for BashScripts {
             script: self.remote.as_deref(),
             args,
             environment: &self.remote_environment,
-            stdin: stdin.map_or(Stdin::Closed, Stdin::Secret),
-            stderr: Stderr::Dropped,
+            streams: Streams::Unkept {
+                stdin: stdin.map_or(Stdin::Closed, Stdin::Secret),
+                stderr: Stderr::Dropped,
+            },
             time_limit: Some(REMOTE_TIME_LIMIT),
         });
         // the caller has one answer for every way of not getting one: the other side is told "not possible now"
@@ -237,8 +241,10 @@ impl Scripts for BashScripts {
             // `-`: the event has no text
             args: &[kind, subject, "-", "--level", level, "--payload", payload],
             environment: &self.event_environment,
-            stdin: Stdin::Closed,
-            stderr: Stderr::Dropped,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
             time_limit: Some(EMIT_EVENT_TIME_LIMIT),
         })?;
         match finished.code {

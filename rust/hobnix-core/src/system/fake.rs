@@ -2,7 +2,7 @@
 //! calls in order, never the reads (SA4).
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::{JobSpec, Kernel, Scripts, Systemd};
+use super::{Incus, Instance, JobSpec, Kernel, Scripts, Systemd};
 use crate::{Error, Result, Secret};
 use std::sync::{Arc, Mutex};
 
@@ -56,6 +56,44 @@ impl Kernel for FakeKernel {
     fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
         buf.fill(7);
         Ok(())
+    }
+}
+
+/// An Incus with these instances, or one that fails. It has no change call to record.
+#[derive(Debug, Default)]
+pub(crate) struct FakeIncus {
+    instances: Vec<Instance>,
+    /// When set, every call fails this way: a time-out, say.
+    failure: Option<SystemErrorKind>,
+}
+
+impl FakeIncus {
+    pub(crate) fn with(instances: Vec<Instance>) -> FakeIncus {
+        FakeIncus {
+            instances,
+            failure: None,
+        }
+    }
+
+    pub(crate) fn failing(kind: SystemErrorKind) -> FakeIncus {
+        FakeIncus {
+            instances: Vec::new(),
+            failure: Some(kind),
+        }
+    }
+}
+
+impl Incus for FakeIncus {
+    fn instances(&self) -> std::result::Result<Vec<Instance>, SystemError> {
+        match self.failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Incus,
+                "list",
+                "instances",
+                kind,
+            )),
+            None => Ok(self.instances.clone()),
+        }
     }
 }
 
@@ -120,7 +158,7 @@ impl Scripts for FakeScripts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::system::Host;
+    use crate::system::{Host, InstanceType};
 
     #[test]
     fn the_fake_records_change_calls_and_not_reads() {
@@ -144,6 +182,46 @@ mod tests {
             changes.calls(),
             ["emit_event a.b - info {}", "remote grant"]
         );
+    }
+
+    #[test]
+    fn the_fake_incus_lists_what_it_was_given_or_fails() {
+        let bundle = |incus| {
+            Host::with(
+                Box::new(FakeSystemd::default()),
+                Box::new(FakeKernel::default()),
+                Box::new(FakeScripts::default()),
+            )
+            .with_incus(Box::new(incus))
+        };
+        let web = Instance {
+            name: "web".to_string(),
+            instance_type: InstanceType::Container,
+            status: None,
+            ipv4: None,
+            memory_limit: None,
+            cpu_limit: None,
+            is_autostart: false,
+            has_pinned_mac: false,
+            nesting: None,
+            root_size: None,
+            snapshot_count: 0,
+            last_snapshot_created_at: None,
+            memory_usage: 0,
+            cpu_usage: 0,
+            bindings: 0,
+            last_used_at: None,
+            managed_by: None,
+        };
+        let listed = bundle(FakeIncus::with(vec![web.clone()]))
+            .incus()
+            .instances();
+        assert_eq!(listed.expect("a list"), [web]);
+        let error = bundle(FakeIncus::failing(SystemErrorKind::TimedOut))
+            .incus()
+            .instances()
+            .expect_err("told to fail");
+        assert_eq!(*error.kind(), SystemErrorKind::TimedOut);
     }
 
     #[test]

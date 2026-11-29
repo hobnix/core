@@ -6,6 +6,7 @@
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
+//! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`socket`]: the datagram to the web server.
 //!
 //! Every program is started by one runner (SA6, module `process`).
@@ -14,6 +15,7 @@ mod config;
 mod error;
 #[cfg(test)]
 pub(crate) mod fake;
+mod incus;
 mod kernel;
 mod process;
 mod program;
@@ -24,6 +26,7 @@ mod systemd;
 
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use incus::{Incus, Instance, InstanceType};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
 pub use scripts::{JobSpec, Scripts};
@@ -35,6 +38,7 @@ pub struct Host {
     systemd: Box<dyn Systemd>,
     kernel: Box<dyn Kernel>,
     scripts: Box<dyn Scripts>,
+    incus: Box<dyn Incus>,
 }
 
 impl Host {
@@ -44,6 +48,7 @@ impl Host {
             systemd: Box::new(systemd::SystemctlTool::new(config)),
             kernel: Box::new(kernel::ProcKernel::new(config)),
             scripts: Box::new(scripts::BashScripts::new(config)),
+            incus: Box::new(incus::IncusTool::new(config)),
         }
     }
 
@@ -62,7 +67,12 @@ impl Host {
         self.scripts.as_ref()
     }
 
-    /// A bundle of other adapters, such as those of [`fake`].
+    /// Incus.
+    pub fn incus(&self) -> &dyn Incus {
+        self.incus.as_ref()
+    }
+
+    /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(test)]
     pub(crate) fn with(
         systemd: Box<dyn Systemd>,
@@ -73,6 +83,13 @@ impl Host {
             systemd,
             kernel,
             scripts,
+            incus: Box::new(fake::FakeIncus::default()),
         }
+    }
+
+    /// The same bundle with this Incus.
+    #[cfg(test)]
+    pub(crate) fn with_incus(self, incus: Box<dyn Incus>) -> Host {
+        Host { incus, ..self }
     }
 }

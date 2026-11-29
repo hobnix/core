@@ -1,0 +1,168 @@
+//! Incus, through its client (ADR 0036 SA9): JSON (`incus list -f json`); a native client only by decision after the measurements of
+//! ADR 0033 D11 (SA9).
+//!
+//! The full list this layer is to cover (SA11) is instances, storage volumes, volume snapshots, devices, exec and files. Only the
+//! methods in use are written: today the list of instances.
+
+mod list;
+#[cfg(test)]
+mod tests;
+
+use super::config::Config;
+use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::process::{self, Call, Streams};
+use super::program::Program;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::time::Duration;
+
+const LIST_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// How much of an answer is kept; a longer one counts as unreadable.
+const OUTPUT_LIMIT: usize = 64 << 20;
+/// What the client reads to find its server, its project and what it keeps about its user.
+const INCUS_ENVIRONMENT: [&str; 6] = [
+    "HOME",
+    "INCUS_CONF",
+    "INCUS_DIR",
+    "INCUS_PROJECT",
+    "INCUS_REMOTE",
+    "INCUS_SOCKET",
+];
+
+/// Incus.
+pub trait Incus: fmt::Debug + Send + Sync {
+    /// Read. Every instance of the project the client is set to (the default project unless it is told otherwise) with its state,
+    /// in the order of `incus list`.
+    ///
+    /// # Errors
+    /// `NotFound` when the client cannot be started, `TimedOut`, `Exited` with what the client said when it ends without success,
+    /// `Unparsable` when its answer is not what Incus documents.
+    fn instances(&self) -> Result<Vec<Instance>, SystemError>;
+}
+
+/// What kind of machine an instance is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstanceType {
+    /// The type `virtual-machine`.
+    VirtualMachine,
+    /// Every other type.
+    Container,
+}
+
+/// One instance, as `incus list` reports it. A text is None when Incus gives no value (a missing key, `null` or `false`); an empty
+/// text stays an empty text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Instance {
+    /// The name.
+    pub name: String,
+    /// Virtual machine or container.
+    pub instance_type: InstanceType,
+    /// Such as `Running` or `Stopped`.
+    pub status: Option<String>,
+    /// The first IPv4 address of `eth0`, or of `enp5s0` when there is no `eth0`.
+    pub ipv4: Option<String>,
+    /// `limits.memory`.
+    pub memory_limit: Option<String>,
+    /// `limits.cpu`.
+    pub cpu_limit: Option<String>,
+    /// True when `boot.autostart` is `true`.
+    pub is_autostart: bool,
+    /// True when the device `eth0` has a MAC address of its own.
+    pub has_pinned_mac: bool,
+    /// `security.nesting`.
+    pub nesting: Option<String>,
+    /// The size of the device `root`.
+    pub root_size: Option<String>,
+    /// How many snapshots there are.
+    pub snapshot_count: usize,
+    /// When the last snapshot of the list was made.
+    pub last_snapshot_created_at: Option<String>,
+    /// Memory in use, in bytes.
+    pub memory_usage: i64,
+    /// CPU time used, in nanoseconds.
+    pub cpu_usage: i64,
+    /// How many disk devices are mounted somewhere else than `/`.
+    pub bindings: usize,
+    /// When the instance last started.
+    pub last_used_at: Option<String>,
+    /// `user.hs.managed_by`: what manages this instance.
+    pub managed_by: Option<String>,
+}
+
+/// The [`Incus`] of this machine: its client program.
+#[derive(Debug)]
+pub(crate) struct IncusTool {
+    /// What the client is called in the settings, for the error when there is none.
+    name: String,
+    /// None when no such program is found: a machine without Incus.
+    program: Option<Program>,
+    search_path: OsString,
+    environment: Vec<(&'static str, OsString)>,
+    /// [`LIST_TIME_LIMIT`]; a field so that a test does not have to wait that long.
+    time_limit: Duration,
+    /// [`OUTPUT_LIMIT`]; a field so that a test does not have to write that much.
+    output_limit: usize,
+}
+
+impl IncusTool {
+    pub(crate) fn new(config: &Config) -> IncusTool {
+        let client = config.incus_name().to_string();
+        IncusTool {
+            program: config.program(&client),
+            name: client,
+            search_path: config.search_path().to_os_string(),
+            environment: config
+                .named(INCUS_ENVIRONMENT)
+                .map(|(name, value)| (name, value.to_os_string()))
+                .collect(),
+            time_limit: LIST_TIME_LIMIT,
+            output_limit: OUTPUT_LIMIT,
+        }
+    }
+
+    /// The whole standard output of a read that ended with success. `action` and `object` name the call in an error. Only for a
+    /// read whose error output cannot hold a secret: its first line becomes the detail of the error.
+    fn read(
+        &self,
+        action: &'static str,
+        object: &str,
+        args: &[&str],
+    ) -> Result<Vec<u8>, SystemError> {
+        let program = self.program.as_ref().ok_or_else(|| {
+            let kind = SystemErrorKind::NotFound;
+            SystemError::new(SystemName::Incus, action, self.name.as_str(), kind)
+        })?;
+        let environment: Vec<(&str, &OsStr)> = self
+            .environment
+            .iter()
+            .map(|(name, value)| (*name, value.as_os_str()))
+            .collect();
+        let call = Call {
+            program,
+            args,
+            search_path: &self.search_path,
+            env: &environment,
+            streams: Streams::KeptErrors,
+            time_limit: Some(self.time_limit),
+            output_limit: self.output_limit,
+        };
+        let finished = process::run(&call, SystemName::Incus, action, object)?;
+        let failure = |kind| SystemError::new(SystemName::Incus, action, object, kind);
+        if finished.code != Some(0) {
+            let said = String::from_utf8_lossy(&finished.stderr);
+            return Err(failure(SystemErrorKind::Exited(finished.code)).with_detail(&said));
+        }
+        if finished.is_stdout_cut {
+            return Err(failure(SystemErrorKind::Unparsable)
+                .with_detail("the answer is too long or was not read to its end"));
+        }
+        Ok(finished.stdout)
+    }
+}
+
+impl Incus for IncusTool {
+    fn instances(&self) -> Result<Vec<Instance>, SystemError> {
+        let answer = self.read("list", "instances", &["list", "-f", "json"])?;
+        list::parse(&answer)
+    }
+}

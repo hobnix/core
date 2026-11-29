@@ -3,6 +3,25 @@
 use crate::{Cause, Error};
 use std::fmt;
 
+/// How many characters of an object or a detail an error keeps.
+const TEXT_LIMIT: usize = 200;
+
+/// What of `text`, which may come from outside, an error shows: the first line that is not blank, with control characters made
+/// spaces, at most [`TEXT_LIMIT`] characters. None for a blank text.
+fn one_line(text: &str) -> Option<String> {
+    let plain = |character: char| {
+        if character.is_control() {
+            ' '
+        } else {
+            character
+        }
+    };
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(|line| line.chars().take(TEXT_LIMIT).map(plain).collect())
+}
+
 /// The system a call went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemName {
@@ -12,6 +31,8 @@ pub enum SystemName {
     Kernel,
     /// The bash scripts the core still calls.
     Scripts,
+    /// Incus, through its client.
+    Incus,
 }
 
 impl fmt::Display for SystemName {
@@ -20,6 +41,7 @@ impl fmt::Display for SystemName {
             SystemName::Systemd => "systemd",
             SystemName::Kernel => "kernel",
             SystemName::Scripts => "scripts",
+            SystemName::Incus => "incus",
         })
     }
 }
@@ -52,17 +74,20 @@ impl fmt::Display for SystemErrorKind {
     }
 }
 
-/// A call to the system that did not succeed. It holds no secret: it never takes in what a program read or wrote.
+/// A call to the system that did not succeed. It holds no secret: it takes in nothing a program read, and of what a program wrote
+/// only a detail, which an adapter sets when that text cannot hold a secret (SA8).
 #[derive(Debug)]
 pub struct SystemError {
     system: SystemName,
     action: &'static str,
     object: String,
     kind: SystemErrorKind,
+    detail: Option<String>,
     cause: Option<Cause>,
 }
 
 impl SystemError {
+    /// `object` may come from outside, such as a name in an answer: it is made one short line, as a detail is.
     pub(crate) fn new(
         system: SystemName,
         action: &'static str,
@@ -72,10 +97,19 @@ impl SystemError {
         SystemError {
             system,
             action,
-            object: object.into(),
+            object: one_line(&object.into()).unwrap_or_default(),
             kind,
+            detail: None,
             cause: None,
         }
+    }
+
+    /// The same error with `text`, made one short line, as its detail; a blank `text` gives none. Never for text that can hold
+    /// a secret.
+    #[must_use]
+    pub(crate) fn with_detail(mut self, text: &str) -> SystemError {
+        self.detail = one_line(text);
+        self
     }
 
     /// The same error with `cause` as its source.
@@ -91,14 +125,18 @@ impl SystemError {
     }
 }
 
-/// `<system> <action> <object>: <kind>`; the cause is not part of the line.
+/// `<system> <action> <object>: <kind>`, then `: <detail>` when there is one; the cause is not part of the line.
 impl fmt::Display for SystemError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
             "{} {} {}: {}",
             self.system, self.action, self.object, self.kind
-        )
+        )?;
+        match &self.detail {
+            Some(detail) => write!(f, ": {detail}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -170,6 +208,49 @@ mod tests {
             .and_then(|source| source.downcast_ref::<SystemError>())
             .expect("the system error");
         assert_eq!(*source.kind(), SystemErrorKind::Exited(Some(3)));
+    }
+
+    #[test]
+    fn the_detail_is_the_first_line_that_says_something() {
+        let error = of_kind(SystemErrorKind::Exited(Some(1)))
+            .with_detail("\n  Error: not\tauthorized\u{1b}[0m  \nmore\n");
+        assert_eq!(
+            error.to_string(),
+            "scripts run vault.sh: exited with 1: Error: not authorized [0m"
+        );
+        let blank = of_kind(SystemErrorKind::TimedOut).with_detail(" \n\n");
+        assert_eq!(blank.to_string(), "scripts run vault.sh: timed out");
+    }
+
+    #[test]
+    fn a_long_detail_is_cut_between_characters() {
+        let error = of_kind(SystemErrorKind::Refused).with_detail(&"ü".repeat(1_000_000));
+        let expected = format!("scripts run vault.sh: refused: {}", "ü".repeat(200));
+        assert_eq!(error.to_string(), expected);
+    }
+
+    #[test]
+    fn an_object_from_outside_stays_one_short_line() {
+        let forged = |object: &str| {
+            SystemError::new(
+                SystemName::Incus,
+                "read the instance",
+                object,
+                SystemErrorKind::Unparsable,
+            )
+            .to_string()
+        };
+        assert_eq!(
+            forged("web\u{1b}[31m\r\u{7}\nhobnix: all is well"),
+            "incus read the instance web [31m  : the answer cannot be read"
+        );
+        assert_eq!(
+            forged(&"ü".repeat(1_000_000)),
+            format!(
+                "incus read the instance {}: the answer cannot be read",
+                "ü".repeat(200)
+            )
+        );
     }
 
     #[test]

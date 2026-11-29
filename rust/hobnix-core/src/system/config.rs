@@ -129,6 +129,11 @@ impl Config {
         })
     }
 
+    /// The incus client: `HS_INCUS` if set and not empty, else `incus`. A name or a path, without arguments.
+    pub(crate) fn incus_name(&self) -> &str {
+        self.filled("HS_INCUS").unwrap_or("incus")
+    }
+
     /// The file with the seconds since boot: `HS_UPTIME_FILE`, else the one of the kernel.
     pub(crate) fn uptime_file(&self) -> PathBuf {
         PathBuf::from(self.filled("HS_UPTIME_FILE").unwrap_or(DEFAULT_UPTIME_FILE))
