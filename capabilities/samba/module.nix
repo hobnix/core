@@ -127,6 +127,7 @@ in
 
   systemd.services.hs-sync-shares = {
     description = "Publish folders without a Samba share (hs share repair)";
+    environment.HS_CALLER = "timer";
     after = [ bulkReady "samba-smbd.service" ];
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
@@ -149,6 +150,7 @@ in
   # Only with a domain: the realm comes from adDomain, nothing is looked up on a standalone server.
   systemd.services.hs-nss-warm = lib.mkIf (ad != null) {
     description = "Keep winbind and DNS lookups warm for SSH logins (temporary)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     script = ''
