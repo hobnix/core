@@ -16,7 +16,10 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::time::Duration;
 
-const LIST_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// Just under the 90 s that scripts/live-collect.py waits for `hs sys ct list`: a slow list does not fail early (the shell it
+/// replaces had no limit), and the client is still stopped here before the collector kills this program, which would leave the
+/// client running. The web server waits only 30 s for this read (scripts/web-serve.py).
+const LIST_TIME_LIMIT: Duration = Duration::from_secs(85);
 /// How much of an answer is kept; a longer one counts as unreadable.
 const OUTPUT_LIMIT: usize = 64 << 20;
 /// What the client reads to find its server, its project and what it keeps about its user.

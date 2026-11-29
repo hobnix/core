@@ -4,10 +4,13 @@
 # Not compared, because Incus does not do it or the row does not promise it:
 #   - the text on stderr when incus fails: the shell passes on what incus said, the program puts it into its own line;
 #   - the exit code of an incus that fails with another code than 1: the shell passes the code on, the program exits 1;
-#   - JSON that Incus does not produce (no answer at all, a config value that is not a text, a usage that is not a whole number,
-#     expanded_devices that is not an object): jq prints it or fails in the middle of the list, the program refuses with exit 1;
+#   - an incus that ends well and prints nothing: the shell lists nothing with exit 0, the program exits 1;
+#   - JSON that Incus does not produce (a config value that is not a text, a usage that is not a whole number, expanded_devices
+#     that is not an object): jq prints it or fails in the middle of the list, the program refuses with exit 1;
 #   - no incus at all: exit 127 of bash, exit 2 of the program;
-#   - HS_INCUS: the program asks the client it names, manage-ct.sh does not read it.
+#   - words after the list (hs sys ct list <word>, also --plain and --dry-run): manage-ct.sh --list exits 0 (--plain gives the
+#     table for people), the program refuses them with exit 1;
+#   - HS_INCUS: only the program asks the client it names; manage-ct.sh, also as the fallback of the row, does not read it.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one, off Linux or without jq, the
 # test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
