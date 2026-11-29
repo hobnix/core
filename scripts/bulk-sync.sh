@@ -93,7 +93,7 @@ fi
 
 # disks taken out earlier (hs pool bulk remove) are dropped by this sync (-E: empty is intended)
 removals=()
-while read -r r; do [ -z "$r" ] || removals+=("$r"); done < <(cat /var/lib/hs/removals 2>/dev/null || true)
+while read -r r; do [ -z "$r" ] || removals+=("$r"); done < <(cat "${HS_REMOVALS_FILE:-/var/lib/hs/removals}" 2>/dev/null || true)
 sync_args=()
 [ ${#removals[@]} -eq 0 ] || { sync_args=(-E); force=true; note "$(t 'Dropping the removed disk(s) from the parity: %s (files that moved count as removed here)' "${removals[*]}")"; }
 
@@ -217,7 +217,7 @@ if $ok_sync; then
   ok "Parity is up to date"
   [ -z "${HS_SYNC_DONE:-}" ] || printf 'synced\n' > "$HS_SYNC_DONE"   # the caller's proof that a sync ran and finished; every skip leaves it empty
   if [ ${#removals[@]} -gt 0 ]; then
-    rm -f /var/lib/hs/removals
+    rm -f "${HS_REMOVALS_FILE:-/var/lib/hs/removals}"
     for r in "${removals[@]}"; do rmdir "/var/lib/hs/removed/$r" 2>/dev/null || true; done
     bash "$here/bulk-mount.sh" >/dev/null 2>&1 || true   # config without the removed disks
   fi

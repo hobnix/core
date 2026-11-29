@@ -43,6 +43,33 @@ if command -v flock >/dev/null 2>&1 && [ -r /proc/self/fdinfo/1 ]; then
   rm -f "$HS_LOCK_ADMIN"
 else skip "no flock or /proc fdinfo: a parent's lock cannot be tested here"; fi
 
+echo "-- after removed disks: what the mount script leaves running does not keep the lock"
+# The real bulk-sync.sh from a copy of scripts/ in which bulk-mount.sh is a stand-in that leaves a long-lived process behind, as mergerfs does.
+if command -v flock >/dev/null 2>&1 && [ -r /proc/self/fdinfo/1 ]; then
+  mkdir -p "$WORK/tree" "$WORK/bin" "$WORK/bulk"; cp -a "$SCRIPTS" "$WORK/tree/scripts"
+  printf '#!/usr/bin/env bash\nsleep 60 </dev/null >/dev/null 2>&1 &\necho $! > "%s"\n' "$WORK/daemon" > "$WORK/tree/scripts/bulk-mount.sh"
+  printf '#!/bin/sh\ncase "$*" in *" sync"*) echo "Everything OK" ;; esac\nexit 0\n' > "$WORK/bin/snapraid"
+  printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/mountpoint"   # the members file of the host must not matter
+  chmod +x "$WORK/bin/snapraid" "$WORK/bin/mountpoint"
+  for how in "on its own" "under a parent's lock"; do
+    rm -f "$WORK/daemon" "$WORK/done"; echo data-09 > "$WORK/removals"
+    run='bash "$1/bulk-sync.sh" --no-mover --force'
+    [ "$how" = "on its own" ] || run=". \"\$1/lib/bulklock.sh\"; bulk_lock_wait 5 && $run"
+    rc=0; out=$(PATH=$WORK/bin:$PATH HS_REMOVALS_FILE=$WORK/removals HS_SYNC_REFUSED=$WORK/refused HS_PARITY_SKIP=$WORK/pskip HS_PARITY_LIMITS=$WORK/plimits HS_BULK=$WORK/bulk \
+      timeout 30 bash -c "$run" _ "$WORK/tree/scripts" 2>&1 </dev/null) || rc=$?
+    check_eq "$how: the sync succeeds" 0 "$rc"
+    d=$(cat "$WORK/daemon" 2>/dev/null)
+    if [ -n "$d" ] && kill -0 "$d" 2>/dev/null; then
+      pass "$how: the mount script ran and its process still runs"
+      holds=no
+      for fd in "/proc/$d/fd"/*; do [ ! "$fd" -ef "$HS_LOCK" ] || holds=yes; done
+      check_eq "$how: that process has no descriptor of the lock" no "$holds"
+      check "$how: the lock is free after the sync" flock -n "$HS_LOCK" true
+      kill "$d" 2>/dev/null || true
+    else fail "$how: the mount script left no process: $(tail -n 3 <<<"$out")"; fi
+  done
+else skip "no flock or /proc: the descriptor of the lock cannot be tested here"; fi
+
 echo "-- hs sys disk marks"
 echo 1700000000 > "$HS_DETACHED_DIR/data-04"; : > "$HS_RECOVER_DIR/data-05"; touch -d @1700000100 "$HS_RECOVER_DIR/data-05"
 out=$(bash "$SCRIPTS/disk-detach.sh" marks)

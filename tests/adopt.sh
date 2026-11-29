@@ -10,6 +10,7 @@ export HS_TEST_LOOP=1 HS_ADOPT_SKIP_MERGE=1 HS_PLAIN=1 HS_STATE_DIR=$WORK/state
 export HS_LOCK=$WORK/lock HS_LOCK_ADMIN=$WORK/admin HS_BULK_PAUSE=$WORK/paused HS_DETACHED_DIR=$WORK/detached HS_RECOVER_DIR=$WORK/recovering
 export SCRIPTS
 mkdir -p "$HS_DETACHED_DIR" "$HS_RECOVER_DIR"
+export HS_SNAPRAID_MEMBERS=$WORK/members   # the list of the members of the array (not the one of this machine); empty until a case needs it
 pool() { bash "$SCRIPTS/manage-pool.sh" "$@"; }
 
 # a disk the way Unraid leaves it: share folders in the root, a hidden folder, a loose file
@@ -107,7 +108,7 @@ out=$(pool bulk --role adopt --disks ata-TEST_spd3 --dry-run 2>&1 || true)
 check_out "no spare: the unprotected window is stated" "data is NOT protected" echo "$out"
 
 # ── A skipped sync exits 0 (#1479): it must not count as a finished one ──
-wipe_spares() { local p; for p in 1 2 3 4 5 6 7; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
+wipe_spares() { local p; for p in 1 2 3 4 5 6 7 8 9; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
 echo "-- n=4: a sync that is skipped (exit 0) stops the command before any label"
 wipe_spares
 make_disk spd4 ext4; mkloop sps4 400M >/dev/null
@@ -140,32 +141,52 @@ for mark in "$HS_BULK_PAUSE" "$HS_DETACHED_DIR/data-09" "$HS_RECOVER_DIR/data-09
   rm -f "$mark"
 done
 
-echo "-- n=6: a pause that appears after the plan, while the name is typed: the check under the lock refuses"
+echo "-- n=6: a blocker that appears after the plan, while the name is typed: the check under the lock refuses"
 wipe_spares
 make_disk spd6 ext4; mkloop sps6 400M >/dev/null
 export FAKE_N=6 FAKE_OUT=$WORK/fake6; mkdir -p "$FAKE_OUT"
 before=$(devsum spd6); spare_before=$(devsum sps6)
-mkfifo "$WORK/answer6"
-HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd6 --spare ata-TEST_sps6 <"$WORK/answer6" >"$WORK/spare6.log" 2>&1 &
-job=$!
-exec 7>"$WORK/answer6"
-for _ in $(seq 600); do   # until the plan is through and the command waits for the name
-  if grep -q "The spare disk is erased\." "$WORK/spare6.log" || ! kill -0 "$job" 2>/dev/null; then break; fi
-  sleep 0.1
+for late in pause member; do
+  wipe_spares
+  mkfifo "$WORK/answer6"
+  HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd6 --spare ata-TEST_sps6 <"$WORK/answer6" >"$WORK/spare6.log" 2>&1 &
+  job=$!
+  exec 7>"$WORK/answer6"
+  for _ in $(seq 600); do   # until the plan is through and the command waits for the name
+    if grep -q "The spare disk is erased\." "$WORK/spare6.log" || ! kill -0 "$job" 2>/dev/null; then break; fi
+    sleep 0.1
+  done
+  check "n=6 $late: the plan passed" grep -q "The spare disk is erased\." "$WORK/spare6.log"
+  case $late in pause) : > "$HS_BULK_PAUSE" ;; member) echo bulk-data-09 > "$HS_SNAPRAID_MEMBERS" ;; esac
+  echo ata-TEST_sps6 >&7
+  exec 7>&-
+  if wait "$job"; then fail "n=6 $late: the run must be refused"; else pass "n=6 $late: the run is refused"; fi
+  check_out "n=6 $late: refused by the check after the confirmation" "Not possible now: .*Nothing was changed" cat "$WORK/spare6.log"
+  check_eq "n=6 $late: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps6 2>/dev/null)"
+  check_eq "n=6 $late: the spare is byte for byte unchanged" "$spare_before" "$(devsum sps6)"
+  check_eq "n=6 $late: the data disk is unchanged" "$before" "$(devsum spd6)"
+  check_eq "n=6 $late: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
+  check "n=6 $late: the admin marker is gone" test ! -e "$HS_LOCK_ADMIN"
+  check "n=6 $late: the lock is free" flock -n "$HS_LOCK" true
+  rm -f "$HS_BULK_PAUSE" "$HS_SNAPRAID_MEMBERS" "$WORK/answer6" "$HS_ADOPTING_DIR"/*
 done
-check "n=6: the plan passed" grep -q "The spare disk is erased\." "$WORK/spare6.log"
-: > "$HS_BULK_PAUSE"
-echo ata-TEST_sps6 >&7
-exec 7>&-
-if wait "$job"; then fail "n=6: the run must be refused"; else pass "n=6: the run is refused"; fi
-check_out "n=6: refused by the check after the confirmation" "Not possible now: .*Nothing was changed" cat "$WORK/spare6.log"
-check_eq "n=6: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps6 2>/dev/null)"
-check_eq "n=6: the spare is byte for byte unchanged" "$spare_before" "$(devsum sps6)"
-check_eq "n=6: the data disk is unchanged" "$before" "$(devsum spd6)"
-check_eq "n=6: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
-check "n=6: the admin marker is gone" test ! -e "$HS_LOCK_ADMIN"
-check "n=6: the lock is free" flock -n "$HS_LOCK" true
-rm -f "$HS_BULK_PAUSE" "$WORK/answer6"
+
+echo "-- n=8: a data member of the array that is not mounted: refused before the spare is erased"
+wipe_spares
+make_disk spd8 ext4; mkloop sps8 400M >/dev/null
+export FAKE_N=8 FAKE_OUT=$WORK/fake8; mkdir -p "$FAKE_OUT"
+before=$(devsum spd8); spare_before=$(devsum sps8)
+echo bulk-data-09 > "$HS_SNAPRAID_MEMBERS"
+out=$(HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd8 --spare ata-TEST_sps8 --dry-run 2>&1 || true)
+check_out "n=8: the dry run refuses and names the member" "Not possible now: .*data-09 is not mounted" echo "$out"
+check_out "n=8: it says what to do" "hs bulk-mount.*hs pool bulk replace" echo "$out"
+if echo ata-TEST_sps8 | HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd8 --spare ata-TEST_sps8 >"$WORK/spare8.log" 2>&1; then fail "n=8: the run must be refused"; else pass "n=8: the run is refused"; fi
+check "n=8: no sync was started" test ! -e "$FAKE_OUT/sum"
+check_eq "n=8: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps8 2>/dev/null)"
+check_eq "n=8: the spare is byte for byte unchanged" "$spare_before" "$(devsum sps8)"
+check_eq "n=8: the data disk is unchanged" "$before" "$(devsum spd8)"
+check_eq "n=8: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
+rm -f "$HS_SNAPRAID_MEMBERS" "$HS_ADOPTING_DIR"/*
 
 echo "-- n=7: a daemon that the mount script leaves behind does not keep the lock"
 # The real manage-pool.sh with the merge NOT skipped, from a copy of scripts/ in which bulk-mount.sh is a stand-in: it mounts the disks that
@@ -174,6 +195,8 @@ wipe_spares
 make_disk spd7 ext4; mkloop sps7 400M >/dev/null
 export FAKE_N=7 FAKE_OUT=$WORK/fake7; mkdir -p "$FAKE_OUT"
 mkdir -p "$WORK/tree"; cp -a "$SCRIPTS" "$WORK/tree/scripts"
+check "n=7: the first adopted disk is mounted" mountpoint -q /mnt/bulk/data-01
+echo bulk-data-01 > "$HS_SNAPRAID_MEMBERS"   # a member that is mounted does not stand in the way
 cat > "$WORK/tree/scripts/bulk-mount.sh" <<'FAKE'
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib/bulkpath.sh"
@@ -198,6 +221,7 @@ while read -r d; do
 done < <(cat "$FAKE_OUT/daemons" 2>/dev/null)
 check "n=7: the lock is free while the daemons run" flock -n "$HS_LOCK" true
 while read -r d; do kill "$d" 2>/dev/null || true; done < <(cat "$FAKE_OUT/daemons" 2>/dev/null)
+rm -f "$HS_SNAPRAID_MEMBERS"
 wipe_spares
 unset HS_ADOPTING_DIR FAKE_N FAKE_OUT
 
