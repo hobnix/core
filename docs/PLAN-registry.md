@@ -1,6 +1,6 @@
 # Package registry: a signed index over git, a core that is only the framework
 
-Status: design, decided with the owner on 2026-11-22; milestone 0.13 "Package Registry" (before the marketplace, 0.14). Step 2, the index format and its CI build and signing, is built (hobnix/core#1069, see "Built: the index format"), and `hs pkg` reads it (hobnix/core#1070, "Built: the client"); the timer and the event are not.
+Status: design, decided with the owner on 2026-11-22; milestone 0.13 "Package Registry" (before the marketplace, 0.14). Step 2, the index format and its CI build and signing, is built (hobnix/core#1069, see "Built: the index format"), and `hs pkg` reads it (hobnix/core#1070, "Built: the client"). Since then (2026-11-24) the daily timer and the events are built too (hobnix/core#1071).
 It replaces "What stays in the core", the repository list and the tag-based version rule in docs/PLAN-packages.md, and part of the plan of
 the closed milestone 0.5 (docs/PLAN-capabilities-repo.md and ADR 0017, accepted 2026-11-10 and 2026-11-16): the repository
 `hobnix/capabilities` and the optional-only move. **Kept from that plan:** vendoring of Nix modules with a lock and a pure evaluation
@@ -25,7 +25,7 @@ step 4.
    set; `kind` tells them apart) and `hobnix/community`. Third-party repositories stay possible. `hobnix/recipes`, `hobnix/extensions` and
    `hobnix/capabilities` are retired.
    **Switched (2026-11-24, #1074):** `config/package-repos.toml` has the one default row `official` (signed index, `replaces` the three old
-   names, `core` the four packages the core names); `hs pkg repo migrate` moves installed packages over. Not tested on hardware yet.
+   names, `core` the four packages the core names); `hs pkg repo migrate` moves installed packages over. The move is not tested on hardware yet.
 4. **The core is only the framework.** All capabilities move to `hobnix/official`. A server works with any subset.
 5. **Blueprints** choose the set at install time.
 
@@ -53,8 +53,8 @@ One `index.json` per repository, built and signed by CI on every merge to the ma
 - `expires`: a client keeps working from its cache after expiry and shows a warning after a grace period of 7 days.
 - `tree` is a hash of the package folder at `commit`. The server fetches an archive of that commit from the git host and checks the hash;
   neither the index host nor the git host is trusted, only the signature and the hash.
-- Only current versions and what a rollback needs are listed. A bad version is marked `yanked`. The planned list of older versions
-  per entry is in [PLAN-marketplace-stats](PLAN-marketplace-stats.md).
+- Only current versions and what a rollback needs are listed. A bad version is marked `yanked`. The list of older versions
+  per entry ([PLAN-marketplace-stats](PLAN-marketplace-stats.md)) is built since 2026-11-25 (#1260, `versions` below).
 - `meta` is built from `package.toml` and `assets/` in the package folder, reviewed and versioned with the package. CI resizes images and
   names them by content hash, so the marketplace reads only the index and the assets and the server can cache them for offline use.
 - Format changes bump `format`; a client reads every format it knows and ignores unknown fields.
@@ -62,7 +62,8 @@ One `index.json` per repository, built and signed by CI on every merge to the ma
 ### Built: the index format (hobnix/core#1069)
 
 `scripts/lib/pkg_index.py`, reached as `python3 scripts/pkg.py index ...` or `hs pkg index ...`: `build`, `validate`, `sign`, `verify`, `tree`.
-Not tested on hardware yet; the signing workflow has never run on GitHub.
+Not tested on hardware yet. The signing workflow runs on GitHub: in hobnix/official the first successful build, sign and publish run was
+2026-11-24 (run 45367588372).
 
 - **Entry fields** beyond the example above: `path` (the package folder in the repository, so a server can fetch it), `yanked_reason`
   (optional), `renamed_from` (optional list), `binaries` (optional, see below). `meta.icon` and `meta.background` are `null` when the package has none.
@@ -86,7 +87,8 @@ Not tested on hardware yet; the signing workflow has never run on GitHub.
   and one 90 s deadline covers every call of the walk; `changes` and `yanked_reason` of an older row are cut to 500 characters, a build whose index would pass 10 MiB drops older rows first (clients refuse 20 MiB), a version part has at most 9 digits, and any failure of one old commit skips it; the commands run with the same hardening as the community fetch and ignore replace refs. For the community index
   the history is the `pins` branch, which `assemble` only ever appends to. Format stays 1: the builder side (`validate`, `verify`, `build`)
   refuses a bad row; a client ignores unknown fields and leaves out a malformed row (`pkg_index.clean_history`). Install and update do not read
-  `versions`. No downgrade command, UI or statistics yet. Not tested on hardware yet.
+  `versions`. No downgrade command, UI or statistics yet. Since 2026-11-26 the package page of the web interface lists the versions (#1251,
+  `hs sys pkg history`). Not tested on hardware yet.
 - **`verified`** (hobnix/core#477, optional): the day (`YYYY-MM-DD`) the release of the entry last ran on a real server, set by a person after
   such a run, never by a program. Format stays 1: an older client ignores the field; the builder side (`validate --strict`) refuses a value
   that is not a date; a client reads a malformed value as no date. `hs sys pkg cards` passes it on ONLY for the official repository as the
@@ -110,14 +112,17 @@ Not tested on hardware yet; the signing workflow has never run on GitHub.
   jobs of a reusable workflow (hobnix/official run 45365647291). The job passes it as the input `key` to the composite action
   `.github/actions/index-sign` of the core, which masks it, writes it to a file with mode 600 in the one step that gets it, signs, verifies against
   the trusted keys and removes the file in an always() step. `build` (reusable, `.github/workflows/package-index.yml`) needs no secret, and the
-  tests sign with a key made on the spot. The caller block is in the header of the workflow. Neither has run in this shape.
-- **Not decided here:** the key itself (nobody has made it; its public half goes into `config/trusted-keys/` with the namespace above), the
+  tests sign with a key made on the spot. The caller block is in the header of the workflow. Both have run in this shape since 2026-11-24
+  (hobnix/official run 45367588372).
+- **Not decided here:** the key itself (since made: the public half is `config/trusted-keys/official.allowed_signers`, and on 2026-11-29 the
+  published official index verified against it), the
   channels (the index has no `channel` field yet; a client ignores unknown fields, so adding one later is a compatible change), the offline
   root key.
 
 ### Built: the client reads the index (hobnix/core#1070)
 
-`scripts/pkg_repo.py`. Not tested on hardware yet; no default repository has an index yet, so nothing changes for a server until one does.
+`scripts/pkg_repo.py`. Since 2026-11-24 the default repository `official` has a signed index (#1074). Seen on one real server (README.md):
+installing and updating packages from the official index. The rest of this section is not tested on hardware yet.
 
 - **Which repository:** a repository row with an `index` address (`hs pkg repo add <name> <git url> --key <file> --index <address>`, or `index =` in
   `config/package-repos.toml`). `url` stays the git address the commits come from. A row without `index` keeps the signed release tags. The key file must carry `namespaces="hobnix-index"`, and the `repo` field of the index must equal the row's name (so another repository's index, signed by the same CI key, cannot be served under this address): add the repository under the name its index has.
@@ -131,7 +136,10 @@ Not tested on hardware yet; the signing workflow has never run on GitHub.
 - **Install:** the pinned `commit` is fetched into the clone, `git archive` of the package folder is extracted and its tree hash (`pkg_index.py tree_hash`)
   must equal the entry's `tree`, else nothing is installed. `show`, `asset` and the update prompts read files from such a checked copy, not from git objects; a path with `..`, an absolute path or one that resolves outside the folder is refused.
 - **Yanked:** a yanked entry is not listed by `available`, not offered by `updates`, refused by `install`, `update` and the plan (`show`) with its reason; an installed copy stays.
-- **Not built:** the timer and event, ETag, the per-channel index, the check that a name does not exist in two repositories, `repo/name` syntax.
+- **Not built:** ETag, the per-channel index, `repo/name` syntax. A name in two repositories: an install is refused until `--repo` names one,
+  and an installed copy is never replaced from another repository (2026-11-26, `pkg.other-repo`); the second repository itself is not refused.
+- **Timer and event** (built 2026-11-24, #1071): the timer `hs-pkg-refresh` (daily and after boot, not on edge servers) runs `hs pkg refresh`,
+  which emits `index.changed` or `index.failed`. Not tested on hardware yet.
 
 ## Hosting
 
@@ -142,7 +150,8 @@ Not tested on hardware yet; the signing workflow has never run on GitHub.
 - Pages holds the index, its signature and the assets. It does **not** hold package contents (a Pages deploy replaces the whole site).
 - The index is fetched with an ETag on a timer by the server, which emits an event; the update chip and the top-bar count follow the event,
   not a poll in the browser (the marketplace issue "The package index refreshes by itself").
-- The domain is not usable before 0.13 starts; until then the plan and the index format are written against it.
+- The domain was not usable before 0.13 started; until then the plan and the index format were written against it. On 2026-11-29
+  `packages.hobnix.dev/official/index.json` served the signed index.
 
 ## Trust and tiers
 
