@@ -3,6 +3,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker gpu tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
 BIN=$WORK/bin; mkdir -p "$BIN"
 export LOG=$WORK/incus.log CARDS=$WORK/cards GPUDEV=$WORK/gpu-dev NORENDER=$WORK/no-render STOPPED=$WORK/stopped
 export HS_SETTINGS_DIR=$WORK/settings HS_STATE_DIR=$WORK/state HS_CAPABILITIES_FILE=$WORK/caps HS_DOCKER_NO_JOB=1

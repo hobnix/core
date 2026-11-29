@@ -57,6 +57,10 @@ run plan attach bob jellyfin; check_eq "a peer that is not mounted: refused" 1 "
 grep -q "^attach kim jellyfin --path /media/kim" "$CALLS" && pass "remote.sh attach" || fail "$(cat "$CALLS")"
 : > "$CALLS"; run start detach kim jellyfin; check_eq "detach start: exit 0" 0 "$rc"
 grep -q "^detach kim jellyfin" "$CALLS" && pass "remote.sh detach" || fail "$(cat "$CALLS")"
+printf '#!/usr/bin/env bash\n[ "$1" = list ] && { printf "mount\\tkim\\tmusic\\tkim.lan\\tmounted\\n"; exit 0; }\nprintf "status\\trefused\\nreason\\tit is being changed\\ncode\\tinstance.busy\\n"; exit 1\n' > "$WORK/busy-remote.sh"
+HS_REMOTE=$WORK/busy-remote.sh; run start attach kim jellyfin; HS_REMOTE=$WORK/remote.sh
+check_eq "a coded refusal of remote.sh: exit 1" 1 "$rc"
+check_eq "it keeps its reason and code" $'status\trefused\nreason\tit is being changed\ncode\tinstance.busy' "$out"
 
 echo "-- offer"
 run plan offer dan series; check_eq "plan: exit 0" 0 "$rc"

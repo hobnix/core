@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# The instance lock of hs docker (enable, disable, mount, gpu) and hs remote (attach, detach), #1339: each command is refused while another
+# command holds the instance, names it and changes nothing; a dry run needs no lock; every change runs while the lock is held; a caller that
+# holds the instance passes it on. Real processes and real flock: needs Linux. No root, no Incus (fakes).
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/lib.sh"
+export HS_LANG=en HS_PLAIN=1
+unset HS_CALLER HS_ILOCK_HELD HS_BULK_HELD HS_JOB_ID HS_JOB_UNIT
+
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker-lock not run"; finish; exit $?; fi
+if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: docker-lock not run"; finish; exit $?; fi
+
+BIN=$WORK/bin; mkdir -p "$BIN"
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin HS_BULK_PAUSE=$WORK/bulk.paused
+export HS_SETTINGS_DIR=$WORK/settings HS_STATE_DIR=$WORK/state HS_CAPABILITIES_FILE=$WORK/caps HS_DOCKER_NO_JOB=1
+export HS_BULK=$WORK/nobulk HS_FAST=$WORK/nofast HS_ZFS=false HS_REMOTE_ROOT=$WORK/mnt HS_MOUNTPOINT=true
+export CHANGES=$WORK/changes.log STATE=$WORK/ct-state OWNERF=$WORK/ct-owner GPUDEV=$WORK/gpu-dev RDEV=$WORK/remote-dev
+mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR"
+
+# changed <instance> <what>: one line per change, with whether the instance was locked at that moment (a new open of the file conflicts)
+cat > "$BIN/changed" <<'FAKE'
+#!/usr/bin/env bash
+f=$HS_ILOCK_DIR/instance/$1; shift
+if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$CHANGES"; else echo "free $*" >> "$CHANGES"; fi
+FAKE
+cat > "$BIN/incus" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  info) [ "$2" != docker ] || { [ -e "$STATE" ]; exit $?; } ;;
+  query) case "$2" in
+      /1.0/resources) echo '{"gpu":{"cards":[{"driver":"i915","pci_address":"0000:00:02.0","product":"UHD"}]}}' ;;
+      /1.0/instances/docker) jq -n --arg o "$(cat "$OWNERF" 2>/dev/null || true)" '{config:(if $o=="" then {} else {"user.hs.managed_by":$o} end)}' ;;
+      *) echo '{"config":{}}' ;;
+    esac ;;
+  list) case "$*" in *" s"*) echo RUNNING ;; *) echo '"10.0.0.5 (eth0)"' ;; esac ;;
+  config)
+    if [ "$2" = get ]; then exit 0; fi
+    if [ "$2" = device ] && [ "$3" = get ]; then
+      case "$5" in gpu) [ -e "$GPUDEV" ] || exit 1 ;; remote-*) [ -e "$RDEV" ] || exit 1 ;; *) exit 1 ;; esac
+      echo x; exit 0
+    fi
+    if [ "$2" = device ]; then changed "$4" "incus $*"; else changed "$3" "incus $*"; fi
+    [ "$2" != set ] || echo "${4#user.hs.managed_by=}" > "$OWNERF" ;;
+  exec) case "$*" in *"getent group render"*) echo "render:x:993:" ;; esac ;;
+esac
+exit 0
+FAKE
+cat > "$BIN/manage" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in *--snapshots*) exit 0 ;; esac
+changed docker "manage-ct $*"
+case "$*" in *--create*) : > "$STATE" ;; *--delete*) rm -f "$STATE" "$OWNERF" ;; esac
+exit 0
+FAKE
+for n in backup mkshare snaps; do
+  printf '#!/usr/bin/env bash\nchanged docker "%s $*"\n' "$n" > "$BIN/$n"
+done
+# hs remote wants root; a person (no HS_CALLER) must be able to be one here
+printf '#!/usr/bin/env bash\n[ "$*" = -u ] && { echo 0; exit 0; }\nexec /usr/bin/id "$@"\n' > "$BIN/id"
+chmod +x "$BIN"/*
+export PATH="$BIN:$PATH" HS_INCUS=$BIN/incus HS_DOCKER_MANAGE_CT=$BIN/manage HS_DOCKER_BACKUP=$BIN/backup HS_DOCKER_CREATE_SHARE=$BIN/mkshare HS_DOCKER_SNAPS=$BIN/snaps
+
+D="bash $SCRIPTS/docker.sh"
+R="bash $SCRIPTS/remote.sh"
+ILOCK="bash $SCRIPTS/lib/ilock.sh"
+printf 'nas\tnas.lan\tfilms\tu\t\t-\n' > "$HS_STATE_DIR/remote-mounts"
+
+cat > "$WORK/other-change.sh" <<'X'
+: > "$1"
+while [ ! -e "$2" ]; do sleep 0.1; done
+X
+HOLDER=""
+hold() {   # hold <instance>: another command that holds it until let_go
+  rm -f "$WORK/ready" "$WORK/go"
+  $ILOCK run "$1" -- bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+  timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the holder of $1 did not start"
+}
+let_go() { : > "$WORK/go"; wait "$HOLDER" 2>/dev/null; HOLDER=""; }
+
+# the state a command starts from
+off() { rm -f "$STATE" "$OWNERF" "$GPUDEV" "$RDEV" "$HS_SETTINGS_DIR"/*; : > "$HS_CAPABILITIES_FILE"; : > "$CHANGES"; }
+on() { off; : > "$STATE"; echo docker > "$OWNERF"; echo docker > "$HS_CAPABILITIES_FILE"; }
+on_gpu() { on; echo 0000:00:02.0 > "$GPUDEV"; }
+plain() { off; }
+attached() { off; : > "$RDEV"; }
+
+# excluded <title> <state> <instance> <change expected> <command...>
+excluded() {
+  local title=$1 state=$2 inst=$3 want=$4 out rc before
+  shift 4
+  echo "-- $title"
+  $state; before=$(cat "$HS_SETTINGS_DIR"/* "$HS_CAPABILITIES_FILE" 2>/dev/null)
+  hold "$inst"
+  rc=0; out=$("$@" 2>&1 </dev/null) || rc=$?
+  [ "$rc" -ne 0 ] && pass "refused while held" || fail "$title: not refused: $out"
+  grep -q "'$inst' is being changed by other-change.sh" <<<"$out" && pass "names the holder" || fail "$title: holder: $out"
+  grep -q "^status" <<<"$out" && fail "$title: a person got machine lines: $out" || pass "a person gets the failure line"
+  check_eq "nothing changed" "" "$(cat "$CHANGES")"
+  check_eq "settings untouched" "$before" "$(cat "$HS_SETTINGS_DIR"/* "$HS_CAPABILITIES_FILE" 2>/dev/null)"
+  rc=0; out=$(HS_CALLER=web "$@" 2>&1 </dev/null) || rc=$?
+  [ "$rc" -ne 0 ] && grep -qx $'code\tinstance.busy' <<<"$out" && grep -qx $'status\trefused' <<<"$out" &&
+    pass "the interface gets the coded refusal" || fail "$title: machine refusal (rc $rc): $out"
+  check_eq "nothing changed for the interface" "" "$(cat "$CHANGES")"
+  let_go
+  $state
+  rc=0; out=$("$@" 2>&1 </dev/null) || rc=$?
+  check_eq "runs when free" 0 "$rc"
+  grep -qF -- "$want" "$CHANGES" && pass "made its change" || fail "$title: change missing: $(cat "$CHANGES") $out"
+  grep -v "^held " "$CHANGES" | grep -q . && fail "$title: a change without the lock: $(cat "$CHANGES")" || pass "every change ran under the lock"
+  flock -n -x "$HS_ILOCK_DIR/instance/$inst" true && pass "free again afterwards" || fail "$title: the lock stayed"
+}
+
+# unlocked <title> <state> <command...>: runs while docker is held and changes nothing
+unlocked() {
+  local title=$1 state=$2 out rc
+  shift 2
+  $state; hold docker
+  rc=0; out=$("$@" 2>&1 </dev/null) || rc=$?
+  [ "$rc" = 0 ] && [ ! -s "$CHANGES" ] && pass "$title takes no lock" || fail "$title (rc $rc): $out $(cat "$CHANGES")"
+  let_go
+}
+
+excluded "enable" off docker "incus config set docker user.hs.managed_by=docker" $D enable --yes
+excluded "enable, Docker on already: the share apps" on docker "manage-ct docker --add-storage shares apps" $D enable --yes
+excluded "disable" on docker "manage-ct docker --delete --yes" $D disable --yes --confirm docker --no-backup
+excluded "mount a share" on docker "manage-ct docker --add-storage shares media /media --as 1001:1001" $D mount media /media --as 1001:1001 --yes
+excluded "mount a remote share" on docker "incus config device add docker remote-nas" $D mount remote:nas /media --yes
+excluded "gpu on" on docker "incus config device add docker gpu" $D gpu on --yes
+excluded "gpu off" on_gpu docker "incus config device remove docker gpu" $D gpu off --yes
+excluded "remote attach" plain web "incus config device add web remote-nas" $R attach nas web
+excluded "remote detach" attached web "incus config device remove web remote-nas" $R detach nas web
+
+echo "-- remote attach makes no folder when it is refused"
+off; rm -rf "$HS_REMOTE_ROOT"; hold web
+$R attach nas web >/dev/null 2>&1
+[ ! -e "$HS_REMOTE_ROOT/nas" ] && pass "no folder" || fail "the folder was made before the refusal"
+let_go
+
+echo "-- dry runs and migrate"
+unlocked "enable --dry-run" off $D enable --dry-run
+unlocked "disable --dry-run" on $D disable --dry-run
+unlocked "mount --dry-run" on $D mount media /media --as 1001:1001 --dry-run
+unlocked "gpu on --dry-run" on $D gpu on --dry-run
+unlocked "gpu off --dry-run" on_gpu $D gpu off --dry-run
+unlocked "migrate" on $D migrate
+
+echo "-- a caller that holds the instance passes it on; one that holds another takes docker too"
+on
+rc=0; out=$($ILOCK run docker -- $D mount media /media --as 1001:1001 --yes 2>&1 </dev/null) || rc=$?
+check_eq "caller holds docker" 0 "$rc"
+on
+rc=0; out=$($ILOCK run films -- $D mount media /media --as 1001:1001 --yes 2>&1 </dev/null) || rc=$?
+check_eq "caller holds another instance, docker free" 0 "$rc"
+on; hold docker
+rc=0; out=$($ILOCK run films -- $D mount media /media --as 1001:1001 --yes 2>&1 </dev/null) || rc=$?
+[ "$rc" -ne 0 ] && grep -q "may not wait" <<<"$out" && [ ! -s "$CHANGES" ] && pass "a late take of a busy docker is refused" || fail "late (rc $rc): $out"
+let_go
+
+finish

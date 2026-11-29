@@ -47,10 +47,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/effect.sh"
 . "$here/lib/docker-apps.sh"
 . "$here/lib/sharepath.sh"
+. "$here/lib/ilock.sh"
 CT=docker
 OWNER=docker
 tab=$'\t'
 
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 usage() { fail "$(t 'usage: hs docker status | list | enable | migrate | disable | mount | move-apps | gpu [on|off]')" >&2; }
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ]; }
 inc() { "${HS_INCUS:-incus}" "$@"; }
@@ -439,7 +441,7 @@ run_step() {
 }
 st_create() { ct_cmd --create "$CT" --docker --ram "$MEM" --cpu "$CPUS"; }
 st_lock() {   # a container that cannot be locked is removed again: never leave an unlocked docker behind
-  inc config set "$CT" "user.hs.managed_by=$OWNER" && return 0
+  ict config set "$CT" "user.hs.managed_by=$OWNER" && return 0
   ct_cmd "$CT" --delete --yes || true
   return 1
 }
@@ -514,6 +516,7 @@ ensure_apps() {   # ensure_apps <yes> <dry> <job>
     confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
   fi
   if [ "$job" = 1 ] && as_job docker-enable "hs docker enable" enable --yes; then return 0; fi
+  ilock_hold "$CT"
   if [ "$have_share" = 0 ]; then step "$(t 'Make the share apps')"; st_share || fail "$(t 'Making the share apps failed.')"; fi
   if [ "$have_dev" = 0 ]; then step "$(t 'Give Docker the share')"; st_give || fail "$(t 'Giving Docker the share failed.')"; fi
   ok "$(t 'Docker has the share apps at %s.' "$DOCKER_APPS_ROOT")"
@@ -557,6 +560,7 @@ cmd_enable() {
     if [ -n "$size" ]; then set -- "$@" --size "$size"; fi
     if as_job docker-enable "hs docker enable" "$@"; then return 0; fi
   fi
+  ilock_hold "$CT"   # to the end: manage-ct.sh and what it runs inherit it
   case "$manager" in arcane|portainer) steps 8 ;; *) steps 7 ;; esac
   run_step "$(t 'Create the container')" st_create
   run_step "$(t 'Lock the container')" st_lock
@@ -649,6 +653,7 @@ cmd_disable() {
   if [ "$job" = 1 ]; then
     if as_job docker-disable "hs docker disable" disable --yes --confirm "$CT" --no-backup; then return 0; fi
   fi
+  ilock_hold "$CT"   # after the backup, which changes no instance and can take hours
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"
   drop_settings
@@ -733,8 +738,9 @@ cmd_mount() {   # mount <share|remote:peer> <path> [--as uid:gid] [--yes] [--dry
     if [ -n "$as" ]; then set -- "$@" --as "$as"; fi
     if as_job docker-mount "hs docker mount $src" "$@"; then return 0; fi
   fi
+  ilock_hold "$CT"
   if [ -n "$peer" ]; then
-    inc config device add "$CT" "$dev" disk source="$root/$peer" path="$path" recursive=true propagation=rslave >/dev/null       || fail "$(t 'Adding the folder failed.')"
+    ict config device add "$CT" "$dev" disk source="$root/$peer" path="$path" recursive=true propagation=rslave >/dev/null       || fail "$(t 'Adding the folder failed.')"
   else
     ct_cmd "$CT" --add-storage shares "$src" "$path" --as "$as" || fail "$(t 'Adding the folder failed.')"
   fi
@@ -816,7 +822,8 @@ cmd_gpu() {   # gpu [on|off] [--pci <address>] [--yes] [--dry-run]: without on|o
         interactive || fail "$(t 'This needs a terminal or --yes.')"
         confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
       fi
-      inc config device add "$CT" "$GPU_DEV" gpu gputype=physical "pci=$pci" "gid=$gid" mode=0660 >/dev/null </dev/null ||
+      ilock_hold "$CT"
+      ict config device add "$CT" "$GPU_DEV" gpu gputype=physical "pci=$pci" "gid=$gid" mode=0660 >/dev/null </dev/null ||
         fail "$(t 'Adding the graphics chip failed.')"
       ok "$(t 'The container docker has the graphics chip %s.' "$pci")"
       kv "$(t 'Group in compose')" "group_add: [\"$gid\"]"
@@ -831,7 +838,8 @@ cmd_gpu() {   # gpu [on|off] [--pci <address>] [--yes] [--dry-run]: without on|o
         interactive || fail "$(t 'This needs a terminal or --yes.')"
         confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
       fi
-      inc config device remove "$CT" "$GPU_DEV" >/dev/null </dev/null || fail "$(t 'Removing the graphics chip failed.')"
+      ilock_hold "$CT"
+      ict config device remove "$CT" "$GPU_DEV" >/dev/null </dev/null || fail "$(t 'Removing the graphics chip failed.')"
       ok "$(t 'The container docker has no graphics chip any more.')" ;;
     *) usage ;;
   esac
