@@ -1,6 +1,6 @@
 # 0034: The job system: every change is a systemd job with a record in SQLite
 
-Status: Accepted (2026-11-26) by the owner. The **Decided** items are rules. The acceptance names no Planned item or open point: none of them is confirmed by it.
+Status: Accepted (2026-11-26) by the owner. The **Decided** items are rules. The acceptance names no Planned item or open point: none of them is confirmed by it. Later (2026-11-29): ADR 0038 (job runner, #1339, accepted) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written.
 Issue: none filed yet (milestone 0.15 "Core and Jobs", steps P0 and P2 of docs/PLAN-core-daemon.md); related #1126 (extension actions as jobs), #1219
 (recipe SDK and jobs), #1268 (remove `job-record.py`). Related: ADR 0004, 0005, 0018, 0033 (core and daemon), docs/PLAN-core-daemon-migration.md.
 
