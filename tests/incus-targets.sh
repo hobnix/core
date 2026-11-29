@@ -159,10 +159,15 @@ a|exec a -- sh -c reboot
 -|exec a -- env reboot-helper
 a|exec a -- env A=1 reboot
 a|exec a -- timeout 5 systemctl poweroff
--|exec a -- timeout 5 systemctl status reboot.target
+a|exec a -- timeout 5 systemctl status reboot.target
 -|exec a -- sh -c x
 -|exec a -t --env X=1 -- cat /etc/hosts
--|exec a -- echo reboot
+-|exec halt -- true
+a|exec a -- echo reboot
+a|query -X POST /1.0/instances/a/exec -d {"command":["reboot"]}
+a|query -X POST /1.0/instances/a/exec --data={"command":["sh","-c","sync;poweroff"]}
+a|query -X POST /1.0/instances/a/exec?project=default --data {"command":["/sbin/halt"]}
+-|query -X POST /1.0/instances/a/exec -d {"command":["uptime"]}
 a|exec a -- reboot
 a|exec a -- /sbin/poweroff -f
 a|exec --user 0 a -- halt
@@ -202,17 +207,55 @@ check_eq "every form of the table" "" "$table_out"
 check_eq "every row was judged" "$(grep -c '|' <<<"$TABLE")" "$(grep -c . "$WORK/rows")"
 read_ 'ilock_targets config set "" limits.cpu=1 && echo WRONG; ilock_targets stop "" && echo WRONG; ilock_targets && echo WRONG; echo refused'
 went "empty names and an empty command are refused" "refused"
-# the written-out text of -c, as scripts/dev/instance_lock_scan.py reads it
-read_ 'for code in "sleep 1; systemctl poweroff" "apt-get update && systemctl reboot" "set -e; export A=1; reboot" "x=1 halt" "if true; then shutdown -h now; fi"; do
-    ilock_targets exec a -- bash -lc "$code" bash x; echo "${ilock_targets_found[*]-none}"
-  done
-  for code in "echo reboot" "systemctl restart nginx" "grep -q halt /etc/x" "docker compose up -d" "$(printf "# note
-uptime")"; do
-    ilock_targets exec a -- bash -c "$code"; echo "${ilock_targets_found[*]-none}"
-  done'
-went "exec with -c text: a written-out stop needs the lock, other text does not" "$(printf 'a
-%.0s' {1..5}; printf 'none
-%.0s' {1..5})"
+echo "-- exec: a stop word anywhere in the command run inside needs the lock"
+# one command per line, written as in a script. No wrapper is followed: the word alone decides.
+cat >"$WORK/stops" <<'EOF'
+sudo -u root reboot
+timeout -s KILL 5 reboot
+env -u X reboot
+bash -o pipefail -c reboot
+bash -euo pipefail -c reboot
+bash -c -- reboot
+su -c reboot
+runuser -u root -- reboot
+sh -c 'reboot>/dev/null'
+sh -c '"reboot"'
+/usr/sbin/reboot
+sh -c 'sync;poweroff'
+sh -c 'echo "$(halt)"'
+sh -c 'true &&shutdown -h now'
+sh -c '${x:-kexec}'
+sh -c $'true\nreboot'
+nice -n 5 systemctl --force reboot
+bash -lc 'set -e; export A=1; systemctl poweroff' bash x
+grep -q halt /etc/x
+EOF
+cat >"$WORK/others" <<'EOF'
+systemctl restart nginx
+cat /var/run/reboot-notifier
+apt-get install unattended-autoreboot
+sh -c 'test -f /var/run/reboot_required'
+journalctl --grep halted
+docker compose up -d
+sh -c $'# note\nuptime'
+EOF
+judge() {   # judge <expected> <file>: prints every command of the file that is judged otherwise
+  WANT=$1 read_ 'n=0
+    while IFS= read -r line <&3; do
+      eval "set -- $line"
+      ilock_targets exec web -- "$@" || { echo "refused: $line"; continue; }
+      got=${ilock_targets_found[*]-none}
+      [ "$got" = "$WANT" ] || echo "$line -> $got"
+      n=$((n + 1))
+    done 3<"$WORK/'"$2"'"
+    [ "$n" -gt 0 ] || echo "nothing was judged"'
+}
+judge web stops;   went "every written-out stop needs the lock" ""
+judge none others; went "a word that only contains a stop word does not" ""
+read_ 'ilock_targets exec web reboot; echo "${ilock_targets_found[*]-none}"
+  ilock_targets exec web --env A=1 -- sh -c reboot; echo "${ilock_targets_found[*]-none}"'
+went "also without -- and after options of exec" "web
+web"
 echo "-- every change word of the scanner is known here"
 SCANNER=$SCRIPTS/dev/instance_lock_scan.py
 if [ ! -f "$SCANNER" ]; then
@@ -239,6 +282,19 @@ EOF
     if ilock_targets "${w[@]}" a b c && ! $ilock_target_all && [ ${#ilock_targets_found[@]} -eq 0 ]; then echo "${w[*]}"; fi
   done' <<<"$words")
   check_eq "no change word of the scanner reads as no change" "" "$bad"
+  # the same words stop an instance for both, and both read the same texts as holding one
+  theirs=$(PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys,re; sys.path.insert(0, sys.argv[1]); import instance_lock_scan as s
+print("|".join(sorted(re.search(r"\(([a-z|]+)\)", s.STOP_WORD.pattern).group(1).split("|"))))' "$SCRIPTS/dev" | tr -d '\r')
+  mine=$(timeout 30 bash -c '. "$TARGETS"; tr "|" "\n" <<<"$ilock_stop_words" | LC_ALL=C sort | paste -sd "|"' 2>&1)
+  check_eq "the list of stop words is the scanner's" "$theirs" "$mine"
+  CORPUS=$(printf '%s\n' reboot poweroff halt shutdown kexec /sbin/reboot reboot.target 'reboot>x' '"halt"' "a;poweroff" '${x:-halt}' \
+    pre-reboot --no-reboot reboot-notifier reboot-now autoreboot reboot_required halted unhalt 2halt shutdowns reboots restart stop)
+  python_says=$(PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import instance_lock_scan as s
+for line in sys.stdin.read().splitlines(): print(line, bool(s.STOP_WORD.search(line)))' "$SCRIPTS/dev" <<<"$CORPUS" | tr -d '\r')
+  shell_says=$(timeout 30 bash -c '. "$TARGETS"; while IFS= read -r line; do
+    if ilock_has_stop_word "$line"; then echo "$line True"; else echo "$line False"; fi
+  done' <<<"$CORPUS" 2>&1)
+  check_eq "and every word of a corpus is judged alike" "$python_says" "$shell_says"
 fi
 
 finish

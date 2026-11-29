@@ -13,8 +13,10 @@
 #                              autoMitigate): skip quietly (exit 0) while the marker exists. A pool change is never paused
 #                              (it is the cure); HS_IGNORE_PAUSE=1 runs a job anyway. The marker is in /run, so a reboot lifts it
 #                              (the health check sets it again when the cause is still there). Lift: hs health resume.
-# Re-entrance: whoever takes the lock here exports HS_BULK_HELD=<fd>. A script it starts inherits that file descriptor and does
-# not wait for its own parent; what the variable claims is checked against the kernel.
+# Re-entrance is bulk_lock_wait's alone: it exports HS_BULK_HELD=<fd>, and a script it starts that calls bulk_lock_wait does
+# not wait for its own parent (what the variable claims is checked against the kernel). bulk_lock_job and bulk_lock_admin
+# neither read nor set it: what is nested under them meets the lock like anybody else, and scripts rely on that (a sync
+# started under a pool change syncs nothing).
 # Test knobs: HS_LOCK, HS_LOCK_ADMIN, HS_BULK_PAUSE.
 
 bulk_lock=${HS_LOCK:-/run/hs-bulk.lock}
@@ -37,7 +39,7 @@ lock_fd_mode() {
   return 1
 }
 
-# true when this process holds the lock itself or inherited it
+# true when this process has the lock through bulk_lock_wait, its own or a parent's
 bulk_held() { [ -n "${HS_BULK_HELD:-}" ] && lock_fd_mode "$HS_BULK_HELD" "$bulk_lock" && [ "$lock_fd_found" = x ]; }
 
 bulk_paused_exit() {
@@ -49,15 +51,13 @@ bulk_paused_exit() {
 
 bulk_lock_job() {
   bulk_paused_exit
-  if bulk_held; then return 0; fi
   exec 9>"$bulk_lock"
-  if flock -n 9; then export HS_BULK_HELD=9; return 0; fi
+  if flock -n 9; then return 0; fi
   if [ -e "$bulk_admin" ]; then
     echo "A pool change (hs pool bulk) is running: nothing is synced this time."
     exit 0
   fi
   flock -w "${1:-1800}" 9 || { echo "Another job (the cache mover?) still holds the lock after ${1:-1800} seconds. Not syncing."; exit 1; }
-  export HS_BULK_HELD=9
 }
 
 bulk_lock_wait() {
@@ -68,11 +68,8 @@ bulk_lock_wait() {
 }
 
 bulk_lock_admin() {
-  local inherited=false
-  if bulk_held; then inherited=true; fi
-  bulk_lock_wait "${1:-60}" || { echo "A parity sync or the cache mover is running. Try again in a few minutes."; exit 1; }
-  # the marker of an outer pool change is its own: a nested level must not remove it when it ends
-  if $inherited && [ -e "$bulk_admin" ]; then return 0; fi
+  exec 9>"$bulk_lock"
+  flock -w "${1:-60}" 9 || { echo "A parity sync or the cache mover is running. Try again in a few minutes."; exit 1; }
   : > "$bulk_admin"
   trap 'rm -f "$bulk_admin"' EXIT
 }

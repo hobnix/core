@@ -367,7 +367,8 @@ ilock_detach() {
   shift
   (
     ilock_close_every_lock_fd   # closed, not unlocked: the parent keeps its locks
-    unset HS_ILOCK_HELD HS_BULK_HELD HS_ILOCK_VIA
+    # HS_BULK_LOCKED: bulk-sync.sh and cache-mover.sh believe it without a check and would skip the storage lock
+    unset HS_ILOCK_HELD HS_BULK_HELD HS_BULK_LOCKED HS_ILOCK_VIA
     "$@"
   )
 }

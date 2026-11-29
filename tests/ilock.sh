@@ -361,7 +361,7 @@ cat >"$WORK/bin/daemon" <<'EOF'
     t=$(readlink "$l") || continue
     case $t in "$L"/*|"$HS_LOCK") echo "open $t" ;; esac
   done
-  echo "env ${HS_ILOCK_HELD:-}${HS_BULK_HELD:-}"
+  echo "env ${HS_ILOCK_HELD:-}${HS_BULK_HELD:-}${HS_BULK_LOCKED:-}"
 } >"$WORK/daemon.new"
 mv "$WORK/daemon.new" "$WORK/daemon.saw"
 sleep 8 >/dev/null 2>&1 &
@@ -373,7 +373,8 @@ sh_ 'bulk_lock_wait 1; ilock_hold web; "$WORK/bin/daemon"'
 check "control: without detach a daemon inherits the descriptors" grep -q "^open $L/instance/web" "$WORK/daemon.saw"
 check "control: and keeps the lock after its parent ended" taken "$L/instance/web"
 stop_daemon; sleep 0.3
-sh_ 'bulk_lock_wait 1; exec 8>>"$HS_LOCK"; ilock_hold web db; ilock_detach -- "$WORK/bin/daemon"
+# HS_BULK_LOCKED is believed by bulk-sync.sh and cache-mover.sh without a check: it must not reach a process without the lock
+sh_ 'bulk_lock_wait 1; export HS_BULK_LOCKED=1; exec 8>>"$HS_LOCK"; ilock_hold web db; ilock_detach -- "$WORK/bin/daemon"
   taken "$L/instance/web" && taken "$L/instance/db" && taken "$HS_LOCK" && echo parent-keeps; ilock_require stop web && bulk_held && echo and-knows-it'
 went "the parent keeps its locks" "parent-keeps
 and-knows-it"
@@ -410,27 +411,19 @@ release c
 out=$(timeout 20 bash "$LIB" nonsense 2>&1); rc=$?
 check "an unknown verb fails" test "$rc" = 1
 
-echo "-- the bulk lock: nested scripts do not wait for their parent"
+echo "-- bulk_lock_wait: a nested script does not wait for its parent (what job and pool change do nested: tests/bulklock.sh)"
 bulk() { out=$(timeout 30 bash -c 'set -euo pipefail; . "$BULK"; '"$1" 2>&1); rc=$?; }
-for take in 'bulk_lock_job 20' 'bulk_lock_admin 20' 'bulk_lock_wait 20'; do
-  t0=$SECONDS
-  bulk "$take"'
-    bash -c '\''set -euo pipefail; . "$BULK"; bulk_lock_job 20; bulk_lock_wait 20; echo nested
-      bash -c ". \"\$BULK\"; bulk_lock_admin 20; echo deeper"'\''
-    taken "$HS_LOCK" && echo parent-holds'
-  went "under $take" "nested
+t0=$SECONDS
+bulk 'bulk_lock_wait 20
+  bash -c '\''set -euo pipefail; . "$BULK"; bulk_lock_wait 20; echo nested
+    bash -c ". \"\$BULK\"; bulk_lock_wait 20; echo deeper"'\''
+  taken "$HS_LOCK" && echo parent-holds'
+went "child and grandchild inherit it" "nested
 deeper
 parent-holds"
-  check "without waiting" test $((SECONDS - t0)) -le 3
-  check "the lock is free afterwards" free "$HS_LOCK"
-  check "and no marker is left" test ! -e "$HS_LOCK_ADMIN"
-done
-bulk 'bulk_lock_admin 5; bash -c '\''. "$BULK"; bulk_lock_admin 5'\''; [ -e "$HS_LOCK_ADMIN" ] && echo marker-kept'
-went "a nested pool change leaves the marker of the outer one" "marker-kept"
-bulk 'bulk_lock_job 5; bash -c '\''. "$BULK"; bulk_lock_admin 5; [ -e "$HS_LOCK_ADMIN" ] && echo marked'\''; [ ! -e "$HS_LOCK_ADMIN" ] && echo its-own-marker-removed; taken "$HS_LOCK" && echo held'
-went "a nested pool change under a job has a marker of its own" "marked
-its-own-marker-removed
-held"
+check "without waiting" test $((SECONDS - t0)) -le 3
+check "the lock is free afterwards" free "$HS_LOCK"
+check "and no marker is made" test ! -e "$HS_LOCK_ADMIN"
 bulk 'exec 9>"$HS_LOCK"; HS_BULK_HELD=9; bulk_held && echo WRONG; echo not-held'
 went "forged: a descriptor that holds nothing" "not-held"
 bulk 'exec 9>"$HS_LOCK"; flock -s 9; HS_BULK_HELD=9; bulk_held && echo WRONG; lock_fd_mode 9 "$HS_LOCK"; echo "still $lock_fd_found"'

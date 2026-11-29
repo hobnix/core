@@ -10,6 +10,19 @@
 # What counts as a change is the definition of scripts/dev/instance_lock_scan.py. A form that is not known here is
 # refused: guessing "changes nothing" would run a change without its lock.
 
+# the words that stop or reboot an instance from inside; the same list as STOP_WORD of the scanner
+ilock_stop_words='reboot|poweroff|halt|shutdown|kexec'
+
+# whether one of them stands in a text as a word of its own: also in quotes, behind a path or glued to punctuation, but
+# not as the start of a longer name (reboot-notifier). The boundaries are the scanner's.
+ilock_has_stop_word() {
+  local LC_ALL=C text pattern="(^|[^A-Za-z0-9_])($ilock_stop_words)(\$|[^A-Za-z0-9_-])"
+  for text in "$@"; do
+    if [[ $text =~ $pattern ]]; then return 0; fi
+  done
+  return 1
+}
+
 # also the guard of every lock path, which ilock.sh builds from a name
 ilock_valid_name() { local LC_ALL=C; [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]]; }
 
@@ -274,14 +287,17 @@ ilock_targets_admin() {
 
 ilock_targets_query() {
   local method=GET word path=""
+  ilock_query_data=()
   while [ $# -gt 0 ]; do
     word=$1; shift
     case $word in
       -X|--request) [ $# -gt 0 ] || { ilock_undecided query; return 1; }; method=$1; shift ;;
       --request=*) method=${word#*=} ;;
       -X?*) method=${word#-X}; method=${method#=} ;;
-      -d|--data|--project) [ $# -gt 0 ] || { ilock_undecided query; return 1; }; shift ;;
-      --data=*|--project=*|--raw|--wait|-q|--quiet|--verbose|--debug|--force-local) ;;
+      -d|--data) [ $# -gt 0 ] || { ilock_undecided query; return 1; }; ilock_query_data+=("$1"); shift ;;
+      --data=*) ilock_query_data+=("${word#*=}") ;;
+      --project) [ $# -gt 0 ] || { ilock_undecided query; return 1; }; shift ;;
+      --project=*|--raw|--wait|-q|--quiet|--verbose|--debug|--force-local) ;;
       -*) ilock_undecided query; return 1 ;;
       *) [ -z "$path" ] || { ilock_undecided query; return 1; }; path=$word ;;
     esac
@@ -308,7 +324,8 @@ ilock_targets_request() {   # ilock_targets_request <changing method> <path of t
       [ "$name" = "$rest" ] || below=${rest#*/}
       if [ "$1" = POST ]; then
         case $below in
-          exec|console) return 0 ;;
+          exec|console)   # the command run inside is in the data: the rule of `incus exec`
+            ilock_has_stop_word ${ilock_query_data[@]+"${ilock_query_data[@]}"} || return 0 ;;
           ""|snapshots|rebuild) ;;   # POST on the instance renames or moves it: the new name is in the data, the old one is locked
           *) ilock_undecided "query -X $1"; return 1 ;;
         esac
@@ -319,46 +336,10 @@ ilock_targets_request() {   # ilock_targets_request <changing method> <path of t
   esac
 }
 
-# true when this command, run inside an instance, stops or reboots it
-ilock_stops() {
-  local program word
-  while [ $# -gt 0 ]; do   # leave out what only runs the command that follows
-    if [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then shift; continue; fi
-    case ${1##*/} in
-      env|nohup|sudo|exec|setsid|command|if|then|else|while|do|!|-*) shift ;;
-      timeout) shift; while [[ ${1:-} == -* ]]; do shift; done; [ $# -eq 0 ] || shift ;;
-      *) break ;;
-    esac
-  done
-  [ $# -gt 0 ] || return 1
-  program=${1##*/}
-  shift
-  case $program in
-    reboot|poweroff|halt|shutdown) return 0 ;;
-    systemctl)
-      for word in "$@"; do
-        case $word in reboot|poweroff|halt|shutdown|kexec) return 0 ;; esac
-      done ;;
-    sh|bash)
-      while [[ ${1:-} == -* ]]; do
-        if [[ $1 =~ ^-[A-Za-z]*c$ ]]; then ilock_text_stops "${2:-}"; return; fi
-        shift
-      done ;;
-  esac
-  return 1
-}
-
-ilock_text_stops() {   # the text of `sh -c`: each command written in it
-  local text=${1//[';&|(){}']/$'\n'} IFS=$' \t'
-  local -a words
-  while read -r -a words; do
-    if ilock_stops ${words[@]+"${words[@]}"}; then return 0; fi
-  done <<<"$text"
-  return 1
-}
-
 # The lock covers what Hobnix changes from outside (owner decision of 2026-11-29): a command inside needs none, except a
-# reboot or shutdown that is written out. A command that cannot be read is no reason to refuse.
+# reboot or shutdown. Nothing of that command is followed (wrappers, shells, quoting have no end), so a stop word anywhere
+# in its words is enough. A harmless command that holds one (`grep halt file`) needs the lock too. What cannot be seen is
+# no reason to refuse: text sent on stdin, or put together inside the instance.
 ilock_targets_exec() {
   local instance="" word
   while [ $# -gt 0 ] && [ -z "$instance" ]; do
@@ -371,19 +352,5 @@ ilock_targets_exec() {
     esac
   done
   [ -n "$instance" ] || { ilock_undecided exec; return 1; }
-  # the command follows `--`; without one, it follows the options after the instance
-  local -a rest=("$@")
-  while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
-  if [ $# -gt 0 ]; then
-    shift
-  else
-    set -- ${rest[@]+"${rest[@]}"}
-    while [[ ${1:-} == -* ]]; do
-      case $1 in
-        --env|--user|--group|--cwd|--mode) shift; [ $# -eq 0 ] || shift ;;
-        *) shift ;;
-      esac
-    done
-  fi
-  if ilock_stops "$@"; then ilock_add_target exec "$instance"; fi
+  if ilock_has_stop_word "$@"; then ilock_add_target exec "$instance"; fi
 }
