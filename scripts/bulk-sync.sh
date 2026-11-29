@@ -68,7 +68,7 @@ while read -r l; do
     note "Replace it with: hs pool bulk replace"
     exit 1
   }
-done < <(cat /var/lib/snapraid/members 2>/dev/null || true)
+done < <(cat "${HS_SNAPRAID_MEMBERS:-/var/lib/snapraid/members}" 2>/dev/null || true)   # the list manage-pool.sh checks before adopt --spare
 
 if $scrub; then
   # 12% of the array, oldest-checked first: everything is re-read about every 2 months

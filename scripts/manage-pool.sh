@@ -1146,10 +1146,15 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
       if bulk_paused; then echo "the health check paused the parity sync because of a failing disk or pool (see: hs health; lift it: hs health resume)"; return 0; fi
       for f in "${HS_DETACHED_DIR:-/var/lib/hs/detached}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is detached (attach it: hs sys disk start attach ${f##*/})"; return 0; done
       for f in "${HS_RECOVER_DIR:-/var/lib/hs/recovering}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is out of the pool for a recovery (give it back: hs sys disk start ${f##*/} recover-finish)"; return 0; done
-      # a data member that is not mounted looks like "all its files were deleted": bulk-sync.sh refuses (after the marks: those are away on purpose)
+      # bulk-sync.sh refuses on every member of its list that is not mounted (after the marks: those are away on purpose). One entry it will not
+      # meet that way: parity-1, the name the spare takes, formatted and mounted before the sync.
       while read -r l; do
-        [[ "$l" == *-data-* ]] || continue
-        mountpoint -q "$(disk_dir "$l")" || { echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount) or, if it failed, replace it (hs pool $pool replace)"; return 0; }
+        [ -n "$l" ] && [[ "$l" != *-parity-1 ]] || continue
+        mountpoint -q "$(disk_dir "$l")" && continue
+        # what really gets rid of a dead disk differs: remove takes a missing parity disk; without parity, replace, remove and convert all refuse a missing data disk
+        if [[ "$l" == *-parity-* ]]; then echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount) or, if that old parity disk is gone for good, take it out (hs pool $pool remove ${l#*-})"
+        else echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount). If the disk failed for good: no hs command takes it out of an array without a parity disk yet"; fi
+        return 0
       done < <(cat "${HS_SNAPRAID_MEMBERS:-/var/lib/snapraid/members}" 2>/dev/null || true)
       return 1
     }
