@@ -771,7 +771,7 @@ if [ -n "$action" ]; then
       if $drain; then confirm_plan; fi
       mkdir -p "$(dirname "$closed_file")"
       grep -qx "$member" "$closed_file" 2>/dev/null || echo "$member" >> "$closed_file"
-      bash "$here/bulk-mount.sh"
+      bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
       if ! $drain; then pdone "$member takes no new files any more. Undo: hs pool $pool open $member. To empty it: hs pool $pool close $member --drain (not by hand)"; done_refresh; fi
       # drain: leave the branch, move everything onto the others, join again (closed)
       drain_disk() {
@@ -780,7 +780,7 @@ if [ -n "$action" ]; then
         mountpoint -q /mnt/bulk/pool && target=/mnt/bulk/pool
         rsync -aHAX --remove-source-files --no-inc-recursive --info=progress2,name1 \
           --exclude=/snapraid.content --exclude=/lost+found "$dir"/ "$target"/ || rc=$?
-        bash "$here/bulk-mount.sh" >/dev/null
+        bash "$here/bulk-mount.sh" >/dev/null 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
         left=$(find "$dir" -type f ! -name snapraid.content | head -n1)
         if [ "$rc" -ne 0 ] || [ -n "$left" ]; then echo "Some files could not be moved (e.g. ${left:-see above}). $member is back in /bulk, closed."; return 1; fi
       }
@@ -841,7 +841,7 @@ if [ -n "$action" ]; then
       mkdir -p /var/lib/hs
       # (only with a parity disk: without one there is no parity that knows the name, and no sync would ever drop it)
       [ "$min_parity" -gt 0 ] && { grep -qx "$sname" /var/lib/hs/removals 2>/dev/null || echo "$sname" >> /var/lib/hs/removals; }
-      bash "$here/bulk-mount.sh"
+      bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
       pdone "$member is converted."
       plt "The parity is brought in line by the next scheduled sync."
       done_refresh
@@ -884,7 +884,7 @@ if [ -n "$action" ]; then
       clean_disk "$new"
       format_member "$new" "$label"
       udevadm settle 2>/dev/null || true
-      bash "$here/bulk-mount.sh"
+      bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
       step "Restoring $member from the parity"
       SPIN_STREAM=1 SPIN_TAIL=15 spin "Restoring $member from the parity (reads every disk, hours)" \
         snapraid -c "$conf" -d "$sname" -l "/var/lib/snapraid/fix-$member.log" fix || exit 1
@@ -910,7 +910,7 @@ if [ -n "$action" ]; then
     udevadm settle 2>/dev/null || true   # let the system notice the label is gone
       sed -i "/^$label\$/d" /var/lib/snapraid/members 2>/dev/null || true
       rmdir "$dir" 2>/dev/null || true
-      bash "$here/bulk-mount.sh"
+      bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
       pdone "$member removed."
       done_refresh
     fi
@@ -959,7 +959,7 @@ if [ -n "$action" ]; then
     udevadm settle 2>/dev/null || true   # let the system notice the label is gone
     sed -i "/^$label\$/d" /var/lib/snapraid/members 2>/dev/null || true
     rmdir "$dir" 2>/dev/null || true
-    bash "$here/bulk-mount.sh"
+    bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
     # SnapRAID refuses a config that simply lacks a disk it knows. Its own way to drop one is a
     # sync with the disk pointing at an empty folder (-E). That sync covers every change since the
     # last one (hours, not the size of this disk), so it is not run here: the disk is recorded in
@@ -967,7 +967,7 @@ if [ -n "$action" ]; then
     # the next scheduled sync (or one started now as a job) does the -E run and forgets it.
     mkdir -p /var/lib/hs
     [ "$min_parity" -gt 0 ] && { grep -qx "$sname" /var/lib/hs/removals 2>/dev/null || echo "$sname" >> /var/lib/hs/removals; }
-    bash "$here/bulk-mount.sh"
+    bash "$here/bulk-mount.sh" 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
     if [ "$zfs_how" = nomove ]; then pdone "$member removed from /bulk; its files were left on it."
     else pdone "$member removed from /bulk; its files are on the other disks."; fi
     plt "The parity is brought in line by the next scheduled sync. Until then everything that did not move is protected as before."

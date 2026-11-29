@@ -8,6 +8,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bulkpath.sh"   # disks_root: the pool disks are mounted under /var/lib/hs, which is a host path
 . "$(dirname "$0")/lib/secret.sh"   # the password and the off-site keys may live in the vault
 . "$(dirname "$0")/lib/admin.sh"
+. "$(dirname "$0")/lib/ilock.sh"    # ilock_hold, ict: every change to an instance is made under its lock
 adm="$(admin_user)"
 . "$(dirname "$0")/lib/backup-dump.sh"   # dump_cmds: the commands of a container's dump descriptor
 
@@ -1117,7 +1118,7 @@ CTIMG=$(dirname "$0")/lib/ct-image.py
 drill_tmp=""; drill_inst=""; drill_img=""; dc_checked=false
 inc() { "${HS_INCUS:-incus}" "$@"; }
 drill_cleanup() {
-  [ -z "$drill_inst" ] || inc delete -f "$drill_inst" >/dev/null 2>&1 </dev/null || true
+  [ -z "$drill_inst" ] || ict delete -f "$drill_inst" >/dev/null 2>&1 </dev/null || true
   [ -z "$drill_img" ] || inc image delete "$drill_img" >/dev/null 2>&1 </dev/null || true
   [ -z "$drill_tmp" ] || rm -rf "$drill_tmp"
   drill_inst=""; drill_img=""; drill_tmp=""
@@ -1178,9 +1179,12 @@ drill_ct_one() {   # drill_ct_one <name> <snapshot id> <bytes> <snapshot epoch>
   local name=$1 id=$2 size=$3 when=${4:-0} root avail i st="" wait=${HS_DRILL_WAIT:-90} age
   local inst="hs-drill-$name" img="hs-drill-img-$name"
   inst=${inst:0:63}
+  ilock_hold "$inst"   # before anything: held to the end of the run
   drill_cleanup
-  # leftovers of a run that was killed
-  inc list -f csv -c n </dev/null 2>/dev/null | grep -E '^hs-drill-' | while read -r i; do inc delete -f "$i" >/dev/null 2>&1 </dev/null || true; done
+  # leftovers of a run that was killed; one that is locked belongs to a run that is still going
+  for i in $(inc list -f csv -c n </dev/null 2>/dev/null | grep -E '^hs-drill-' || true); do
+    ilock --wait 0 --try "$i" -- ict delete -f "$i" >/dev/null 2>&1 </dev/null || true
+  done
   inc image delete "$img" >/dev/null 2>&1 </dev/null || true
   mkdir -p "${HS_DRILL_TMP:-/var/tmp}"
   drill_tmp=$(mktemp -d "${HS_DRILL_TMP:-/var/tmp}/hs-drill.XXXXXX") || { warn "Could not make a temporary folder"; return 1; }
@@ -1215,10 +1219,10 @@ drill_ct_one() {   # drill_ct_one <name> <snapshot id> <bytes> <snapshot epoch>
   drill_inst=$inst
   # no profiles = no network card, no GPU, no shares, no autostart; only a root disk (--storage adds it: Incus 7 refuses
   # an init without a root disk, so it cannot be added afterwards)
-  if ! inc init "$img" "$inst" --no-profiles --storage "${HS_DRILL_POOL:-default}" -c user.hs-drill=1 -c boot.autostart=false </dev/null >/dev/null; then
+  if ! ict init "$img" "$inst" --no-profiles --storage "${HS_DRILL_POOL:-default}" -c user.hs-drill=1 -c boot.autostart=false </dev/null >/dev/null; then
     warn "$(t '%s: could not create the throwaway instance' "$name")"; drill_cleanup; return 1
   fi
-  inc start "$inst" </dev/null >/dev/null || { warn "$(t '%s: the throwaway instance did not start' "$name")"; drill_cleanup; return 1; }
+  ict start "$inst" </dev/null >/dev/null || { warn "$(t '%s: the throwaway instance did not start' "$name")"; drill_cleanup; return 1; }
   for ((i = 0; i < wait; i += 2)); do
     inc exec "$inst" -- true </dev/null >/dev/null 2>&1 && break
     sleep 2
@@ -1540,22 +1544,24 @@ cmd_restore_ct() {   # hs backup restore ct <ct> [--recipe <app>] [--dry-run] [-
     confirm_name "$ct" "$(t 'the name of the instance')" || die "cancelled"
     if [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && confirm "$(t 'Run the work as a background job? (recommended: it keeps going if the terminal closes; follow it with: hs job follow)')"; then
       . "$here/lib/job.sh"
+      ilock "$ct" -- true   # the job takes the lock itself; a busy instance is refused here, to the person
       unit=$(hs_job "backup-restore-$ct" "hs backup restore ct $ct" -- bash "$here/backup.sh" restore ct "$ct" --recipe "$recipe" --yes) || exit 1
       ok "$(t 'Started as job %s. Follow it: hs job follow %s' "$unit" "$unit")"
       return 0
     fi
   fi
+  ilock_hold "$ct"   # from the first change to the end: the recipe inherits it, the stop and the start run under it
   step "$(t 'Running the recipe %s' "$recipe")"
   "${recipe_cmd[@]}" "${rargs[@]}" || die "$(t 'The recipe failed: nothing was put back. Fix that first, then run this command again.')"
   step "$(t 'Putting the backed-up parts back')"
-  inc stop "$ct" </dev/null >/dev/null 2>&1 || true
+  ict stop "$ct" </dev/null >/dev/null 2>&1 || true
   R restore "$id" --target "$target" --include "$root" || rc=1
   if [ "$rc" -eq 0 ] && rules_has "$ct"; then
     while IFS= read -r p; do
       if [ -n "$p" ] && [ ! -e "$target$root$p" ]; then warn "$(t '%s: not in the backup' "$p")"; rc=1; fi
     done < <(rules_list "$ct" include)
   fi
-  inc start "$ct" </dev/null >/dev/null 2>&1 || warn "$(t '%s did not start: hs instance start %s' "$ct" "$ct")"
+  ict start "$ct" </dev/null >/dev/null 2>&1 || warn "$(t '%s did not start: hs instance start %s' "$ct" "$ct")"
   [ "$rc" -eq 0 ] || die "$(t 'Not everything came back (see above). The container runs the recipe version of the app.')"
   ok "$(t '%s: recipe run, backed-up parts put back.' "$ct")"
   if [ -n "$(dump_cmds "$DUMPS/$ct")" ]; then note "$(t 'The database dumps are in /var/backups/hs inside the container; load them with the import of the app (see its guide).')"; fi

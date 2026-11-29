@@ -112,11 +112,11 @@ if [ "$action" = detach ]; then
   if [ "$ddir" != "$dir" ]; then
     if [ "$testmode" != 1 ]; then
       if ! umount "$dir" 2>/dev/null; then
-        rm -f "$mark"; bash "$bulkmount" >/dev/null 2>&1 || true
+        rm -f "$mark"; bash "$bulkmount" >/dev/null 2>&1 9>&- || true   # a mergerfs it starts must not keep the lock (fd 9)
         refuse_code disk.in-use "$member is in use (something has files open on it); nothing was changed."
       fi
       mkdir -p "$ddir"
-      mount -o noatime "LABEL=bulk-$member" "$ddir" || { rm -f "$mark"; bash "$bulkmount" >/dev/null 2>&1 || true; refuse_code disk.mount-failed "the disk could not be mounted at $ddir; it is back in the pool."; }
+      mount -o noatime "LABEL=bulk-$member" "$ddir" || { rm -f "$mark"; bash "$bulkmount" >/dev/null 2>&1 9>&- || true; refuse_code disk.mount-failed "the disk could not be mounted at $ddir; it is back in the pool."; }   # a mergerfs it starts must not keep the lock (fd 9)
     else
       mkdir -p "$ddir"
     fi
@@ -133,7 +133,7 @@ if [ "$ddir" != "$dir" ] && [ "$testmode" != 1 ]; then
   rmdir "$ddir" 2>/dev/null || true
 fi
 rm -f "$mark"
-[ "$testmode" = 1 ] || bash "$bulkmount" >/dev/null 2>&1 || refuse_code disk.mount-failed "the mark is gone, but the disk could not be mounted into /bulk (look at: hs pool bulk)"
+[ "$testmode" = 1 ] || bash "$bulkmount" >/dev/null 2>&1 9>&- || refuse_code disk.mount-failed "the mark is gone, but the disk could not be mounted into /bulk (look at: hs pool bulk)"   # a mergerfs it starts must not keep the lock (fd 9)
 echo "$member is back in /bulk."
 live_refresh_detach
 printf 'status\tdone\n'
