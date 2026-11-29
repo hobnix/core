@@ -2120,7 +2120,7 @@
       "ct",
       "list"
      ],
-     "script": "manage-ct.sh",
+     "script": "rust:ct",
      "args": "--list",
      "class": "read",
      "rest": false

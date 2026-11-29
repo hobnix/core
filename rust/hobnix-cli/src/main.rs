@@ -5,6 +5,7 @@ use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
+mod ct;
 mod events;
 mod jobs;
 mod output;
@@ -18,6 +19,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
             Ok(output::exit_with(written, EXIT_OK))
         }
+        Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("job-record") => jobs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),

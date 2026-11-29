@@ -405,7 +405,7 @@ sys	sys backup snapshots <tag>	backup.sh	--snapshots {1} {?--repo=}	the snapshot
 sys	sys backup snapshots	backup.sh	--snapshots	the snapshots of the shares in the backup (id, time, tags)	-
 sys	sys shares plan <share> <action>	share-change.sh	plan {1} {2} {rest}	what a change of a share would do, as data: status, plan lines, confirm_name (never asks; exit 2 = something is missing)	-
 sys	sys shares start <share> <action>	share-change.sh	start {1} {2} {rest}	do a change of a share as a background job; needs --confirm <share> when the plan has a danger line	-
-sys	sys ct list	manage-ct.sh	--list	instances with state and address	-
+sys	sys ct list	rust:ct	--list	instances with state and address	-	fallback:manage-ct.sh
 sys	sys ct storage	manage-ct.sh	--storage	storage of an instance	-
 sys	sys ct users	manage-ct.sh	--users	users inside an instance	-
 sys	sys ct snapshots	manage-ct.sh	--snapshots	snapshots of an instance	-

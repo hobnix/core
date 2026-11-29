@@ -78,6 +78,9 @@ Each rule names how it is checked. A test named here is written by the change th
    (`instance:jellyfin`, `pool:tank`, `disk:<serial>`, `volume:<pool>/<name>`); the list of kinds can grow; a package name is never a resource.
    Locks come from the `changes` targets, taken in sorted order; the refresh signals after success, failure and cancel come from the same list.
    Which lock files exist is decided in #1339 (ADR 0034 open point 7). Test: with a fake job runner, locks and refresh signals equal the targets.
+
+   *Note (2026-11-29, #1338, decided while building; the owner is asked at the merge): the collection of all instances is the resource
+   `instance:*`. It is a typed value of its own, not a free text; no instance can be called `*`.*
 6. **OP6. Requester.** Every call carries a `Requester`: a person (login, role, front end) or the system (timer, hook or boot, with its unit). The
    core checks, not the front end: a person's role reaches the declared role, the front end is in `callers`, and a system requester is accepted only
    for operations with `timer`. The enum is internal to the core, so a "package job" requester can be added without changing other declarations.
