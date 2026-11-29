@@ -24,6 +24,14 @@ It does not follow unusual forms. It refuses them, so that the code is rewritten
 Followed: `$(...)`, backticks, `bash|sh|su -c STRING` and a variable later run with `bash -c "$name"`. The program names are not listed
 here: a first pass collects every variable that holds the incus program and every function whose whole body hands "$@" on to it (or to such
 a function), with words before "$@". Inside an instance: the command, the text of `-c`, and a here document or here string.
+A checked program (see checked()) is a function that runs the program only after `ilock_require "$@"` (`ict`): it and its calls are no
+finding (--all lists them as locked), except for a stop in what an instance reads from its input, which that check cannot see.
+`systemctl` that starts, stops or restarts incus.service, incus.socket or incus-startup.service is a change. Seen: a unit written out, as
+a pattern, or in what the code assigns to the variables, arrays and `for` items it names (in Python: a list that starts with systemctl,
+with written-out units). Not seen: a unit read from a file or taken from a parameter. So `hs unlock`'s loop over /etc/hs/unlock-units,
+which holds incus.service, gives no finding at that line.
+Of `storage volume`, an instance's own disk (container/<name>, virtual-machine/<name>) counts; a volume word whose type is not written
+out is `dynamic`, also for a share's volume: through `ict`, which sees the expanded word, it is locked like every call of it.
 Refused when it mentions the program: `eval`, `trap` (also through variables that are their whole code) and a here document fed to a shell
 of the host. Refused wherever it stands: an assignment whose value begins with the program and goes on (`x="incus stop"`). A function that hands its arguments on in another form (more than one command, `shift`, `local`, "${@:N}") is not followed:
 where they can be the subcommand it shows as `dynamic` at its definition.
@@ -36,11 +44,13 @@ shutdown or kexec stands in the command's own words, in what is assigned to the 
 What it cannot see: a program name built at run time or taken from a parameter; code built as text at run time that does not name the
 program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"` (`eval "$(build)"`: no scan of the text can see it); a command kept in a
 variable that does not begin with the program (`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`; a stop word
-that is built from parts, comes from a file or stands in an array of another file; a script file an instance runs from its own disk, daemons that act through `systemctl`
-(incus.service starts instances), a dev file named only in pieces, `hs` and other scripts (the called script is read itself), compiled
-code (Rust), requests that do not go through a call with the method and the URL, and files outside the paths read.
+that is built from parts, comes from a file or stands in an array of another file; a script file an instance runs from its own disk,
+what a unit or rebuild restarts without a `systemctl` in the code, another ilock_require that does not check, a dev file named only in
+pieces, `hs` and other scripts (the called script is read itself), compiled code (Rust), requests that do not go through a call with the
+method and the URL (of the socket, only /1.0/instances counts, not a storage volume), and files outside the paths read.
 """
 import ast
+import fnmatch
 import os
 import re
 import sys
@@ -55,13 +65,29 @@ GROUPS = {                      # None: this word is a change; a set: the next w
     # a profile is part of every instance that uses it: changing it changes them
     "profile": {"assign": None, "apply": None, "add": None, "remove": None, "set": None, "unset": None, "edit": None,
                 "device": DEVICE_CHANGES},
-    "storage": {"volume": {"attach", "detach"}},
+    "storage": {"volume": {"attach", "detach", "attach-profile", "detach-profile"}},
     "network": {"attach", "detach"},
     "admin": {"recover": None, "shutdown": None},
 }
+# `storage volume <verb> <pool> <volume>`: a change of an instance when the volume is its own disk (owner, 2026-11-29). The CLI writes
+# that as container/<name> or virtual-machine/<name>[/<snapshot>]; any other volume word is a custom volume (a share's)
+VOLUME_CHANGES = {"create", "add", "delete", "rm", "remove", "rename", "set", "unset", "edit", "rebuild", "restore"}
+SNAPSHOT_CHANGES = {"create", "add", "delete", "rm", "remove", "rename", "restore"}
+OWN_VOLUME = ("container/", "virtual-machine/")
+VOLUME_COPIES = {"copy", "cp", "move", "mv"}      # <pool>/<volume>[/<snapshot>], custom only: p/container/a only looks like an instance
+# the daemon starts and stops instances, so doing that to its units changes them
+INCUS_UNITS = ("incus.service", "incus.socket", "incus-startup.service")
+UNIT_CHANGES = {"start", "stop", "restart", "try-restart", "reload-or-restart", "try-reload-or-restart", "reload-or-try-restart",
+                "force-reload", "condrestart", "kill"}
+UNIT_NOW_CHANGES = {"enable", "disable", "reenable", "mask"}     # with --now they start or stop the unit
+SYSTEMCTL = re.compile(r"(\S*/)?systemctl|\$\{(HS_)?SYSTEMCTL:?-(\S*/)?systemctl\}")
 METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 VALUE_OPTIONS = {"--project"}                                        # global options of the client that take the next word
 EXEC_VALUE_OPTIONS = VALUE_OPTIONS | {"--env", "--user", "--group", "--cwd", "--mode"}
+VOLUME_VALUE_OPTIONS = VALUE_OPTIONS | {"--target", "--type", "--description", "--expiry", "--mode", "--destination-target",
+                                        "--target-project"}
+UNIT_VALUE_OPTIONS = {"-t", "--type", "-H", "--host", "-M", "--machine", "-s", "--signal", "-n", "--lines", "-o", "--output", "-p",
+                      "--property", "--job-mode", "--kill-whom", "--kill-who", "--state", "--root"}
 STOP_INSIDE = {"reboot", "poweroff", "halt", "shutdown"}             # run inside an instance, these change the instance itself
 WRAPPERS = {"env", "nohup", "sudo", "exec", "setsid", "command", "timeout"}      # they run the command that follows them
 LOCKERS = {"ilock", "ilock_all"}                                     # scripts/lib/ilock.sh: runs another command under the lock
@@ -77,6 +103,7 @@ class Word:
         self.value = value       # quotes removed, expansions kept as written
         self.literal = literal   # nothing in it is expanded at run time
         self.subs = []           # command lists of $(...) and backticks
+        self.bare = False        # holds a $@ outside quotes
         self.array = None        # for name=( ... ): its elements, as one command
         self.opaque = False      # a Python expression whose value is not known
 
@@ -90,6 +117,7 @@ class Cmd:
         self.synthetic = False   # holds a substitution of a here document: no command of its own
         self.piped = False       # its input is a pipe
         self.stdin_file = False  # its input is redirected from something else than /dev/null
+        self.joined = False      # ends in |, ||, && or &, or stands in a ( subshell ): it may fail or end without the next one noticing
 
 
 class Unreadable(Exception):
@@ -125,6 +153,7 @@ class Level:
     def end_command(self):
         self.end_word()
         if self.cmd.words or self.cmd.heredocs:
+            self.cmd.joined = self.cmd.joined or self.depth > 0
             self.cmds.append(self.cmd)
             self.cmd = Cmd()
 
@@ -198,6 +227,8 @@ class Shell:
             level.end_word()
             self.take()
             return
+        if self.peek() != ";" and (level.cmd.words or level.word):
+            level.cmd.joined = True
         level.end_command()
         if self.s.startswith("||", self.i):
             self.take(2)
@@ -379,6 +410,7 @@ class Shell:
         elif nxt == "{":
             self.braced(w, in_quotes)
         else:
+            w.bare = w.bare or (nxt == "@" and not in_quotes)
             w.value += self.take()
             if re.match(r"[A-Za-z0-9_@*#?!$-]", self.peek() or " "):
                 w.literal = False
@@ -538,6 +570,21 @@ def forwards(body, names):
     return None
 
 
+def checked(body, names):
+    """(program word, the command) of a checked program, else None. Its whole body is `ilock_require "$@"`, ending in `;` or a new line,
+    then `[NAME=value ...] program "$@"`: nothing can reach the program without the check, or with other words than the checked ones.
+    ilock_require ends the shell when it refuses (scripts/lib/ilock.sh)."""
+    if len(body) != 2:
+        return None
+    (check, first), (run, second) = body
+    if [w.value for w in check] != ["ilock_require", "$@"] or first.joined or second.piped or len(run) < 2:
+        return None
+    program, handed = run[-2:]
+    if handed.value != "$@" or check[1].bare or handed.bare or not all(ASSIGN.match(w.value) for w in run[:-2]):
+        return None
+    return (program, second) if names.is_program(program) else None
+
+
 POSITIONAL = r"\$\{?[@*1-9]"
 
 
@@ -549,6 +596,19 @@ class Names:
         self.values = {}         # name -> {file -> [text assigned]}
         self.arrays = {}         # (file, name) -> [the words of each name=( ... ) or name+=( ... )]
         self.passers = set()     # other functions that hand something of their arguments into an instance
+        self.checked = set()     # functions that are the checked program
+        self.plain = set()       # forwarding functions without the check: a name that is both counts as this one
+        self.loops = {}          # (file, name) -> the items of each `for name in ...`
+
+    def is_checked(self, w):
+        """A call of `w` goes through the check: it names a checked program or a function that hands on to one."""
+        seen = set()
+        while w.value in self.functions and not self.is_program(w) and w.value not in seen:
+            if w.value in self.checked - self.plain:
+                return True
+            seen.add(w.value)
+            w = self.functions[w.value][0]
+        return False
 
     def is_program(self, w):
         v = w.value
@@ -605,6 +665,8 @@ class Names:
                         self.arrays.setdefault((path, m.group(1)), []).append(w.array.words)
                 for name in set_at_run_time(c.words):
                     self.values.setdefault(name, {}).setdefault(path, []).append(None)
+                if len(c.words) > 3 and c.words[0].value == "for" and c.words[2].value == "in":
+                    self.loops.setdefault((path, c.words[1].value), []).extend(w.value for w in c.words[3:])
         before = None
         while before != (len(self.variables), len(self.functions), len(self.scripts), len(self.passers)):
             before = (len(self.variables), len(self.functions), len(self.scripts), len(self.passers))
@@ -614,8 +676,14 @@ class Names:
                     self.collect_scripts(c)
                 for name, body in function_bodies(cmds):
                     forward = forwards(body, self)
+                    check = checked(body, self)
                     if forward is not None:
                         self.functions[name] = forward[:2]
+                        self.plain.add(name)
+                    elif check is not None:
+                        self.checked.add(name)
+                        if name not in self.plain:
+                            self.functions[name] = (check[0], [])
                     elif self.passes_inside(body):
                         self.passers.add(name)
 
@@ -694,8 +762,46 @@ def classify(args):
         return "change", verb
     if verb == "query":
         return classify_query(rest)
+    if verb == "storage":
+        group = operands(rest[1:])
+        hit = classify_volume(operands(group[1:])) if group and group[0].value == "volume" else None
+        if hit:
+            return hit
     if verb in GROUPS:
         return classify_group(rest, GROUPS[verb])
+    return None
+
+
+def classify_volume(rest):
+    """(kind, text) of the words from the verb of `storage volume` on, when they change the own disk of an instance or may do so."""
+    if not rest:
+        return None
+    path, verbs = ["storage volume"], VOLUME_CHANGES | VOLUME_COPIES
+    if rest[0].value == "snapshot":
+        path, verbs, rest = path + ["snapshot"], SNAPSHOT_CHANGES, operands(rest[1:])
+    if not rest or rest[0].value not in verbs:
+        return None
+    what = " ".join(path + [rest[0].value])
+    ops, words = [], iter(rest[1:])
+    for w in words:
+        if not w.value.startswith("-"):
+            ops.append(w)
+        elif w.value in VOLUME_VALUE_OPTIONS:
+            next(words, None)
+    if rest[0].value in VOLUME_COPIES:
+        return ("change", what) if any(re.match(r"[^/]*/(container|virtual-machine)/", w.value) for w in ops) else None
+    many = next((w for w in ops[:2] if many_words(w)), None)
+    if many:
+        return "dynamic", "%s %s" % (what, many.value)
+    if len(ops) < 2:
+        return None
+    volume = ops[1]
+    if not volume.opaque and volume.value.startswith(OWN_VOLUME):
+        return "change", what
+    # what is written out before the first expansion tells the type unless an instance's prefix could still follow from it
+    head = "" if volume.opaque else re.split(r"[$`]", volume.value)[0]
+    if not volume.literal and any(p.startswith(head) for p in OWN_VOLUME):
+        return "dynamic", "%s %s" % (what, volume.value)
     return None
 
 
@@ -789,11 +895,14 @@ class Scan:
 
     # ── commands of the host ──
     def commands(self, cmds, locked=False):
-        forwarding = set()       # the commands of forwarding functions: their calls are judged instead
+        forwarding = set()       # the commands of forwarding functions and checked programs: their calls are judged instead
         for _, body in function_bodies(cmds):
             forward = forwards(body, self.names)
+            check = checked(body, self.names)
             if forward is not None:
                 forwarding.add(id(forward[2]))
+            elif check is not None:
+                forwarding.add(id(check[1]))
         self.run(cmds, locked, forwarding)
 
     def refuse(self, line, why, locked=False):
@@ -815,6 +924,20 @@ class Scan:
                     seen.add(name)
                     queue += [t for t in self.names.assigned(name, self.path) if t]
                     queue += [w.value for words in self.names.arrays.get((self.path, name), []) for w in words]
+
+    def written(self, text):
+        """Like behind(), for the name of a unit: only what this file assigns, also as items of `for`. The same variable name in
+        another file says nothing about the unit."""
+        queue, seen = [text], set()
+        while queue:
+            text = queue.pop()
+            yield text
+            for name in re.findall(r"\$\{?[!#]?([A-Za-z_]\w*)", text):
+                if name not in seen:
+                    seen.add(name)
+                    queue += [t for t in self.names.values.get(name, {}).get(self.path, []) if t]
+                    queue += [w.value for words in self.names.arrays.get((self.path, name), []) for w in words]
+                    queue += self.names.loops.get((self.path, name), [])
 
     def as_code(self, text):
         """The text; when it is nothing but variables, what they hold is the code."""
@@ -842,6 +965,9 @@ class Scan:
                 break
             if w.value in LOCKERS or (os.path.basename(w.value) == "ilock.sh" and k + 1 < len(words) and words[k + 1].value == "run"):
                 held = True
+            if SYSTEMCTL.fullmatch(w.value) or (lone(w.value) and any(
+                    t and SYSTEMCTL.fullmatch(t) for t in self.names.assigned(lone(w.value), self.path))):
+                self.systemctl(words[k + 1:], w.line, held)
             if not is_forwarding and self.program_word(c, k, held):
                 host_end = k + 1                             # what follows runs inside the instance
             self.host_code(words, k, held)
@@ -861,15 +987,43 @@ class Scan:
             return False
         if not args and any(x.value == "xargs" for x in c.words[:k]):
             self.add(word.line, "dynamic", "xargs: the subcommand comes from its input", held)
+        checks = self.names.is_checked(word)             # the check refuses at run time unless the lock is held
         hit = classify(args)
         if hit:
-            self.add(word.line, *hit, held)
+            self.add(word.line, *hit, held or checks)
         rest = operands(args)
         if rest and rest[0].value == "exec":
             host = [w.value for w in c.words] + [body for body, _ in c.heredocs]
-            self.inside(inside_command(rest[1:]), word.line, c, held, host)
+            # it sees the arguments only, not what the instance reads from its input
+            checks = checks and not (c.heredocs or c.piped or c.stdin_file)
+            self.inside(inside_command(rest[1:]), word.line, c, held or checks, host)
             return True
         return False
+
+    def systemctl(self, args, line, locked=False):
+        """Judges the words after systemctl. A unit counts when it is written out, also as a pattern, or in what is assigned to the
+        variables and arrays it names; a unit from a file or a parameter cannot be seen."""
+        ops, now, words = [], False, iter(args)
+        for w in words:
+            if not w.value.startswith("-"):
+                ops.append(w)
+            elif w.value in UNIT_VALUE_OPTIONS:
+                next(words, None)
+            now = now or w.value == "--now"
+        if len(ops) < 2:
+            return
+        verb = ops[0]
+        if verb.literal and not (verb.value in UNIT_CHANGES or (now and verb.value in UNIT_NOW_CHANGES)):
+            return
+        units = []
+        for w in ops[1:]:
+            for text in [w.value] if w.literal else self.written(w.value):
+                for name in text.split():
+                    name = name.strip("\"'")
+                    name = name if re.search(r"\.[a-z]+$", name) else name + ".service"
+                    units += [u for u in INCUS_UNITS if (fnmatch.fnmatchcase(u, name) if "*" in name else u == name)]
+        for unit in sorted(set(units)):
+            self.add(line, "change" if verb.literal else "dynamic", "systemctl %s %s" % (verb.value, unit), locked)
 
     def host_code(self, words, k, held):
         """Text that words[k] makes a shell of the host run."""
@@ -1087,6 +1241,8 @@ class Python:
             self.command(words, node.lineno)
             return
         values = [self.word(e) for e in node.elts]
+        if node.elts and "'systemctl'" in ast.dump(node.elts[0]):
+            self.scan.systemctl(values[1:], node.lineno)
         for k, w in enumerate(values):
             code = dash_c(values, k) if os.path.basename(w.value) in SHELLS else None
             if code is not None and not code.opaque and self.scan.mentions(code.value):

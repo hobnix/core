@@ -121,6 +121,59 @@ ALL|storage volume attach-profile p v lan
 -|storage volume delete p v
 -|storage show p
 ?|storage volume frob p v
+-|storage volume create p v size=1GiB --type block --description d
+-|storage volume set p v size=1GiB
+-|storage volume set p custom/v size=1GiB
+-|storage volume set p image/abc k=v
+-|storage volume edit p data/snap0
+-|storage volume snapshot create p data s0
+a|storage volume set p container/a size=1GiB
+a|storage volume set --property p virtual-machine/a k=-1
+a|storage volume unset p container/a size
+a|storage volume edit --target n p virtual-machine/a
+a|storage volume --project q delete p container/a
+a|storage volume rm p container/a
+a|storage volume remove p virtual-machine/a/snap0
+a|storage volume rename p container/a b
+a|storage volume create p container/a
+a|storage volume add p container/a
+a|storage volume rebuild p container/a
+a|storage volume restore p container/a snap0
+a|storage volume set p container/a/snap0 k=v
+a|storage volume snapshot create p container/a s0
+a|storage volume snapshot add --no-expiry --reuse p virtual-machine/a
+a|storage volume snapshot create --expiry 1d p container/a
+a|storage volume snapshot delete p container/a s0
+a|storage volume snapshot rm p container/a s0
+a|storage volume snapshot remove p container/a s0
+a|storage volume snapshot rename p container/a s0 s1
+a|storage volume snapshot restore p virtual-machine/a s0
+-|storage volume snapshot list p container/a
+-|storage volume snapshot show p container/a/s0
+-|storage volume show p container/a
+-|storage volume get p container/a size
+-|storage volume info p container/a
+-|storage volume export p v file
+-|storage volume import p file v
+-|storage volume file push f p v/etc/x
+?|storage volume set p
+?|storage volume delete
+?|storage volume set p container/
+?|storage volume set --newflag p container/a k=v
+?|storage volume set p container/.. k=v
+?|storage volume snapshot frob p container/a
+?|storage volume snapshot p container/a
+-|storage volume copy p/v q/w
+-|storage volume cp p/v/snap0 q/w --volume-only
+-|storage volume move p/v q/w
+?|storage volume copy p/container/a q/w
+?|storage volume mv p/v q/virtual-machine/a
+?|storage volume copy p/v
+?|storage volume copy p container/a q w
+b|storage volume attach p v b
+b a|storage volume attach p container/a b /path
+b a|storage volume detach p virtual-machine/a b
+?|storage volume attach p container/ b
 a|network attach net a
 a|network detach net a eth0
 ALL|network attach-profile net lan
@@ -282,6 +335,15 @@ EOF
     if ilock_targets "${w[@]}" a b c && ! $ilock_target_all && [ ${#ilock_targets_found[@]} -eq 0 ]; then echo "${w[*]}"; fi
   done' <<<"$words")
   check_eq "no change word of the scanner reads as no change" "" "$bad"
+  # the verbs that change an instance only on its own volume, asked with such a volume
+  words=$(PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import instance_lock_scan as s
+for w in sorted(s.VOLUME_CHANGES): print(w)
+for w in sorted(s.SNAPSHOT_CHANGES): print("snapshot " + w)' "$SCRIPTS/dev" | tr -d '\r')
+  check "the scanner gave its list of volume verbs" test "$(grep -c . <<<"$words")" -ge 15
+  bad=$(timeout 60 bash -c '. "$TARGETS"; while read -r -a w; do
+    ilock_targets storage volume "${w[@]}" pool container/a x && [ "${ilock_targets_found[*]-}" = a ] || echo "${w[*]}"
+  done' <<<"$words")
+  check_eq "every volume verb of the scanner needs the lock of the instance" "" "$bad"
   # the same words stop an instance for both, and both read the same texts as holding one
   theirs=$(PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys,re; sys.path.insert(0, sys.argv[1]); import instance_lock_scan as s
 print("|".join(sorted(re.search(r"\(([a-z|]+)\)", s.STOP_WORD.pattern).group(1).split("|"))))' "$SCRIPTS/dev" | tr -d '\r')

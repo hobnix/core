@@ -93,6 +93,141 @@ sh_is "an array that holds the program" 'c=("${HS_INCUS:-incus}")
 "${c[@]}" start a' "2 change start unlocked"
 sh_is "an array that holds a change" 'cmd=(incus stop "$a")' "1 change stop unlocked"
 
+echo "-- a function that checks its arguments first is the checked program"
+ICT='ict() {
+  ilock_require "$@"
+  HS_ILOCK_VIA=1 "${HS_INCUS:-incus}" "$@"
+}'
+sh_is "its definition is no finding; --all lists its calls as locked, also through a forwarder" "$ICT"'
+ict start "$c"
+inc() { ict "$@"; }
+inc delete a
+ict exec c -- reboot' "5 change start locked
+7 change delete locked
+8 exec-stop reboot locked"
+sh_is "what an instance reads from its input is not in the arguments: the check does not cover it" "$ICT"'
+ict exec c -- sh <<<"halt"' "5 exec-stop halt unlocked"
+sh_is "a plain forwarder of the same name wins over the checked one" "$ICT"'
+ict() { incus "$@"; }
+ict stop a' "6 change stop unlocked"
+# every other shape may run the program without that check, so its definition stays a finding
+unchecked() { sh_is "$1" "f() { $2; }" "1 dynamic ${3:-\$@} unlocked"; }   # unchecked <what> <body> [what is found]
+unchecked "the check after the program" 'incus "$@"; ilock_require "$@"'
+unchecked "no check" 'note x; incus "$@"'
+unchecked "a check that may fail without ending it" 'ilock_require "$@" || true; incus "$@"'
+unchecked "the program only when the check says no" 'ilock_require "$@" || incus "$@"'
+unchecked "a check joined with &&" 'ilock_require "$@" && note x; incus "$@"'
+unchecked "the program joined to the check with &&" 'ilock_require "$@" && incus "$@"'
+unchecked "a check in the background" 'ilock_require "$@" & incus "$@"'
+unchecked "a check in a pipe" 'ilock_require "$@" | incus "$@"'
+unchecked "a check in a subshell" '(ilock_require "$@"); incus "$@"'
+unchecked "a check in a group that is piped" '{ ilock_require "$@"; } | cat; incus "$@"'
+unchecked "a check under a condition" 'if x; then ilock_require "$@"; fi; incus "$@"'
+unchecked "a check of other words" 'ilock_require list; incus "$@"'
+unchecked "unquoted words, which may differ between two expansions" 'ilock_require $@; incus $@'
+unchecked "the arguments changed after the check" 'ilock_require "$@"; shift; incus "$@"'
+unchecked "a second run of the program" 'ilock_require "$@"; incus "$@"; incus "$@"'
+unchecked "words that were not checked" 'ilock_require "$@"; incus --project p "$@"'
+sh_is "a change of its own in place of the checked run" 'f() { ilock_require "$@"; incus delete -f x; }' "1 change delete unlocked"
+
+echo "-- systemctl on the units of the daemon, which starts and stops instances"
+sh_is "start, stop and the forms that start or stop" 'systemctl start incus.service
+systemctl --no-block stop incus.socket
+spin x systemctl restart incus-startup.service
+systemctl try-restart nginx incus
+systemctl reload-or-restart incus.service
+systemctl try-reload-or-restart incus.service
+systemctl force-reload incus.service
+systemctl -s KILL kill incus.service
+systemctl disable --now incus.socket
+systemctl restart "incus*.socket"' "1 change systemctl start incus.service unlocked
+2 change systemctl stop incus.socket unlocked
+3 change systemctl restart incus-startup.service unlocked
+4 change systemctl try-restart incus.service unlocked
+5 change systemctl reload-or-restart incus.service unlocked
+6 change systemctl try-reload-or-restart incus.service unlocked
+7 change systemctl force-reload incus.service unlocked
+8 change systemctl kill incus.service unlocked
+9 change systemctl disable incus.socket unlocked
+10 change systemctl restart incus.socket unlocked"
+sh_none "reads, a plain reload, enable without --now and other units" 'systemctl cat incus.service; systemctl is-active incus
+systemctl reload incus.service; systemctl enable incus.service; systemctl reset-failed incus.socket incus-startup.service
+systemctl restart incus-user.service nginx incus-preseed.service
+journalctl -u incus; echo "systemctl restart incus.service"'
+sh_is "systemctl by a variable or a path, and under the lock over all instances" 'sc=${HS_SYSTEMCTL:-systemctl}
+"$sc" stop incus.service
+/run/current-system/sw/bin/systemctl stop incus
+ilock_all -- systemctl restart incus.service' "2 change systemctl stop incus.service unlocked
+3 change systemctl stop incus.service unlocked
+4 change systemctl restart incus.service locked"
+sh_is "a unit written out in a variable, an array or a loop is seen" 'u=incus.service
+systemctl stop "$u"
+list=(nginx incus.socket)
+systemctl start "${list[@]}"
+for x in nginx incus-startup; do systemctl start "$x"; done' "2 change systemctl stop incus.service unlocked
+4 change systemctl start incus.socket unlocked
+5 change systemctl start incus-startup.service unlocked"
+sh_is "a verb that is not written out, on such a unit" 'systemctl "$verb" incus.service' '1 dynamic systemctl $verb incus.service unlocked'
+sh_none "a unit that comes from a file or a parameter cannot be seen" 'units=$(cat /etc/hs/unlock-units)
+for u in $units; do systemctl start "$u"; done
+stop() { systemctl stop "$1"; }'
+py_is "a list of Python" 'run(["systemctl", "restart", "incus.service"])
+run([os.environ.get("HS_SYSTEMCTL", "systemctl"), "stop", "incus.socket"])
+run(["systemctl", "stop", unit + ".service"])' "1 change systemctl restart incus.service unlocked
+2 change systemctl stop incus.socket unlocked"
+
+echo "-- the own disk volume of an instance"
+sh_is "every changing verb on container/<name> and virtual-machine/<name>" 'incus storage volume set p container/a size=1GiB
+incus storage volume unset p virtual-machine/a size
+incus storage volume edit --target n p container/a
+incus storage volume --project q delete p "virtual-machine/$vm"
+incus storage volume remove p container/a/snap0
+incus storage volume rename p container/a b
+incus storage volume create p container/a
+incus storage volume rebuild p container/a
+incus storage volume restore p container/a s
+incus storage volume snapshot create p container/a s
+incus storage volume snapshot --no-expiry add p virtual-machine/a
+incus storage volume snapshot delete p container/a s
+incus storage volume snapshot rm p container/a s
+incus storage volume snapshot rename p container/a s t
+incus storage volume snapshot restore p "container/$ct" s
+incus storage volume copy p/container/a q/b' "1 change storage volume set unlocked
+2 change storage volume unset unlocked
+3 change storage volume edit unlocked
+4 change storage volume delete unlocked
+5 change storage volume remove unlocked
+6 change storage volume rename unlocked
+7 change storage volume create unlocked
+8 change storage volume rebuild unlocked
+9 change storage volume restore unlocked
+10 change storage volume snapshot create unlocked
+11 change storage volume snapshot add unlocked
+12 change storage volume snapshot delete unlocked
+13 change storage volume snapshot rm unlocked
+14 change storage volume snapshot rename unlocked
+15 change storage volume snapshot restore unlocked
+16 change storage volume copy unlocked"
+sh_is "attaching to a profile changes its instances" 'incus storage volume attach-profile p v lan
+incus storage volume detach-profile p v lan' "1 change storage volume attach-profile unlocked
+2 change storage volume detach-profile unlocked"
+sh_none "custom volumes, reads and the files of a volume" 'incus storage volume set p v size=1GiB; incus storage volume delete "$pool" custom/"$v"
+incus storage volume create "$pool" "share-$name" size=1GiB; incus storage volume snapshot create p data s0
+incus storage volume show p container/a; incus storage volume get p container/a size; incus storage volume snapshot list p container/a
+incus storage volume info p container/a; incus storage volume export p v f; incus storage volume import p f v
+incus storage volume copy "$a/$b" q/c; incus storage volume file push f p v/etc/x
+incus storage volume set p image/abc k=v; incus storage set p k v'
+sh_is "a volume whose type is not written out" 'incus storage volume create "$pool" "$vol"
+incus storage volume set p "$type/$n" k v
+incus storage volume snapshot delete p "con$x" s
+incus storage volume delete "${args[@]}"' '1 dynamic storage volume create $vol unlocked
+2 dynamic storage volume set $type/$n unlocked
+3 dynamic storage volume snapshot delete con$x unlocked
+4 dynamic storage volume delete ${args[@]} unlocked'
+py_is "a volume in a list of Python" 'run(["incus", "storage", "volume", "set", pool, f"container/{n}", "size=1GiB"])
+run(["incus", "storage", "volume", "set", pool, "data", "size=1GiB"])' \
+  "1 dynamic storage volume set <f'container/{n}'> unlocked"
+
 echo "-- the places a command hides in"
 sh_is "spin, run, xargs, timeout" 'spin "Starting" incus start "$1"
 run incus snapshot create "$ct" "$l"

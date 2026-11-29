@@ -258,18 +258,65 @@ ilock_targets_profile() {
 ilock_targets_storage() {
   ilock_subcommand "$@" || return 1
   case $ilock_sub in
-    volume)
-      ilock_subcommand ${ilock_args[@]+"${ilock_args[@]}"} || return 1
-      case $ilock_sub in
-        attach|detach)   # <pool> <volume> <instance>
-          ilock_first_operand "storage volume $ilock_sub" 3 "" "--target --type" ${ilock_args[@]+"${ilock_args[@]}"} ;;
-        attach-profile|detach-profile) ilock_target_all=true ;;
-        create|delete|rm|list|ls|show|get|set|unset|edit|info|snapshot|copy|cp|move|mv|rename|restore|import|export) ;;
-        *) ilock_undecided "storage volume $ilock_sub" ;;
-      esac ;;
+    volume) ilock_targets_volume ${ilock_args[@]+"${ilock_args[@]}"} ;;
     create|delete|rm|list|ls|show|get|set|unset|edit|info|bucket) ;;
     *) ilock_undecided "storage $ilock_sub" ;;
   esac
+}
+
+ilock_targets_volume() {
+  ilock_subcommand "$@" || return 1
+  case $ilock_sub in
+    attach|detach)   # <pool> <volume> <instance>
+      ilock_first_operand "storage volume $ilock_sub" 3 "" "--target --type" ${ilock_args[@]+"${ilock_args[@]}"} &&
+        ilock_add_volume "storage volume $ilock_sub" "${ilock_ops[1]}" ;;
+    attach-profile|detach-profile) ilock_target_all=true ;;
+    create|add|delete|rm|remove|rename|set|unset|edit|rebuild|restore)
+      ilock_targets_own_volume "storage volume $ilock_sub" ${ilock_args[@]+"${ilock_args[@]}"} ;;
+    snapshot)
+      ilock_subcommand ${ilock_args[@]+"${ilock_args[@]}"} || return 1
+      case $ilock_sub in
+        create|add|delete|rm|remove|rename|restore)
+          ilock_targets_own_volume "storage volume snapshot $ilock_sub" ${ilock_args[@]+"${ilock_args[@]}"} ;;
+        list|ls|show) ;;
+        *) ilock_undecided "storage volume snapshot $ilock_sub" ;;
+      esac ;;
+    copy|cp|move|mv) ilock_targets_volume_copy "storage volume $ilock_sub" ${ilock_args[@]+"${ilock_args[@]}"} ;;
+    list|ls|show|get|info|export|import|import-url|file) ;;   # file: like `incus file`; import makes a custom volume
+    *) ilock_undecided "storage volume $ilock_sub" ;;
+  esac
+}
+
+# An instance's own disk is container/<name> or virtual-machine/<name>, maybe with /<snapshot> behind it; every other
+# volume word is a custom volume (a share's), which is no instance (owner decision of 2026-11-29).
+ilock_add_volume() {   # ilock_add_volume <verb> <volume word>
+  local name
+  [ -n "$2" ] || { ilock_undecided "$1"; return 1; }
+  case $2 in
+    container/*|virtual-machine/*) name=${2#*/}; ilock_add_target "$1" "${name%%/*}" ;;
+  esac
+}
+
+ilock_targets_own_volume() {   # ilock_targets_own_volume <verb> <argument>...: <pool> <volume> [...]
+  local verb=$1
+  shift
+  ilock_operands 2 "-p --property --no-expiry --reuse" "--target --type --description --expiry" "$@" &&
+    [ ${#ilock_ops[@]} -eq 2 ] || { ilock_undecided "$verb"; return 1; }
+  ilock_add_volume "$verb" "${ilock_ops[1]}"
+}
+
+# <pool>/<volume>[/<snapshot>] <pool>/<volume>: the CLI copies and moves custom volumes only. p/container/a is to it the
+# snapshot a of a volume named container, and to a reader the disk of the instance a: it cannot be told what was meant.
+ilock_targets_volume_copy() {
+  local verb=$1 word
+  shift
+  ilock_operands 0 "--volume-only --refresh --refresh-exclude-older" "--mode --target --destination-target --target-project" "$@" &&
+    [ ${#ilock_ops[@]} -eq 2 ] || { ilock_undecided "$verb"; return 1; }
+  for word in "${ilock_ops[@]}"; do
+    case ${word#*/} in
+      container/*|virtual-machine/*) ilock_undecided "$verb"; return 1 ;;
+    esac
+  done
 }
 
 ilock_targets_network() {

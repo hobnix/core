@@ -812,13 +812,31 @@ of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that set, so 
 | share-cache.sh, share-delete.sh, lib/created-remove.sh | 1 each: 85; 75; 47 |
 | dev/nested.sh (run by `hs testlab` from the checkout of the tested ref, on its own VMs) | 6: 84, 100, 103, 104, 109, 114 |
 
+**With the definitions of 2026-11-29** (checked program, `systemctl`, own disk volumes; on a912c591 plus that change): 118 findings, 117
+not locked (the locked one is `ict "$@"` in ilock.sh, the "run as a program" form; before: 113). Gone: ilock.sh `dynamic` for `ict` itself.
+New: unlock.sh:56 (`systemctl start incus-startup.service`) and four `dynamic` volume changes whose type is not written out
+(lib/created-remove.sh:48, manage-ct.sh:352, testlab.sh:193 and :430). Read by hand, these are volumes of shares, of the test lab or from
+the record of what an install created; no changing `storage volume` command on develop writes out an instance's disk. Through `ict`, which
+sees the expanded word, they count as locked. The loop of unlock.sh (:53) that starts incus.service and incus.socket is no finding (below).
+
 **The rule** (owner, https://github.com/hobnix/core/issues/1339#issuecomment-7254338912 item 2): the lock covers the changes made from
 outside an instance. A command run inside an instance is no change, except a reboot or shutdown written out in Hobnix's own code.
 
 **Definition, where it needs words:** `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
 dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
-assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `storage volume create|delete` and `image ...` change
-no instance. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE
+assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `image ...` changes no instance. **Own disk
+volume** (owner, 2026-11-29): `storage volume create|add|delete|rm|remove|rename|set|unset|edit|rebuild|restore` and `storage volume
+snapshot create|add|delete|rm|remove|rename|restore` change the instance when the volume is `container/<name>` or
+`virtual-machine/<name>[/<snapshot>]`; every other volume word is a custom volume (a share's) and no instance. `attach|detach` need the
+instance they name and, for such a volume, its owner; `attach-profile|detach-profile` need all. `storage volume file ...` is like `file`.
+`copy|move` copy custom volumes only (`<pool>/<volume>/<snapshot>`), so `p/container/a` is ambiguous: `ict` refuses it and the scanner
+reports it. A volume word whose type is not written out is `dynamic` in the scanner; `ict` reads the expanded word and refuses what it
+cannot read (an unknown verb or option, a missing volume, an empty instance name). The forms were read from the Incus CLI source (branches
+stable-6.0 and main, cmd/incus/storage_volume.go: `parseVolume`), not tried against an installed Incus; `nbd` and `bitmap` (main only) are
+refused by `ict` and not seen by the scanner. **`systemctl`** (also variants by `--now` and `kill`; not a plain `reload`) on incus.service,
+incus.socket or incus-startup.service is a change. **Checked program:** a function whose whole body is `ilock_require "$@"` (ended by `;`
+or a new line) and then `[NAME=value ...] <program> "$@"` is no finding, nor are its calls, except for a stop in what an instance reads
+from its input. Any other shape is judged as before. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE
 on an instance and a POST that makes, moves, snapshots or rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`,
 written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (or kexec) is `exec-stop`. The scanner is stricter than
 "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does not carry over `&&`, into a
@@ -826,7 +844,7 @@ written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (o
 
 **Followed or refused** (owner, 2026-11-29: the scanner refuses unusual forms instead of following them). Followed:
 `$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
-holds the program; a function whose whole body is `program [words] "$@"`. The counts are the places on develop (core, and the recipes below)
+holds the program; a function whose whole body is `program [words] "$@"`, and a checked program (above). The counts are the places on develop (core, and the recipes below)
 that a refusal hits. The writers PR rewrites them.
 
 | Form | Refused when | Places |
@@ -853,7 +871,10 @@ the program, occur nowhere on develop; refusing them would take about as much co
 program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"`: `eval "$(build)"` gives no finding, and no scan of the text can. A
 program name built at run time or taken from a parameter. A command kept in a variable that does not begin with the program
 (`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`. A stop word that is built from parts, comes from a file or
-stands in an array of another file. So a run with no finding does not prove that the code holds no change.
+stands in an array of another file. A unit of `systemctl` that is read from a file or taken from a parameter: the scanner sees a unit
+that is written out, as a pattern, or assigned in the same file to the variables, arrays and `for` items it names (in Python only a list that
+starts with `systemctl`). So it does not see the loop of `hs unlock` over /etc/hs/unlock-units (unlock.sh:53) or `hs job stop <unit>`
+(jobs.sh:217). So a run with no finding does not prove that the code holds no change.
 
 **Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
 comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
@@ -876,7 +897,7 @@ The command of app_version.py:222 (from package.toml) will join them once that l
 Not seen: a script an instance runs from its own disk, which includes the instance's own `update` command (`manage-ct.sh --update`,
 :314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
 
-**Changes made without the client** (no scanner sees them):
+**Changes made without the client** (the scanner sees only a `systemctl` on the three units, as far as said above):
 - `systemctl start incus.service` starts the instances. incusd restores them before it reports ready (Incus branch stable-6.0,
   cmd/incusd/daemon.go: `instancesStart` before `waitReady.Cancel`), and the unit's `ExecStartPost` is `incusd waitready` (nixpkgs pin 5b31ff9).
   incus-startup.service is `Type=oneshot` with `RemainAfterExit=true`, and its start script exits at once when incus.service is active. So in
