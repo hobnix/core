@@ -107,7 +107,7 @@ out=$(pool bulk --role adopt --disks ata-TEST_spd3 --dry-run 2>&1 || true)
 check_out "no spare: the unprotected window is stated" "data is NOT protected" echo "$out"
 
 # ── A skipped sync exits 0 (#1479): it must not count as a finished one ──
-wipe_spares() { local p; for p in 1 2 3 4 5; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
+wipe_spares() { local p; for p in 1 2 3 4 5 6 7; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
 echo "-- n=4: a sync that is skipped (exit 0) stops the command before any label"
 wipe_spares
 make_disk spd4 ext4; mkloop sps4 400M >/dev/null
@@ -139,6 +139,65 @@ for mark in "$HS_BULK_PAUSE" "$HS_DETACHED_DIR/data-09" "$HS_RECOVER_DIR/data-09
   check_eq "n=5 $what: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
   rm -f "$mark"
 done
+
+echo "-- n=6: a pause that appears after the plan, while the name is typed: the check under the lock refuses"
+wipe_spares
+make_disk spd6 ext4; mkloop sps6 400M >/dev/null
+export FAKE_N=6 FAKE_OUT=$WORK/fake6; mkdir -p "$FAKE_OUT"
+before=$(devsum spd6); spare_before=$(devsum sps6)
+mkfifo "$WORK/answer6"
+HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd6 --spare ata-TEST_sps6 <"$WORK/answer6" >"$WORK/spare6.log" 2>&1 &
+job=$!
+exec 7>"$WORK/answer6"
+for _ in $(seq 600); do   # until the plan is through and the command waits for the name
+  if grep -q "The spare disk is erased\." "$WORK/spare6.log" || ! kill -0 "$job" 2>/dev/null; then break; fi
+  sleep 0.1
+done
+check "n=6: the plan passed" grep -q "The spare disk is erased\." "$WORK/spare6.log"
+: > "$HS_BULK_PAUSE"
+echo ata-TEST_sps6 >&7
+exec 7>&-
+if wait "$job"; then fail "n=6: the run must be refused"; else pass "n=6: the run is refused"; fi
+check_out "n=6: refused by the check after the confirmation" "Not possible now: .*Nothing was changed" cat "$WORK/spare6.log"
+check_eq "n=6: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps6 2>/dev/null)"
+check_eq "n=6: the spare is byte for byte unchanged" "$spare_before" "$(devsum sps6)"
+check_eq "n=6: the data disk is unchanged" "$before" "$(devsum spd6)"
+check_eq "n=6: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
+check "n=6: the admin marker is gone" test ! -e "$HS_LOCK_ADMIN"
+check "n=6: the lock is free" flock -n "$HS_LOCK" true
+rm -f "$HS_BULK_PAUSE" "$WORK/answer6"
+
+echo "-- n=7: a daemon that the mount script leaves behind does not keep the lock"
+# The real manage-pool.sh with the merge NOT skipped, from a copy of scripts/ in which bulk-mount.sh is a stand-in: it mounts the disks that
+# are being adopted read-only (this test's loop devices only) and leaves a long-lived process behind, as mergerfs does.
+wipe_spares
+make_disk spd7 ext4; mkloop sps7 400M >/dev/null
+export FAKE_N=7 FAKE_OUT=$WORK/fake7; mkdir -p "$FAKE_OUT"
+mkdir -p "$WORK/tree"; cp -a "$SCRIPTS" "$WORK/tree/scripts"
+cat > "$WORK/tree/scripts/bulk-mount.sh" <<'FAKE'
+#!/usr/bin/env bash
+. "$(dirname "$0")/lib/bulkpath.sh"
+for r in "$HS_ADOPTING_DIR"/*; do
+  [ -f "$r" ] || continue
+  dev=$(blkid -U "${r##*/}") && grep -qx "$dev" "$TEST_LOOPS" || continue
+  dir=$(disk_dir "$(head -n1 "$r")"); mkdir -p "$dir"
+  mountpoint -q "$dir" || mount -o ro,noload "$dev" "$dir"
+done
+sleep 300 </dev/null >/dev/null 2>&1 &
+echo $! >> "$FAKE_OUT/daemons"
+FAKE
+if echo ata-TEST_sps7 | env -u HS_ADOPT_SKIP_MERGE TEST_LOOPS="$LOOPS" HS_BULK_SYNC="$WORK/fake-sync.sh" bash "$WORK/tree/scripts/manage-pool.sh" bulk --role adopt --disks ata-TEST_spd7 --spare ata-TEST_sps7 >"$WORK/spare7.log" 2>&1; then pass "n=7: adopting with the merge step succeeds"; else fail "n=7: adopting with the merge step ($(tail -n 3 "$WORK/spare7.log" | tr '\n' ' '))"; fi
+check_eq "n=7: the mount script ran twice (before the sync and after the move)" "2" "$(wc -l < "$FAKE_OUT/daemons" 2>/dev/null | tr -d ' ')"
+call=0
+while read -r d; do
+  call=$((call + 1))
+  check "n=7: daemon $call is still running" kill -0 "$d"
+  holds=no
+  for fd in "/proc/$d/fd"/*; do [ ! "$fd" -ef "$HS_LOCK" ] || holds=yes; done
+  check_eq "n=7: daemon $call has no descriptor of the lock" "no" "$holds"
+done < <(cat "$FAKE_OUT/daemons" 2>/dev/null)
+check "n=7: the lock is free while the daemons run" flock -n "$HS_LOCK" true
+while read -r d; do kill "$d" 2>/dev/null || true; done < <(cat "$FAKE_OUT/daemons" 2>/dev/null)
 wipe_spares
 unset HS_ADOPTING_DIR FAKE_N FAKE_OUT
 
