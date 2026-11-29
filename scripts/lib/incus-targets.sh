@@ -300,7 +300,8 @@ ilock_add_volume() {   # ilock_add_volume <verb> <volume word>
 ilock_targets_own_volume() {   # ilock_targets_own_volume <verb> <argument>...: <pool> <volume> [...]
   local verb=$1
   shift
-  ilock_operands 2 "-p --property --no-expiry --reuse" "--target --type --description --expiry" "$@" &&
+  # no option picks the volume's type, the volume word alone does: --type (-t) is the content of a new volume
+  ilock_operands 2 "-p --property --no-expiry --reuse" "--target --type -t --description --expiry" "$@" &&
     [ ${#ilock_ops[@]} -eq 2 ] || { ilock_undecided "$verb"; return 1; }
   ilock_add_volume "$verb" "${ilock_ops[1]}"
 }

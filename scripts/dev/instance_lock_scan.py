@@ -26,6 +26,7 @@ here: a first pass collects every variable that holds the incus program and ever
 a function), with words before "$@". Inside an instance: the command, the text of `-c`, and a here document or here string.
 A checked program (see checked()) is a function that runs the program only after `ilock_require "$@"` (`ict`): it and its calls are no
 finding (--all lists them as locked), except for a stop in what an instance reads from its input, which that check cannot see.
+The parts of the check (CHECK_PARTS) live in their library files: a definition, alias or `unset -f` of one anywhere else is refused.
 `systemctl` that starts, stops or restarts incus.service, incus.socket or incus-startup.service is a change. Seen: a unit written out, as
 a pattern, or in what the code assigns to the variables, arrays and `for` items it names (in Python: a list that starts with systemctl,
 with written-out units). Not seen: a unit read from a file or taken from a parameter. So `hs unlock`'s loop over /etc/hs/unlock-units,
@@ -45,7 +46,8 @@ What it cannot see: a program name built at run time or taken from a parameter; 
 program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"` (`eval "$(build)"`: no scan of the text can see it); a command kept in a
 variable that does not begin with the program (`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`; a stop word
 that is built from parts, comes from a file or stands in an array of another file; a script file an instance runs from its own disk,
-what a unit or rebuild restarts without a `systemctl` in the code, another ilock_require that does not check, a dev file named only in
+what a unit or rebuild restarts without a `systemctl` in the code, a function named like a builtin the check uses (`exit`), a part of
+the check defined by text built at run time, a dev file named only in
 pieces, `hs` and other scripts (the called script is read itself), compiled code (Rust), requests that do not go through a call with the
 method and the URL (of the socket, only /1.0/instances counts, not a storage volume), and files outside the paths read.
 """
@@ -84,13 +86,17 @@ SYSTEMCTL = re.compile(r"(\S*/)?systemctl|\$\{(HS_)?SYSTEMCTL:?-(\S*/)?systemctl
 METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 VALUE_OPTIONS = {"--project"}                                        # global options of the client that take the next word
 EXEC_VALUE_OPTIONS = VALUE_OPTIONS | {"--env", "--user", "--group", "--cwd", "--mode"}
-VOLUME_VALUE_OPTIONS = VALUE_OPTIONS | {"--target", "--type", "--description", "--expiry", "--mode", "--destination-target",
+VOLUME_VALUE_OPTIONS = VALUE_OPTIONS | {"--target", "--type", "-t", "--description", "--expiry", "--mode", "--destination-target",
                                         "--target-project"}
 UNIT_VALUE_OPTIONS = {"-t", "--type", "-H", "--host", "-M", "--machine", "-s", "--signal", "-n", "--lines", "-o", "--output", "-p",
                       "--property", "--job-mode", "--kill-whom", "--kill-who", "--state", "--root"}
 STOP_INSIDE = {"reboot", "poweroff", "halt", "shutdown"}             # run inside an instance, these change the instance itself
 WRAPPERS = {"env", "nohup", "sudo", "exec", "setsid", "command", "timeout"}      # they run the command that follows them
 LOCKERS = {"ilock", "ilock_all"}                                     # scripts/lib/ilock.sh: runs another command under the lock
+# the functions a lock and the check before a change consist of, and the files that own them
+CHECK_PARTS = ((r"ilock(_\w+)?", ("scripts/lib/ilock.sh", "scripts/lib/incus-targets.sh")),
+               (r"refuse_code", ("scripts/lib/refuse-code.sh",)),
+               (r"lock_fd_mode", ("scripts/lib/bulklock.sh",)))
 SHELLS = {"bash", "sh", "su", "runuser", "$BASH", "${BASH}"}
 STOP_WORD = re.compile(r"(?<![A-Za-z0-9_])(reboot|poweroff|halt|shutdown|kexec)(?![\w-])")   # also after "-" as in ${x:-halt}
 REFUSED = "cannot be read, rewrite it: "
@@ -114,6 +120,7 @@ class Cmd:
         self.heredocs = []       # (text, line), also here strings
         self.extra = []          # the substitutions inside its here documents
         self.func = None         # the name, on the marker of a function definition
+        self.line = 0            # of that marker
         self.synthetic = False   # holds a substitution of a here document: no command of its own
         self.piped = False       # its input is a pipe
         self.stdin_file = False  # its input is redirected from something else than /dev/null
@@ -304,6 +311,7 @@ class Shell:
         level.end_word()
         marker = Cmd()
         marker.func = level.cmd.words[-1].value
+        marker.line = self.line
         level.cmds.append(marker)
         level.cmd = Cmd()
         return True
@@ -951,11 +959,30 @@ class Scan:
         for c in cmds:
             pipeline = (pipeline if c.piped else []) + [w.value for w in c.words] + [body for body, _ in c.heredocs]
             self.writers = pipeline
+            self.owned(c)
             self.command(c, locked, id(c) in forwarding)
             for w in c.words:
                 for sub in w.subs:                           # a substitution runs before the command: no lock from it
                     self.run(sub, locked, forwarding)
             self.run(c.extra, locked, forwarding)
+
+    def owned(self, c):
+        """Refuses a definition, alias or `unset -f` of a part of the check outside its library file: it could stop refusing."""
+        values = [w.value for w in c.words]
+        if c.func is not None:
+            named = [(c.func, c.line)]
+        elif values[:1] == ["function"]:
+            named = [(w.value, w.line) for w in c.words[1:2]]
+        elif values[:1] == ["alias"]:
+            named = [(w.value.split("=")[0], w.line) for w in c.words[1:] if "=" in w.value]
+        elif values[:1] == ["unset"] and "-f" in values:
+            named = [(w.value, w.line) for w in c.words[1:]]
+        else:
+            return
+        for name, line in named:
+            for pattern, owners in CHECK_PARTS:
+                if re.fullmatch(pattern, name) and self.path not in owners:
+                    self.refuse(line, "%s is defined or removed outside %s, so a check may not refuse" % (name, " or ".join(owners)))
 
     def command(self, c, locked, is_forwarding):
         words, held = c.words, locked

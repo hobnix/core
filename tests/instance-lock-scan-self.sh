@@ -130,6 +130,29 @@ unchecked "a second run of the program" 'ilock_require "$@"; incus "$@"; incus "
 unchecked "words that were not checked" 'ilock_require "$@"; incus --project p "$@"'
 sh_is "a change of its own in place of the checked run" 'f() { ilock_require "$@"; incus delete -f x; }' "1 change delete unlocked"
 
+# the check is only worth what its parts are: they are defined in their library files alone
+owned() { no "$1" "$2 is defined or removed outside $3, so a check may not refuse"; }   # owned <line> <name> <owner>
+LIB_FILES='scripts/lib/ilock.sh or scripts/lib/incus-targets.sh'
+sh_is "another ilock_require" 'ilock_require() { :; }
+c() { ilock_require "$@"; incus "$@"; }
+c stop web' "$(owned 1 ilock_require "$LIB_FILES")
+3 change stop locked"
+sh_is "another refuse_code, also a local one" 'f() { refuse_code() { echo; }; }' "$(owned 1 refuse_code scripts/lib/refuse-code.sh)"
+sh_is "an alias, the keyword form and unset -f" 'alias ilock_require=true
+function ilock_holds { true; }
+unset -f ilock_require
+alias x=y refuse_code=echo' "$(owned 1 ilock_require "$LIB_FILES")
+$(owned 2 ilock_holds "$LIB_FILES")
+$(owned 3 ilock_require "$LIB_FILES")
+$(owned 4 refuse_code scripts/lib/refuse-code.sh)"
+sh_is "the other parts of the check, also in a substitution and in bash -c" 'lock_fd_mode() { :; }
+x=$(ilock_targets() { :; })
+bash -c "ilock() { shift; }"' "$(owned 1 lock_fd_mode scripts/lib/bulklock.sh)
+$(owned 2 ilock_targets "$LIB_FILES")
+$(owned 3 ilock "$LIB_FILES")"
+check_eq "the library files own them" "" "$(found scripts/lib/ilock.sh 'ilock_require() { :; }')$(found scripts/lib/refuse-code.sh 'refuse_code() { exit 1; }')"
+sh_none "other names, and the names as arguments" 'refuse() { exit 1; }; alias ll=ls; unset -f mine; declare -F refuse_code; type ilock_require'
+
 echo "-- systemctl on the units of the daemon, which starts and stops instances"
 sh_is "start, stop and the forms that start or stop" 'systemctl start incus.service
 systemctl --no-block stop incus.socket
@@ -208,7 +231,9 @@ incus storage volume copy p/container/a q/b' "1 change storage volume set unlock
 14 change storage volume snapshot rename unlocked
 15 change storage volume snapshot restore unlocked
 16 change storage volume copy unlocked"
-sh_is "attaching to a profile changes its instances" 'incus storage volume attach-profile p v lan
+sh_is "-t, the short --type (the content, not which volume), takes a word" 'incus storage volume create -t block p container/a' \
+  "1 change storage volume create unlocked"
+sh_is "attaching to a profile changes its instances"'incus storage volume attach-profile p v lan
 incus storage volume detach-profile p v lan' "1 change storage volume attach-profile unlocked
 2 change storage volume detach-profile unlocked"
 sh_none "custom volumes, reads and the files of a volume" 'incus storage volume set p v size=1GiB; incus storage volume delete "$pool" custom/"$v"

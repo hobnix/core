@@ -833,7 +833,11 @@ instance they name and, for such a volume, its owner; `attach-profile|detach-pro
 reports it. A volume word whose type is not written out is `dynamic` in the scanner; `ict` reads the expanded word and refuses what it
 cannot read (an unknown verb or option, a missing volume, an empty instance name). The forms were read from the Incus CLI source (branches
 stable-6.0 and main, cmd/incus/storage_volume.go: `parseVolume`), not tried against an installed Incus; `nbd` and `bitmap` (main only) are
-refused by `ict` and not seen by the scanner. **`systemctl`** (also variants by `--now` and `kill`; not a plain `reload`) on incus.service,
+refused by `ict` and not seen by the scanner. No flag picks a volume's type (same branches, also storage.go and main.go for flags of the
+parents, on main storage_volume_snapshot.go and storage_volume_file.go): `--type` is only the content of `volume create` (main also `-t`),
+the kind of `volume import` and of `volume file create`. **Parts of the check:** a definition, alias or `unset -f` of an `ilock*` function
+outside ilock.sh and incus-targets.sh, of `refuse_code` outside refuse-code.sh or of `lock_fd_mode` outside bulklock.sh is refused (none on
+develop; tests/ is not among the paths read). **`systemctl`** (also variants by `--now` and `kill`; not a plain `reload`) on incus.service,
 incus.socket or incus-startup.service is a change. **Checked program:** a function whose whole body is `ilock_require "$@"` (ended by `;`
 or a new line) and then `[NAME=value ...] <program> "$@"` is no finding, nor are its calls, except for a stop in what an instance reads
 from its input. Any other shape is judged as before. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE

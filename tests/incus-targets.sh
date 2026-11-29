@@ -143,6 +143,7 @@ a|storage volume set p container/a/snap0 k=v
 a|storage volume snapshot create p container/a s0
 a|storage volume snapshot add --no-expiry --reuse p virtual-machine/a
 a|storage volume snapshot create --expiry 1d p container/a
+a|storage volume create -t block p container/a
 a|storage volume snapshot delete p container/a s0
 a|storage volume snapshot rm p container/a s0
 a|storage volume snapshot remove p container/a s0
