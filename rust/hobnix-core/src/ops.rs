@@ -6,6 +6,7 @@
 
 mod declaration;
 mod input;
+mod instance;
 mod requester;
 
 pub use declaration::{Caller, Declaration, Role};
@@ -125,7 +126,7 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 
 /// Every operation, in one hand-written list (OP2).
 pub fn all() -> Vec<Operation> {
-    vec![]
+    vec![Operation::read::<instance::InstanceList>()]
 }
 
 /// The operation called `name`.
@@ -270,6 +271,36 @@ mod tests {
                     .chars()
                     .all(|letter| letter.is_ascii_lowercase() || letter == '-')
         })
+    }
+
+    /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
+    const SYS_ROWS: &[(&str, &str)] = &[("instance list", "ct list")];
+
+    #[test]
+    fn a_sys_row_asks_for_the_role_its_operation_declares() {
+        // OP13: the role table is generated from docs/api/sys.toml, which the web server follows
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/lib/sys-roles.tsv"
+        );
+        let table = std::fs::read_to_string(path).expect("sys-roles.tsv");
+        for (name, row) in SYS_ROWS {
+            let role = table
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .find(|(words, _)| words == row)
+                .and_then(|(_, rest)| rest.split('\t').next())
+                .expect(row);
+            let operation = find(name).expect(name);
+            assert_eq!(operation.declaration().role.word(), role, "{name}");
+        }
+    }
+
+    #[test]
+    fn find_gives_the_operation_of_that_name_only() {
+        let operation = find("instance list").expect("the operation");
+        assert_eq!(operation.declaration().name, "instance list");
+        assert!(find("instance").is_none());
     }
 
     #[test]
