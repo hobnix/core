@@ -125,10 +125,10 @@ ilock_why_all() {   # someone holds all instances
 ilock_why_anyone() {
   local file
   ilock_file_all
-  if ilock_label "$ilock_file"; then ilock_why_all; return; fi
+  if ilock_label "$ilock_file"; then ilock_why_all; return 0; fi
   for file in "$ilock_dir/instance"/*.holder; do
     file=${file%.holder}
-    if ilock_label "$file"; then ilock_why_instance "${file##*/}"; return; fi
+    if ilock_label "$file"; then ilock_why_instance "${file##*/}"; return 0; fi
   done
   ilock_why="an instance is being changed by another command; try again when it is done."
 }
@@ -331,8 +331,8 @@ ilock_all_hold() {
 # Runs ilock_cmd and releases ilock_new. No `||` around the command: that would switch off `set -e` inside it.
 ilock_run_and_release() {
   local rc
-  local -a mine=(${ilock_new[@]+"${ilock_new[@]}"}) cmd=("${ilock_cmd[@]}")   # a nested call overwrites the globals
-  "${cmd[@]}"
+  local -a mine=(${ilock_new[@]+"${ilock_new[@]}"}) argv=("${ilock_cmd[@]}")   # a nested call overwrites the globals
+  "${argv[@]}"
   rc=$?
   ilock_release ${mine[@]+"${mine[@]}"}
   return "$rc"
@@ -340,13 +340,13 @@ ilock_run_and_release() {
 
 ilock() {
   ilock_parse names command "$@"
-  ilock_take shared "${ilock_names[@]}" || { ilock_busy; return; }
+  ilock_take shared "${ilock_names[@]}" || { ilock_busy; return $?; }
   ilock_run_and_release
 }
 
 ilock_all() {
   ilock_parse none command "$@"
-  ilock_take exclusive || { ilock_busy; return; }
+  ilock_take exclusive || { ilock_busy; return $?; }
   ilock_run_and_release
 }
 
@@ -407,7 +407,7 @@ ilock_main() {
     run|hold)
       ilock_parse names command "$@"
       ilock_what=$(ilock_program_name "${ilock_cmd[@]}")
-      ilock_take shared "${ilock_names[@]}" || { ilock_busy; return; }
+      ilock_take shared "${ilock_names[@]}" || { ilock_busy; return $?; }
       if [ "$verb" = hold ]; then exec "${ilock_cmd[@]}"; fi
       ilock_run_and_release ;;
     *) fail "usage: ilock.sh ict <incus arguments> | run|hold [--wait S] <name>... -- <command>" ;;

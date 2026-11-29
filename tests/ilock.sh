@@ -353,6 +353,13 @@ went "the status of the command is passed on, and the lock released" "7
 free"
 sh_ 'f() { false; echo NOT-REACHED; }; ilock web -- f; echo NOT-REACHED'
 check_eq "set -e still ends the script inside the command" "1:" "$rc:$out"
+# in a trap, a `return` without a number gives the status from before the trap: a busy lock would look like success
+holder trapped 'ilock_hold web'
+sh_ 't() { a=0; ilock --try web -- true || a=$?; b=0; ilock_all --try -- true || b=$?; echo "$a $b"; }; trap t EXIT; exit 0'
+went "--try in an EXIT trap still returns 75" "75 75"
+sh_ 't() { rc=0; bash "$LIB" run web -- true >/dev/null 2>&1 || rc=$?; echo "$rc"; }; trap t EXIT'
+went "and the program form still refuses there" "1"
+release trapped
 sh_ 'ilock_hold --wait x web'
 check "a wait that is no number is refused" test "$rc" = 1
 sh_ 'ilock web echo'

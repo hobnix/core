@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -414,7 +415,18 @@ def get(k, d=""):
 def put(k, v): open(os.path.join(st, k), "w").write(v)
 with open(os.path.join(st, "calls"), "a") as f: f.write(" ".join(sys.argv[1:]) + "\n")
 a = sys.argv[1:]
-if a[0] == "list": print(get("state", "STOPPED")); sys.exit(0)
+def held():   # the instance locks somebody holds while this command runs
+    import fcntl
+    folder = os.path.join(os.environ["HS_ILOCK_DIR"], "instance")
+    names = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if ".holder" in name: continue
+        with open(os.path.join(folder, name)) as f:
+            try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError: names.append(name)
+    return " ".join(names)
+with open(os.path.join(st, "locks"), "a") as f: f.write("%s via=%s held=[%s]\n" % (a[0], os.environ.get("HS_ILOCK_VIA", ""), held()))
+if a[0] == "list": print(get("names") if a[-1] == "n" else get("state", "STOPPED")); sys.exit(0)
 if a[0] == "start": put("state", "RUNNING"); sys.exit(0)
 if a[0] in ("init", "delete"): sys.exit(1 if os.environ.get("FAKE_INIT_FAILS") and a[0] == "init" else 0)
 if a[0] == "config": sys.exit(0)
@@ -444,7 +456,7 @@ for line in sys.stdin:
 '''
 
 
-@unittest.skipUnless(shutil.which("ssh-keygen"), "ssh-keygen missing")
+@unittest.skipUnless(shutil.which("ssh-keygen") and shutil.which("flock"), "ssh-keygen or flock missing")
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -462,6 +474,8 @@ class RunTests(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, "scripts/dev"))
         for f in ("nested.sh", "nested_lib.py", "nested_stages.py"):
             shutil.copy(os.path.join(ROOT, "scripts/dev", f), os.path.join(self.repo, "scripts/dev", f))
+        shutil.copytree(os.path.join(ROOT, "scripts/lib"), os.path.join(self.repo, "scripts/lib"))
+        self.lockdir = os.path.join(d, "lock")
         self.iso = os.path.join(d, "x.iso")
         with open(self.iso, "wb") as f:
             f.truncate(60_000_000)
@@ -473,8 +487,9 @@ class RunTests(unittest.TestCase):
 
     def run_sh(self, *args, **env):
         e = dict(os.environ, HS_NESTED_ROOT=os.path.join(self.d, "root"), HS_NESTED_INCUS=self.fake,
-                 FAKE_STATE=self.state, PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"])
-        e.pop("HS_NESTED_ISO", None)
+                 FAKE_STATE=self.state, HS_ILOCK_DIR=self.lockdir, HS_PLAIN="1", PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"])
+        for k in ("HS_NESTED_ISO", "HS_ILOCK_HELD", "HS_CALLER", "HS_TESTLAB_LOCK_WAIT"):
+            e.pop(k, None)
         e.update(env)
         return subprocess.run(["bash", os.path.join(self.repo, "scripts/dev/nested.sh"), *args], env=e,
                               capture_output=True, text=True, timeout=120)
@@ -529,6 +544,70 @@ class RunTests(unittest.TestCase):
 
     def test_incus_failure_is_exit_4(self):
         self.assertEqual(self.run_sh("run", "--iso", self.iso, FAKE_INIT_FAILS="1").returncode, 4)
+
+    def hold_all(self, seconds):
+        """Another process holds the lock over all instances, as an update does (ADR 0038 JR30)."""
+        os.makedirs(os.path.join(self.lockdir, "instance"), exist_ok=True)
+        ready = os.path.join(self.d, "held")
+        p = subprocess.Popen(["flock", "-x", os.path.join(self.lockdir, "instance-all"), "sh", "-c",
+                              ': >"$0"; exec sleep %d' % seconds, ready], start_new_session=True)
+
+        def stop():
+            if p.poll() is None:
+                os.killpg(p.pid, 9)
+            p.wait()
+        self.addCleanup(stop)
+        for _ in range(100):
+            if os.path.exists(ready):
+                return
+            time.sleep(0.1)
+        self.fail("the holder did not start")
+
+    def calls(self):
+        try:
+            with open(os.path.join(self.state, "calls")) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def test_each_change_holds_the_lock_of_the_vm_and_nothing_else_does(self):
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        seen = open(os.path.join(self.state, "locks")).read().splitlines()
+        for line in seen:
+            verb = line.split()[0]
+            want = "via=1 held=[t1]" if verb in ("init", "config", "start", "delete") else "via= held=[]"
+            self.assertEqual(line, "%s %s" % (verb, want))
+        self.assertEqual({"init", "config", "start", "delete", "console"} - {s.split()[0] for s in seen}, set())
+
+    def test_a_busy_lock_is_waited_for_then_the_step_fails(self):
+        self.hold_all(60)
+        start = time.monotonic()
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", HS_TESTLAB_LOCK_WAIT="2")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertGreaterEqual(time.monotonic() - start, 1)
+        self.assertIn("all instances are being changed", r.stdout + r.stderr)
+        self.assertIn("incus init failed", r.stdout)
+        self.assertNotIn("init ", self.calls())
+        self.assertNotIn("delete ", self.calls())
+        self.assertNotIn("is left", r.stdout + r.stderr)   # never made
+
+    def test_a_lock_freed_in_time_lets_the_run_go_on(self):
+        self.hold_all(3)
+        r = self.run_sh("run", "--iso", self.iso, "--name", "t1", HS_TESTLAB_LOCK_WAIT="40")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("delete -f t1", self.calls())
+
+    def test_a_vm_that_cannot_be_deleted_is_named(self):
+        with open(os.path.join(self.state, "names"), "w") as f:
+            f.write("t1\n")
+        self.hold_all(60)
+        r = self.run_sh("run", "--stage", "smoke", "--name", "t1", HS_TESTLAB_LOCK_WAIT="1")
+        text = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 4, text)
+        self.assertNotIn("delete ", self.calls())
+        self.assertIn("The VM t1 is left", text)
+        self.assertIn("%s delete -f t1" % self.fake, text)
 
     def test_keep_does_not_delete(self):
         self.assertEqual(self.run_sh("run", "--iso", self.iso, "--keep").returncode, 0)

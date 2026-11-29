@@ -24,6 +24,14 @@ For the nightly run on `develop` add the line `testlabNightly = true` to `machin
 sudo hs rebuild
 ```
 
+## While an update runs
+Not tested on hardware yet.
+
+Each change to a test virtual machine locks it only while that change runs, so a test-lab run does not hold up `hs update`, `hs rebuild` or a
+rollback between two changes. A change that finds the lock busy, for example during an update, waits up to 30 minutes and then fails; this is the
+same for a run you start and for the nightly run. If the cleanup at the end cannot get the lock, the log of the run names the virtual machine that is
+left and the command that removes it. An old golden copy that is busy is kept, and a later run deletes it.
+
 ## The ISO cache
 Not tested on hardware yet.
 

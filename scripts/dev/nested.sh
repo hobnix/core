@@ -14,6 +14,8 @@
 # (HS_NESTED_PASSWORD_FILE) are needed. HS_NESTED_DISKS="name=device ..." names the Incus devices of virtual disks a stage may use,
 # HS_NESTED_BACKUP_PASS_FILE holds the restic password for the stage restore. Stage upgrade (#435): the VM was installed from the LAST release
 # (--iso of that release); HS_NESTED_CANDIDATE is the branch `hs update` goes to, HS_NESTED_UPGRADE_APP an optional app. Not tested on hardware yet.
+# Instance lock (ADR 0038 JR32): `run` locks the VM only while one change of it runs, never while the console is driven; the library is the one
+# of this checkout. A busy lock is waited for, up to HS_TESTLAB_LOCK_WAIT seconds (1800), then the step fails (exit 4).
 # Knobs: HS_NESTED_ISO (default result-iso/iso/homeserver-installer.iso), HS_NESTED_INCUS (the incus command), HS_NESTED_CPU, _MEM, _DISK.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -35,6 +37,11 @@ case "$cmd" in
   run) ;;
   *) usage; exit 2 ;;
 esac
+
+# shellcheck source=scripts/lib/ilock.sh
+. "$root/scripts/lib/ilock.sh"
+HS_INCUS=$incus   # `ict` runs the same program
+lock_wait=${HS_TESTLAB_LOCK_WAIT:-1800}; [[ "$lock_wait" =~ ^[0-9]{1,5}$ ]] || lock_wait=1800
 
 iso=${HS_NESTED_ISO:-$root/result-iso/iso/homeserver-installer.iso}
 # a build with a version has it in the name (homeserver-installer-v0.1.0.iso): take that one when the plain name is not there
@@ -81,7 +88,17 @@ echo "$HS_NESTED_PASSWORD" > "$logdir/password" && chmod 600 "$logdir/password"
 
 cleanup() {
   if $keep; then echo "kept: $incus delete -f $name (password in $logdir/password)"; return; fi
-  "$incus" delete -f "$name" >/dev/null 2>&1
+  local lrc=0 names
+  ilock --try --wait 0 "$name" -- ict delete -f "$name" >/dev/null 2>&1 || lrc=$?
+  [ "$lrc" = "$ilock_busy_status" ] || return 0
+  # Incus answers and does not list it: never made, nothing to wait for
+  if names=$("$incus" list -f csv -c n 2>/dev/null) && ! grep -qxF -- "$name" <<<"$names"; then return 0; fi
+  note "Waiting up to $lock_wait s to delete the VM $name: $ilock_why"
+  lrc=0
+  ilock --try --wait "$lock_wait" "$name" -- ict delete -f "$name" >/dev/null 2>&1 || lrc=$?
+  [ "$lrc" = "$ilock_busy_status" ] || return 0
+  warn "$ilock_why"
+  warn "The VM $name is left. When that change is done, remove it with: $incus delete -f $name"
 }
 trap cleanup EXIT
 
@@ -93,25 +110,32 @@ wait_state() {   # wait_state <STATE> <seconds>
   done
 }
 infra() { echo "ERROR: $*"; exit 4; }
+change_failed() {   # change_failed <status of `ilock --try`> <text>
+  [ "$1" != "$ilock_busy_status" ] || warn "$ilock_why"
+  infra "$2"
+}
 
 rc=0
 if ! $installed; then
   echo "== create the VM $name from the ISO"
-  "$incus" init "$name" --empty --vm \
+  ilock --try --wait "$lock_wait" "$name" -- ict init "$name" --empty --vm \
     -c security.secureboot=false -c "limits.cpu=${HS_NESTED_CPU:-2}" -c "limits.memory=${HS_NESTED_MEM:-3GiB}" \
-    -d "root,size=${HS_NESTED_DISK:-20GiB}" || infra "incus init failed"
-  "$incus" config device add "$name" iso disk "source=$iso" boot.priority=10 || infra "attaching the ISO failed"
-  "$incus" start "$name" || infra "incus start failed"
+    -d "root,size=${HS_NESTED_DISK:-20GiB}" || change_failed $? "incus init failed"
+  ilock --try --wait "$lock_wait" "$name" -- ict config device add "$name" iso disk "source=$iso" boot.priority=10 ||
+    change_failed $? "attaching the ISO failed"
+  ilock --try --wait "$lock_wait" "$name" -- ict start "$name" || change_failed $? "incus start failed"
   echo "== stage iso: boot check and unattended install"
   "$py" -I "$lib" drive iso --vm "$name" --logdir "$logdir"; rc=$?
   [ "$rc" -eq 0 ] || exit "$rc"
   wait_state STOPPED 120 || infra "the VM did not power off after the install"
-  "$incus" config device remove "$name" iso || infra "detaching the ISO failed"
+  ilock --try --wait "$lock_wait" "$name" -- ict config device remove "$name" iso || change_failed $? "detaching the ISO failed"
 fi
 if [ "$stage" != iso ]; then
   ds=smoke; case $stage in all) ;; smoke) ;; *) ds=$stage ;; esac
   echo "== stage $ds: boot the installed system"
-  if [ "$(vm_state)" != RUNNING ]; then "$incus" start "$name" || infra "incus start failed"; fi
+  if [ "$(vm_state)" != RUNNING ]; then
+    ilock --try --wait "$lock_wait" "$name" -- ict start "$name" || change_failed $? "incus start failed"
+  fi
   "$py" -I "$lib" drive "$ds" --vm "$name" --logdir "$logdir" ${diskargs[@]+"${diskargs[@]}"}; rc=$?
 fi
 echo "== result: exit $rc (logs: $logdir)"
