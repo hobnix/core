@@ -1,0 +1,4 @@
+date  = "2026-11-29"
+type  = "fix"
+title = "The test lab's browser check starts again"
+body  = """A stray line break in the command of stage 6 gave the browser check one extra word, which it refuses, so the stage ended with an error before any page was opened. The command is written correctly now. Not tested on hardware yet."""

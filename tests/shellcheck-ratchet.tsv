@@ -72,7 +72,6 @@ scripts/storage-incident.sh	20
 scripts/system-change.sh	1
 scripts/system.sh	1
 scripts/temp-disk.sh	1
-scripts/testlab.sh	1
 scripts/unlock.sh	9
 scripts/update-preview.sh	2
 scripts/update.sh	1

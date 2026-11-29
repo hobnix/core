@@ -205,6 +205,12 @@ reset; export FAKE_FAIL_STAGE=restore
 $T run --yes --foreground >/dev/null 2>&1; rc=$?
 check_eq "a failed restore fails stage 4" "failed" "$(res 4)"
 
+echo "-- stage 6 starts the browser run with its options and no other word"
+reset
+$T run --stage 6 --yes --foreground >/dev/null 2>&1
+check_match "the browser run gets exactly its options" \
+  '^run --url http://[0-9.]+:8480 --nav [^ ]+/web/src/nav\.js --out [^ ]+/result-browser\.json$' "$(cat "$B/browser.log")"
+
 echo "-- the console gives no address: stage 6 is an error, the browser is not started"
 reset; export FAKE_ADDRESS=""
 $T run --stage 6 --yes --foreground >/dev/null 2>&1
