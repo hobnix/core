@@ -13,7 +13,7 @@ are details that the first draft proposed: the owner accepted them as written wi
 line, it gives the number that one has here). **C1 to C3** are the owner's answers on the first change
 ([third comment](https://github.com/hobnix/core/issues/1339#issuecomment-7253551286)). **D1 to D3** are the owner's answers on the instance lock
 ([fourth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7253672414)). The questions behind the first answers came from a design
-written by an agent from the code; nothing was built or run. Text marked **Proposed (N1)** to **(N7)** is in none of these comments; the list
+written by an agent from the code; nothing was built or run. Text marked **Proposed (N1)** to **(N8)** is in none of these comments; the list
 "New since the owner's last decisions" gathers it.
 
 ## Context
@@ -89,7 +89,8 @@ What is true today, checked on `develop` (commit 245e1e35) on 2026-11-29, by rea
 - The writers set the directory to mode 0755, so every local account can list the names; a file's own mode decides who reads it.
 - The places found that list the directory take only names that end in `.json`, each as a record. The code's other names there are `<id>.lock`,
   `<id>.*.stamp`, `<id>.*.tmp`, `<id>.code` and `.code.*`. No code was found that rewrites a file with another name.
-- Retention (run when a record is made) removes with a record every file whose name begins with `<id>.`; no other removes such a file with it.
+- Retention (run when a record is made) removes with a record every file whose name begins with `<id>.`; no other cleanup that would remove
+  such a file was found.
 - The host backup takes all of `/var/lib/hs` apart from the disk mounts (`backup.sh`), so such a file is in it.
 
 ## Decision
@@ -109,7 +110,7 @@ Each rule names how it is checked. A test named here is written by the change th
    begin with `hs-job-`, which the stop and reboot checks of today look for. (Test of the name and the command the fake systemd is asked for.)
 4. **JR4. New job details in a file only root can read** (B1). New job details are kept in a separate file that only root can read, never passwords.
    The old record stays as it is. That old code (0.14.1) leaves this file alone is tested before the file is used.
-   - **Proposed (N4):** the new job details are the input, the plan, the targets, the request id, the cancel request and `after_interrupt`; the
+   - **Proposed (N4):** the new job details of a core job are the input, the plan, the targets, the request id and `after_interrupt`; the
      unit of JR3 reads the input from this file, and the record gets no new key.
    - **Proposed (N5):** if the file lies in the jobs directory, its name, and that of a temporary file for it, does not end in `.json`, is none of the
      names the code makes there (Context), and begins with `<id>.`, so that retention removes it with its record.
@@ -131,9 +132,12 @@ Each rule names how it is checked. A test named here is written by the change th
 7. **JR7. Lock files** (B8). The shared storage lock is `/run/hs-bulk.lock` and a lock per item is a file `/run/hs/lock/<kind>/<name>` made from the
    resource id (ADR 0036 OP5), so you can change two containers at the same time. (Test of the paths; two items of one kind do not block each
    other.)
-   - **Proposed (N1):** there is a lock over all instances, `instance-all`. Whoever holds the lock of one instance also holds `instance-all` shared,
-     and a change of all instances holds it exclusive, so such a change and a change of one instance never run at the same time. (A test both ways,
-     old commands included; two changes of two instances still run at the same time.)
+   - **Proposed (N1):** there is a lock over all instances, the file `/run/hs/lock/instance-all`. Whoever holds the lock of one instance also holds
+     it shared. In these rules only unlock takes it exclusive, for its start of the instances, with the wait and the skip of JR25 (D2). The storage
+     incident pause does not take it exclusive, because one held instance lock, such as that of an install that waits for hours, would then block
+     the whole pause: it takes the locks of single instances one by one, each with the shared hold. In the order of JR10 `instance-all` comes after
+     the shared storage lock and before the item locks. (Tests: while unlock holds it, no change of one instance starts, old commands included; while
+     one instance is held, unlock starts no instance and the pause still pauses the others; two changes of two instances run at the same time.)
 8. **JR8. Pools and disks** (B8). A change of a pool or of a disk takes the shared lock and the pool's own file, a disk takes the file of its pool
    and has one of its own only when it is in no pool, so a change of one disk blocks every other change of its pool. (A test per case.)
 9. **JR9. ZFS pools** (B8). The core takes the shared lock for ZFS pools too, which no ZFS pool change was found to do today, so while one pool or
@@ -155,10 +159,15 @@ Each rule names how it is checked. A test named here is written by the change th
 13. **JR13. Who holds the shared lock** (B8). Whoever holds the shared lock, the shell functions included, writes the name of its job into a note
     beside the lock, which is how a refusal can tell you which shell job is in the way. (Test: a shell job holds the lock and the core's refusal
     names it.)
-14. **JR14. A lock that is held** (B8, B7). A person's change is refused at once (for the waits of JR25 see N7). A scheduled job that cannot get
-    a lock behaves as today: it skips quietly during a pool change; if something else holds the lock for 30 minutes, it fails and notifies.
-    **Proposed (N6):** "as today" means that each command keeps its own behaviour; the sentence before describes sync and scrub, and the cache mover
-    run by its timer keeps ending quietly at once whenever the lock is held (Context). (A test per case and per scheduled command.)
+14. **JR14. A lock that is held** (B7). A scheduled job that cannot get a lock behaves as today: it skips quietly during a pool change; if something
+    else holds the lock for 30 minutes, it fails and notifies.
+    - **Proposed (N6):** "as today" means that each command keeps its own behaviour; the sentence above describes sync and scrub, and the cache
+      mover run by its timer keeps ending quietly at once whenever the lock is held (Context).
+    - **Proposed (N8):** a person's change is refused at once (for the waits of JR25 see N7). The source is item 8 of the Locks list in the first
+      draft of this record. The second half of that item, about timer jobs, was replaced by B7; whether the owner's "accepted as written" (B8) covers
+      this first half is not clear, so merging confirms it.
+
+    (A test per case and per scheduled command.)
 15. **JR15. No queue** (B8). There is no general queue, so you start a refused change again yourself. (Review.)
 
 ### Passwords
@@ -188,8 +197,12 @@ Each rule names how it is checked. A test named here is written by the change th
       list in `jobs-change.sh` included. `hs job stop` and `sys jobs stop` apply the same checks and write the same record as the stop from the web,
       so there you can now be refused or asked for the word.
     - **A cancel is a request:** it is stored as a request while the record keeps its state, and the scripts that poll `hs_job_cancelled` read the
-      request, so after you press stop the job shows as running, with the request, until it has ended. Where it is stored: **Proposed (N4)**, the
-      file of JR4, so the record gets no new key.
+      request, so after you press stop the job shows as running, with the request, until it has ended.
+    - **Proposed (N4):** the request is stored in today's `cancel` key of today's record, for shell and core jobs, with its shape unchanged
+      (`requested_by`, `at`, `safe`); it does not go into the file of JR4. Today the key is written only together with the state `cancelled`, and
+      `hs_job_cancelled` reads the state, not the key (`job-record.py`), so it has to read the key instead. `v0.14.1` knows the key and keeps it when
+      it rewrites a record; its `finish` on a record that is still running ends it as `ok` or `failed` and leaves the key. The web's job page shows
+      "Cancel requested" whenever the key is there (`JobRecords.svelte`). Read, not tried.
 
     (A test with a fake cancel per class, ADR 0036 OP11; for shell jobs, the same tests for all three paths, where a listed unit is not stopped
     without the word; a test per path that writes `cancelled`, where the record does not say it while the unit is active; a test per polling
@@ -262,7 +275,11 @@ Each rule names how it is checked. A test named here is written by the change th
 
     **The list of old commands is not complete.** The third comment names, as found so far: `manage-ct.sh`, `recipes/_lib.sh`, `create-share.sh`,
     `share-delete.sh`, `storage-incident.sh` (pause and resume), `mac.sh`, `manage-shares.sh` and `share-cache.sh`. The lock spec has to establish
-    the whole list. It also counts, in a local copy of hobnix/recipes that may be behind, 24 direct `incus` changes in the `run.sh` of 9 recipes,
+    the whole list.
+    `health-check.sh`, which the fourth comment names, belongs with them: it runs the pause of `storage-incident.sh` for the automatic
+    freeze. Today it
+    skips that pause once the paused list is not empty, so the retry of JR25 needs a change in it.
+    The third comment also counts, in a local copy of hobnix/recipes that may be behind, 24 direct `incus` changes in the `run.sh` of 9 recipes,
     6 of them run-state changes in 5 recipes.
 
     (The tests of today's behaviour pass on the old scripts, and the lock is in them, before the Rust change is merged. For each command of the list
@@ -281,8 +298,8 @@ Each rule names how it is checked. A test named here is written by the change th
 
     **Proposed (N7):** these waits and this holding go before JR14, JR22 and N3 where those say otherwise.
 
-    (With a held lock and a fake clock: the pause ends after the
-    wait, pauses the free instances, names the others and their job, and the next run of the automatic freeze tries them again; unlock opens the
+    (With a held lock and a fake clock: the pause ends after the wait, pauses the free instances, names the others and their job, and the
+    next run of the automatic freeze tries them again; unlock opens the
     disks, starts no instance and names the job. During an install, also one that waits for an answer, another change of the instance is refused
     and names the install.)
 
@@ -292,13 +309,14 @@ Merging accepts these too. None is in a comment of the owner.
 
 | | What is new | Rule |
 |---|---|---|
-| N1 | A lock over all instances: shared for each holder of one instance's lock, exclusive for a change of all instances | JR7 |
+| N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
 | N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed | JR11 |
-| N4 | Which job details go into the root-only file (input, plan, targets, request id, cancel request, `after_interrupt`), the unit reads the input there, the record gets no new key | JR4, JR5, JR18 |
+| N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
 | N5 | The names that file may have in the jobs directory | JR4 |
 | N6 | "As today" means each command keeps its own behaviour, the cache mover included | JR14 |
 | N7 | The waits of the pause and of unlock, and the lock held through an install, go before JR14, JR22 and N3 | JR14, JR25 |
+| N8 | A person's change is refused at once (item 8 of the Locks list in the first draft) | JR14 |
 
 Also written for this record and not asked one by one: the checks in parentheses, the table below and "What changes in older records".
 
@@ -322,7 +340,7 @@ Planned in ADR 0034.
 | | The job process holds `flock`s, so a crash frees them | JR11 |
 | | Rust and bash use the same lock files while both exist | the shared storage lock: JR6, JR7; the locks of items: JR12, as a condition for shipping a core change of that kind; for instances JR24 (open point 8) and N1. Other lock files: open (open point 3) |
 | | All at once or one fixed order | OP5 (targets sorted); JR10. For old commands that are no job: open (open point 2) |
-| | A conflict is refused and names the job in the way | JR6, JR13, JR14, JR25, N3. A holder without a job: open (open point 1) |
+| | A conflict is refused and names the job in the way | JR6, JR13, JR25, N3, N8. A holder without a job: open (open point 1) |
 | | A scheduled job may wait or end `skipped` | JR14, N6; the automatic freeze: JR25 |
 | | No general queue yet | JR15 |
 | | No update or reboot beside a job that cannot safely be interrupted | JR19, for what is started through Hobnix; reboots from outside are not blocked |
@@ -333,7 +351,7 @@ Planned in ADR 0034.
 | | Lost in a reboot: the job is interrupted and it is asked again | JR16, JR17 |
 | 12 Cancel | Each operation or phase declares now, at a safe point or never | OP3, OP11; JR18; shell jobs have no declaration until they move |
 | | Not guessed from the unit name | core jobs: OP3. Shell jobs keep the list of unit names until their command moves (JR18, JR19) |
-| | A cancel is a request; `cancelled` only after the job stopped | JR18, OP11 |
+| | A cancel is a request; `cancelled` only after the job stopped | JR18, OP11; where the request is stored: N4 |
 | | No promise of automatic rollback | OP11 |
 | 13 Notifications | A quick job a person started: result in the page or CLI | open |
 | | A quick job a person started: no push | success: JR23. A failure is pushed in cases JR23 names, which go beyond the Planned text |
@@ -364,7 +382,7 @@ The text of these records is not edited. While this record is proposed, ADR 0004
 
 | Record | Change on acceptance |
 |---|---|
-| 0004 The job record | Decision 1: the record stays one JSON file with mode 0644; new job details are in a second file that only root can read (JR4, N4). Decision 2: core jobs get another unit name (JR2, JR3); shell jobs keep the old one. The Consequences line "the record says cancelled before the unit is stopped" is reversed, for every job (JR18). |
+| 0004 The job record | Decision 1: the record stays one JSON file with mode 0644; new job details are in a second file that only root can read (JR4, N4). Decision 2: core jobs get another unit name (JR2, JR3); shell jobs keep the old one. The Consequences line "the record says cancelled before the unit is stopped" is reversed, for every job (JR18). Decision 5 says that a cancel request is a separate file `<id>.cancel` which the writer folds into the record; today's writers have no such file and write the record under its lock, and the request goes into the `cancel` key the same way (N4). |
 | 0018 Interactive recipe runs | A run that got no answer shows as cancelled only after it has stopped (JR18). Added: a job does not wait for input while it holds a storage lock (JR22). Rules 7 and 10 stay. |
 | 0034 The job system | Open point 1 is answered by JR23, except what open point 6 here names. Open point 2 is answered by JR20. Open point 7 is answered for the shared lock and the locks of items by JR6 to JR10 and JR12; other lock files stay open. Open point 4 stays open until the tests of JR16 have run. The Planned items: the table above. |
 | 0036 Operations and system access | OP5 and open point 4 ("which lock files the core owns"): JR6 to JR10 and JR12. OP9 and OP12 say that the job record holds the stored plan and `after_interrupt`: proposed (N4): on today's job files these are in the file of JR4 and the record gets no key for them. |
@@ -382,6 +400,8 @@ The text of these records is not edited. While this record is proposed, ADR 0004
   and `systemctl reboot` stay. `power.sh`, its help line in `registry.tsv`, `tests/power.sh` and the changelog change.
 - Instance start and stop, the first change (JR24), waits for the tests of today's behaviour, for the instance lock in every old command that
   changes an instance and for a release of the updated recipes.
+- `health-check.sh` changes for JR25: today it skips the automatic pause once the paused list is not empty, so it would never try the skipped
+  instances again.
 - Follow-up: the pull requests of #1339; the test of JR4 before the new file is used and the tests of JR16 before the first password; hardware test
   steps in the tracker.
 
@@ -414,7 +434,8 @@ Where a rule collides with the work, ADR 0035 allows no exception: the owner dec
 9. **A pool change beside an instance change.** Nothing in these rules stops a ZFS pool change, such as the export or destroy of the pool that holds
    an instance's storage, beside a change of that instance: the two take different locks. To be decided before pool changes move to the core.
 10. **Not checked:** how the pinned systemd handles `LoadCredential` (whether the unit keeps its copy after the original is removed, cleanup after a
-   failed start; JR16 tests it first); how `v0.14.1` behaves beside the file of JR4 (read only; JR4 tests it first); whether a restore keeps that
+   failed start; JR16 tests it first); how `v0.14.1` behaves beside the file of JR4 (read only; JR4 tests it first)
+    and beside a `cancel` key on a job that still runs (N4, read only); whether a restore keeps that
    file's mode and owner; whether servers have swap; whether a transient unit survives `nixos-rebuild switch`; the cost of one unit per quick
    change; `jobs-answer.sh` and the web's job code; whether a ZFS pool change takes the bulk lock on a path not read here; the scripts that JR24
     names and the counts it gives (taken from the third comment, not checked for this record).
