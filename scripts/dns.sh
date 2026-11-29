@@ -52,7 +52,7 @@ case "$sub" in
     "$inc" info "$dc" >/dev/null 2>&1 || fail "$(t "The domain controller '%s' does not exist here." "$dc")"
     # only what the old sync made: <instance>.<siteName> (any state), the arr aliases it dropped, incus, arcane and <siteName> itself.
     # Other records, even one label below <siteName>, were made by hand and stay; so does the wildcard.
-    mine=" incus arcane radarr sonarr lidarr readarr prowlarr bazarr maintainerr "
+    mine=" arcane incus radarr sonarr lidarr readarr prowlarr bazarr maintainerr "
     while IFS= read -r i; do [[ $i =~ ^[a-z0-9][a-z0-9-]*$ ]] && mine+="$i "; done < <("$inc" list -c n -f csv 2>/dev/null </dev/null || true)
     plan=()
     while IFS=$'	' read -r n t v; do

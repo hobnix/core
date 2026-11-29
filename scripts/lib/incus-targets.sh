@@ -16,11 +16,12 @@
 ilock_stop_words='reboot|poweroff|halt|shutdown|kexec'
 
 # whether one of them stands in a text as a word of its own: also in quotes, behind a path or glued to punctuation, but
-# not as the start of a longer name (reboot-notifier). The boundaries are the scanner's.
+# not as the start of a longer name (reboot-notifier). The boundaries are the scanner's. The scanner looks a variable that a file does not
+# assign up in all files, so the one that holds the words has a name of its own: as `pattern` it made unrelated code look like a stop.
 ilock_has_stop_word() {
-  local LC_ALL=C text pattern="(^|[^A-Za-z0-9_])($ilock_stop_words)(\$|[^A-Za-z0-9_-])"
+  local LC_ALL=C text ilock_stop_re="(^|[^A-Za-z0-9_])($ilock_stop_words)(\$|[^A-Za-z0-9_-])"
   for text in "$@"; do
-    if [[ $text =~ $pattern ]]; then return 0; fi
+    if [[ $text =~ $ilock_stop_re ]]; then return 0; fi
   done
   return 1
 }
