@@ -1,0 +1,4 @@
+date  = "2026-11-29"
+type  = "change"
+title = "The test-lab waits up to 30 minutes when one of its virtual machines is locked"
+body  = """Each change to a test virtual machine now takes the lock of that machine for as long as the change runs. When the lock is busy, the step waits up to 30 minutes and then fails, also in a run you start yourself. If the cleanup cannot get the lock, the log names the machine that is left and how to remove it. Not tested on hardware yet."""
