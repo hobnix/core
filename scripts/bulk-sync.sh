@@ -2,6 +2,7 @@
 # help: (snapraid layout) update the parity now, or check part of the data with --scrub
 # help.de: (Bauart snapraid) aktualisiert die Parität jetzt, oder prüft mit --scrub einen Teil der Daten
 # args: [--force] [--force-uuid] [--scrub] [--no-mover]
+# HS_SYNC_DONE=<file>: "synced" is written into it only when a sync really ran and finished (manage-pool.sh adopt --spare).
 set -euo pipefail
 
 here=$(dirname "$0")
@@ -39,7 +40,8 @@ grep -q '^parity ' "$conf" 2>/dev/null || fail "No parity disk yet (hs pool bulk
 # held). While `hs pool bulk` replaces or removes a disk, a timer run is skipped, not failed.
 if [ -z "${HS_BULK_LOCKED:-}" ]; then
   . "$here/lib/bulklock.sh"
-  bulk_lock_job 1800
+  # a parent that holds the lock through bulk_lock_wait (hs pool <pool> add --role adopt --spare) waits for this sync: run under its lock, never during the pause
+  if bulk_held; then bulk_paused_exit; else bulk_lock_job 1800; fi
   export HS_BULK_LOCKED=1
 fi
 
@@ -213,6 +215,7 @@ fi
 if $ok_sync; then
   rm -f "$(parity_refused_file)"
   ok "Parity is up to date"
+  [ -z "${HS_SYNC_DONE:-}" ] || printf 'synced\n' > "$HS_SYNC_DONE"   # the caller's proof that a sync ran and finished; every skip leaves it empty
   if [ ${#removals[@]} -gt 0 ]; then
     rm -f /var/lib/hs/removals
     for r in "${removals[@]}"; do rmdir "/var/lib/hs/removed/$r" 2>/dev/null || true; done
