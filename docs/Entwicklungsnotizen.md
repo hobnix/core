@@ -794,9 +794,11 @@ Made on develop 171f394f before any lock exists. Nothing was run on a server. `s
 and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
 
 **What the scanner finds** in the code that runs on a server: 90 changes on 88 lines, none through `ilock` (it does not exist yet), none in
-Python or Nix, and 12 `unreadable` findings on 9 lines (below). "Runs on a server" is derived: scripts/ without scripts/dev,
-capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today build-iso.sh, nested.sh,
-testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py).
+Python or Nix, no `exec-stop` and no `unreadable`. Apart from the findings it lists 11 entries on 9 lines that an instance is handed and it
+does not read (`outside-rule`, below). "Runs on a server" is derived: scripts/ without scripts/dev, capabilities/*.nix, configuration.nix,
+and each file of scripts/dev that this code names as a path (today build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or
+imports: nested_check.py, nested_lib.py, nested_stages.py). A file of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that
+set, so it is an `unreadable` finding (today there is none).
 
 | File (scripts/) | Changes: lines |
 |---|---|
@@ -810,17 +812,25 @@ testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested
 | share-cache.sh, share-delete.sh, lib/created-remove.sh | 1 each: 85; 75; 47 |
 | dev/nested.sh (run by `hs testlab` from the checkout of the tested ref, on its own VMs) | 6: 84, 100, 103, 104, 109, 114 |
 
-**Definition, where it needs words:** `exec`, `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
+**The rule** (owner, https://github.com/hobnix/core/issues/1339#issuecomment-7254338912 item 2): the lock covers the changes made from
+outside an instance. A command run inside an instance is no change, except a reboot or shutdown written out in Hobnix's own code.
+
+**Definition, where it needs words:** `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
 dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
 assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `storage volume create|delete` and `image ...` change
-no instance. A function of the shape `local ...; shift [n]; program [words] "$@"` is a program name: each call is judged with the words
-before `"$@"`, the shifted arguments dropped and the `local x=$1` values put in (so `on_dc`, `dx` and `in_ct` are exec wrappers, and a snippet
-is read where `in_ct` is called). On the socket, PUT/PATCH/DELETE on an instance and a POST that makes, moves, snapshots or rebuilds one are
-changes; the POST of a console or exec is not. Of an `exec`, what the host hands into the instance is read (the command, `-c` text, a here
-document or here string, the texts assigned to a variable): reboot, poweroff, halt, shutdown or `systemctl` with one of these is
-`exec-stop`, and what cannot be read (arguments passed through, a variable filled by `read` or a `$(...)`, a shell fed by a pipe) is
-`unreadable`. The scanner is stricter than "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c`
-around it); it does not carry over `&&`, into a `$(...)` that runs first, or from an earlier `ilock_hold`.
+no instance. A function of the shape `local ...; shift [n]; program [words] "$@"` (or `"${@:N}"`) is a program name: each call is judged with
+the words before `"$@"`, the shifted arguments dropped and the `local x=$1` values put in (so `on_dc`, `dx` and `in_ct` are exec wrappers,
+and a snippet is read where `in_ct` is called). On the socket, PUT/PATCH/DELETE on an instance and a POST that makes, moves, snapshots or
+rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`, written-out reboot, poweroff, halt, shutdown or
+`systemctl` with one of these (or kexec) is `exec-stop`. It is followed through `-c` text, a here document or here string, a piped `echo`,
+`printf` or `cat <<`, the texts and arrays assigned to a variable, the default of `${x:-word}`, the arguments of an inside shell, and the
+arguments of any other function that passes its own on into an instance. What cannot be read there is no finding; `--all` lists it apart as
+`outside-rule`. What the host does and cannot be read stays a finding (`dynamic` or `unreadable`), as does a written-out snippet that does
+not parse. The scanner is stricter than "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around
+it); it does not carry over `&&`, into a `$(...)` that runs first, or from an earlier `ilock_hold`.
+
+**Host-side forms that cannot be read:** none in core, in the recipes or in the extensions read below, so the writers PR has nothing to
+rewrite for them. A later one is a finding to resolve in that code: write the subcommand, the call or the file name out.
 
 **Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
 comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
@@ -832,13 +842,17 @@ gateway-setup, health-check, manage-pool, net-ip, pkg-fit, pool-record, ports, r
 reach one through another script (below).
 
 **`incus exec`:** no command that was read, in core or recipes, reboots or stops an instance (`exec-stop`: none; a grep for reboot, poweroff,
-shutdown, halt, telinit and sysrq found none inside an exec). All written-out `in_ct` snippets of core and recipes are read. The 12
-`unreadable` findings, none of which a reading of the code can decide:
-- commands the host builds or passes through: ct-access.sh:24 (`hs ct <name> exec ...`, typed by a person), lib/ask.sh:93, manage-users.sh:88,
-  :96 and :223 (the samba-tool array, through `run`, `with_password` and `on_dc_t`), app_version.py:222 (the version command of package.toml);
-- code from data: backup.sh:500 (each line of a dump file, `sh -c "$cmd"`);
-- a shell fed by a pipe: docker.sh:469 (`manager_prepare | ... -- bash`), recipes/_lib.sh:617 (`curl ... | sh` of the Tailscale installer).
-Also not decidable, and no finding: a script an instance runs from its own disk, which includes the instance's own `update` command
+shutdown, halt, telinit and sysrq found none inside an exec). All written-out `in_ct` snippets of core and recipes are read. Outside the
+rule, because the command is not written out where the scanner can follow it:
+- typed by a person or passed in by a caller: ct-access.sh:24 (`hs ct <name> exec ...`), lib/ask.sh:93;
+- from outside Hobnix's code: app_version.py:222 (the version command of package.toml), backup.sh:500 (each line of a dump file,
+  `sh -c "$cmd"`; two entries), recipes/_lib.sh:617 (`curl ... | sh` of the Tailscale installer);
+- limits of the scanner, written out in core: manage-users.sh:88 and :96 (`"$@"` inside `with_password` and `on_dc_t`) and :223 (parts
+  appended to the samba-tool array are read as if each began a command; two entries), docker.sh:469 (`manager_prepare | ... -- bash`: the
+  function prints a quoted here document in providers/docker/portainer.sh and arcane.sh, and the scanner does not follow a function into a
+  pipe). In the recipes, recipes/docker/run.sh:51 and :58 are the same limit (`$(manager_stop)`, `$(manager_prepare)`). A grep of
+  providers/docker and of recipes/docker for the stop words found none.
+Not seen either: a script an instance runs from its own disk, which includes the instance's own `update` command
 (`manage-ct.sh --update`, :314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
 
 **Changes made without the client** (no scanner sees them):
@@ -890,7 +904,7 @@ the locks of its users across the switch.
 
 **Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21), scanned together with core's recipes/_lib.sh and
 _media.sh (without them `in_ct` is unknown): 24 changes in the run.sh of claude-vm, domain, homeassistant, jellyfin, monitoring, pelican,
-qbittorrent, steamos and sunshine, no `unreadable` of their own; a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
+qbittorrent, steamos and sunshine, no `exec-stop` or `unreadable` (3 `outside-rule` entries: the two lines above and core's _lib.sh:617); a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
 pattern in tests/steamos.sh:20. Extensions e79dd1a (2026-11-20): nothing found in its shell and Python files; extension code may call `incus`
 directly (the permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
 

@@ -75,7 +75,8 @@ sh_is "a call that passes several words where one is taken" 'f(){ shift; incus c
 f "$@"' "2 unreadable the call passes several words where the function takes one unlocked"
 sh_is "a shift that is not a number: nothing is assumed" 'f() { shift "$k"; incus snapshot "$@"; }' '1 dynamic snapshot $@ unlocked'
 sh_is "a body with more than local and shift hands on what cannot be told" 'f() { note x; incus exec "$c" -- "$@"; }
-f reboot' '1 unreadable a command inside an instance from $@ unlocked'
+f reboot' '2 exec-stop reboot unlocked
+1 outside-rule a command inside an instance: $@ -'
 
 sh_is "an array that holds the program" 'c=("${HS_INCUS:-incus}")
 "${c[@]}" start a' "2 change start unlocked"
@@ -203,9 +204,9 @@ made=$(build_it)
 in_ct "t" "$made"
 in_ct "t" "$unknown"
 read -r typed
-in_ct "t" "$typed"' '7 unreadable a command inside an instance from $made unlocked
-8 unreadable a command inside an instance from $unknown unlocked
-10 unreadable a command inside an instance from $typed unlocked'
+in_ct "t" "$typed"' '7 outside-rule a command inside an instance from $made -
+8 outside-rule a command inside an instance from $unknown -
+10 outside-rule a command inside an instance from $typed -'
 
 echo "-- code fed to a shell inside an instance"
 sh_is "a here document and a here string" 'incus exec c -- sh <<EOF
@@ -227,9 +228,9 @@ EOF' "2 exec-stop reboot unlocked
 sh_is "a pipe or a file of the host cannot be read" 'make_it | incus exec c -- bash
 incus exec c -- sh < "$script"
 a |
-  incus exec c -- sh -s -- x' "1 unreadable a shell inside an instance takes its code from a pipe or a file unlocked
-2 unreadable a shell inside an instance takes its code from a pipe or a file unlocked
-4 unreadable a shell inside an instance takes its code from a pipe or a file unlocked"
+  incus exec c -- sh -s -- x' "1 outside-rule a shell inside an instance takes its code from a pipe or a file -
+2 outside-rule a shell inside an instance takes its code from a pipe or a file -
+4 outside-rule a shell inside an instance takes its code from a pipe or a file -"
 sh_none "data on the input of a command inside, a script on its disk, a shell a person types in" 'cat f | incus exec c -- tee /etc/x
 echo y | incus exec c -- sh -c "cat > /etc/y"
 echo y | incus exec c -- sh /opt/run.sh
@@ -238,6 +239,64 @@ incus exec c -- bash </dev/null'
 sh_is "wrappers inside, and no --" 'incus exec c -- timeout 5 env A=1 reboot
 incus exec c reboot' "1 exec-stop reboot unlocked
 2 exec-stop reboot unlocked"
+
+echo "-- inside an instance, a command that is not written out is listed outside the rule, never dropped"
+unread() { printf '%s outside-rule a command inside an instance: %s -' "$1" "$2"; }
+for form in '${@:2}' '${cmd[@]:1}' '${cmd[@]}' '${cmd[0]}' '${!name}' '${x:-run}' '${x^^}' '$x-more' '$(make_it)' '$@' '$*'; do
+  sh_is "the command $form" "incus exec c -- \"$form\"" "$(unread 1 "$form")"
+  sh_is "$form with arguments, inside a snippet" "incus exec c -- bash -c '$form now'" "$(unread 1 "$form")"
+done
+sh_is "no --, and several words where the instance stands" 'incus exec "${args[@]:1}"' "$(unread 1 '${args[@]:1}')"
+sh_is "a variable with arguments is looked up" 'tool=systemctl
+incus exec c -- $tool reboot
+incus exec c -- bash -c "\$1 now" bash "$halt_it"
+halt_it=poweroff
+incus exec c -- bash -c '\''$1 update -qq'\'' bash "apt-get -q"
+incus exec c -- bash -c '\''$2 reboot'\'' bash only' '2 exec-stop systemctl reboot unlocked
+3 exec-stop poweroff unlocked
+6 outside-rule a command inside an instance from $2 -'
+sh_is "a systemctl verb that is not written out" 'incus exec c -- systemctl "$verb" nginx' \
+  '1 outside-rule a systemctl verb inside an instance: $verb -'
+sh_none "a written-out name after a directory, an array element assigned, a substitution in a here document inside" 'incus exec c -- "$dir/bin/tool" --now
+incus exec c -- bash -c '\''SET[$name]=$value
+cat > f <<EOF
+Arch: $(dpkg --print-architecture)
+EOF'\'''
+
+echo "-- written-out words reach the finding, however they are handed in; the rest is no finding"
+sh_is "a sliced hand-on is followed at its calls" 'p() { incus exec "$1" -- "${@:2}"; }
+p a reboot
+p a true' '2 exec-stop reboot unlocked'
+sh_is "a function that does more than hand on: the stops of its calls" 'on_c() { incus exec c -- "$@"; }
+run() { if $dry; then printf x; else on_c "$@"; fi; }
+twice() { note x; run "$@"; }
+run reboot
+twice systemctl poweroff
+run sh -c "sleep 1; halt"
+run samba-tool user list' '4 exec-stop reboot unlocked
+5 exec-stop systemctl poweroff unlocked
+6 exec-stop halt unlocked
+2 outside-rule a command inside an instance: $@ -'
+sh_is "an array of the file and a default are written out" 'a=(systemctl reboot)
+incus exec c -- "${a[@]}"
+b=(timeout 5 poweroff)
+incus exec c -- "${b[@]:2}"
+incus exec c -- "${x:-halt}"' '2 exec-stop systemctl reboot unlocked
+4 exec-stop poweroff unlocked
+5 exec-stop halt unlocked
+5 outside-rule a command inside an instance: ${x:-halt} -'
+sh_is "a written-out text in a pipe is read" 'echo reboot | incus exec c -- sh
+cat <<EOF | incus exec c -- bash
+poweroff
+EOF
+printf "true\nhalt\n" | incus exec c -- sh' '1 exec-stop reboot unlocked
+3 exec-stop poweroff unlocked
+5 exec-stop halt unlocked'
+sh_is "a call of an exec wrapper with several words is inside the instance" 'w() { local u=$1; shift; incus exec box -- su "$u" "$@"; }
+w "$@"' '2 outside-rule the call passes several words where the function takes one -'
+printf 'incus exec c -- "$@"\n' > "$WORK/two/scripts/b.sh"; rm "$WORK/two/scripts/lib/a.sh"
+check_match "what is outside the rule is counted, not a finding" '0 finding\(s\), 0 not locked; 1 not read inside an instance' \
+  "$(python3 "$SCAN" --root "$WORK/two" | tr -d '\r')"
 
 echo "-- backticks in a here document"
 sh_is "backticks of an unquoted here document run on the host" 'cat <<EOF
@@ -331,8 +390,8 @@ run(["incus", "exec", c, "--", "sh", "-c", SH])
 run(["incus", "exec", c, "--", "sh", "-c", make()])
 run(["incus", "exec", c, "--", *cmd])' "1 exec-stop reboot unlocked
 2 exec-stop poweroff unlocked
-5 unreadable the code of a shell inside an instance: <make()> unlocked
-6 unreadable a command inside an instance: <*cmd> unlocked"
+5 outside-rule the code of a shell inside an instance: <make()> -
+6 outside-rule a command inside an instance: <*cmd> -"
 py_is "the values of a format are no command" 'class A:
     NAME = "incus"
     def f(self):
@@ -389,6 +448,20 @@ out=$(python3 "$SCAN" --root "$S" | tr -d '\r')
 check_eq "the named file, what it names and what that imports" "scripts/dev/harness.sh scripts/dev/logic.py scripts/dev/stages.py" \
   "$(sed '$d' <<<"$out" | cut -d: -f1 | paste -sd' ')"
 check_match "the summary names them" 'of scripts/dev: scripts/dev/harness\.sh scripts/dev/logic\.py scripts/dev/stages\.py' "$(tail -n 1 <<<"$out")"
+
+P=$WORK/pieces; mkdir -p "$P/scripts/dev"
+printf '%s\n' 'bash "$here/dev/a.sh"' 'bash "$(dirname "$0")/dev/b.sh"' 'cat /dev/null /dev/sda' > "$P/scripts/lab.sh"
+printf '%s\n' 'run(["bash", os.path.join(HERE, "dev", "c.sh")])' > "$P/scripts/lab.py"
+for f in a b c; do echo 'incus stop a' > "$P/scripts/dev/$f.sh"; done
+out=$(python3 "$SCAN" --root "$P" | tr -d '\r')
+check_eq "a dev file named after a directory, also by os.path.join, is read" "scripts/dev/a.sh scripts/dev/b.sh scripts/dev/c.sh" \
+  "$(sed '$d' <<<"$out" | cut -d: -f1 | paste -sd' ')"
+printf '%s\n' 'bash "$here/dev/$name.sh"' 'tools=$here/dev' 'bash "$src/scripts/dev/${which}"' > "$P/scripts/lab.sh"
+printf '%s\n' 'run(os.path.join(HERE, "dev", name))' > "$P/scripts/lab.py"
+check_eq "a name that cannot be told is a finding" '1 unreadable a file of scripts/dev named in pieces: $X/dev/$name unlocked
+1 unreadable a file of scripts/dev named in pieces: $here/dev/$name.sh unlocked
+2 unreadable a file of scripts/dev named in pieces: tools=$here/dev unlocked
+3 unreadable a file of scripts/dev named in pieces: $src/scripts/dev/${which} unlocked' "$(scan --root "$P")"
 
 echo "-- it reports and never fails; a file it cannot read is a finding"
 sh_is "an unclosed quote" 'echo "a' '1 unreadable the file: a " is not closed unlocked'
