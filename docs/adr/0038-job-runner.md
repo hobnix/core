@@ -150,12 +150,17 @@ Each rule names how it is checked. A test named here is written by the change th
     those it has, so you never see two jobs waiting for each other. **New (N2):** only a job whose targets need the shared storage lock takes
     it, so an instance start does not wait behind a sync or scrub. (Test of the order and of the release; a start of an instance runs while the
     shared lock is held.)
+    - *Narrowed by the owner 2026-11-29 (JR31): an install's later take of a second instance does not follow the sorted order. It never waits:
+      the header of `scripts/lib/ilock.sh` says that a process which already holds an instance lock never waits for another one ("late take"),
+      so two holders cannot deadlock.*
 11. **JR11. Kernel locks** (B8). The job process holds the locks as kernel file locks (`flock`), so after a crash you have no lock to remove by hand.
     (A test that kills the holder.)
     - **New (N3):** the job process takes the locks when it begins. Because the job id is given at once (OP9), a person's request is refused if
       a lock it needs is held at that moment, and a job that then loses the race for a lock ends refused, names the holder and has changed nothing.
       A scheduled job follows JR14. Which job state "refused" is stored as is not decided. (A test per case; one where the lock is taken between the
       request and the start of the job.)
+      *Narrowed by the owner 2026-11-29 (JR31): an install that stops at its second instance has already changed things, unlike the job here
+      that ends refused and has changed nothing.*
 12. **JR12. No gap** (B6). A core change for one kind of item ships only after every old command that changes that kind uses the same lock. (The
     change that ships the first core change of a kind names every old command that changes the kind, and for each a test shows that it and the core
     exclude each other; review that none is missing.)
@@ -453,8 +458,9 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     instance (Pelican), the core takes that instance's lock when the install first changes it and holds it to the end. When another job holds it
     at that moment, the install stops there. An updated recipe that declares both instances at the start comes later. Considered and not chosen:
     waiting for a core release and then the updated recipe.
-    - Such a stop can come after the install has changed its first instance. The comment names neither JR10 nor N3; where they say that a job
-      takes its item locks in sorted order, or when it begins, and that one which loses the race has changed nothing, this later take differs.
+    - Such a stop can come after the install has changed things. That this differs from N3, by which a job that loses the race ends refused and
+      has changed nothing, is part of the decision: the owner was asked with the words "If another job is using it then, the install stops
+      partway". The later take also does not follow the sorted order of JR10; the notes at JR10 and N3 say so.
     - The third point of JR24 is not changed by this: the Rust change takes over only after the updated recipes are released.
     (A free second instance is taken at its first change and stays held to the end; one that another job holds stops the install before that
     instance is changed, and the refusal names the job.)
