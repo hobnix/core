@@ -155,10 +155,10 @@ Each rule names how it is checked. A test named here is written by the change th
 13. **JR13. Who holds the shared lock** (B8). Whoever holds the shared lock, the shell functions included, writes the name of its job into a note
     beside the lock, which is how a refusal can tell you which shell job is in the way. (Test: a shell job holds the lock and the core's refusal
     names it.)
-14. **JR14. A lock that is held** (B8, B7). A person's change is refused at once (for the waits of JR25 see N7). A scheduled job that cannot get a lock behaves as
-    today: it skips quietly during a pool change; if something else holds the lock for 30 minutes, it fails and notifies. **Proposed (N6):** "as today" means that
-    each command keeps its own behaviour; the sentence before describes sync and scrub, and the cache mover run by its timer keeps ending quietly
-    at once whenever the lock is held (Context). (A test per case and per scheduled command.)
+14. **JR14. A lock that is held** (B8, B7). A person's change is refused at once (for the waits of JR25 see N7). A scheduled job that cannot get
+    a lock behaves as today: it skips quietly during a pool change; if something else holds the lock for 30 minutes, it fails and notifies.
+    **Proposed (N6):** "as today" means that each command keeps its own behaviour; the sentence before describes sync and scrub, and the cache mover
+    run by its timer keeps ending quietly at once whenever the lock is held (Context). (A test per case and per scheduled command.)
 15. **JR15. No queue** (B8). There is no general queue, so you start a refused change again yourself. (Review.)
 
 ### Passwords
