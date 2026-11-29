@@ -5,26 +5,32 @@
 
 Without PATH it reads the code of DIR (default: this repository) that runs on a server: scripts/ without scripts/dev,
 capabilities/**/*.nix, configuration.nix, and every file of scripts/dev that this code names as a path to run or look for (followed on
-through those files; a name that cannot be told, like "$here/dev/$x", is unreadable). With PATH (files or folders, relative to DIR or absolute) it reads those instead (other repositories, the self-test).
+through those files; a name that cannot be told, like "$here/dev/$x", is unreadable). With PATH (files or folders, relative to DIR or
+absolute) it reads those instead (other repositories, the self-test).
 The rule (owner, hobnix/core#1339): the lock covers the changes made from outside an instance. A command run inside an instance is no
 change, except a reboot or shutdown written out in Hobnix's own code.
 Output, one line per finding: <file>:<line> TAB <kind> TAB <what> TAB <locked|unlocked>. Only unlocked ones unless --all.
 Kinds: change (a change word), dynamic (the subcommand is not written out), socket (a changing request to the API), exec-stop (a written-out
-reboot or shutdown inside an instance), unreadable (it cannot be decided what the host does: a call or command or request of the host, a
-file of scripts/dev named in pieces, a file or a written-out snippet that could not be read to its end).
+reboot or shutdown inside an instance), unreadable ("cannot be read, rewrite it": a form the scanner does not follow that could run the
+program or hide a stop; also a file that could not be read to its end).
 What an instance is handed and cannot be read is no finding. With --all it is listed after them as <file>:<line> TAB outside-rule TAB
 <what> TAB -, and the last line counts it.
 This version only reports: the exit status is 0 whatever it finds (2: wrong call). There is no allow list and no ignore comment (ADR 0035):
 what counts as a change is the definition below.
 
 How it reads: a small shell reader splits the code into commands and words, so printed text ("incus restart x" in one quoted word) is data.
-Code inside `$(...)`, backticks, `bash|sh|su -c STRING`, `eval`, `trap`, a here document fed to a shell and a variable later run with
-`bash -c "$name"` is read as code. The program names are not listed here: a first pass over all files collects every variable that holds the
-incus program and every function that hands its own arguments on to it (after `local` and `shift` only, with `"$@"` or `"${@:N}"`; the shift
-and the `local x=$1` values are applied to each call). Written-out words handed into an instance are followed: the command, the text of
-`-c`, a here document or here string, a piped `echo`, `printf` or `cat <<`, the texts and arrays assigned to a variable, the default of
-`${x:-word}`, the arguments of an inside shell, and the arguments of any other function that passes its own on into an instance (there only
-the stop words and `-c` texts are looked at, since it is unknown which of them are the command).
+It does not follow unusual forms. It refuses them, so that the code is rewritten.
+Followed: `$(...)`, backticks, `bash|sh|su -c STRING` and a variable later run with `bash -c "$name"`. The program names are not listed
+here: a first pass collects every variable that holds the incus program and every function whose whole body hands "$@" on to it (or to such
+a function), with words before "$@". Inside an instance: the command, the text of `-c`, and a here document or here string.
+Refused when it mentions the program: `eval`, `trap` (also through variables that are their whole code) and a here document fed to a shell
+of the host. A function that hands its arguments on in another form (more than one command, `shift`, `local`, "${@:N}") is not followed:
+where they can be the subcommand it shows as `dynamic` at its definition.
+Python: refused are a command built with `+` or extended later, a program list handed to a shell and every `shell=True` or os.system call
+whose text is not a constant free of the program, and a URL of the API that is not a constant, f-string or % format.
+A stop inside an instance may also be written where the command is not: a variable, an array, a default, a pipe, or the arguments of a
+function that passes its own into an instance. None of this is followed. Wherever one of the words reboot, poweroff, halt, shutdown or kexec
+can reach such a place (the command's own words, what is assigned to the variables they name, the call of such a function), it is refused.
 
 What it cannot see: a program name built at run time or taken from a parameter, code built as text for a shell of the host (`... | bash`,
 `bash -c "$text"` whose text is computed), a script file an instance runs from its own disk, daemons that act through `systemctl`
@@ -57,6 +63,8 @@ STOP_INSIDE = {"reboot", "poweroff", "halt", "shutdown"}             # run insid
 WRAPPERS = {"env", "nohup", "sudo", "exec", "setsid", "command", "timeout"}      # they run the command that follows them
 LOCKERS = {"ilock", "ilock_all"}                                     # scripts/lib/ilock.sh: runs another command under the lock
 SHELLS = {"bash", "sh", "su", "runuser", "$BASH", "${BASH}"}
+STOP_WORD = re.compile(r"(?<![A-Za-z0-9_])(reboot|poweroff|halt|shutdown|kexec)(?![\w-])")   # also after "-" as in ${x:-halt}
+REFUSED = "cannot be read, rewrite it: "
 
 
 # ───────── the shell reader ─────────
@@ -77,7 +85,7 @@ class Cmd:
         self.extra = []          # the substitutions inside its here documents
         self.func = None         # the name, on the marker of a function definition
         self.synthetic = False   # holds a substitution of a here document: no command of its own
-        self.piped = False       # its input is a pipe: the command that writes into it
+        self.piped = False       # its input is a pipe
         self.stdin_file = False  # its input is redirected from something else than /dev/null
 
 
@@ -191,7 +199,7 @@ class Shell:
         if self.s.startswith("||", self.i):
             self.take(2)
         elif self.take() == "|":
-            level.pipe_next = level.cmds[-1] if level.cmds else True
+            level.pipe_next = True
             if self.peek() == "&":
                 self.take()
 
@@ -503,12 +511,6 @@ def lone(value):
     return (m.group(1) or m.group(2)) if m else None
 
 
-def plain(value):
-    """The name when the word is `$name` or `${name}` and nothing else: the only expansions whose text can be looked up."""
-    m = re.fullmatch(r"\$([A-Za-z_]\w*|\d)|\$\{([A-Za-z_]\w*|\d+)\}", value)
-    return (m.group(1) or m.group(2)) if m else None
-
-
 def command_readable(w):
     """The name of the command can be told from the word: it is written out, or it is `$dir/` before a written-out tail."""
     if w.opaque:
@@ -521,75 +523,29 @@ def many_words(w):
     return not w.literal and (w.value in ("$@", "$*") or re.fullmatch(r"\$\{(@|\*|\w+\[[@*]\])[^}]*\}", w.value) is not None)
 
 
-class Forward:
-    """A function whose body is `local ...; shift [n]; program [words] "$@"` (or `"${@:N}"`)."""
-
-    def __init__(self, target, prefix, shifted, params, command):
-        self.target = target     # the word of the program, or of the function it hands on to
-        self.prefix = prefix     # the words before "$@"
-        self.shifted = shifted   # arguments of the caller that "$@" no longer holds
-        self.params = params     # local name -> index of the caller's argument it holds
-        self.command = command
-
-    def expand(self, args):
-        """(the words after the program for a call with `args`, None) or (None, why it cannot be told)."""
-        taken = max([self.shifted] + [k + 1 for k in self.params.values()])
-        if any(many_words(w) for w in args[:taken]):
-            return None, "the call passes several words where the function takes one"
-        return [self.substitute(w, args) for w in self.prefix] + args[self.shifted:], None
-
-    def substitute(self, word, args):
-        value, literal = word.value, word.literal
-        for name, k in self.params.items():
-            pattern = r"\$(%s(?!\w)|\{%s\})" % (name, name)
-            if re.search(pattern, value):
-                given = args[k] if k < len(args) else Word(word.line)
-                value = re.sub(pattern, lambda _, g=given: g.value, value)
-                literal = given.literal
-        out = Word(word.line, value, literal)
-        out.opaque = word.opaque
-        return out
-
-
 def forwards(body, names):
-    """The Forward of a function body ([(words, command)]), else None."""
-    shifted, params = 0, {}
-    for words, _ in body[:-1]:
-        head = words[0].value
-        if head == "local":
-            for w in words[1:]:
-                m = ASSIGN.match(w.value)
-                position = re.fullmatch(r"\$\{?([1-9])\}?", m.group(2)) if m else None
-                if position:
-                    params[m.group(1)] = shifted + int(position.group(1)) - 1
-        elif head == "shift" and len(words) == 1:
-            shifted += 1
-        elif head == "shift" and len(words) == 2 and words[1].value.isdigit():
-            shifted += int(words[1].value)
-        else:
-            return None
-    if not body:
+    """(program word, the words before "$@", the command) of a function whose whole body is `program [words] "$@"`, else None. The
+    program word may name such a function itself."""
+    if len(body) != 1 or body[0][0][-1].value != "$@":
         return None
-    words, command = body[-1]
-    rest = re.fullmatch(r"\$@|\$\{@:([1-9]\d*)\}", words[-1].value)
-    if rest is None:
-        return None
-    if rest.group(1):
-        shifted += int(rest.group(1)) - 1
+    words, command = body[0]
     for k, w in enumerate(words[:-1]):
         if names.is_program(w) or w.value in names.functions:
-            return Forward(w, words[k + 1:-1], shifted, params, command)
+            return w, words[k + 1:-1], command
     return None
+
+
+POSITIONAL = r"\$\{?[@*1-9]"
 
 
 class Names:
     def __init__(self):
         self.variables = set()   # variables whose value is the incus program
-        self.functions = {}      # name -> Forward
+        self.functions = {}      # name -> (program word, the words before "$@")
         self.scripts = set()     # variables a shell of the host later runs with -c "$name"
         self.values = {}         # name -> {file -> [text assigned]}
         self.arrays = {}         # (file, name) -> [the words of each name=( ... ) or name+=( ... )]
-        self.passers = set()     # other functions that pass their own arguments on into an instance
+        self.passers = set()     # other functions that hand something of their arguments into an instance
 
     def is_program(self, w):
         v = w.value
@@ -603,40 +559,31 @@ class Names:
         name = m.group(1) or m.group(2)
         return name in self.variables if name else m.group(4) + "[]" in self.variables
 
-    def runs_exec(self, w):
-        """The function hands on to `exec`: whatever its caller passes, the host runs no other subcommand."""
-        seen = set()
-        while w.value in self.functions and not self.is_program(w) and w.value not in seen:
-            seen.add(w.value)
-            forward = self.functions[w.value]
-            if forward.prefix and forward.prefix[0].value == "exec":
-                return True
-            w = forward.target
-        return False
-
     def call(self, w, args):
-        """When `w` names the program or a function that hands on to it: (the words after the program, why they cannot be told)."""
+        """The words after the program when `w` names it or a function that hands on to it, else None."""
         if self.is_program(w):
-            return args, None
+            return args
         if not (w.literal and w.value in self.functions):
             return None
         seen = set()
         while w.value in self.functions and not self.is_program(w) and w.value not in seen:
             seen.add(w.value)
-            forward = self.functions[w.value]
-            args, why = forward.expand(args)
-            if why:
-                return None, why
-            w = forward.target
-        return args, None
+            w, prefix = self.functions[w.value]
+            args = prefix + args
+        return args
 
     def host_words(self, words):
         """The words that belong to this host: all up to the `exec` of the program."""
         for k, w in enumerate(words):
-            called = self.call(w, words[k + 1:])
-            if called and called[0] and operands(called[0]) and operands(called[0])[0].value == "exec":
+            if self.executed(w, words[k + 1:]) is not None:
                 return words[:k + 1]
         return words
+
+    def executed(self, w, args):
+        """The command run inside an instance when `w` and `args` are an `exec` of the program, else None."""
+        called = self.call(w, args)
+        rest = operands(called) if called else []
+        return inside_command(rest[1:]) if rest and rest[0].value == "exec" else None
 
     def assigned(self, name, path):
         """The texts assigned to `name` in this file, else in any file."""
@@ -665,22 +612,18 @@ class Names:
                 for name, body in function_bodies(cmds):
                     forward = forwards(body, self)
                     if forward is not None:
-                        self.functions[name] = forward
-                    elif any(self.passes_inside([w for w in words]) for words, _ in body):
+                        self.functions[name] = forward[:2]
+                    elif self.passes_inside(body):
                         self.passers.add(name)
 
-    def passes_inside(self, words):
-        """The command hands "$@" (whole or sliced) into an instance, itself or through a function that does."""
-        for k, w in enumerate(words):
-            own = [x for x in words[k + 1:] if not x.literal and re.match(r"\$\{?[@*]", x.value)]
-            if not own:
-                return False
-            if w.value in self.passers:
-                return True
-            called = self.call(w, words[k + 1:])
-            if called and called[0] is not None:
-                rest = operands(called[0])
-                if rest and rest[0].value == "exec" and any(x in own for x in rest[1:]):
+    def passes_inside(self, body):
+        """A command of the function hands an argument of the function, or a local that holds one, into an instance."""
+        own = [m.group(1) for words, _ in body for w in words for m in [ASSIGN.match(w.value)] if m and re.search(POSITIONAL, m.group(2))]
+        taken = re.compile("|".join([POSITIONAL] + [r"\$\{?%s(?!\w)" % name for name in own]))
+        for words, _ in body:
+            for k, w in enumerate(words):
+                handed = words[k + 1:] if w.value in self.passers else self.executed(w, words[k + 1:])
+                if handed and any(not x.literal and taken.search(x.value) for x in handed):
                     return True
         return False
 
@@ -739,8 +682,8 @@ def operands(words, with_value=frozenset(VALUE_OPTIONS)):
 def classify(args):
     """(kind, text) for the words after the program, or None when they change nothing. `exec` is judged by inside the instance."""
     rest = operands(args)
-    if not rest:
-        return None
+    if not rest:                                 # an option may have taken "$@" as its value: the subcommand is in it
+        return next((("dynamic", w.value) for w in args if many_words(w)), None)
     if not rest[0].literal:
         return "dynamic", rest[0].value
     verb = rest[0].value
@@ -754,6 +697,8 @@ def classify(args):
 
 
 def classify_query(rest):
+    if any(many_words(w) for w in rest[1:]):
+        return "dynamic", "query " + next(w.value for w in rest[1:] if many_words(w))    # it may hold -X and the method
     for k, w in enumerate(rest[1:], 1):
         m = re.fullmatch(r"(?:-X|--request)(?:=?(.+))?", w.value)
         if m:
@@ -827,28 +772,12 @@ def stops(words):
 
 
 # ───────── scanning ─────────
-class Snippet:
-    """Shell code that runs inside an instance: what it assigns itself, and the arguments it is given."""
-
-    def __init__(self, cmds, args, outer):
-        self.args = list(args) or (outer.args if outer else [])
-        self.outer = outer
-        self.own = {}
-        for c in walk(cmds):
-            for w in c.words:
-                m = ASSIGN.match(w.value)
-                if m:
-                    self.own.setdefault(m.group(1), []).append(m.group(2))
-
-    def assigned(self, name):
-        return self.own.get(name) or (self.outer.assigned(name) if self.outer else None)
-
-
 class Scan:
     def __init__(self, names):
         self.names = names
         self.found = {}          # (file, line, kind, what) -> locked
         self.outside = set()     # (file, line, what): handed into an instance and not read; no finding
+        self.writers = []        # the words of the pipeline that the current command of the host ends
         self.path = ""
 
     def add(self, line, kind, what, locked=False):
@@ -861,11 +790,41 @@ class Scan:
         for _, body in function_bodies(cmds):
             forward = forwards(body, self.names)
             if forward is not None:
-                forwarding.add(id(forward.command))
+                forwarding.add(id(forward[2]))
         self.run(cmds, locked, forwarding)
 
+    def refuse(self, line, why, locked=False):
+        self.add(line, "unreadable", REFUSED + why, locked)
+
+    def mentions(self, text):
+        """The text may run the program: it names it, a variable that holds it or a function that hands on to it."""
+        names = {v.rstrip("[]") for v in self.names.variables} | set(self.names.functions)
+        return "incus" in text.lower() or any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n), text) for n in names)
+
+    def behind(self, texts):
+        """The texts, and everything assigned to the variables and arrays they name, and so on."""
+        queue, seen = list(texts), set()
+        while queue:
+            text = queue.pop()
+            yield text
+            for name in re.findall(r"\$\{?[!#]?([A-Za-z_]\w*)", text):
+                if name not in seen:
+                    seen.add(name)
+                    queue += [t for t in self.names.assigned(name, self.path) if t]
+                    queue += [w.value for words in self.names.arrays.get((self.path, name), []) for w in words]
+
+    def as_code(self, text):
+        """The text; when it is nothing but variables, what they hold is the code."""
+        return self.behind([text]) if re.fullmatch(r"(\s*\$(\w+|\{[^}]*\}))+\s*", text) else [text]
+
+    def stop_behind(self, texts):
+        return any(STOP_WORD.search(re.sub(r"\\[nrt]", " ", t)) for t in self.behind(texts))   # printf "true\nhalt\n"
+
     def run(self, cmds, locked, forwarding):
+        pipeline = []            # the words and here documents of the pipeline up to this command
         for c in cmds:
+            pipeline = (pipeline if c.piped else []) + [w.value for w in c.words] + [body for body, _ in c.heredocs]
+            self.writers = pipeline
             self.command(c, locked, id(c) in forwarding)
             for w in c.words:
                 for sub in w.subs:                           # a substitution runs before the command: no lock from it
@@ -886,22 +845,16 @@ class Scan:
         shell = next((k for k, w in enumerate(words[:host_end]) if os.path.basename(w.value) in SHELLS), None)
         if shell is not None and host_end == len(words) and dash_c(words, shell) is None:
             for body, line in c.heredocs:
-                self.text(body, line, held)
+                if self.mentions(body):
+                    self.refuse(line, "a here document for a shell of the host mentions the program", held)
 
     def program_word(self, c, k, held):
         """Judges words[k] when it calls the program; True when it is an `exec`."""
         word = c.words[k]
-        if word.literal and word.value in self.names.passers:
-            self.handed_on(c.words[k + 1:], word.line, held)
-        called = self.names.call(word, c.words[k + 1:])
-        if called is None:
-            return False
-        args, why = called
-        if why:
-            if self.names.runs_exec(word):
-                self.cannot_read(word.line, why)
-            else:
-                self.add(word.line, "unreadable", why, held)
+        if word.literal and word.value in self.names.passers and self.stop_behind(w.value for w in c.words[k + 1:]):
+            self.refuse(word.line, "a stop word reaches %s, which hands its arguments into an instance" % word.value, held)
+        args = self.names.call(word, c.words[k + 1:])
+        if args is None:
             return False
         if not args and any(x.value == "xargs" for x in c.words[:k]):
             self.add(word.line, "dynamic", "xargs: the subcommand comes from its input", held)
@@ -910,34 +863,22 @@ class Scan:
             self.add(word.line, *hit, held)
         rest = operands(args)
         if rest and rest[0].value == "exec":
-            self.inside(inside_command(rest[1:]), word.line, c, held)
+            host = [w.value for w in c.words] + [body for body, _ in c.heredocs]
+            self.inside(inside_command(rest[1:]), word.line, c, held, host)
             return True
         return False
-
-    def handed_on(self, args, line, held):
-        """The arguments of a function that passes them into an instance in a way that is not followed: its written-out stops."""
-        for k, w in enumerate(args):
-            name = os.path.basename(w.value)
-            if w.literal and (name in STOP_INSIDE or name == "systemctl") and stops(args[k:]):
-                self.add(line, "exec-stop", stops(args[k:]), held)
-                if name == "systemctl":
-                    break                                    # its verb is not reported a second time
-            elif name in SHELLS and dash_c(args, k) is not None:
-                self.inside_text(dash_c(args, k).value, line, held, frozenset())
 
     def host_code(self, words, k, held):
         """Text that words[k] makes a shell of the host run."""
         v = words[k].value
-        code = []
         if v in SHELLS:
-            arg = dash_c(words, k)
-            code = [arg] if arg is not None else []
-        elif k == 0 and v == "eval":
-            code = words[1:]
-        elif k == 0 and v == "trap" and len(words) > 1:
-            code = [words[1]]
-        for arg in code:
-            self.text(arg.value, arg.line, held)
+            code = dash_c(words, k)
+            if code is not None:
+                self.text(code.value, code.line, held)
+        elif k == 0 and v in ("eval", "trap"):
+            code = words[1:] if v == "eval" else words[1:2]
+            if any(self.mentions(t) for w in code for t in self.as_code(w.value)):
+                self.refuse(words[0].line, v + " may run the program", held)
         m = ASSIGN.match(v)
         if m and m.group(1) in self.names.scripts and words[k].array is None:
             self.text(m.group(2), words[k].line, False)
@@ -946,17 +887,17 @@ class Scan:
         try:
             self.commands(parse(text, line), locked)
         except Unreadable as e:
-            self.add(line, "unreadable", str(e))
+            self.refuse(line, str(e))
 
     # ── what the host hands into an instance ──
-    def inside(self, words, line, cmd, locked, seen=frozenset(), code=None):
-        """A command run inside an instance. `cmd` is the host's command (or the one inside the snippet) that feeds its input;
-        `code` is the Snippet it stands in, when it is part of shell code."""
+    def inside(self, words, line, cmd, locked, host):
+        """A command run inside an instance. `cmd` is the command (of the host, or of the code inside) that feeds its input;
+        `host` holds every text the host wrote for this `exec`."""
         words = unwrapped(words)
         if not words:
             return
         if not command_readable(words[0]):
-            self.spliced(words, line, cmd, locked, seen, code)
+            self.not_followed(line, "a command inside an instance: " + words[0].value, locked, host)
             return
         what = stops(words)
         if what:
@@ -964,102 +905,44 @@ class Scan:
             return
         name = os.path.basename(words[0].value)
         if name in SHELLS:
-            self.inside_shell(words, line, cmd, locked, seen)
+            self.inside_shell(words, line, cmd, locked, host)
         elif name == "systemctl":
             verb = operands(words[1:])
             if verb and not verb[0].literal:
-                self.cannot_read(line, "a systemctl verb inside an instance: " + verb[0].value)
+                self.not_followed(line, "a systemctl verb inside an instance: " + verb[0].value, locked, host)
 
-    def cannot_read(self, line, what):
-        self.outside.add((self.path, line, what))
+    def not_followed(self, line, what, locked, host):
+        """What an instance is handed and is not read: no change, but refused where a stop word could be behind it."""
+        if self.stop_behind(host):
+            self.refuse(line, "a stop word may reach an instance through " + what, locked)
+        else:
+            self.outside.add((self.path, line, what))
 
-    def inside_shell(self, words, line, cmd, locked, seen):
+    def inside_shell(self, words, line, cmd, locked, host):
         code = dash_c(words, 0)
         if code is not None:
             if code.opaque:
-                self.cannot_read(line, "the code of a shell inside an instance: " + code.value)
+                self.not_followed(line, "the code of a shell inside an instance: " + code.value, locked, host)
             else:
-                at = next(k for k, w in enumerate(words) if w is code)
-                self.inside_text(code.value, line, locked, seen, args=words[at + 1:])
+                self.inside_text(code.value, line, locked, host)
         elif cmd is not None and cmd.heredocs:
             for body, at in cmd.heredocs:
-                self.inside_text(body, at, locked, seen)
+                self.inside_text(body, at, locked, host)
         elif cmd is not None and (cmd.piped or cmd.stdin_file):
             script = [w for w in words[1:] if not w.value.startswith("-")]
             if os.path.basename(words[0].value) in ("su", "runuser") or not script or "-s" in [w.value for w in words]:
-                self.piped_code(cmd.piped, line, locked, seen)
+                self.not_followed(line, "a shell inside an instance takes its code from a pipe or a file", locked, host + self.writers)
 
-    def piped_code(self, source, line, locked, seen):
-        """A shell inside an instance that reads a pipe: a written-out `echo`, `printf` or `cat <<` is read."""
-        if isinstance(source, Cmd) and source.words:
-            head, args = source.words[0].value, source.words[1:]
-            if head == "cat" and source.heredocs:
-                for body, at in source.heredocs:
-                    self.inside_text(body, at, locked, seen)
-                return
-            if head in ("echo", "printf"):
-                for w in args:
-                    self.inside_text(w.value.replace("\\n", "\n"), line, locked, seen, one_line=True)
-                if all(w.literal for w in args):
-                    return
-        self.cannot_read(line, "a shell inside an instance takes its code from a pipe or a file")
-
-    def inside_text(self, text, line, locked, seen, args=(), outer=None, tail=(), one_line=False):
-        """Shell code run inside an instance. `args` are its $0, $1, ...; `tail` follows its last command."""
+    def inside_text(self, text, line, locked, host):
+        """Shell code run inside an instance."""
         try:
             cmds = parse(text, line)
         except Unreadable as e:                              # written out, and a stop could hide in it: a finding
-            self.add(line, "unreadable", "the code of a shell inside an instance: %s" % e, locked)
+            self.refuse(line, "the code of a shell inside an instance: %s" % e, locked)
             return
-        code = Snippet(cmds, args, outer)
         for c in walk(cmds):
-            rest = list(tail) if cmds and c is cmds[-1] else []
-            words = c.words + rest
-            if words and not c.synthetic:
-                self.inside(words, words[0].line if c.words and not one_line else line, c, locked, seen, code)
-
-    def spliced(self, words, line, cmd, locked, seen, code):
-        """A command inside an instance whose name is not written out: what is written out for it is followed."""
-        head, rest = words[0], words[1:]
-        name = None if head.opaque else plain(head.value)
-        if name is None:
-            self.written_parts(head, rest, line, cmd, locked, seen, code)
-            return
-        if name in seen:
-            return
-        if name.isdigit():
-            given = code.args[int(name)] if code and int(name) < len(code.args) else None
-            if given is not None and given.literal:
-                texts, name = [given.value], "argument " + name
-            elif given is not None and plain(given.value) and not plain(given.value).isdigit():
-                name = plain(given.value)
-                texts = self.names.assigned(name, self.path)
-            else:
-                texts = []
-        else:
-            texts = (code.assigned(name) if code else None) or self.names.assigned(name, self.path)
-        if not texts or any(t is None or t.startswith("$(") for t in texts):
-            self.cannot_read(line, "a command inside an instance from $" + name)
-        for text in texts:
-            if text is None or text.startswith("$("):
-                continue
-            if text.strip():
-                self.inside_text(text, line, locked, seen | {name}, outer=code, tail=rest)
-            else:
-                self.inside(rest, line, cmd, locked, seen, code)
-
-    def written_parts(self, head, rest, line, cmd, locked, seen, code):
-        """Another expansion in the place of the command: an array of this file, or the default of `${x:-word}`."""
-        array = re.fullmatch(r"\$\{(\w+)\[[@*]\](?::(\d+))?\}", head.value)
-        lists = self.names.arrays.get((self.path, array.group(1)), []) if array else []
-        if lists and head.value not in seen:
-            for elements in lists:
-                self.inside(elements[int(array.group(2) or 0):] + rest, line, cmd, locked, seen | {head.value}, code)
-            return
-        default = re.fullmatch(r"\$\{\w+:?[-=](.+)\}", head.value, re.S)
-        if default:
-            self.inside_text(default.group(1), line, locked, seen, outer=code, tail=rest)
-        self.cannot_read(line, "a command inside an instance: " + head.value)
+            if c.words and not c.synthetic:
+                self.inside(c.words, c.words[0].line, c, locked, host)
 
     # ── Nix ──
     def nix(self, source):
@@ -1114,11 +997,6 @@ class Python:
         w.opaque = True
         return w
 
-    def words(self, node):
-        if isinstance(node, (ast.List, ast.Tuple)):
-            return [self.word(e) for e in node.elts]
-        return [self.word(node)]
-
     def program(self, node):
         """The words after the program that an expression starts with, or None when it does not start with the program."""
         if isinstance(node, ast.Constant):
@@ -1131,9 +1009,6 @@ class Python:
         if isinstance(node, (ast.List, ast.Tuple)):
             head = self.program(node.elts[0]) if node.elts else None
             return None if head is None else head + [self.word(e) for e in node.elts[1:]]
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-            left = self.program(node.left)
-            return None if left is None else left + self.words(node.right)
         if isinstance(node, ast.Call):
             if called_name(node) in self.functions or "HS_INCUS" in ast.dump(node):
                 return []
@@ -1178,18 +1053,17 @@ class Python:
             self.scan.add(line, *hit)
         rest = operands(args)
         if rest and rest[0].value == "exec":
-            self.scan.inside(inside_command(rest[1:]), line, None, False)
+            self.scan.inside(inside_command(rest[1:]), line, None, False, [w.value for w in args])
 
     def check(self):
         formatted = {id(n.right) for n in ast.walk(self.tree) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mod)}
         for node in ast.walk(self.tree):
             if isinstance(node, (ast.List, ast.Tuple)) and id(node) not in formatted:      # the values of "..." % (a, b) are no command
                 self.check_list(node)
-            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-                if not isinstance(node.left, (ast.List, ast.Tuple)) and self.program(node.left) is not None:
-                    self.command(self.program(node), node.lineno)
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and self.program(node.left) is not None:
+                self.scan.refuse(node.lineno, "a command is built with +")
             elif isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add):
-                self.extension(node.target, self.words(node.value), node.lineno)
+                self.extension(node.target, node.lineno)
             elif isinstance(node, ast.Call):
                 self.check_call(node)
 
@@ -1200,26 +1074,31 @@ class Python:
             return
         values = [self.word(e) for e in node.elts]
         for k, w in enumerate(values):
-            if os.path.basename(w.value) in SHELLS:
-                code = dash_c(values, k)
-                if code is not None and not code.opaque:
-                    self.scan.text(code.value, code.line, False)
+            code = dash_c(values, k) if os.path.basename(w.value) in SHELLS else None
+            if code is not None and not code.opaque and self.scan.mentions(code.value):
+                self.scan.refuse(code.line, "code for a shell mentions the program")
 
-    def extension(self, target, added, line):
-        """`cmd += [...]`, `cmd.extend(...)`, `cmd.append(...)` on a list that starts with the program."""
-        base = self.variables.get(target_name(target))
-        if base is not None and added:
-            self.command(base + added, line)
+    def extension(self, target, line):
+        """`cmd += ...`, `cmd.extend(...)`, `cmd.append(...)` on a list that starts with the program."""
+        if self.variables.get(target_name(target)) is not None:
+            self.scan.refuse(line, "a command is extended after it is built: " + target_name(target))
 
     def check_call(self, node):
         name = called_name(node)
-        if name in ("append", "extend") and isinstance(node.func, ast.Attribute) and node.args:
-            added = self.words(node.args[0]) if name == "extend" else [self.word(node.args[0])]
-            self.extension(node.func.value, added, node.lineno)
+        if name in ("append", "extend") and isinstance(node.func, ast.Attribute):
+            self.extension(node.func.value, node.lineno)
         shell = any(k.arg == "shell" and getattr(k.value, "value", False) is True for k in node.keywords)
         if shell or name in SHELL_CALLS:
             self.shell_call(node)
         self.request(node)
+
+    def shell_call(self, node):
+        command = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in ("args", "cmd", "command")), None)
+        if command is None:
+            return
+        constant = isinstance(command, ast.Constant) and isinstance(command.value, str)
+        if not constant or self.scan.mentions(command.value):
+            self.scan.refuse(node.lineno, "a command for a shell: " + ast.unparse(command))
 
     def render(self, node):
         """The text of an expression, with $... where a part is not known; None when nothing of its shape is known."""
@@ -1233,26 +1112,10 @@ class Python:
             return self.strings.get(node.id)
         if isinstance(node, ast.JoinedStr):
             return "".join(self.render(p.value) or "$value" if isinstance(p, ast.FormattedValue) else p.value for p in node.values)
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-            left, right = self.render(node.left), self.render(node.right)
-            return None if left is None and right is None else (left or "$value") + (right or "$value")
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
             left = self.render(node.left)
             return None if left is None else re.sub(r"%[sdr]", "$value", left)
-        if isinstance(node, ast.Call) and called_name(node) == "format" and isinstance(node.func, ast.Attribute):
-            left = self.render(node.func.value)
-            return None if left is None else re.sub(r"\{[^}]*\}", "$value", left)
         return None
-
-    def shell_call(self, node):
-        command = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in ("args", "cmd", "command")), None)
-        if command is None:
-            return
-        text = self.render(command)
-        if text is None:
-            self.scan.add(node.lineno, "unreadable", "a command for a shell: " + ast.unparse(command))
-        else:
-            self.scan.text(text, node.lineno, False)
 
     def request(self, node):
         """A call with an HTTP method and a URL of the API: PUT, PATCH, DELETE on an instance; POST that makes, moves, snapshots or
@@ -1277,14 +1140,15 @@ class Python:
         text = self.render(url)
         if text is None or "/1.0" not in text:
             unknown = text is None or text.startswith("$value")
-            if unknown and self.talks_to_incus:
-                self.scan.add(line, "unreadable", "a request to the API: %s %s" % (verb or "?", ast.unparse(url)))
+            written = any(isinstance(n, ast.Constant) and "/1.0" in str(n.value) for n in ast.walk(url))
+            if unknown and (self.talks_to_incus or (text is None and written)):
+                self.scan.refuse(line, "a request to the API: %s %s" % (verb or "?", ast.unparse(url)))
             return
         parts = text[text.index("/1.0"):].split("?")[0].strip("/").split("/")
         if parts[:2] != ["1.0", "instances"]:
             return
         if verb is None:
-            self.scan.add(line, "unreadable", "a request to the API with a method that is not written out: " + text)
+            self.scan.refuse(line, "a request to the API with a method that is not written out: " + text)
         elif verb.upper() != "POST" or len(parts) <= 3 or parts[3] in ("snapshots", "rebuild"):
             self.scan.add(line, "socket", verb.upper() + " " + text.replace("$value", "%s"))
 
@@ -1479,7 +1343,7 @@ def scan(root, paths):
     for s in sources:
         result.path = s.rel
         if s.error is not None:
-            result.add(s.error[0], "unreadable", "the file: " + s.error[1])
+            result.refuse(s.error[0], "the file: " + s.error[1])
         elif s.kind == "sh":
             result.commands(s.tree)
         elif s.kind == "py":
@@ -1487,7 +1351,7 @@ def scan(root, paths):
         else:
             result.nix(s.text)
     for result.path, line, text in unnamed:
-        result.add(line, "unreadable", "a file of scripts/dev named in pieces: " + text)
+        result.refuse(line, "a file of scripts/dev named in pieces: " + text)
     return result.found, sorted(result.outside), names, sources
 
 

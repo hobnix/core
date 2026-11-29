@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/dev/instance_lock_scan.py (#1339): one fixture per way the code names the incus program or hides a change. No root, no Incus.
+# scripts/dev/instance_lock_scan.py (#1339): one fixture per way the code names the incus program or hides a change, followed or refused.
+# No root, no Incus.
 # shellcheck disable=SC2016  # the fixtures are shell text and must stay unexpanded
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -22,6 +23,11 @@ sh_is() { check_eq "$1" "$3" "$(found scripts/x.sh "$2")"; }          # sh_is <w
 sh_none() { sh_is "$1" "$2" ""; }
 py_is() { check_eq "$1" "$3" "$(found scripts/x.py "$2")"; }
 nix_is() { check_eq "$1" "$3" "$(found capabilities/c/module.nix "$2")"; }
+no() { printf '%s unreadable cannot be read, rewrite it: %s unlocked' "$1" "$2"; }        # no <line> <why>: a refused form
+reaches() { no "$1" "a stop word reaches $2, which hands its arguments into an instance"; }  # reaches <line> <function>
+through() { no "$1" "a stop word may reach an instance through $2"; }
+unread() { printf '%s outside-rule a command inside an instance: %s -' "$1" "$2"; }
+PIPE='a shell inside an instance takes its code from a pipe or a file'
 
 echo "-- the ways to name the program"
 sh_is "the plain word" 'incus start "$ct"' "1 change start unlocked"
@@ -58,25 +64,29 @@ sam delete x'
 sh_is "a wrapper with a change of its own" 'gone() { incus delete -f "$@"; }
 gone a' "2 change delete unlocked"
 
-echo "-- a function that shifts before \"\$@\": the shift is applied to each call"
+echo "-- a function that hands on in another form is not followed: its definition or its calls are refused"
 sh_is "shift, then config" 'f(){ local n=$1; shift; incus config "$@"; }
-f a device add x d disk
-f a get x k' "2 change config device add unlocked"
+f a device add x d disk' '1 dynamic config $@ unlocked'
 sh_is "shift, then snapshot" 'f(){ shift; incus snapshot "$@"; }
-f a create x s
-f a list x' "2 change snapshot create unlocked"
-sh_is "shift 2, then the subcommand comes from the call" 'f() { shift 2; "${HS_INCUS:-incus}" "$@"; }
-f a b stop c
-f a b list' "2 change stop unlocked"
-sh_is "shift, then exec" 'f(){ local c=$1; shift; incus exec "$c" -- "$@"; }
+f a create x s' '1 dynamic snapshot $@ unlocked'
+sh_is "shift 2, then the whole call" 'f() { shift 2; "${HS_INCUS:-incus}" "$@"; }
+f a b stop c' '1 dynamic $@ unlocked'
+sh_is "shift, then query: the method may be in the arguments" 'f(){ shift; incus query "$@"; }
+f a -X DELETE /1.0/instances/a' '1 dynamic query $@ unlocked'
+sh_is "an option that would take the arguments as its value" 'f(){ shift; incus --project "$@"; }' '1 dynamic $@ unlocked'
+sh_is "a sliced hand-on to the program"'f(){ incus "${@:2}"; }' '1 dynamic ${@:2} unlocked'
+sh_is "shift, then exec: a stop at a call" 'f(){ local c=$1; shift; incus exec "$c" -- "$@"; }
 f a reboot
-f a true' "2 exec-stop reboot unlocked"
-sh_is "a call that passes several words where one is taken" 'f(){ shift; incus config "$@"; }
-f "$@"' "2 unreadable the call passes several words where the function takes one unlocked"
-sh_is "a shift that is not a number: nothing is assumed" 'f() { shift "$k"; incus snapshot "$@"; }' '1 dynamic snapshot $@ unlocked'
-sh_is "a body with more than local and shift hands on what cannot be told" 'f() { note x; incus exec "$c" -- "$@"; }
-f reboot' '2 exec-stop reboot unlocked
-1 outside-rule a command inside an instance: $@ -'
+f a true' "$(reaches 2 f)
+$(unread 1 '$@')"
+sh_is "a body with more than the hand-on" 'f() { note x; incus exec "$c" -- "$@"; }
+f reboot' "$(reaches 2 f)
+$(unread 1 '$@')"
+sh_is "a function that hands on to a forwarding function is followed" 'inc() { incus "$@"; }
+dx() { inc exec "$CT" -- "$@"; }
+dx reboot
+inc stop a' "3 exec-stop reboot unlocked
+4 change stop unlocked"
 
 sh_is "an array that holds the program" 'c=("${HS_INCUS:-incus}")
 "${c[@]}" start a' "2 change start unlocked"
@@ -97,9 +107,23 @@ sh_is "bash -c with two changes" 'spin "x" bash -c '\''incus config device add "
 sh_is "timeout, bash -lc and sh -c" 'timeout 5 bash -lc "incus start $a"
 sh -c "incus stop b"' "1 change start unlocked
 2 change stop unlocked"
-sh_is "eval and trap" 'eval "incus start a"
-trap '\''incus delete -f "$vm"'\'' EXIT' "1 change start unlocked
-2 change delete unlocked"
+sh_is "eval and trap that mention the program are refused, also through a function or a variable that is the whole code" \
+  'inc() { incus "$@"; }
+eval "incus start a"
+trap '\''incus delete -f "$vm"'\'' EXIT
+trap '\''inc stop a'\'' EXIT
+later="incus restart a"
+eval "$later"
+trap "$later" EXIT' "$(no 2 'eval may run the program')
+$(no 3 'trap may run the program')
+$(no 4 'trap may run the program')
+$(no 6 'eval may run the program')
+$(no 7 'trap may run the program')"
+sh_none "eval and trap that cannot run it" 'tmp=$(incus list)
+trap '\''rm -f "$tmp"'\'' EXIT
+trap cleanup INT
+body="echo hi"
+eval "$body"'
 sh_is "code kept in a variable for bash -c" 'later='\''incus restart "$1"'\''
 spin x bash -c "$later" _ a' "1 change restart unlocked"
 sh_is "continuation lines (reported at the line of the program)" '"${HS_INCUS:-incus}" \
@@ -111,14 +135,18 @@ echo "${z:-$(incus move a b)}"' "1 change create unlocked
 2 change rename unlocked
 3 change move unlocked"
 sh_is "a case inside a substitution does not end it" 'x=$(case $y in a) echo 1;; *) incus start a;; esac)' "1 change start unlocked"
-sh_is "a here document for a shell of the host, and a substitution in one for cat" 'bash <<EOF
+sh_is "a here document for a shell of the host is refused; a substitution in one for cat is read" 'bash <<EOF
 incus start a
 EOF
 cat <<EOF
 $(incus stop b)
 incus restart text
-EOF' "2 change start unlocked
+EOF' "$(no 2 'a here document for a shell of the host mentions the program')
 5 change stop unlocked"
+sh_none "a here document for a shell of the host without the program" 'bash <<EOF
+echo hi
+EOF'
+sh_is "a method that may stand in an array" 'incus query "${args[@]}"' '1 dynamic query ${args[@]} unlocked'
 sh_is "global options" 'incus --project p -q start a' "1 change start unlocked"
 
 echo "-- printed text and reads are no change"
@@ -183,7 +211,7 @@ sh_is "an exec that stops the instance" 'incus exec a -- reboot
 incus exec a -- sh -c "sleep 1; systemctl poweroff"' "1 exec-stop reboot unlocked
 2 exec-stop systemctl poweroff unlocked"
 
-echo "-- the snippets of a helper like in_ct are read where it is called"
+echo "-- a helper like in_ct is not followed: a stop word that reaches its call is refused"
 helper='in_ct() {
   local title=$1 snippet=$2
   shift 2
@@ -192,21 +220,22 @@ helper='in_ct() {
 sh_is "a written-out snippet" "$helper"'
 in_ct "t" "reboot"
 in_ct "t" '\''apt-get update && systemctl reboot'\'' x
-in_ct "t" '\''systemctl restart nginx'\''' "6 exec-stop reboot unlocked
-7 exec-stop systemctl reboot unlocked"
+in_ct "t" '\''systemctl restart nginx'\''' "$(reaches 6 in_ct)
+$(reaches 7 in_ct)
+$(unread 4 '$snippet')"
 sh_is "a snippet kept in a variable" "$helper"'
 good='\''docker compose up -d'\''
 bad='\''sleep 1; poweroff'\''
 in_ct "t" "$good"
-in_ct "t" "$bad"' "9 exec-stop poweroff unlocked"
-sh_is "a snippet that cannot be read" "$helper"'
+in_ct "t" "$bad"' "$(reaches 9 in_ct)
+$(unread 4 '$snippet')"
+sh_is "a snippet that cannot be read and holds no stop word" "$helper"'
 made=$(build_it)
-in_ct "t" "$made"
-in_ct "t" "$unknown"
-read -r typed
-in_ct "t" "$typed"' '7 outside-rule a command inside an instance from $made -
-8 outside-rule a command inside an instance from $unknown -
-10 outside-rule a command inside an instance from $typed -'
+in_ct "t" "$made"' "$(unread 4 '$snippet')"
+sh_is "a function that calls such a helper with its own argument" "$helper"'
+step() { in_ct "t" "$1"; }
+step halt' "$(reaches 7 step)
+$(unread 4 '$snippet')"
 
 echo "-- code fed to a shell inside an instance"
 sh_is "a here document and a here string" 'incus exec c -- sh <<EOF
@@ -217,14 +246,13 @@ true
 systemctl poweroff
 EOF
 incus exec c -- sh <<<"halt"
-f() { incus exec "$1" -- "$@"; }
 in_c() { incus exec box -- "$@"; }
 in_c bash <<EOF
 shutdown now
 EOF' "2 exec-stop reboot unlocked
 6 exec-stop systemctl poweroff unlocked
 8 exec-stop halt unlocked
-12 exec-stop shutdown unlocked"
+11 exec-stop shutdown unlocked"
 sh_is "a pipe or a file of the host cannot be read" 'make_it | incus exec c -- bash
 incus exec c -- sh < "$script"
 a |
@@ -241,20 +269,11 @@ incus exec c reboot' "1 exec-stop reboot unlocked
 2 exec-stop reboot unlocked"
 
 echo "-- inside an instance, a command that is not written out is listed outside the rule, never dropped"
-unread() { printf '%s outside-rule a command inside an instance: %s -' "$1" "$2"; }
-for form in '${@:2}' '${cmd[@]:1}' '${cmd[@]}' '${cmd[0]}' '${!name}' '${x:-run}' '${x^^}' '$x-more' '$(make_it)' '$@' '$*'; do
+for form in '${@:2}' '${cmd[@]:1}' '${cmd[@]}' '${cmd[0]}' '${!name}' '${x:-run}' '${x^^}' '$x-more' '$(make_it)' '$@' '$*' '$tool'; do
   sh_is "the command $form" "incus exec c -- \"$form\"" "$(unread 1 "$form")"
   sh_is "$form with arguments, inside a snippet" "incus exec c -- bash -c '$form now'" "$(unread 1 "$form")"
 done
 sh_is "no --, and several words where the instance stands" 'incus exec "${args[@]:1}"' "$(unread 1 '${args[@]:1}')"
-sh_is "a variable with arguments is looked up" 'tool=systemctl
-incus exec c -- $tool reboot
-incus exec c -- bash -c "\$1 now" bash "$halt_it"
-halt_it=poweroff
-incus exec c -- bash -c '\''$1 update -qq'\'' bash "apt-get -q"
-incus exec c -- bash -c '\''$2 reboot'\'' bash only' '2 exec-stop systemctl reboot unlocked
-3 exec-stop poweroff unlocked
-6 outside-rule a command inside an instance from $2 -'
 sh_is "a systemctl verb that is not written out" 'incus exec c -- systemctl "$verb" nginx' \
   '1 outside-rule a systemctl verb inside an instance: $verb -'
 sh_none "a written-out name after a directory, an array element assigned, a substitution in a here document inside" 'incus exec c -- "$dir/bin/tool" --now
@@ -263,37 +282,46 @@ cat > f <<EOF
 Arch: $(dpkg --print-architecture)
 EOF'\'''
 
-echo "-- written-out words reach the finding, however they are handed in; the rest is no finding"
-sh_is "a sliced hand-on is followed at its calls" 'p() { incus exec "$1" -- "${@:2}"; }
+echo "-- a stop word that can reach such a place is refused"
+sh_is "a variable, also through another one" 'tool=systemctl
+verb=reboot
+incus exec c -- $tool "$verb"
+b=poweroff
+a=$b
+incus exec c -- bash -c "\$1 now" bash "$a"' "$(through 3 'a command inside an instance: $tool')
+$(through 6 'a command inside an instance: $1')"
+sh_is "a systemctl verb" 'v=kexec
+incus exec c -- systemctl "$v"' "$(through 2 'a systemctl verb inside an instance: $v')"
+sh_is "an array and a default" 'a=(systemctl reboot)
+incus exec c -- "${a[@]}"
+b=(timeout 5 poweroff)
+incus exec c -- "${b[@]:2}"
+incus exec c -- "${x:-halt}"' "$(through 2 'a command inside an instance: ${a[@]}')
+$(through 4 'a command inside an instance: ${b[@]:2}')
+$(through 5 'a command inside an instance: ${x:-halt}')"
+sh_is "a pipe" 'echo reboot | incus exec c -- sh
+cat <<EOF | tr a b | incus exec c -- bash
+poweroff
+EOF
+printf "true\nhalt\n" | incus exec c -- sh' "$(through 1 "$PIPE")
+$(through 2 "$PIPE")
+$(through 5 "$PIPE")"
+sh_is "a sliced hand-on" 'p() { incus exec "$1" -- "${@:2}"; }
 p a reboot
-p a true' '2 exec-stop reboot unlocked'
-sh_is "a function that does more than hand on: the stops of its calls" 'on_c() { incus exec c -- "$@"; }
+p a true' "$(reaches 2 p)
+$(unread 1 '${@:2}')"
+sh_is "a function that passes on to one that hands into an instance" 'on_c() { incus exec c -- "$@"; }
 run() { if $dry; then printf x; else on_c "$@"; fi; }
 twice() { note x; run "$@"; }
 run reboot
 twice systemctl poweroff
 run sh -c "sleep 1; halt"
-run samba-tool user list' '4 exec-stop reboot unlocked
-5 exec-stop systemctl poweroff unlocked
-6 exec-stop halt unlocked
-2 outside-rule a command inside an instance: $@ -'
-sh_is "an array of the file and a default are written out" 'a=(systemctl reboot)
-incus exec c -- "${a[@]}"
-b=(timeout 5 poweroff)
-incus exec c -- "${b[@]:2}"
-incus exec c -- "${x:-halt}"' '2 exec-stop systemctl reboot unlocked
-4 exec-stop poweroff unlocked
-5 exec-stop halt unlocked
-5 outside-rule a command inside an instance: ${x:-halt} -'
-sh_is "a written-out text in a pipe is read" 'echo reboot | incus exec c -- sh
-cat <<EOF | incus exec c -- bash
-poweroff
-EOF
-printf "true\nhalt\n" | incus exec c -- sh' '1 exec-stop reboot unlocked
-3 exec-stop poweroff unlocked
-5 exec-stop halt unlocked'
-sh_is "a call of an exec wrapper with several words is inside the instance" 'w() { local u=$1; shift; incus exec box -- su "$u" "$@"; }
-w "$@"' '2 outside-rule the call passes several words where the function takes one -'
+run samba-tool user list' "$(reaches 4 run)
+$(reaches 5 twice)
+$(reaches 6 run)
+$(unread 2 '$@')"
+sh_is "the arguments of a shell inside" 'w() { local u=$1; shift; incus exec box -- su "$u" "$@"; }
+w admin -c reboot' "$(reaches 2 w)"
 printf 'incus exec c -- "$@"\n' > "$WORK/two/scripts/b.sh"; rm "$WORK/two/scripts/lib/a.sh"
 check_match "what is outside the rule is counted, not a finding" '0 finding\(s\), 0 not locked; 1 not read inside an instance' \
   "$(python3 "$SCAN" --root "$WORK/two" | tr -d '\r')"
@@ -333,8 +361,14 @@ def incus():
 run(incus() + ["start", name])
 run(incus() + ["list", "-f", "csv"])
 run(incus() + ["exec", i, "--", "true"])
-run(incus() + args)' "4 change start unlocked
-7 dynamic <args> unlocked"
+run(incus() + args)
+run([*incus(), "stop", name])
+run([*incus(), *args])' "$(no 4 'a command is built with +')
+$(no 5 'a command is built with +')
+$(no 6 'a command is built with +')
+$(no 7 'a command is built with +')
+8 change stop unlocked
+9 dynamic <*args> unlocked"
 py_is "lists with the word or HS_INCUS first" 'import os, subprocess
 subprocess.run(["incus", "delete", "-f", n])
 subprocess.run([os.environ.get("HS_INCUS") or "incus", "restart", n])
@@ -345,12 +379,14 @@ def incus_instances():
     return []
 subprocess.run(["bash", "-c", "incus stop a"])
 os.system("incus pause a")
-NAMES = ("incus",)' "2 change delete unlocked
+NAMES = ("incus",)
+subprocess.run(["bash", "-c", "true"])
+os.system("true")' "2 change delete unlocked
 3 change restart unlocked
 5 dynamic <verb> unlocked
-9 change stop unlocked
-10 change pause unlocked"
-py_is "a starred program, extensions, an attribute and a parameter" 'import os, shlex
+$(no 9 'code for a shell mentions the program')
+$(no 10 "a command for a shell: 'incus pause a'")"
+py_is "a starred program, an attribute and a parameter; a list extended later is refused" 'import os, shlex
 INCUS = shlex.split(os.environ.get("HS_INCUS", "incus"))
 run([*INCUS, "stop", x])
 cmd = [*INCUS]
@@ -364,32 +400,33 @@ class A:
         self.incus = tool
     def f(self):
         run([self.incus, "pause"])
-reads = ["incus", "list"]
-reads += ["-f", "json"]
+plain = []
+plain.append("stop")
 run([*INCUS, *args])' "3 change stop unlocked
-5 change restart unlocked
-7 change delete unlocked
-9 dynamic config <verb> unlocked
+$(no 5 'a command is extended after it is built: cmd')
+$(no 7 'a command is extended after it is built: other')
+$(no 9 'a command is extended after it is built: third')
 14 change pause unlocked
 17 dynamic <*args> unlocked"
-py_is "commands for a shell" 'import os, subprocess
+py_is "commands for a shell: only a constant without the program passes" 'import os, subprocess
 V = "incus"
 subprocess.run(f"{V} stop {name}", shell=True)
 subprocess.run("incus start %s" % name, shell=True)
 os.system("incus pause " + name)
-subprocess.run(f"incus {verb} a", shell=True)
-subprocess.run(build(), shell=True)' '3 change stop unlocked
-4 change start unlocked
-5 change pause unlocked
-6 dynamic $value unlocked
-7 unreadable a command for a shell: build() unlocked'
+subprocess.run(build(), shell=True)
+subprocess.run("sync", shell=True)' "$(no 3 "a command for a shell: f'{V} stop {name}'")
+$(no 4 "a command for a shell: 'incus start %s' % name")
+$(no 5 "a command for a shell: 'incus pause ' + name")
+$(no 6 'a command for a shell: build()')"
 py_is "an exec of Python" 'run(["incus", "exec", c, "--", "reboot"])
 run(["incus", "exec", c, "--", "sh", "-c", "sleep 1; poweroff"])
 SH = "exec bash -l"
 run(["incus", "exec", c, "--", "sh", "-c", SH])
 run(["incus", "exec", c, "--", "sh", "-c", make()])
-run(["incus", "exec", c, "--", *cmd])' "1 exec-stop reboot unlocked
+run(["incus", "exec", c, "--", *cmd])
+run(["incus", "exec", c, "--", tool, "reboot"])' "1 exec-stop reboot unlocked
 2 exec-stop poweroff unlocked
+$(through 7 'a command inside an instance: <tool>')
 5 outside-rule the code of a shell inside an instance: <make()> -
 6 outside-rule a command inside an instance: <*cmd> -"
 py_is "the values of a format are no command" 'class A:
@@ -397,7 +434,7 @@ py_is "the values of a format are no command" 'class A:
     def f(self):
         log("%s down (%s)" % (self.NAME, reason))' ""
 py_is "requests with the method as a keyword" 'S = "/var/lib/incus/unix.socket"
-requests.request(method="DELETE", url=base + "/1.0/instances/a")
+requests.request(method="DELETE", url=f"{base}/1.0/instances/a")
 urllib.request.Request("http://x/1.0/instances/a", method="PATCH")
 Request(url, method="PATCH")
 api.request("/1.0/instances/a", method=m)
@@ -405,9 +442,12 @@ api.call("PUT", f"{base}/state")
 urllib.request.Request("http://x/1.0/instances/a", method="GET")
 Request("http://x/rooms", method="PUT")' "2 socket DELETE %s/1.0/instances/a unlocked
 3 socket PATCH http://x/1.0/instances/a unlocked
-4 unreadable a request to the API: PATCH url unlocked
-5 unreadable a request to the API with a method that is not written out: /1.0/instances/a unlocked
-6 unreadable a request to the API: PUT f'{base}/state' unlocked"
+$(no 4 'a request to the API: PATCH url')
+$(no 5 'a request to the API with a method that is not written out: /1.0/instances/a')
+$(no 6 "a request to the API: PUT f'{base}/state'")"
+py_is "a URL of the API built another way is refused, in any file" 'api.call("DELETE", base + "/1.0/instances/a")
+api.call("PUT", "/1.0/instances/{}/state".format(n), {})' "$(no 1 "a request to the API: DELETE base + '/1.0/instances/a'")
+$(no 2 "a request to the API: PUT '/1.0/instances/{}/state'.format(n)")"
 py_is "the Incus socket: state and delete change, console and exec work inside" 'S = "/var/lib/incus/unix.socket"
 api.call("GET", "/1.0/instances/%s" % n)
 api.call("POST", "/1.0/instances/%s/console" % n, {})
@@ -420,7 +460,7 @@ api.call("PATCH", url, {})' "5 socket PUT /1.0/instances/%s/state unlocked
 6 socket DELETE /1.0/instances/%s unlocked
 7 socket POST /1.0/instances unlocked
 8 socket POST /1.0/instances/%s/snapshots unlocked
-9 unreadable a request to the API: PATCH url unlocked"
+$(no 9 'a request to the API: PATCH url')"
 py_is "a request of a file that does not talk to Incus" 'conn.request("PUT", path, body)
 conn.request("DELETE", "/rooms/1")' ""
 
@@ -458,13 +498,14 @@ check_eq "a dev file named after a directory, also by os.path.join, is read" "sc
   "$(sed '$d' <<<"$out" | cut -d: -f1 | paste -sd' ')"
 printf '%s\n' 'bash "$here/dev/$name.sh"' 'tools=$here/dev' 'bash "$src/scripts/dev/${which}"' > "$P/scripts/lab.sh"
 printf '%s\n' 'run(os.path.join(HERE, "dev", name))' > "$P/scripts/lab.py"
-check_eq "a name that cannot be told is a finding" '1 unreadable a file of scripts/dev named in pieces: $X/dev/$name unlocked
-1 unreadable a file of scripts/dev named in pieces: $here/dev/$name.sh unlocked
-2 unreadable a file of scripts/dev named in pieces: tools=$here/dev unlocked
-3 unreadable a file of scripts/dev named in pieces: $src/scripts/dev/${which} unlocked' "$(scan --root "$P")"
+pieces='a file of scripts/dev named in pieces:'
+check_eq "a name that cannot be told is a finding" "$(no 1 "$pieces \$X/dev/\$name")
+$(no 1 "$pieces \$here/dev/\$name.sh")
+$(no 2 "$pieces tools=\$here/dev")
+$(no 3 "$pieces \$src/scripts/dev/\${which}")" "$(scan --root "$P")"
 
 echo "-- it reports and never fails; a file it cannot read is a finding"
-sh_is "an unclosed quote" 'echo "a' '1 unreadable the file: a " is not closed unlocked'
+sh_is "an unclosed quote" 'echo "a' "$(no 1 'the file: a " is not closed')"
 mkdir -p "$WORK/r/scripts/dev"; echo 'incus start a' > "$WORK/r/scripts/dev/d.sh"; echo 'incus stop a' > "$WORK/r/scripts/p.sh"
 rc=0; out=$(python3 "$SCAN" --root "$WORK/r" | tr -d '\r') || rc=$?
 check_eq "findings do not change the exit status" 0 "$rc"
@@ -474,7 +515,7 @@ check_eq "a wrong call is 2" 2 "$rc"
 
 echo "-- the repository itself can be read to the end"
 out=$(python3 "$SCAN" | tr -d '\r')
-check_eq "every file of the server's code is read to its end" "" "$(grep -F $'\tunreadable\tthe file:' <<<"$out" || true)"
+check_eq "every file of the server's code is read to its end" "" "$(grep -F 'rewrite it: the file:' <<<"$out" || true)"
 check_match "the test-lab harness is part of it" 'of scripts/dev: .*scripts/dev/nested\.sh' "$(tail -n 1 <<<"$out")"
 check_match "the wrappers of the repository are found" 'functions .*inc incus_bin' "$(tail -n 1 <<<"$out")"
 

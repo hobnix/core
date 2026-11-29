@@ -793,12 +793,12 @@ Made on develop 171f394f before any lock exists. Nothing was run on a server. `s
 (it reports and never fails; self-test tests/instance-lock-scan-self.sh; its docstring and the tables at its top are the definition of a change
 and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
 
-**What the scanner finds** in the code that runs on a server: 90 changes on 88 lines, none through `ilock` (it does not exist yet), none in
-Python or Nix, no `exec-stop` and no `unreadable`. Apart from the findings it lists 11 entries on 9 lines that an instance is handed and it
-does not read (`outside-rule`, below). "Runs on a server" is derived: scripts/ without scripts/dev, capabilities/*.nix, configuration.nix,
-and each file of scripts/dev that this code names as a path (today build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or
-imports: nested_check.py, nested_lib.py, nested_stages.py). A file of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that
-set, so it is an `unreadable` finding (today there is none).
+**What the scanner finds** in the code that runs on a server (develop 37fed67d): 90 changes on 88 lines, none through `ilock` (it does not
+exist yet), none in Python or Nix, no `exec-stop`, and 6 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below). Apart from
+the findings it lists 11 entries that an instance is handed and it does not read (`outside-rule`, below). "Runs on a server" is derived:
+scripts/ without scripts/dev, capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today
+build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py). A file
+of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that set, so it is refused (today there is none).
 
 | File (scripts/) | Changes: lines |
 |---|---|
@@ -818,19 +818,35 @@ outside an instance. A command run inside an instance is no change, except a reb
 **Definition, where it needs words:** `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
 dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
 assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `storage volume create|delete` and `image ...` change
-no instance. A function of the shape `local ...; shift [n]; program [words] "$@"` (or `"${@:N}"`) is a program name: each call is judged with
-the words before `"$@"`, the shifted arguments dropped and the `local x=$1` values put in (so `on_dc`, `dx` and `in_ct` are exec wrappers,
-and a snippet is read where `in_ct` is called). On the socket, PUT/PATCH/DELETE on an instance and a POST that makes, moves, snapshots or
-rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`, written-out reboot, poweroff, halt, shutdown or
-`systemctl` with one of these (or kexec) is `exec-stop`. It is followed through `-c` text, a here document or here string, a piped `echo`,
-`printf` or `cat <<`, the texts and arrays assigned to a variable, the default of `${x:-word}`, the arguments of an inside shell, and the
-arguments of any other function that passes its own on into an instance. What cannot be read there is no finding; `--all` lists it apart as
-`outside-rule`. What the host does and cannot be read stays a finding (`dynamic` or `unreadable`), as does a written-out snippet that does
-not parse. The scanner is stricter than "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around
-it); it does not carry over `&&`, into a `$(...)` that runs first, or from an earlier `ilock_hold`.
+no instance. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE
+on an instance and a POST that makes, moves, snapshots or rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`,
+written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (or kexec) is `exec-stop`. The scanner is stricter than
+"`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does not carry over `&&`, into a
+`$(...)` that runs first, or from an earlier `ilock_hold`.
 
-**Host-side forms that cannot be read:** none in core, in the recipes or in the extensions read below, so the writers PR has nothing to
-rewrite for them. A later one is a finding to resolve in that code: write the subcommand, the call or the file name out.
+**Followed or refused** (owner, 2026-11-29: the scanner stays complete, but it refuses unusual forms instead of following them). Followed:
+`$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
+holds the program; a function whose whole body is `program [words] "$@"`. The counts are the places on develop (core, and the recipes below)
+that a refusal hits. The writers PR rewrites them.
+
+| Form | Refused when | Places |
+|---|---|---|
+| a Python command built with `+` | the left side starts with the program | 5 lines: app_version.py:87, 92, 222, 227, live-collect.py:78; write `[*incus(), ...]` |
+| `eval` | the code, or what its variables hold when it is only variables, mentions the program | 1: capabilities/samba/module.nix:157, a `for cmd in ...` loop whose name holds program text in other files; call the three commands without `eval` |
+| `trap` | the same | 0 |
+| a here document fed to a shell of the host | it mentions the program | 0 |
+| a Python list extended later (`+=`, `append`, `extend`) | it starts with the program | 0 |
+| Python `shell=True`, `os.system`; code for a shell in a list | the text is not a constant, or it mentions the program | 0 |
+| a URL of the API | not a constant, f-string or % format, in a file that names the socket or with a written-out `/1.0` | 0 |
+| a function that hands on with `shift`, `local` or `"${@:N}"` | its arguments can be the subcommand (`dynamic` at the definition) | 0; the one function with `shift`, `in_ct`, fixes `exec` |
+| a stop word that can reach an unfollowed place inside an instance | in the command's words, in what their variables and arrays hold, in the pipe, or in a call of a function that passes its arguments in | 0 |
+
+The last row replaces the following of variables, arrays, defaults, pipes and the arguments of such functions. It is coarse: the word in
+printed text refuses too. Two forms stay followed, because refusing them would cost more than the code saves. A variable later run with
+`bash -c "$name"` has 8 places (recipes/_lib.sh:156, 227, 246, 248, 281, 290, _media.sh:27, 80: `wait_address` and `probe`, which only
+read); refusing it would turn two shell snippets that `spin` runs into functions or script files. A forwarding function may name another one
+(`dx` calls `inc`, docker.sh:841), which takes one short loop. A variable of a variable that holds the program, and an array that holds only
+the program, occur nowhere; refusing them would take about as much code as following them.
 
 **Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
 comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
@@ -842,18 +858,16 @@ gateway-setup, health-check, manage-pool, net-ip, pkg-fit, pool-record, ports, r
 reach one through another script (below).
 
 **`incus exec`:** no command that was read, in core or recipes, reboots or stops an instance (`exec-stop`: none; a grep for reboot, poweroff,
-shutdown, halt, telinit and sysrq found none inside an exec). All written-out `in_ct` snippets of core and recipes are read. Outside the
-rule, because the command is not written out where the scanner can follow it:
-- typed by a person or passed in by a caller: ct-access.sh:24 (`hs ct <name> exec ...`), lib/ask.sh:93;
-- from outside Hobnix's code: app_version.py:222 (the version command of package.toml), backup.sh:500 (each line of a dump file,
-  `sh -c "$cmd"`; two entries), recipes/_lib.sh:617 (`curl ... | sh` of the Tailscale installer);
-- limits of the scanner, written out in core: manage-users.sh:88 and :96 (`"$@"` inside `with_password` and `on_dc_t`) and :223 (parts
-  appended to the samba-tool array are read as if each began a command; two entries), docker.sh:469 (`manager_prepare | ... -- bash`: the
-  function prints a quoted here document in providers/docker/portainer.sh and arcane.sh, and the scanner does not follow a function into a
-  pipe). In the recipes, recipes/docker/run.sh:51 and :58 are the same limit (`$(manager_stop)`, `$(manager_prepare)`). A grep of
-  providers/docker and of recipes/docker for the stop words found none.
-Not seen either: a script an instance runs from its own disk, which includes the instance's own `update` command
-(`manage-ct.sh --update`, :314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
+shutdown, halt, telinit and sysrq found none inside an exec). The snippets given to `in_ct` are not parsed any more: no call of it holds a
+stop word. Outside the rule, because the command is not written out where the scanner reads it:
+- typed by a person or passed in by a caller: ct-access.sh:24 (`hs ct <name> exec ...`), lib/ask.sh:93, manage-users.sh:88 and :96
+  (`"$@"` inside `with_password` and `on_dc_t`), recipes/_lib.sh:105 (`$snippet` of `in_ct`);
+- held in a variable or array: manage-users.sh:223 (the samba-tool array), docker-app-change.sh:561 and lib/docker-auth.sh:106
+  (`$DOCKER_AUTH_LOGIN`), docker-registry-change.sh:72 (`$LOGIN_TEST`), backup.sh:500 (each line of a dump file, `sh -c "$cmd"`);
+- a pipe: docker.sh:469 (`manager_prepare | ... -- bash`). In the recipes: recipes/jellyfin/run.sh:159 (`$ffmpeg`).
+The command of app_version.py:222 (from package.toml) will join them once that line is rewritten.
+Not seen: a script an instance runs from its own disk, which includes the instance's own `update` command (`manage-ct.sh --update`,
+:314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
 
 **Changes made without the client** (no scanner sees them):
 - `systemctl start incus.service` starts the instances. incusd restores them before it reports ready (Incus branch stable-6.0,
@@ -904,7 +918,7 @@ the locks of its users across the switch.
 
 **Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21), scanned together with core's recipes/_lib.sh and
 _media.sh (without them `in_ct` is unknown): 24 changes in the run.sh of claude-vm, domain, homeassistant, jellyfin, monitoring, pelican,
-qbittorrent, steamos and sunshine, no `exec-stop` or `unreadable` (3 `outside-rule` entries: the two lines above and core's _lib.sh:617); a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
+qbittorrent, steamos and sunshine, nothing refused and no `exec-stop` (2 `outside-rule` entries: jellyfin above and core's _lib.sh:105); a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
 pattern in tests/steamos.sh:20. Extensions e79dd1a (2026-11-20): nothing found in its shell and Python files; extension code may call `incus`
 directly (the permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
 
