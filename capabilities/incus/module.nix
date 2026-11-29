@@ -145,6 +145,7 @@ in
   # Results: journalctl -u hs-mac -u hs-sync-shares
   systemd.services.hs-mac = {
     description = "Pin the MAC of all Incus instances (hs mac)";
+    environment.HS_CALLER = "timer";
     after = [ "incus.service" ];
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";

@@ -18,6 +18,7 @@ in
     wants = [ "network-online.target" ];
     path = with pkgs; [ bash curl coreutils gnugrep gawk ];
     environment = {
+      HS_CALLER = "timer";
       HEARTBEAT_URL_FILE = "/var/lib/hs/heartbeat-url";
       ALERT_URL_FILE = "/var/lib/hs/notify-url";
       SITES = lib.concatStringsSep " " sites;

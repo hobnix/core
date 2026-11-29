@@ -59,6 +59,7 @@ evs() { python3 "$SCRIPTS/state-db.py" event-list 100 | cut -f3-6,8 | tr '\t' ' 
 NOTIFYTYPE=ONBATT $U event "UPS ups on battery"
 check_out "power loss = alarm" "notify --category alarm .*power failure" cat "$CALLS"
 check_out "the countdown starts" "run --unit=hs-ups-deadline --on-active=5m" cat "$CALLS"
+check_out "the countdown runs as a timer" "unit=hs-ups-deadline .*--setenv=HS_CALLER=timer " cat "$CALLS"
 : > "$CALLS"
 NOTIFYTYPE=ONLINE $U event "UPS ups on line power"
 check_out "power back = ok" "notify --category ok .*power is back" cat "$CALLS"
