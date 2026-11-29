@@ -8,15 +8,37 @@
 #                              wait for the other holder (the cache mover), then give up (exit 1).
 #   bulk_lock_admin [seconds]  a pool change: take the lock for the rest of the run and leave a
 #                              marker, so the jobs above skip instead of failing.
+#   bulk_lock_wait <seconds>   wait for the lock; returns 1 when it stayed taken (the caller words the refusal).
 #   bulk_paused_exit           the health check paused the sync, scrub and cache mover (setting
 #                              autoMitigate): skip quietly (exit 0) while the marker exists. A pool change is never paused
 #                              (it is the cure); HS_IGNORE_PAUSE=1 runs a job anyway. The marker is in /run, so a reboot lifts it
 #                              (the health check sets it again when the cause is still there). Lift: hs health resume.
+# Re-entrance: whoever takes the lock here exports HS_BULK_HELD=<fd>. A script it starts inherits that file descriptor and does
+# not wait for its own parent; what the variable claims is checked against the kernel.
 # Test knobs: HS_LOCK, HS_LOCK_ADMIN, HS_BULK_PAUSE.
 
 bulk_lock=${HS_LOCK:-/run/hs-bulk.lock}
 bulk_admin=${HS_LOCK_ADMIN:-/run/hs-bulk.admin}
 bulk_pause=${HS_BULK_PAUSE:-/run/hs-bulk.paused}
+
+# lock_fd_mode <fd> <path> [pid]: does descriptor <fd> of this shell (or of process <pid>) hold a flock on <path>? Sets
+# lock_fd_found to s or x. It only reads the kernel's record of that open file. Trying `flock -n` on the descriptor instead
+# would convert the lock: that silently weakens an inherited exclusive lock, and a conversion that fails drops the lock.
+lock_fd_mode() {
+  local dir=/proc/${3:-self} tag kind mode IFS=$' \t\n'
+  [[ $1 =~ ^[0-9]+$ ]] && [ "$dir/fd/$1" -ef "$2" ] && [ -r "$dir/fdinfo/$1" ] || return 1
+  while read -r tag _ kind _ mode _; do
+    [ "$tag" = lock: ] && [ "$kind" = FLOCK ] || continue
+    case $mode in
+      WRITE) lock_fd_found=x; return 0 ;;
+      READ) lock_fd_found=s; return 0 ;;
+    esac
+  done <"$dir/fdinfo/$1"
+  return 1
+}
+
+# true when this process holds the lock itself or inherited it
+bulk_held() { [ -n "${HS_BULK_HELD:-}" ] && lock_fd_mode "$HS_BULK_HELD" "$bulk_lock" && [ "$lock_fd_found" = x ]; }
 
 bulk_paused_exit() {
   if [ -e "$bulk_pause" ] && [ -z "${HS_IGNORE_PAUSE:-}" ]; then
@@ -27,18 +49,30 @@ bulk_paused_exit() {
 
 bulk_lock_job() {
   bulk_paused_exit
+  if bulk_held; then return 0; fi
   exec 9>"$bulk_lock"
-  if flock -n 9; then return 0; fi
+  if flock -n 9; then export HS_BULK_HELD=9; return 0; fi
   if [ -e "$bulk_admin" ]; then
     echo "A pool change (hs pool bulk) is running: nothing is synced this time."
     exit 0
   fi
   flock -w "${1:-1800}" 9 || { echo "Another job (the cache mover?) still holds the lock after ${1:-1800} seconds. Not syncing."; exit 1; }
+  export HS_BULK_HELD=9
+}
+
+bulk_lock_wait() {
+  if bulk_held; then return 0; fi
+  exec 9>"$bulk_lock"
+  flock -w "$1" 9 || return 1
+  export HS_BULK_HELD=9
 }
 
 bulk_lock_admin() {
-  exec 9>"$bulk_lock"
-  flock -w "${1:-60}" 9 || { echo "A parity sync or the cache mover is running. Try again in a few minutes."; exit 1; }
+  local inherited=false
+  if bulk_held; then inherited=true; fi
+  bulk_lock_wait "${1:-60}" || { echo "A parity sync or the cache mover is running. Try again in a few minutes."; exit 1; }
+  # the marker of an outer pool change is its own: a nested level must not remove it when it ends
+  if $inherited && [ -e "$bulk_admin" ]; then return 0; fi
   : > "$bulk_admin"
   trap 'rm -f "$bulk_admin"' EXIT
 }

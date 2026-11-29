@@ -3928,6 +3928,38 @@ Two locations show the same files.
 - Text: Both sides show the same files.
 - Fix: none
 
+### instance.busy
+
+An instance, or all of them, is being changed by another command.
+
+- Layer: script
+- Text: The instance is being changed; try again when it is done.
+- Fix: none
+
+### instance.lock-order
+
+A command asked for an instance lock in a way that could deadlock: all instances while holding one, or a busy one while holding another.
+
+- Layer: script
+- Text: The command stopped before it could block another one.
+- Fix: none
+
+### instance.lock-missing
+
+A change of an instance was about to run without the lock of that instance.
+
+- Layer: script
+- Text: The command did not run: its instance was not locked.
+- Fix: none
+
+### instance.lock-subshell
+
+An instance lock was to be taken where it would be lost at once (a subshell, a pipe or a background step).
+
+- Layer: script
+- Text: The command stopped: its lock would not have lasted.
+- Fix: none
+
 <!-- END generated -->
 
 Not tested on hardware yet.
