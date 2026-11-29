@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Finds every command that changes an Incus instance and is not run through `ilock` (#1339). Developer tool, not an `hs` command.
+"""Lists the commands that change an Incus instance and are not run through `ilock` (#1339), as far as the text of the code shows them (see
+"cannot see" below). Developer tool, not an `hs` command.
 
   instance_lock_scan.py [--root DIR] [--all] [PATH...]
 
@@ -24,16 +25,18 @@ Followed: `$(...)`, backticks, `bash|sh|su -c STRING` and a variable later run w
 here: a first pass collects every variable that holds the incus program and every function whose whole body hands "$@" on to it (or to such
 a function), with words before "$@". Inside an instance: the command, the text of `-c`, and a here document or here string.
 Refused when it mentions the program: `eval`, `trap` (also through variables that are their whole code) and a here document fed to a shell
-of the host. A function that hands its arguments on in another form (more than one command, `shift`, `local`, "${@:N}") is not followed:
+of the host. Refused wherever it stands: an assignment whose value begins with the program and goes on (`x="incus stop"`). A function that hands its arguments on in another form (more than one command, `shift`, `local`, "${@:N}") is not followed:
 where they can be the subcommand it shows as `dynamic` at its definition.
 Python: refused are a command built with `+` or extended later, a program list handed to a shell and every `shell=True` or os.system call
 whose text is not a constant free of the program, and a URL of the API that is not a constant, f-string or % format.
 A stop inside an instance may also be written where the command is not: a variable, an array, a default, a pipe, or the arguments of a
-function that passes its own into an instance. None of this is followed. Wherever one of the words reboot, poweroff, halt, shutdown or kexec
-can reach such a place (the command's own words, what is assigned to the variables they name, the call of such a function), it is refused.
+function that passes its own into an instance. None of this is followed. It is refused when one of the words reboot, poweroff, halt,
+shutdown or kexec stands in the command's own words, in what is assigned to the variables they name, or in the call of such a function.
 
-What it cannot see: a program name built at run time or taken from a parameter, code built as text for a shell of the host (`... | bash`,
-`bash -c "$text"` whose text is computed), a script file an instance runs from its own disk, daemons that act through `systemctl`
+What it cannot see: a program name built at run time or taken from a parameter; code built as text at run time that does not name the
+program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"` (`eval "$(build)"`: no scan of the text can see it); a command kept in a
+variable that does not begin with the program (`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`; a stop word
+that is built from parts, comes from a file or stands in an array of another file; a script file an instance runs from its own disk, daemons that act through `systemctl`
 (incus.service starts instances), a dev file named only in pieces, `hs` and other scripts (the called script is read itself), compiled
 code (Rust), requests that do not go through a call with the method and the URL, and files outside the paths read.
 """
@@ -880,8 +883,19 @@ class Scan:
             if any(self.mentions(t) for w in code for t in self.as_code(w.value)):
                 self.refuse(words[0].line, v + " may run the program", held)
         m = ASSIGN.match(v)
+        if m and words[k].array is None and self.begins_command(m.group(2)):
+            self.refuse(words[k].line, "a variable is assigned the program with more words: " + m.group(1), held)
         if m and m.group(1) in self.names.scripts and words[k].array is None:
             self.text(m.group(2), words[k].line, False)
+
+    def begins_command(self, value):
+        """The text is the program followed by more words: whatever runs the variable would run a command that is not read."""
+        parts = value.split(None, 1)
+        if len(parts) < 2:
+            return False
+        first = parts[0].strip("\"'")
+        return (self.names.is_program(Word(0, first)) or first in self.names.functions
+                or re.match(r"\s*(?:%s)\s+\S" % PROGRAM_VALUE.pattern, value) is not None)
 
     def text(self, text, line, locked):
         try:

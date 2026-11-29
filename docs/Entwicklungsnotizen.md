@@ -794,7 +794,7 @@ Made on develop 171f394f before any lock exists. Nothing was run on a server. `s
 and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
 
 **What the scanner finds** in the code that runs on a server (develop 37fed67d): 90 changes on 88 lines, none through `ilock` (it does not
-exist yet), none in Python or Nix, no `exec-stop`, and 6 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below). Apart from
+exist yet), none in Python or Nix, no `exec-stop`, and 7 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below). Apart from
 the findings it lists 11 entries that an instance is handed and it does not read (`outside-rule`, below). "Runs on a server" is derived:
 scripts/ without scripts/dev, capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today
 build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py). A file
@@ -824,7 +824,7 @@ written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (o
 "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does not carry over `&&`, into a
 `$(...)` that runs first, or from an earlier `ilock_hold`.
 
-**Followed or refused** (owner, 2026-11-29: the scanner stays complete, but it refuses unusual forms instead of following them). Followed:
+**Followed or refused** (owner, 2026-11-29: the scanner refuses unusual forms instead of following them). Followed:
 `$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
 holds the program; a function whose whole body is `program [words] "$@"`. The counts are the places on develop (core, and the recipes below)
 that a refusal hits. The writers PR rewrites them.
@@ -834,6 +834,7 @@ that a refusal hits. The writers PR rewrites them.
 | a Python command built with `+` | the left side starts with the program | 5 lines: app_version.py:87, 92, 222, 227, live-collect.py:78; write `[*incus(), ...]` |
 | `eval` | the code, or what its variables hold when it is only variables, mentions the program | 1: capabilities/samba/module.nix:157, a `for cmd in ...` loop whose name holds program text in other files; call the three commands without `eval` |
 | `trap` | the same | 0 |
+| an assignment whose value begins with the program and goes on | always, also as plain text | 1: dns.sh:55, `mine=" incus arcane ... "`, a list of DNS names and no command (a false positive); put another name first |
 | a here document fed to a shell of the host | it mentions the program | 0 |
 | a Python list extended later (`+=`, `append`, `extend`) | it starts with the program | 0 |
 | Python `shell=True`, `os.system`; code for a shell in a list | the text is not a constant, or it mentions the program | 0 |
@@ -846,7 +847,13 @@ printed text refuses too. Two forms stay followed, because refusing them would c
 `bash -c "$name"` has 8 places (recipes/_lib.sh:156, 227, 246, 248, 281, 290, _media.sh:27, 80: `wait_address` and `probe`, which only
 read); refusing it would turn two shell snippets that `spin` runs into functions or script files. A forwarding function may name another one
 (`dx` calls `inc`, docker.sh:841), which takes one short loop. A variable of a variable that holds the program, and an array that holds only
-the program, occur nowhere; refusing them would take about as much code as following them.
+the program, occur nowhere on develop; refusing them would take about as much code as following them.
+
+**What the scanner cannot see in the text** (its docstring has the full list). Code built as text at run time that does not name the
+program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"`: `eval "$(build)"` gives no finding, and no scan of the text can. A
+program name built at run time or taken from a parameter. A command kept in a variable that does not begin with the program
+(`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`. A stop word that is built from parts, comes from a file or
+stands in an array of another file. So a run with no finding does not prove that the code holds no change.
 
 **Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
 comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or

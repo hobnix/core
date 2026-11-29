@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/dev/instance_lock_scan.py (#1339): one fixture per way the code names the incus program or hides a change, followed or refused.
+# scripts/dev/instance_lock_scan.py (#1339): fixtures for the ways of naming the program or hiding a change that it reads or refuses.
 # No root, no Incus.
 # shellcheck disable=SC2016  # the fixtures are shell text and must stay unexpanded
 # shellcheck source=tests/lib.sh
@@ -27,6 +27,7 @@ no() { printf '%s unreadable cannot be read, rewrite it: %s unlocked' "$1" "$2";
 reaches() { no "$1" "a stop word reaches $2, which hands its arguments into an instance"; }  # reaches <line> <function>
 through() { no "$1" "a stop word may reach an instance through $2"; }
 unread() { printf '%s outside-rule a command inside an instance: %s -' "$1" "$2"; }
+begun() { no "$1" "a variable is assigned the program with more words: $2"; }
 PIPE='a shell inside an instance takes its code from a pipe or a file'
 
 echo "-- the ways to name the program"
@@ -117,6 +118,7 @@ eval "$later"
 trap "$later" EXIT' "$(no 2 'eval may run the program')
 $(no 3 'trap may run the program')
 $(no 4 'trap may run the program')
+$(begun 5 later)
 $(no 6 'eval may run the program')
 $(no 7 'trap may run the program')"
 sh_none "eval and trap that cannot run it" 'tmp=$(incus list)
@@ -125,7 +127,8 @@ trap cleanup INT
 body="echo hi"
 eval "$body"'
 sh_is "code kept in a variable for bash -c" 'later='\''incus restart "$1"'\''
-spin x bash -c "$later" _ a' "1 change restart unlocked"
+spin x bash -c "$later" _ a' "1 change restart unlocked
+$(begun 1 later)"
 sh_is "continuation lines (reported at the line of the program)" '"${HS_INCUS:-incus}" \
   config \
   device add a b disk' "1 change config device add unlocked"
@@ -148,6 +151,34 @@ echo hi
 EOF'
 sh_is "a method that may stand in an array" 'incus query "${args[@]}"' '1 dynamic query ${args[@]} unlocked'
 sh_is "global options" 'incus --project p -q start a' "1 change start unlocked"
+
+echo "-- a variable that is assigned the program with more words is refused"
+sh_is "run unquoted, through eval and through bash -c" 'x="incus stop"
+$x a1
+eval "$x a2"
+z="${HS_INCUS:-incus} --project p"
+$z stop a4
+c='\''incus stop'\''; bash -c "$c a5"' "$(begun 1 x)
+$(begun 4 z)
+$(begun 6 c)"
+sh_is "a program variable, a forwarding function, a path, command -v, an appended and a local value" 'inc=${HS_INCUS:-incus}
+inc2() { "$inc" "$@"; }
+a="$inc stop"
+b="inc2 delete"
+c="/run/current-system/sw/bin/incus restart"
+d="$(command -v incus) pause"
+e+=" incus start"
+f() { local g="\"$inc\" stop"; }' "$(begun 3 a)
+$(begun 4 b)
+$(begun 5 c)
+$(begun 6 d)
+$(begun 7 e)
+$(begun 8 g)"
+sh_is "the program alone stays a program variable" 'y="incus"; $y stop' "1 change stop unlocked"
+sh_none "text that does not begin with the program" 'msg="the incus daemon is down"
+unit="incus.service incus-user.service"
+note="incus: not found"'
+sh_none "text built at run time that never names the program cannot be seen" 'eval "$(build)"'
 
 echo "-- printed text and reads are no change"
 sh_none "printed commands" 'echo "  incus restart $1"
