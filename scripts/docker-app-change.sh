@@ -14,7 +14,7 @@
 # app-save at the plan (fix: hs vault open); start, stop, restart never need it.
 # The files of an app live in the share apps (seen in docker at /shares/apps): stacks/<app> for web-managed apps, recipes/<app> for recipes,
 # or the legacy /opt/apps/<app> (lib/docker-apps.sh docker_app_dir). delete keeps the folder unless --delete-data is given (the app stays editable and can be started again).
-# Test knobs: HS_DOCKER_NO_JOB=1 (run start/stop/restart/pull/rebuild/save/delete inline), HS_INCUS, HS_DOCKER_SH and HS_CT_CHANGE (stand in for docker.sh and ct-change.sh).
+# Test knobs: HS_DOCKER_NO_JOB=1 (run start/stop/restart/pull/rebuild/save/delete inline), HS_INCUS, HS_DOCKER_SH and HS_MANAGE_CT (stand in for docker.sh and manage-ct.sh).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/ui.sh"
@@ -790,7 +790,7 @@ cmd_start_delete() {
 }
 
 apply_delete() {
-  local app=$1 data=${2:-0} managed dir
+  local app=$1 data=${2:-0} managed dir label
   [[ "$app" =~ $APP_RE ]] || fail "The app name is not valid."
   docker_on_and_running || fail "Docker is not on or not running."
   app_is_child "$app" || fail "No app called '$app' was found."
@@ -799,12 +799,14 @@ apply_delete() {
   [ "$managed" = web ] || fail "Only web-managed apps can be deleted."
   dir=$(app_dir_for "$app") || fail "$(t 'The folder of the app %s cannot be found.' "$app")"
   step "$(t 'Snapshot docker before deleting %s' "$app")"
-  if ! bash "${HS_CT_CHANGE:-$here/ct-change.sh}" start docker snapshot --label "pre-delete-$app" >/dev/null 2>&1; then
+  # a new name each time; a name that is taken (a second run in the same second) fails, as does the snapshot itself
+  label="pre-delete-$app-$(date +%Y%m%d-%H%M%S)"
+  if ! bash "${HS_MANAGE_CT:-$here/manage-ct.sh}" "$CT" --snapshot "$label" >/dev/null; then   # waited for, not a job: it fails before anything is deleted
     fail "$(t 'The snapshot of docker failed. Nothing was deleted.')"
   fi
   if [ "$data" = 1 ] && [[ "$dir" == "$DOCKER_APPS_ROOT"/* ]]; then   # the files are in the share apps, which the snapshot of the container does not cover
     step "$(t 'Snapshot the share apps before deleting %s' "$app")"
-    if ! bash "${HS_SHARE_SNAP:-$here/share-snap.sh}" apps snapshot "pre-delete-$app" >/dev/null 2>&1; then
+    if ! bash "${HS_SHARE_SNAP:-$here/share-snap.sh}" apps snapshot "$label" >/dev/null 2>&1; then
       fail "$(t 'The snapshot of the share apps failed. Nothing was deleted.')"
     fi
   fi

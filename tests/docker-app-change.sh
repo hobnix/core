@@ -189,7 +189,16 @@ exit 0
 ' > "$BIN/ct-change.sh"
 chmod +x "$BIN/docker.sh" "$BIN/ct-change.sh"
 printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
-export HS_DOCKER_SH=$BIN/docker.sh HS_CT_CHANGE=$BIN/ct-change.sh HS_SHARE_SNAP=$BIN/share-snap.sh
+# manage-ct.sh --snapshot: as Incus, it refuses a name that is taken; $STATE.snapfail: it fails. ct-change.sh above only starts a job and exits 0.
+cat > "$BIN/manage-ct.sh" <<'FAKE'
+#!/usr/bin/env bash
+echo "manage-ct $*" >> "$LOG"
+[ ! -e "$STATE.snapfail" ] || exit 1
+! grep -qxF -- "$3" "$STATE.snaps" 2>/dev/null || exit 1
+echo "$3" >> "$STATE.snaps"
+FAKE
+chmod +x "$BIN/manage-ct.sh"
+export HS_DOCKER_SH=$BIN/docker.sh HS_CT_CHANGE=$BIN/ct-change.sh HS_MANAGE_CT=$BIN/manage-ct.sh HS_SHARE_SNAP=$BIN/share-snap.sh
 on webui
 out=$($D plan web1 delete </dev/null 2>&1) || true
 echo "$out" | grep -qx "confirm_name${T}web1" && pass "plan delete asks for the name" || fail "plan delete: $out"
@@ -205,12 +214,35 @@ rc=0; out=$($D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
 check_eq "delete keep exit 0" 0 "$rc"
 grep -q 'down --remove-orphans' "$LOG" && pass "keep: compose down --remove-orphans" || fail "keep: no down: $(cat "$LOG")"
 grep -q 'rm -rf -- "$1" sh /shares/apps/stacks/web1' "$LOG" && fail "keep: the folder was removed" || pass "keep: the folder stays"
-: > "$LOG"
+: > "$LOG"; : > "$STATE.snaps"   # the two deletes may fall in one second
 rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete-data exit 0" 0 "$rc"
 grep -q 'rm -rf -- "$1" sh /shares/apps/stacks/web1' "$LOG" && pass "delete-data: the folder is removed" || fail "data: not removed: $(cat "$LOG")"
-grep -q 'share-snap apps snapshot pre-delete-web1' "$LOG" && pass "delete-data: the share apps is snapshotted first" || fail "data: no share snapshot: $(cat "$LOG")"
+grep -qE '^share-snap apps snapshot pre-delete-web1-[0-9]{8}-[0-9]{6}$' "$LOG" && pass "delete-data: the share apps is snapshotted first" || fail "data: no share snapshot: $(cat "$LOG")"
+sleep 1   # a snapshot name holds the second
 grep -q 'share-snap' <(: > "$LOG"; $D start web1 delete --confirm web1 </dev/null 2>&1; cat "$LOG") && fail "keep: the share was snapshotted" || pass "keep: no share snapshot"
+
+echo "-- the delete waits for the snapshot; every delete has its own snapshot name"
+: > "$STATE.snaps"
+sleep 1
+rc=0; $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || rc=$?
+sleep 1
+rc2=0; $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || rc2=$?
+check_eq "two deletes exit 0" "0 0" "$rc $rc2"
+check_eq "two deletes, two snapshot names" 2 "$(grep -E '^pre-delete-web1-[0-9]{8}-[0-9]{6}$' "$STATE.snaps" | sort -u | wc -l | tr -d ' ')"
+mkdir -p "$WORK/samesecond"; printf '#!/usr/bin/env bash\necho 20260101-000000\n' > "$WORK/samesecond/date"; chmod +x "$WORK/samesecond/date"
+: > "$STATE.snaps"
+PATH="$WORK/samesecond:$PATH" $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || true
+: > "$LOG"
+rc=0; out=$(PATH="$WORK/samesecond:$PATH" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+check_eq "two runs in one second: the second fails" 1 "$rc"
+grep -q 'down --remove-orphans' "$LOG" && fail "taken name: the app was stopped" || pass "taken name: nothing is stopped"
+: > "$STATE.snapfail"; : > "$LOG"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a failed snapshot fails the delete" 1 "$rc"
+case "$out" in *"Nothing was deleted"*) pass "says nothing was deleted" ;; *) fail "reason: $out" ;; esac
+grep -qE 'down --remove-orphans|rm -rf|share-snap' "$LOG" && fail "failed snapshot, but it went on: $(cat "$LOG")" || pass "failed snapshot: nothing is changed"
+rm -f "$STATE.snapfail"
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true
 echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is taken first" && pass "plan says the share is snapshotted" || fail "plan note: $out"
 rc=0; out=$($D start web1 delete --delete-data </dev/null 2>&1) || rc=$?
@@ -251,7 +283,7 @@ echo "$out" | grep -qx "status${T}done" && pass "start of a stopped app done" ||
 grep -q 'sh web1 /shares/apps/stacks/web1 up -d' "$LOG" && pass "start of a stopped app runs up -d in its folder" || fail "no up -d: $(cat "$LOG")"
 rc=0; out=$($D plan web1 delete --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete-data plan of a stopped app" 0 "$rc"
-unset HS_DOCKER_NO_JOB HS_DOCKER_SH HS_CT_CHANGE
+unset HS_DOCKER_NO_JOB HS_DOCKER_SH HS_CT_CHANGE HS_MANAGE_CT
 
 echo "-- refused shapes"
 on webui

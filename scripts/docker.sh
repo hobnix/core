@@ -1008,7 +1008,8 @@ cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--
   fi
   if [ "$job" = 1 ] && as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
   step "$(t 'Snapshot docker')"
-  bash "${HS_CT_CHANGE:-$here/ct-change.sh}" start "$CT" snapshot --label "pre-move-apps" >/dev/null 2>&1 || fail "$(t 'The snapshot of docker failed. Nothing was changed.')"
+  # waited for, not a job; a new name each time (a name that is taken, a second run in the same second, fails)
+  ct_cmd "$CT" --snapshot "pre-move-apps-$(date +%Y%m%d-%H%M%S)" >/dev/null || fail "$(t 'The snapshot of docker failed. Nothing was changed.')"
   as=$(mapped_user); [ -n "$as" ] || as=1000:1000
   day=$(date +%F)
   steps "$n"

@@ -60,10 +60,17 @@ exec "$REALCP" "$@"
 FAKE
 cat > "$BIN/ctchange" <<'FAKE'
 #!/usr/bin/env bash
-echo "ct-change $*" >> "$CLOG"
+# ct-change.sh start only starts a background job: it exits 0 before the snapshot is taken
+exit 0
+FAKE
+cat > "$BIN/managect" <<'FAKE'
+#!/usr/bin/env bash
+echo "manage-ct $*" >> "$CLOG"
+[ ! -e "$SNAPFAIL" ]
 FAKE
 chmod +x "$BIN"/*
-export PATH="$BIN:$PATH" HS_CT_CHANGE=$BIN/ctchange
+export SNAPFAIL=$WORK/snapfail
+export PATH="$BIN:$PATH" HS_CT_CHANGE=$BIN/ctchange HS_DOCKER_MANAGE_CT=$BIN/managect
 D="bash $SCRIPTS/docker.sh move-apps"
 
 mk() {   # mk <app> <running yes|no> <compose text> [web]: a folder in /opt/apps
@@ -119,11 +126,21 @@ case "$out" in *"exists already"*) pass "reason names the target" ;; *) fail "re
 check_eq "nothing moved" "" "$(cat "$DLOG")"
 test -d "$OPT/webby" && pass "old folder still there" || fail "old folder gone"
 
+echo "-- a failed snapshot stops the move"
+mkapps
+before=$(snap); : > "$SNAPFAIL"
+out=$($D --yes --confirm docker 2>&1); rc=$?
+check_eq "a failed snapshot fails the move" 1 "$rc"
+case "$out" in *"snapshot of docker failed. Nothing was changed"*) pass "says nothing was changed" ;; *) fail "reason: $out" ;; esac
+check_eq "tree unchanged after a failed snapshot" "$before" "$(snap)"
+check_eq "no app was stopped" "" "$(cat "$DLOG")"
+rm -f "$SNAPFAIL"
+
 echo "-- move"
 mkapps
 out=$($D --yes --confirm docker 2>&1); rc=$?
 check_eq "exit 1 (some apps stayed)" 1 "$rc"
-grep -q 'ct-change start docker snapshot' "$CLOG" && pass "snapshot taken" || fail "no snapshot: $(cat "$CLOG")"
+grep -qE '^manage-ct docker --snapshot pre-move-apps-[0-9]{8}-[0-9]{6}$' "$CLOG" && pass "snapshot taken, the name holds date and time" || fail "no snapshot: $(cat "$CLOG")"
 grep -q 'docker compose down in .*/opt/apps/webby' "$DLOG" && pass "down runs in the folder of the app" || fail "no down: $(cat "$DLOG")"
 grep -q ' -p ' "$DLOG" && fail "docker was called with -p" || pass "no -p override"
 # web app
