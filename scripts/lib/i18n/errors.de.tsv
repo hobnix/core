@@ -489,3 +489,7 @@ fm.no-cache	Auf diesem Server gibt es keinen Upload-Cache.
 fm.share-unknown	Diese Freigabe gibt es nicht.
 fm.location-unusable	Der Ort kann gerade nicht verwendet werden.
 fm.same-files	Beide Seiten zeigen dieselben Dateien.
+instance.busy	Die Instanz wird gerade geändert; versuche es noch einmal, wenn das fertig ist.
+instance.lock-order	Der Befehl hat angehalten, bevor er einen anderen blockieren konnte.
+instance.lock-missing	Der Befehl wurde nicht ausgeführt: Seine Instanz war nicht gesperrt.
+instance.lock-subshell	Der Befehl hat angehalten: Seine Sperre hätte nicht gehalten.

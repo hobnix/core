@@ -8,15 +8,39 @@
 #                              wait for the other holder (the cache mover), then give up (exit 1).
 #   bulk_lock_admin [seconds]  a pool change: take the lock for the rest of the run and leave a
 #                              marker, so the jobs above skip instead of failing.
+#   bulk_lock_wait <seconds>   wait for the lock; returns 1 when it stayed taken (the caller words the refusal).
 #   bulk_paused_exit           the health check paused the sync, scrub and cache mover (setting
 #                              autoMitigate): skip quietly (exit 0) while the marker exists. A pool change is never paused
 #                              (it is the cure); HS_IGNORE_PAUSE=1 runs a job anyway. The marker is in /run, so a reboot lifts it
 #                              (the health check sets it again when the cause is still there). Lift: hs health resume.
+# Re-entrance is bulk_lock_wait's alone: it exports HS_BULK_HELD=<fd>, and a script it starts that calls bulk_lock_wait does
+# not wait for its own parent (what the variable claims is checked against the kernel). bulk_lock_job and bulk_lock_admin
+# neither read nor set it: what is nested under them meets the lock like anybody else, and scripts rely on that (a sync
+# started under a pool change syncs nothing).
 # Test knobs: HS_LOCK, HS_LOCK_ADMIN, HS_BULK_PAUSE.
 
 bulk_lock=${HS_LOCK:-/run/hs-bulk.lock}
 bulk_admin=${HS_LOCK_ADMIN:-/run/hs-bulk.admin}
 bulk_pause=${HS_BULK_PAUSE:-/run/hs-bulk.paused}
+
+# lock_fd_mode <fd> <path> [pid]: does descriptor <fd> of this shell (or of process <pid>) hold a flock on <path>? Sets
+# lock_fd_found to s or x. It only reads the kernel's record of that open file. Trying `flock -n` on the descriptor instead
+# would convert the lock: that silently weakens an inherited exclusive lock, and a conversion that fails drops the lock.
+lock_fd_mode() {
+  local dir=/proc/${3:-self} tag kind mode IFS=$' \t\n'
+  [[ $1 =~ ^[0-9]+$ ]] && [ "$dir/fd/$1" -ef "$2" ] && [ -r "$dir/fdinfo/$1" ] || return 1
+  while read -r tag _ kind _ mode _; do
+    [ "$tag" = lock: ] && [ "$kind" = FLOCK ] || continue
+    case $mode in
+      WRITE) lock_fd_found=x; return 0 ;;
+      READ) lock_fd_found=s; return 0 ;;
+    esac
+  done <"$dir/fdinfo/$1"
+  return 1
+}
+
+# true when this process has the lock through bulk_lock_wait, its own or a parent's
+bulk_held() { [ -n "${HS_BULK_HELD:-}" ] && lock_fd_mode "$HS_BULK_HELD" "$bulk_lock" && [ "$lock_fd_found" = x ]; }
 
 bulk_paused_exit() {
   if [ -e "$bulk_pause" ] && [ -z "${HS_IGNORE_PAUSE:-}" ]; then
@@ -34,6 +58,13 @@ bulk_lock_job() {
     exit 0
   fi
   flock -w "${1:-1800}" 9 || { echo "Another job (the cache mover?) still holds the lock after ${1:-1800} seconds. Not syncing."; exit 1; }
+}
+
+bulk_lock_wait() {
+  if bulk_held; then return 0; fi
+  exec 9>"$bulk_lock"
+  flock -w "$1" 9 || return 1
+  export HS_BULK_HELD=9
 }
 
 bulk_lock_admin() {
