@@ -21,7 +21,9 @@
 # Which instances a command changes is read by incus-targets.sh; this file does the locking.
 # Test knobs: HS_ILOCK_DIR, HS_LOCK, HS_LOCK_ADMIN (bulklock.sh), HS_INCUS.
 
+# shellcheck source=scripts/lib/bulklock.sh
 . "${BASH_SOURCE[0]%/*}/bulklock.sh"        # lock_fd_mode, bulk_admin, bulk_lock
+# shellcheck source=scripts/lib/incus-targets.sh
 . "${BASH_SOURCE[0]%/*}/incus-targets.sh"   # ilock_targets, ilock_valid_name: which instances a command changes
 declare -F refuse_code >/dev/null && declare -F note >/dev/null || . "${BASH_SOURCE[0]%/*}/ui.sh"
 
@@ -376,9 +378,9 @@ ilock_detach() {
 # ───────── the check before a change ─────────
 ilock_require() {
   local name
-  ilock_targets "$@" || refuse_code instance.lock-missing "$ilock_why It was not run."
+  ilock_targets "$@" || refuse_code instance.lock-missing "$(ilock_targets_reason) It was not run."
   ilock_load_held
-  if $ilock_target_all && [ "$ilock_held_all" != x ]; then
+  if ilock_changes_all && [ "$ilock_held_all" != x ]; then
     refuse_code instance.lock-missing "This command changes more than one named instance and the lock over all instances is not held. It was not run."
   fi
   for name in ${ilock_targets_found[@]+"${ilock_targets_found[@]}"}; do

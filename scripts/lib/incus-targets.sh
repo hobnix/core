@@ -5,6 +5,8 @@
 #   ilock_targets <incus arguments>   0: ilock_targets_found holds the names (none: the command changes no instance), and
 #                                     ilock_target_all is true when it changes more than named instances.
 #                                     1: it cannot be told; ilock_why says so.
+#   ilock_changes_all                 after ilock_targets: whether ilock_target_all is true
+#   ilock_targets_reason              after a 1: the sentence in ilock_why, for a command substitution
 #   ilock_valid_name <name>           whether this is the name of an instance
 #
 # What counts as a change is the definition of scripts/dev/instance_lock_scan.py. A form that is not known here is
@@ -57,6 +59,10 @@ ilock_targets() {
     *) ilock_undecided "$verb" ;;
   esac
 }
+
+# what ilock_targets found, asked as calls
+ilock_changes_all() { $ilock_target_all; }
+ilock_targets_reason() { printf '%s' "$ilock_why"; }
 
 # the refusal names words of the command, never its values: a setting may be a secret
 ilock_undecided() {
