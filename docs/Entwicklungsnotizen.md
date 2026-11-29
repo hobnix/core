@@ -794,7 +794,8 @@ Made on develop 171f394f before any lock exists. Nothing was run on a server. `s
 and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
 
 **What the scanner finds** in the code that runs on a server (develop 37fed67d): 90 changes on 88 lines, none through `ilock` (it does not
-exist yet), none in Python or Nix, no `exec-stop`, and 7 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below). Apart from
+exist yet), none in Python or Nix, no `exec-stop`, and 7 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below; rewritten
+since, see "Step W2"). Apart from
 the findings it lists 11 entries that an instance is handed and it does not read (`outside-rule`, below). "Runs on a server" is derived:
 scripts/ without scripts/dev, capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today
 build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py). A file
@@ -827,7 +828,7 @@ written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (o
 **Followed or refused** (owner, 2026-11-29: the scanner refuses unusual forms instead of following them). Followed:
 `$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
 holds the program; a function whose whole body is `program [words] "$@"`. The counts are the places on develop (core, and the recipes below)
-that a refusal hits. The writers PR rewrites them.
+that a refusal hits in that snapshot; "Step W2" below says what became of them.
 
 | Form | Refused when | Places |
 |---|---|---|
@@ -848,6 +849,14 @@ printed text refuses too. Two forms stay followed, because refusing them would c
 read); refusing it would turn two shell snippets that `spin` runs into functions or script files. A forwarding function may name another one
 (`dx` calls `inc`, docker.sh:841), which takes one short loop. A variable of a variable that holds the program, and an array that holds only
 the program, occur nowhere on develop; refusing them would take about as much code as following them.
+
+**Step W2** (2026-11-29, no lock added, not run on a server). No `unreadable` finding is left: the 7
+places above are written so that they are read (`[*incus(), ...]`; the lookups of `hs-nss-warm` go through a function instead of `eval`,
+tests/nss-warm.sh; dns.sh lists `arcane` first). 6 more had come with the lock library: stop-word refusals in docker-registry-change.sh,
+lib/docker-auth.sh, manage-users.sh (2), pkg-bundle.sh and recipes/_media.sh with no stop word behind them. A name that a file does not
+assign is looked up in all files, and over `name` and `seq` of unrelated files this reached the local `pattern` of `ilock_has_stop_word`,
+which holds the stop words. That local is now `ilock_stop_re`; the six files are unchanged. The same chain made 9 stop-word findings in
+testlab.sh, gone too. A generic variable name for text that holds the stop words brings such findings back.
 
 **What the scanner cannot see in the text** (its docstring has the full list). Code built as text at run time that does not name the
 program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"`: `eval "$(build)"` gives no finding, and no scan of the text can. A
