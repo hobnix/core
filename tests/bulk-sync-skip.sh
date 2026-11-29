@@ -8,6 +8,7 @@ unset HS_GUIDED_TTY
 T=$'\t'
 export HS_STATE_DIR=$WORK/state HS_DETACHED_DIR=$WORK/state/detached HS_RECOVER_DIR=$WORK/state/recovering HS_LOCK=$WORK/lock HS_LOCK_ADMIN=$WORK/admin
 export HS_BULK_PAUSE=$WORK/paused HS_SYNC_DONE=$WORK/done
+export HS_SNAPRAID_MEMBERS=$WORK/members   # the list of the members of the array (not the one of this machine); empty until a case needs it
 mkdir -p "$HS_DETACHED_DIR" "$HS_RECOVER_DIR"
 echo snapraid > "$WORK/bulk-type"; echo "parity /nonexistent/snapraid.parity" > "$WORK/snapraid.conf"
 export HS_BULK_TYPE_FILE=$WORK/bulk-type HS_SNAPRAID_CONF=$WORK/snapraid.conf
@@ -42,6 +43,15 @@ if command -v flock >/dev/null 2>&1 && [ -r /proc/self/fdinfo/1 ]; then
   check "no stamp from a sync that did not finish" test ! -e "$WORK/done"
   rm -f "$HS_LOCK_ADMIN"
 else skip "no flock or /proc fdinfo: a parent's lock cannot be tested here"; fi
+
+echo "-- the list of members: the sync reads the same one as the check of adopt --spare, and refuses on a parity line too"
+if command -v flock >/dev/null 2>&1; then
+  echo bulk-parity-2 > "$HS_SNAPRAID_MEMBERS"
+  sync_
+  check_eq "a parity member that is not mounted: exit 1" 1 "$rc"
+  grep -q "parity-2 is not mounted" <<<"$out" && pass "the sync names it" || fail "members: $out"
+  rm -f "$HS_SNAPRAID_MEMBERS"
+else skip "no flock: the sync does not reach its list of members here"; fi
 
 echo "-- after removed disks: what the mount script leaves running does not keep the lock"
 # The real bulk-sync.sh from a copy of scripts/ in which bulk-mount.sh is a stand-in that leaves a long-lived process behind, as mergerfs does.

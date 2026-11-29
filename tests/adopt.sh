@@ -108,7 +108,7 @@ out=$(pool bulk --role adopt --disks ata-TEST_spd3 --dry-run 2>&1 || true)
 check_out "no spare: the unprotected window is stated" "data is NOT protected" echo "$out"
 
 # ── A skipped sync exits 0 (#1479): it must not count as a finished one ──
-wipe_spares() { local p; for p in 1 2 3 4 5 6 7 8 9; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
+wipe_spares() { local p; for p in 1 2 3 4 5 6 7 8 9 10; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
 echo "-- n=4: a sync that is skipped (exit 0) stops the command before any label"
 wipe_spares
 make_disk spd4 ext4; mkloop sps4 400M >/dev/null
@@ -179,7 +179,9 @@ before=$(devsum spd8); spare_before=$(devsum sps8)
 echo bulk-data-09 > "$HS_SNAPRAID_MEMBERS"
 out=$(HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd8 --spare ata-TEST_sps8 --dry-run 2>&1 || true)
 check_out "n=8: the dry run refuses and names the member" "Not possible now: .*data-09 is not mounted" echo "$out"
-check_out "n=8: it says what to do" "hs bulk-mount.*hs pool bulk replace" echo "$out"
+check_out "n=8: it says what to do" "mount it \(hs bulk-mount\)" echo "$out"
+# without a parity disk, replace refuses and remove takes online data disks only: neither is advised
+check "n=8: it advises no command that would refuse" test -z "$(grep -E 'hs pool bulk (replace|remove)' <<<"$out")"
 if echo ata-TEST_sps8 | HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd8 --spare ata-TEST_sps8 >"$WORK/spare8.log" 2>&1; then fail "n=8: the run must be refused"; else pass "n=8: the run is refused"; fi
 check "n=8: no sync was started" test ! -e "$FAKE_OUT/sum"
 check_eq "n=8: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps8 2>/dev/null)"
@@ -187,6 +189,41 @@ check_eq "n=8: the spare is byte for byte unchanged" "$spare_before" "$(devsum s
 check_eq "n=8: the data disk is unchanged" "$before" "$(devsum spd8)"
 check_eq "n=8: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
 rm -f "$HS_SNAPRAID_MEMBERS" "$HS_ADOPTING_DIR"/*
+
+echo "-- n=9: an old second parity disk that is gone: the sync would refuse on it, so the spare is not erased"
+wipe_spares
+make_disk spd9 ext4; mkloop sps9 400M >/dev/null
+export FAKE_N=9 FAKE_OUT=$WORK/fake9; mkdir -p "$FAKE_OUT"
+before=$(devsum spd9); spare_before=$(devsum sps9)
+echo bulk-parity-2 > "$HS_SNAPRAID_MEMBERS"
+out=$(HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd9 --spare ata-TEST_sps9 --dry-run 2>&1 || true)
+check_out "n=9: the dry run refuses and names the member" "Not possible now: .*parity-2 is not mounted" echo "$out"
+check_out "n=9: it says how to take a dead parity disk out" "hs bulk-mount.*gone for good.*hs pool bulk remove parity-2" echo "$out"
+if echo ata-TEST_sps9 | HS_BULK_SYNC=$WORK/fake-sync.sh pool bulk --role adopt --disks ata-TEST_spd9 --spare ata-TEST_sps9 >"$WORK/spare9.log" 2>&1; then fail "n=9: the run must be refused"; else pass "n=9: the run is refused"; fi
+check_eq "n=9: the spare has no label" "" "$(blkid -s LABEL -o value /dev/disk/by-id/ata-TEST_sps9 2>/dev/null)"
+check_eq "n=9: the spare is byte for byte unchanged" "$spare_before" "$(devsum sps9)"
+check_eq "n=9: the data disk is unchanged" "$before" "$(devsum spd9)"
+check_eq "n=9: nothing is recorded" "0" "$(ls "$HS_ADOPTING_DIR" 2>/dev/null | wc -l | tr -d ' ')"
+rm -f "$HS_ADOPTING_DIR"/*
+# the old first parity disk is another matter: the spare takes its name and is mounted before the sync, which then has nothing to refuse
+wipe_spares
+echo bulk-parity-1 > "$HS_SNAPRAID_MEMBERS"
+out=$(pool bulk --role adopt --disks ata-TEST_spd9 --spare ata-TEST_sps9 --dry-run 2>&1 || true)
+check_out "n=9: the entry of the old first parity disk does not stand in the way" "Dry run: nothing changed" echo "$out"
+
+echo "-- n=10: a healthy array with parity is not refused"
+mkfs.ext4 -q -F -L bulk-parity-1 "$(readlink -f /dev/disk/by-id/ata-TEST_sps9)" >/dev/null 2>&1
+udevadm settle 2>/dev/null || true
+mkdir -p /mnt/bulk/parity-1; mount "$(readlink -f /dev/disk/by-id/ata-TEST_sps9)" /mnt/bulk/parity-1
+printf '%s\n' bulk-data-01 bulk-parity-1 > "$HS_SNAPRAID_MEMBERS"
+check "n=10: its data disk and its parity disk are mounted" bash -c 'mountpoint -q /mnt/bulk/data-01 && mountpoint -q /mnt/bulk/parity-1'
+out=$(pool bulk --role adopt --disks ata-TEST_spd9 --dry-run 2>&1 || true)
+check_out "n=10: adopting into it goes through" "Dry run: nothing changed" echo "$out"
+mkloop sps10 400M >/dev/null
+out=$(pool bulk --role adopt --disks ata-TEST_spd9 --spare ata-TEST_sps10 --dry-run 2>&1 || true)
+check_out "n=10: --spare gets the answer it always got" "spare is for an array without a parity disk" echo "$out"
+umount /mnt/bulk/parity-1
+rm -f "$HS_SNAPRAID_MEMBERS"
 
 echo "-- n=7: a daemon that the mount script leaves behind does not keep the lock"
 # The real manage-pool.sh with the merge NOT skipped, from a copy of scripts/ in which bulk-mount.sh is a stand-in: it mounts the disks that
