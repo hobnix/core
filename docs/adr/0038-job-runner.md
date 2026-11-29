@@ -10,8 +10,9 @@ How to read the Decision: every rule names its source. **A1 to A8** are the owne
 ([first comment on #1339](https://github.com/hobnix/core/issues/1339#issuecomment-7248580103)). **B1 to B8** are the owner's answers of the same day
 on the open points of the first draft ([second comment](https://github.com/hobnix/core/issues/1339#issuecomment-7249187537)). Rules marked **B8**
 are details that the first draft proposed: the owner accepted them as written with the second comment (where such a line named another rule or
-line, it gives the number that one has here). The questions behind the first answers came from a design written by an agent from the code; nothing
-was built or run.
+line, it gives the number that one has here). **C1 to C3** are the owner's answers on the first change
+([third comment](https://github.com/hobnix/core/issues/1339#issuecomment-7253551286)). The questions behind the first answers came from a design
+written by an agent from the code; nothing was built or run.
 
 ## Context
 
@@ -239,6 +240,25 @@ Each rule names how it is checked. A test named here is written by the change th
 36. **JR36. Core jobs only** (B8). JR32 to JR35 apply to core jobs, and a shell job keeps today's pushes until its command moves, so a failed shell
     job still sends a push while you watch it. (Test: the pushes of `hs_job` are unchanged.)
 
+### The first real change: instance start and stop
+
+37. **JR37. Start and stop first** (C1). The first real change for the Rust job runner is instance start and stop. Tests of today's behaviour and a
+    per-instance lock in the old scripts come before the Rust part. (Review of the order of the pull requests: those tests pass on the old scripts,
+    and the lock is in them, before the Rust change is merged.)
+38. **JR38. The instance lock covers every change** (C2, with B6, JR12). The lock of an instance covers every change to it, not only the run state:
+    settings, devices and shared folders, snapshots, create, delete, restore, pause, start and stop. The Rust change ships only after every old
+    command that changes an instance takes this lock. (The lock spec establishes the list of these commands; for each, a test shows that it and the
+    core exclude each other; review that none is missing.)
+
+    **The list is not complete.** The third comment names, as found so far: `manage-ct.sh`, `recipes/_lib.sh`, `create-share.sh`,
+    `share-delete.sh`, `storage-incident.sh` (pause and resume), `mac.sh`, `manage-shares.sh` and `share-cache.sh`. The lock spec has to establish
+    the whole list.
+39. **JR39. Recipes go through core helpers** (C3). Recipes (hobnix/recipes) change instances only through helpers the core provides, and a check in
+    the recipes repository refuses direct commands. The Rust change takes over only after the updated recipes are released. (The check in
+    hobnix/recipes, with a test that it refuses a direct command; review that the release is out before the Rust change takes over. By ADR 0035 the
+    check has no allow list.) The third comment counts, in a local copy of hobnix/recipes that may be behind, 24 direct `incus` changes in the
+    `run.sh` of 9 recipes, 6 of them run-state changes in 5 recipes.
+
 ### What this covers of the Planned items of ADR 0034
 
 "JR" is a rule above, "OP" and "SA" are accepted rules of ADR 0036. The JR rules count once this record is accepted. A part marked open stays
@@ -257,7 +277,7 @@ Planned in ADR 0034.
 | 10 Locks | Each operation declares what it reads and needs to itself | OP5 |
 | | A lock on a pool covers its disks | JR8 |
 | | The job process holds `flock`s, so a crash frees them | JR11 |
-| | Rust and bash use the same lock files while both exist | the shared storage lock: JR6, JR7; the locks of items: JR12, as a condition for shipping a core change of that kind. Other lock files: open (open point 4) |
+| | Rust and bash use the same lock files while both exist | the shared storage lock: JR6, JR7; the locks of items: JR12, as a condition for shipping a core change of that kind; for instances JR38, JR39 (open point 9). Other lock files: open (open point 4) |
 | | All at once or one fixed order | OP5 (targets sorted); JR10. For old commands that are no job: open (open point 2) |
 | | A conflict is refused and names the job in the way | JR6, JR13. A holder without a job: open (open point 1) |
 | | A scheduled job may wait or end `skipped` | JR14; the cache mover: open point 3 |
@@ -317,6 +337,8 @@ The text of these records is not edited. While this record is proposed, ADR 0004
 - A core change for a kind of item waits for the work on every old command that changes that kind (JR12), ZFS pool commands included (JR9).
 - With JR25, something hanging that today's wider check counts (a backup service, for example) blocks `hs reboot` and `hs shutdown`; the power button
   and `systemctl reboot` stay. `power.sh`, its help line in `registry.tsv`, `tests/power.sh` and the changelog change.
+- Instance start and stop, the first change (JR37), waits for the tests and the lock in the old scripts, for every other old command that changes an
+  instance (JR38) and for a release of the updated recipes (JR39).
 - Follow-up: the pull requests of #1339; the test of JR4 before the new file is used and the tests of JR16 before the first password; hardware test
   steps in the tracker.
 
@@ -344,8 +366,12 @@ Where a rule collides with the work, ADR 0035 allows no exception: the owner dec
    No rule says when a push is sent for a failed job that is long (JR33) and neither scheduled nor destructive.
 8. **Changes that are not jobs.** Many shell changes run in the caller without `hs_job` (see the table in Context; also `token-change.sh`, ADR 0034).
    Whether JR27 refuses them, where there is no job status to save, is not answered.
-9. **Not checked:** how the pinned systemd handles `LoadCredential` (whether the unit keeps its copy after the original is removed, cleanup after a
+9. **Changes to an instance that these rules may not reach.** JR39 waits for the release of the updated recipes; no answer says what holds on a server
+   that still has an older recipe installed, or for a recipe that does not come from hobnix/recipes. Nothing is said about changes made outside
+   Hobnix (the `incus` command, the Incus web page), which take no lock of Hobnix.
+10. **Not checked:** how the pinned systemd handles `LoadCredential` (whether the unit keeps its copy after the original is removed, cleanup after a
    failed start; JR16 tests it first); how `v0.14.1` behaves beside the file of JR4 (read only; JR4 tests it first); whether a restore keeps that
    file's mode and owner; whether servers have swap; whether a transient unit survives `nixos-rebuild switch`; the cost of one unit per quick
-   change; `jobs-answer.sh` and the web's job code; whether a ZFS pool change takes the bulk lock on a path not read here.
-10. Not tested on hardware yet.
+   change; `jobs-answer.sh` and the web's job code; whether a ZFS pool change takes the bulk lock on a path not read here; the scripts that JR38
+    names and the counts in JR39 (taken from the third comment, not checked for this record).
+11. Not tested on hardware yet.
