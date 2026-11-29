@@ -14,8 +14,10 @@
 # (HS_NESTED_PASSWORD_FILE) are needed. HS_NESTED_DISKS="name=device ..." names the Incus devices of virtual disks a stage may use,
 # HS_NESTED_BACKUP_PASS_FILE holds the restic password for the stage restore. Stage upgrade (#435): the VM was installed from the LAST release
 # (--iso of that release); HS_NESTED_CANDIDATE is the branch `hs update` goes to, HS_NESTED_UPGRADE_APP an optional app. Not tested on hardware yet.
-# Instance lock (ADR 0038 JR32): `run` locks the VM only while one change of it runs, never while the console is driven; the library is the one
-# of this checkout. A busy lock is waited for, up to HS_TESTLAB_LOCK_WAIT seconds (1800), then the step fails (exit 4).
+# Instance lock (ADR 0038 JR32): `run` locks the VM only while one change of it runs; the library is the one of this checkout. Of the console
+# only the power off after the install runs under it (the driver's stage poweroff, which cannot be asked for here), until the VM has stopped.
+# A busy lock is waited for, up to HS_TESTLAB_LOCK_WAIT seconds (1800), then the step fails (exit 4). The cleanup waits too, also past a
+# `timeout` around the run; before it waits it says which VM it is and how to remove it.
 # Knobs: HS_NESTED_ISO (default result-iso/iso/homeserver-installer.iso), HS_NESTED_INCUS (the incus command), HS_NESTED_CPU, _MEM, _DISK.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -31,7 +33,7 @@ case "$cmd" in
   preflight) exec "$py" -I "$lib" preflight ;;
   plan)
     if [ $# -gt 0 ]; then exec "$py" -I "$lib" plan "$1"; fi
-    for s in iso smoke; do echo "== $s"; "$py" -I "$lib" plan "$s" || exit $?; done
+    for s in iso poweroff smoke; do echo "== $s"; "$py" -I "$lib" plan "$s" || exit $?; done
     exit 0 ;;
   check) exec "$py" -I "$root/scripts/dev/nested_check.py" "$@" ;;
   run) ;;
@@ -56,7 +58,7 @@ while [ $# -gt 0 ]; do
     *) usage; exit 2 ;;
   esac
 done
-case $stage in iso|smoke|all) ;; *) "$py" -I "$lib" plan "$stage" >/dev/null 2>&1 || { usage; exit 2; } ;; esac
+case $stage in iso|smoke|all) ;; poweroff) usage; exit 2 ;; *) "$py" -I "$lib" plan "$stage" >/dev/null 2>&1 || { usage; exit 2; } ;; esac
 # smoke and every extra stage run on an installed VM
 installed=false; case $stage in iso|all) ;; *) installed=true ;; esac
 [ "$stage" != upgrade ] || [ -n "${HS_NESTED_CANDIDATE:-}" ] || { echo "--stage upgrade needs HS_NESTED_CANDIDATE (the branch to update to) and a VM installed from the LAST release" >&2; exit 2; }
@@ -65,7 +67,8 @@ $installed && [ -z "$name" ] && { echo "--stage $stage needs --name <vm> of an i
 runid=$(date +%Y%m%d-%H%M%S)-$$
 logdir=$root/.work/nested/$runid
 mkdir -p "$logdir" && ln -sfn "$runid" "$root/.work/nested/latest"
-exec > >(tee -a "$logdir/run.log") 2>&1
+# tee ignores TERM: a stopped unit or a `timeout` sends it to every process, and what the cleanup says then must still reach the log
+exec > >(trap '' TERM; exec tee -a "$logdir/run.log") 2>&1
 
 echo "== preflight"
 "$py" -I "$lib" preflight || { echo "Cannot run nested VMs here: use scripts/dev/t vm (docs/dev-environment.md)."; exit 3; }
@@ -93,7 +96,9 @@ cleanup() {
   [ "$lrc" = "$ilock_busy_status" ] || return 0
   # Incus answers and does not list it: never made, nothing to wait for
   if names=$("$incus" list -f csv -c n 2>/dev/null) && ! grep -qxF -- "$name" <<<"$names"; then return 0; fi
+  # said before the wait: a stop time limit may end the wait, and then nothing more is said
   note "Waiting up to $lock_wait s to delete the VM $name: $ilock_why"
+  note "If this wait is cut off, the VM is left. Remove it then with: $incus delete -f $name"
   lrc=0
   ilock --try --wait "$lock_wait" "$name" -- ict delete -f "$name" >/dev/null 2>&1 || lrc=$?
   [ "$lrc" = "$ilock_busy_status" ] || return 0
@@ -115,6 +120,11 @@ change_failed() {   # change_failed <status of `ilock --try`> <text>
   infra "$2"
 }
 
+power_off() {   # typed into the console; the change is over when the VM has stopped, so the caller holds the lock until then
+  "$py" -I "$lib" drive poweroff --vm "$name" --logdir "$logdir" || return
+  wait_state STOPPED 120 || infra "the VM did not power off after the install"
+}
+
 rc=0
 if ! $installed; then
   echo "== create the VM $name from the ISO"
@@ -127,7 +137,14 @@ if ! $installed; then
   echo "== stage iso: boot check and unattended install"
   "$py" -I "$lib" drive iso --vm "$name" --logdir "$logdir"; rc=$?
   [ "$rc" -eq 0 ] || exit "$rc"
-  wait_state STOPPED 120 || infra "the VM did not power off after the install"
+  ilock --try --wait "$lock_wait" "$name" -- power_off || {
+    rc=$?
+    # the power off is part of stage iso for the caller: a failed check of it fails that stage, anything else leaves the exit code to say it
+    if [ "$rc" = 1 ]; then cp "$logdir/result-poweroff.json" "$logdir/result-iso.json"; exit 1; fi
+    rm -f "$logdir/result-iso.json"
+    [ "$rc" != "$ilock_busy_status" ] || change_failed "$rc" "the power off after the install failed (the VM is still running)"
+    exit "$rc"
+  }
   ilock --try --wait "$lock_wait" "$name" -- ict config device remove "$name" iso || change_failed $? "detaching the ISO failed"
 fi
 if [ "$stage" != iso ]; then

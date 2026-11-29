@@ -19,6 +19,7 @@
 # fork or any other address is refused, so code of a stranger never runs here. It is not a GitHub runner: nothing starts from outside.
 # Instance lock (ADR 0038 JR32): each change of a test VM locks it only while that change runs; nothing is locked over a run. A busy lock (an update)
 # is waited for, then the step fails, for a person and a job alike. Not waited for: the deletion of an old golden copy (it stays for a later run).
+# The cleanup waits too, also past the `timeout` around a harness run; before it waits it says which VM it is and how to remove it.
 # The harness of the fetched ref takes its locks with the library of its own checkout; the harness of a ref from before JR32 takes none.
 # Every run: /var/lib/hs/testlab/runs/<run-id>/ with stage-<n>.json per stage (result ok|failed|skipped|error) and run.log; the last HS_TESTLAB_KEEP
 # (14) are kept. The VM is deleted at the end (also after a failure or a cancel). A failure or error sends a push message and the event testlab.failed.
@@ -187,7 +188,9 @@ flock -n 9 || fail "Another test-lab run is going on (the lock $state/lock is he
 runid=$(date +%Y%m%d-%H%M%S)
 rundir=$state/runs/$runid
 mkdir -p "$rundir"
-exec > >(tee -a "$rundir/run.log") 2>&1
+# tee ignores TERM: a stopped unit sends it to every process, and what the cleanup says then must still reach the log
+exec > >(trap '' TERM; exec tee -a "$rundir/run.log") 2>&1
+exec {logfd}>&1
 vm=hs-testlab-$runid
 src=$state/src
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -207,7 +210,9 @@ drop_vm() {   # drop_vm <vm>: delete a VM of this run; 1, and said so, when its 
   ilock --try --wait 0 "$1" -- ict delete -f "$1" >/dev/null 2>&1 || rc=$?
   [ "$rc" = "$ilock_busy_status" ] || return 0
   ! vm_absent "$1" || return 0   # never made, or gone already: nothing to wait for
+  # said before the wait: a stop time limit may end the wait, and then nothing more is said
   note "$(t 'Waiting up to %s s to delete the test VM %s: %s' "$lock_wait" "$1" "$ilock_why")"
+  note "$(t 'If this wait is cut off, the VM is left. Remove it then with: incus delete -f %s' "$1")"
   rc=0
   ilock --try --wait "$lock_wait" "$1" -- ict delete -f "$1" >/dev/null 2>&1 || rc=$?
   was_busy "$rc" || return 0
@@ -215,6 +220,8 @@ drop_vm() {   # drop_vm <vm>: delete a VM of this run; 1, and said so, when its 
   return 1
 }
 cleanup() {
+  # a signal that arrives during a step with its output thrown away runs this trap with that redirection still on: back to the log
+  exec >&"$logfd" 2>&1
   local left=false
   drop_vm "$vm" || left=true   # nested.sh deletes it too; this is for an interrupted run
   [ -z "${vm2:-}" ] || drop_vm "$vm2" || left=true

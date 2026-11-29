@@ -482,11 +482,16 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     run, which would have refused updates, rebuilds and rollbacks until the run ends (JR30).
     - Written for this amendment and not asked: a change of two VMs takes both locks in one call, and nothing waits while it holds a lock. The
       deletion of an old golden copy does not wait: a busy one is kept and a later run deletes it. A cleanup that cannot get a lock names the VM
-      that is left and the command that removes it. The test lab's virtual disks are custom volumes, no instances, and need no lock (JR27).
+      that is left and the command that removes it; before it waits it says both, so they are in the log also when the wait is cut off. The power
+      off that the harness types into the console after the install is a written-out stop (JR27): the VM is locked from before it is typed until
+      the VM has stopped. The test lab's virtual disks are custom volumes, no instances, and need no lock (JR27).
+    - **Not waited for:** during a pool change a caller marked as a timer (`HS_CALLER=timer`) keeps the quiet skip of JR14 and does not wait, so
+      the step fails at once (the background job that the nightly timer starts is marked as a job).
     - **Limits:** the harness (`scripts/dev/nested.sh`) is that of the fetched ref and takes its locks with the library of its own checkout, so
       the harness of a ref from before this rule takes none. The test lab also limits the time of one harness run (45 minutes by default), and a
-      wait inside the harness counts within that limit. A job that systemd stops does not get 30 minutes for its cleanup: the unit's stop time
-      limit ends it.
+      wait of a step inside the harness counts within that limit. The `timeout` around a harness run does not cut the wait of a cleanup short, so
+      a run can overrun by up to 30 minutes for each VM its cleanup waits for. A job that systemd stops does not get 30 minutes for its cleanup:
+      the unit's stop time limit ends it.
     (Per change: it runs under the locks of exactly the VMs it changes; no lock is held while the harness runs; with a held lock it waits, then
     fails and changes nothing; with a lock that is freed in time it goes on.)
 

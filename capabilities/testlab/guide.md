@@ -29,8 +29,11 @@ Not tested on hardware yet.
 
 Each change to a test virtual machine locks it only while that change runs, so a test-lab run does not hold up `hs update`, `hs rebuild` or a
 rollback between two changes. A change that finds the lock busy, for example during an update, waits up to 30 minutes and then fails; this is the
-same for a run you start and for the nightly run. If the cleanup at the end cannot get the lock, the log of the run names the virtual machine that is
-left and the command that removes it. An old golden copy that is busy is kept, and a later run deletes it.
+same for a run you start and for the nightly run. Before the cleanup waits for a lock, the log names the virtual machine and the command that removes
+it, so you find both also when a stopped job cuts the wait off. An old golden copy that is busy is kept, and a later run deletes it. One case does not
+wait: during a pool change, a run in the foreground with `HS_CALLER=timer` set fails the step at once (the nightly run goes on as a background job, which
+waits). The time limit of a harness run (45 minutes) does not cut a cleanup wait short, so a run can take up to 30 minutes longer for each virtual
+machine its cleanup waits for.
 
 ## The ISO cache
 Not tested on hardware yet.

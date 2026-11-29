@@ -466,6 +466,26 @@ for caller in "" job; do
   check_out "$who: the result is still written and sent" "Test-lab failed Stage 5" nlog notify
 done
 
+echo "-- a cleanup wait that is killed has already said what is left (a stopped unit: TERM to every process, tee too, later KILL)"
+reset; hold ilock_all_hold
+HS_TESTLAB_LOCK_WAIT=40 setsid bash "$SCRIPTS/testlab.sh" run --stage 5 --yes --foreground >/dev/null 2>&1 &
+run=$!
+for _ in {1..200}; do grep -q 'run --stage all' "$B/nested.log" 2>/dev/null && break; sleep 0.1; done
+sleep 2; kill -TERM -- "-$run"
+log_says() { grep -Eq "$1" "$B"/state/runs/*/run.log 2>/dev/null; }
+for _ in {1..150}; do ! log_says 'delete the test VM' || break; sleep 0.1; done
+kill -KILL -- "-$run" 2>/dev/null; wait "$run" 2>/dev/null
+unhold
+check "the log names the VM it waits for" log_says 'Waiting up to 40 s to delete the test VM hs-testlab-'
+check "and how to remove it by hand" log_says 'incus delete -f hs-testlab-[0-9]+-[0-9]+'
+
+echo "-- a timer's quiet skip stays (JR14): during a pool change a caller marked as a timer does not wait"
+reset; hold ilock_all_hold; : > "$HS_LOCK_ADMIN"
+t0=$SECONDS; out=$(HS_CALLER=timer HS_TESTLAB_LOCK_WAIT=40 $T run --stage 5 --yes --foreground 2>&1); rc=$?; t1=$SECONDS
+unhold; rm -f "$HS_LOCK_ADMIN"
+check_eq "the step fails" "4" "$rc"
+check_eq "at once" "yes" "$([ $((t1 - t0)) -lt 30 ] && echo yes || echo no)"
+
 echo "-- a VM that was never made is not waited for"
 reset; hold ilock_all_hold
 t0=$SECONDS; out=$(HS_TESTLAB_LOCK_WAIT=40 FAKE_PREFLIGHT_RC=3 $T run --yes --foreground 2>&1); rc=$?; t1=$SECONDS
