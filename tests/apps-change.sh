@@ -264,6 +264,8 @@ if real_flock; then
   run plan install needy; check_eq "plan: checks no lock" 0 "$rc"
   run run install needy --repo test --tag v1.0.0 --from check
   check "a retry past the rebuild is not asked" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
+  APPS_FROM=check run run install needy --repo test --tag v1.0.0
+  check "nor is one whose first step comes from APPS_FROM" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
   : > "$LOG"; run start install demo --tag v1.0.0 --confirm demo
   check_eq "an install without a rebuild is not asked" 0 "$rc"
   release_instance

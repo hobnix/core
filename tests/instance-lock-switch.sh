@@ -46,4 +46,21 @@ rm "$T/other.nix"
 with '  systemd.services = { hs-a = { }; };'
 check_out "a form it cannot read fails" 'cannot read' $SCAN "$T"
 
+# the stand-in for flock that tests/lib.sh gives a host without one (Git Bash)
+S=$WORK/standin/flock
+flock_standin_write "$S"
+mkdir -p "$HS_ILOCK_DIR/instance"
+standin_on() {   # standin_on <file> <flock arguments>: the stand-in with <file> open as descriptor 9
+  local file=$1; shift
+  "$S" "$@" 9>>"$file" 2>/dev/null
+}
+check "the stand-in grants the lock over all instances" standin_on "$HS_ILOCK_DIR/instance-all" -n -x 9
+check "and the lock of one instance" standin_on "$HS_ILOCK_DIR/instance/web" -n -x 9
+for a in "-n 9" "-w 5 9" "-n -x 9"; do
+  # shellcheck disable=SC2086
+  check "it does not grant a storage lock (flock $a)" bash -c '! "$0" "$@" 9>>"$HS_ILOCK_DIR/../bulk.lock" 2>/dev/null' "$S" $a
+done
+check "nor a lock around a command" bash -c '! "$1" -n -x "$HS_ILOCK_DIR/instance-all" true 2>/dev/null' _ "$S"
+check_out "a test that asked it for another lock cannot pass" 'needs the real flock'   bash -c '. "$1/tests/lib.sh"; mkdir -p "$WORK/noflock"; flock_standin_write "$WORK/noflock/flock"; "$WORK/noflock/flock" -n 9 9>>"$WORK/other" 2>/dev/null; ! finish' _ "$ROOT"
+
 finish

@@ -227,10 +227,10 @@ if [ "$verb" = run ]; then
   . "$here/lib/ui.sh"
   . "$here/lib/job.sh"
   . "$here/lib/install-steps.sh"
+  from=${APPS_FROM:-$from}   # before the check: it counts only the steps from here on
   # refused before the first change, and before on_exit is set: nothing failed half way, so nothing is left to retry or clean up
   if job_rebuilds; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
   total=${#jsteps[@]}
-  from=${APPS_FROM:-$from}
   . "$here/lib/created.sh"
   # a failed run leaves its step and reason on the record (the Retry and Remove buttons read them; docs/PLAN-app-lifecycle.md Q3)
   cur_step=read; last_reason=""

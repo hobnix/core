@@ -62,14 +62,28 @@ need_root() {
   POOL_MOUNTS_OURS=true
 }
 have() { command -v "$1" >/dev/null 2>&1; }
-# for a test of hs update or hs rebuild where flock is missing (Git Bash): a stand-in that grants every lock. The exclusion itself is
-# tested with the real one (tests/instance-lock-update.sh, Linux only).
+# for a test of hs update or hs rebuild where flock is missing (Git Bash): a stand-in that grants the instance locks only, as lib/ilock.sh
+# asks for them. For any other lock it answers as a host without flock does, and finish fails: a case that needs such a lock, granted or
+# refused, belongs behind real_flock. The exclusion is tested with the real one (tests/instance-lock-update.sh, Linux only).
 flock_standin() {
   have flock && return 0
-  mkdir -p "$WORK/noflock"; printf '#!/usr/bin/env bash
-exit 0
-' > "$WORK/noflock/flock"; chmod +x "$WORK/noflock/flock"
+  flock_standin_write "$WORK/noflock/flock"
   export PATH="$WORK/noflock:$PATH"
+}
+flock_standin_write() {   # flock_standin_write <file>: the stand-in as a program; what it did not grant goes to refused.log beside it
+  mkdir -p "${1%/*}"
+  cat > "$1" <<'STANDIN'
+#!/usr/bin/env bash
+if [ $# -eq 3 ] && [ "$1" = -n ] && [[ $2 = -[sx] ]] && [[ $3 =~ ^[0-9]+$ ]]; then
+  for file in "${HS_ILOCK_DIR:?}/instance-all" "$HS_ILOCK_DIR"/instance/*; do
+    [ ! "/proc/self/fd/$3" -ef "$file" ] || exit 0
+  done
+fi
+echo "flock $*" >>"${0%/*}/refused.log"
+echo "flock: command not found (the stand-in of tests/lib.sh grants instance locks only)" >&2
+exit 127
+STANDIN
+  chmod +x "$1"
 }
 # real_flock: the cases where one command has to exclude another need the real one (Linux)
 real_flock() { have flock && [ -r /proc/self/fdinfo/0 ] && [ ! -e "$WORK/noflock/flock" ]; }
@@ -152,6 +166,8 @@ fake_service_systemd() {
 }
 
 finish() {
+  [ ! -s "$WORK/noflock/refused.log" ] ||
+    fail "a lock the flock stand-in does not grant was asked for ($(head -n1 "$WORK/noflock/refused.log")): that case needs the real flock (real_flock)"
   echo "  -> $T_PASS ok, $T_FAIL failed, $T_SKIP skipped"
   [ "$T_FAIL" -eq 0 ]
 }
