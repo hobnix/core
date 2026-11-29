@@ -4,10 +4,8 @@
 # args: [<pool>]
 # System command (hs sys pool state [<pool>]), read only, tab separated, plain, never asks and never takes the lock. Lines in this order;
 # a new column is only ever appended:
-#   lock    <free|busy|pool-change|unknown>  <text>      /run/hs-bulk.lock: busy = a parity sync, scrub, cache mover or share rename
-#                                                         holds it; pool-change = the marker /run/hs-bulk.admin is there: written by a SnapRAID pool replace,
-#                                                         remove, convert, close --drain or add --role adopt --spare, by hs disk detach, move and recover,
-#                                                         and by a file manager job that takes the lock
+#   lock    <free|busy|pool-change|unknown>  <text>      /run/hs-bulk.lock: busy = a parity sync, scrub, cache mover, share rename or
+#                                                         disk move holds it; pool-change = hs pool bulk replace/remove (marker /run/hs-bulk.admin)
 #   paused  <yes|no>                         <text>      the health check paused sync, scrub and cache mover (marker /run/hs-bulk.paused)
 #   scrub   <pool>  <running|ok|errors|never|unknown>  <text>   ZFS: the "scan:" line of zpool status; SnapRAID (bulk): /var/lib/hs/scrub.state
 #   sync    bulk    <running|ok|never|unknown>         <text>   SnapRAID only: the parity sync (the time of snapraid.content)
