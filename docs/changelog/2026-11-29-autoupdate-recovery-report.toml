@@ -1,0 +1,4 @@
+date  = "2026-11-29"
+type  = "fix"
+title = "A failed automatic app update no longer says the app was put back when it was not"
+body  = """The message now checks the snapshot restore, the package rollback and the declared health check afterwards. It names what failed, the instance and the snapshot. If no snapshot could be made, it says that nothing was changed. Automatic updates are experimental and off by default."""
