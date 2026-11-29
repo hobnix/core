@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # hs backup drill ct: restore a container from restic into a throwaway Incus instance, boot it, delete it.
-# A fake restic and a fake incus (HS_INCUS); no root, no real Incus. What the fakes cannot tell: whether a real
+# A fake restic and a fake incus (HS_INCUS); no root, no real Incus; the instance locks are real (flock, Linux). What the fakes cannot tell: whether a real
 # Incus accepts the image and the id shift (see CLAUDE.md, "Container restore drill").
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): the drills take instance locks"; finish; exit $?; fi
 
 BIN=$WORK/bin; mkdir -p "$BIN"
 export HS_STATE_DIR=$WORK/state HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_CACHE=$WORK/cache HS_PLAIN=1
 export HS_INCUS_ROOT=$WORK/incus HS_DRILL_TMP=$WORK/dtmp HS_DRILL_WAIT=4 HS_RUN_DIR=$WORK/run
 export FAKEDIR=$WORK/fake LOG=$WORK/calls.log
+export HS_ILOCK_DIR=$WORK/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin
+unset HS_ILOCK_HELD HS_ILOCK_VIA HS_CALLER HS_JOB_UNIT HS_JOB_ID
 mkdir -p "$HS_STATE_DIR" "$WORK/mnt/restic" "$FAKEDIR"
 : > "$LOG"; : > "$FAKEDIR/instances"; : > "$FAKEDIR/images"
 echo x > "$WORK/mnt/restic/config"; echo pw > "$HS_STATE_DIR/restic-password"
@@ -72,6 +75,13 @@ cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
 echo "incus $*" >> "$LOG"
 case "$1" in
+  init) changed=$3 ;; start|stop) changed=$2 ;; delete) changed=$3 ;; *) changed="" ;;
+esac
+if [ -n "$changed" ]; then
+  if flock -n -x "$HS_ILOCK_DIR/instance/$changed" true 2>/dev/null || [ ! -e "$HS_ILOCK_DIR/instance/$changed" ]; then state=free; else state=locked; fi
+  echo "$1 $changed $state" >> "$FAKEDIR/locks"
+fi
+case "$1" in
   list) cat "$FAKEDIR/instances" ;;
   info) [ "$2" != dc1 ] || [ -n "${FAKE_DC:-}" ]; exit $? ;;
   delete) sed -i "/^${3}\$/d" "$FAKEDIR/instances" ;;
@@ -103,6 +113,15 @@ FAKE
 chmod +x "$BIN/restic" "$BIN/incus"
 export HS_INCUS=$BIN/incus
 hsb() { bash "$SCRIPTS/backup.sh" "$@"; }
+# holder <script that takes>: another process that holds until `release` (30 s at most)
+holder() {
+  rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
+  timeout 30 bash -c '. "$1"; '"$1"' || exit 1; : > "$2.ready"; for _ in {1..250}; do [ -e "$2.keep" ] || break; sleep 0.1; done'     holder.sh "$SCRIPTS/lib/ilock.sh" "$WORK/holder" > "$WORK/holder.out" 2>&1 &
+  holder_pid=$!
+  for _ in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done
+  fail "the holder did not start: $(cat "$WORK/holder.out")"
+}
+release() { rm -f "$WORK/holder.keep"; wait "$holder_pid" 2>/dev/null || true; }
 st() { sed -n "s/^$1=//p" "$HS_STATE_DIR/backup.state" 2>/dev/null | tail -n1; }
 clean() { [ ! -s "$FAKEDIR/instances" ] && [ ! -s "$FAKEDIR/images" ] && [ -z "$(ls -A "$HS_DRILL_TMP" 2>/dev/null)" ]; }
 
@@ -252,6 +271,7 @@ echo "-- restore of a partial container: the recipe again, then the paths"
 cat > "$BIN/recipe-stub" <<'FAKE'
 #!/usr/bin/env bash
 echo "recipe $*" >> "$LOG"
+if flock -n -x "$HS_ILOCK_DIR/instance/part" true 2>/dev/null; then echo "recipe part free"; else echo "recipe part locked ${HS_ILOCK_HELD:-}"; fi >> "$FAKEDIR/locks"
 [ -z "${FAKE_RECIPE_FAIL:-}" ]
 FAKE
 chmod +x "$BIN/recipe-stub"
@@ -279,8 +299,63 @@ check_eq "a failing recipe stops before anything is put back" 1 "$(FAKE_RECIPE_F
 check "no restore ran" bash -c "! grep -q '^restic restore' '$LOG'"
 rm -rf "$WORK/live"; mkdir -p "$WORK/live"
 check_eq "a path that did not come back fails the restore" 1 "$(FAKE_MISSING=1 hsb restore ct part --yes >/dev/null 2>&1; echo $?)"
+echo "-- the lock of the instance: a restore holds it from the recipe to the start"
+: > "$LOG"; : > "$FAKEDIR/locks"
+check "restore ct with a free instance" hsb restore ct part --yes
+check "the recipe ran under the lock and inherited it" grep -q '^recipe part locked .*part:' "$FAKEDIR/locks"
+check "so did the stop" grep -qx 'stop part locked' "$FAKEDIR/locks"
+check "and the start" grep -qx 'start part locked' "$FAKEDIR/locks"
+holder 'ilock_hold part'
+: > "$LOG"
+out=$(hsb restore ct part --yes 2>&1); rc=$?
+check_eq "a held instance: the restore of a person is refused" 1 "$rc"
+check_out "with the code" "instance.busy" echo "$out"
+check_out "and it names the holder" "'part' is being changed by holder.sh" echo "$out"
+check "nothing ran: no recipe, no restore, no stop or start" bash -c "! grep -q '^recipe\|^restic restore\|^incus \(stop\|start\)' '$LOG'"
+check "a dry run takes no lock" hsb restore ct part --dry-run
+release
+holder 'ilock_all_hold'
+check_eq "while all instances are held (an update), it is refused too" 1 "$(hsb restore ct part --yes >/dev/null 2>&1; echo $?)"
+release
 unset FAKE_PARTIAL
 check_out "a container without a partial backup is told so" "no partial backup" hsb restore ct small --yes
 unset HS_BACKUP_RECIPE_CMD HS_BACKUP_RESTORE_TARGET
+
+echo "-- the lock of the drill instance"
+: > "$FAKEDIR/instances"; : > "$FAKEDIR/locks"; rm -f "$HS_STATE_DIR/backup-instances"
+check "a drill with free instances" hsb drill ct small
+check "init, start and delete ran under the lock" bash -c "grep -qx 'init hs-drill-small locked' '$FAKEDIR/locks' && grep -qx 'start hs-drill-small locked' '$FAKEDIR/locks' && grep -qx 'delete hs-drill-small locked' '$FAKEDIR/locks' && ! grep -q ' free' '$FAKEDIR/locks'"
+holder 'ilock_hold hs-drill-small'
+echo hs-drill-small > "$FAKEDIR/instances"   # the instance of the run that holds the lock
+tries=$(cat "$HS_STATE_DIR/backup-drill-ct"); : > "$LOG"
+out=$(hsb drill ct small 2>&1); rc=$?
+check_eq "a held drill instance: a second drill of a person is refused" 1 "$rc"
+check_out "with the code and the holder" "'hs-drill-small' is being changed by holder.sh" echo "$out"
+check "nothing was changed or restored" bash -c "! grep -q '^restic restore\|^incus \(delete\|init\|start\|image\)' '$LOG'"
+check "its instance is still there" grep -qx hs-drill-small "$FAKEDIR/instances"
+check_eq "and no try was recorded" "$tries" "$(cat "$HS_STATE_DIR/backup-drill-ct")"
+: > "$LOG"
+: > "$HS_LOCK_ADMIN"
+out=$(HS_CALLER=timer hsb drill ct small 2>&1); rc=$?
+check_eq "the timer during a pool change ends quietly" 0 "$rc"
+check "and changed nothing" bash -c "! grep -q '^restic restore\|^incus \(delete\|init\|start\|image\)' '$LOG'"
+rm -f "$HS_LOCK_ADMIN"
+: > "$LOG"
+HS_CALLER=timer bash "$SCRIPTS/backup.sh" drill ct small >"$WORK/timer.out" 2>&1 &
+pid=$!
+sleep 3
+check "the timer waits for the holder" bash -c "kill -0 $pid && ! grep -q '^restic restore' '$LOG'"
+release
+wait "$pid"; rc=$?
+check_eq "and drills when it is free" 0 "$rc"
+check "nothing is left behind" clean
+holder 'ilock_hold hs-drill-big'
+printf 'hs-drill-big
+hs-drill-old
+' > "$FAKEDIR/instances"
+check "a drill beside another running drill passes" hsb drill ct small
+check_eq "the leftover goes, the instance of the running drill stays" hs-drill-big "$(cat "$FAKEDIR/instances")"
+release
+: > "$FAKEDIR/instances"
 
 finish

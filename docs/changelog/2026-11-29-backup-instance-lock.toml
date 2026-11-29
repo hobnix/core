@@ -1,0 +1,4 @@
+date  = "2026-11-29"
+type  = "change"
+title = "A restore and a restore drill lock their instance"
+body  = """`hs backup restore ct` now takes the lock of the instance before it runs the recipe and keeps it until the instance is started again. If another command holds that lock, the restore is refused before anything changes, and the message names the command. The restore drill locks its throwaway instance in the same way: a drill that you start is refused at once, and the drill of the timer waits up to 30 minutes and then fails. The drill no longer deletes the throwaway instance of another drill that is still running. Until the drill or the restore ends, a command that needs all instances is refused. Not tested on hardware yet."""
