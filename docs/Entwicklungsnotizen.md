@@ -793,7 +793,10 @@ Made on develop 171f394f before any lock exists. Nothing was run on a server. `s
 (it reports and never fails; self-test tests/instance-lock-scan-self.sh; its docstring and the tables at its top are the definition of a change
 and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
 
-**What the scanner finds** in runtime code: 84 changes on 82 lines, none through `ilock` (it does not exist yet), no Python and no Nix change.
+**What the scanner finds** in the code that runs on a server: 90 changes on 88 lines, none through `ilock` (it does not exist yet), none in
+Python or Nix, and 12 `unreadable` findings on 9 lines (below). "Runs on a server" is derived: scripts/ without scripts/dev,
+capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today build-iso.sh, nested.sh,
+testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py).
 
 | File (scripts/) | Changes: lines |
 |---|---|
@@ -805,16 +808,21 @@ and the list of what it cannot see). The line numbers are a snapshot: run the sc
 | docker.sh | 4: 442, 737, 819, 834 |
 | mac.sh, manage-shares.sh, remote.sh, storage-incident.sh | 2 each: 29, 30; 312, 314; 552, 560; 436, 446 |
 | share-cache.sh, share-delete.sh, lib/created-remove.sh | 1 each: 85; 75; 47 |
+| dev/nested.sh (run by `hs testlab` from the checkout of the tested ref, on its own VMs) | 6: 84, 100, 103, 104, 109, 114 |
 
 **Definition, where it needs words:** `exec`, `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
-dot is a setting of the server (an instance name has no dot). `storage volume create|delete` and `image ...` change no instance. A function whose
-one command ends in `"$@"` after the program is a program name, and the words before `"$@"` count (so `on_dc`, `dx`, `in_ct` are exec wrappers).
-On the socket, PUT/PATCH/DELETE on an instance and a POST that makes, moves, snapshots or rebuilds one are changes; the POST of a console or exec
-is not. An `exec` whose written-out command is reboot, poweroff, halt, shutdown or `systemctl` with one of these is reported as `exec-stop`.
-The scanner is stricter than "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does
-not carry over `&&`, into a `$(...)` that runs first, or from an earlier `ilock_hold`.
+dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
+assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `storage volume create|delete` and `image ...` change
+no instance. A function of the shape `local ...; shift [n]; program [words] "$@"` is a program name: each call is judged with the words
+before `"$@"`, the shifted arguments dropped and the `local x=$1` values put in (so `on_dc`, `dx` and `in_ct` are exec wrappers, and a snippet
+is read where `in_ct` is called). On the socket, PUT/PATCH/DELETE on an instance and a POST that makes, moves, snapshots or rebuilds one are
+changes; the POST of a console or exec is not. Of an `exec`, what the host hands into the instance is read (the command, `-c` text, a here
+document or here string, the texts assigned to a variable): reboot, poweroff, halt, shutdown or `systemctl` with one of these is
+`exec-stop`, and what cannot be read (arguments passed through, a variable filled by `read` or a `$(...)`, a shell fed by a pipe) is
+`unreadable`. The scanner is stricter than "`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c`
+around it); it does not carry over `&&`, into a `$(...)` that runs first, or from an earlier `ilock_hold`.
 
-**Compared with a plain grep** (raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
+**Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
 comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
 patterns (config-change.sh:219; create-share.sh:31, 145; mac.sh:32; manage-ct.sh:96, 369, 449; share-change.sh:291; share-delete.sh:57;
 storage-incident.sh:464, 487; testlab.sh:379). The scanner finds no line the grep misses. A second grep for a program name followed by a variable
@@ -823,10 +831,15 @@ program (among them apps-change, apps-remove, cleanup, ct-access, ct-guided, ct-
 gateway-setup, health-check, manage-pool, net-ip, pkg-fit, pool-record, ports, rebuild, services and zoraxy) hold no change of their own; several
 reach one through another script (below).
 
-**`incus exec`:** no written-out command in core or recipes reboots or stops an instance (scanner `exec-stop`: none; a grep for reboot, poweroff,
-shutdown, halt, telinit and sysrq found none inside an exec). Not decidable by reading: `hs ct <name> exec ...` and the shell (ct-access.sh:23-24,
-the web terminal) run what the person types; `manage-ct.sh --update` runs the instance's own `update` command (:314-315); the version commands of
-package.toml (app_version.py:222) and the snippets passed to `in_ct`.
+**`incus exec`:** no command that was read, in core or recipes, reboots or stops an instance (`exec-stop`: none; a grep for reboot, poweroff,
+shutdown, halt, telinit and sysrq found none inside an exec). All written-out `in_ct` snippets of core and recipes are read. The 12
+`unreadable` findings, none of which a reading of the code can decide:
+- commands the host builds or passes through: ct-access.sh:24 (`hs ct <name> exec ...`, typed by a person), lib/ask.sh:93, manage-users.sh:88,
+  :96 and :223 (the samba-tool array, through `run`, `with_password` and `on_dc_t`), app_version.py:222 (the version command of package.toml);
+- code from data: backup.sh:500 (each line of a dump file, `sh -c "$cmd"`);
+- a shell fed by a pipe: docker.sh:469 (`manager_prepare | ... -- bash`), recipes/_lib.sh:617 (`curl ... | sh` of the Tailscale installer).
+Also not decidable, and no finding: a script an instance runs from its own disk, which includes the instance's own `update` command
+(`manage-ct.sh --update`, :314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
 
 **Changes made without the client** (no scanner sees them):
 - `systemctl start incus.service` starts the instances. incusd restores them before it reports ready (Incus branch stable-6.0,
@@ -838,8 +851,6 @@ package.toml (app_version.py:222) and the snippets passed to `in_ct`.
 - The same daemon start happens when a rebuild or update restarts incus.service. Shutdown and reboot (system-change, power, ups) stop all
   instances through incus-startup's `incusd shutdown`. incusd also takes the scheduled snapshots, and the nixpkgs unit incus-preseed rewrites
   profiles, pools and the internal network.
-- scripts/dev/nested.sh runs on a server through `hs testlab` (from the checkout of the tested ref) and has 6 changes on its own VMs (:84-114).
-  It is outside "scripts/ without scripts/dev".
 
 **Nix units:** the incus lines in capabilities/*.nix and configuration.nix are the preseed, ordering, groups and conditions; no unit script runs
 the client. Units that reach a change through a script: hs-mac (mac.sh, every instance, 03:30), hs-backup-drill-ct (drill instance),
@@ -847,7 +858,7 @@ hs-health-check (storage-incident pause), hs-apps-autoupdate (snapshot, recipe, 
 these timers only hs-testlab-nightly sets `HS_CALLER=timer`: a rule "timers wait" keyed on it does not reach the others. hs-unlock (`--boot`)
 opens disks and starts no unit; hs-remote-mount, hs-sync-shares and hs-backup (`now`, `report`) change no instance.
 
-**Python, Rust, web:** Python runs `list`, `monitor` and `exec` only; web_vmconsole.py uses the socket for GET and the console POST.
+**Python, Rust, web:** Python outside scripts/dev runs `list`, `monitor` and `exec` only; web_vmconsole.py uses the socket for GET and the console POST.
 app_autoupdate.py changes instances through manage-ct.sh and `hs recipe`, as separate processes (no lock would last from its snapshot to its
 restore). Rust (system/incus.rs) only runs `list -f json`. web/src calls the API only. vps, installer, pkgs and sdk hold no match.
 
@@ -877,11 +888,11 @@ health-check.sh:460 starts `backup.sh now &` but would hold no instance lock; th
 instance. bulk-mount.sh starts mergerfs, which stays and would inherit open lock files: it matters if share-cache.sh (:167, :186) came to hold
 the locks of its users across the switch.
 
-**Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21): 24 changes in the run.sh of claude-vm, domain,
-homeassistant, jellyfin, monitoring, pelican, qbittorrent, steamos and sunshine; a grep differs only by monitoring/run.sh:71-72 (server
-settings) and a quoted pattern in tests/steamos.sh:20. A run of the scanner on that repository alone does not know the wrappers of core's
-_lib.sh. Extensions e79dd1a (2026-11-20): no change found in its shell and Python files; extension code may call `incus` directly (the
-permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
+**Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21), scanned together with core's recipes/_lib.sh and
+_media.sh (without them `in_ct` is unknown): 24 changes in the run.sh of claude-vm, domain, homeassistant, jellyfin, monitoring, pelican,
+qbittorrent, steamos and sunshine, no `unreadable` of their own; a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
+pattern in tests/steamos.sh:20. Extensions e79dd1a (2026-11-20): nothing found in its shell and Python files; extension code may call `incus`
+directly (the permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
 
 **What the planned rule does not fit yet** (for the lock PRs): "every change has `ilock` on its command" together with "an install or
 manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
