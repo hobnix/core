@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR29); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR31); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -15,7 +15,7 @@ line, it gives the number that one has here). **C1 to C3** are the owner's answe
 ([fourth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7253672414)). The questions behind the first answers came from a design
 written by an agent from the code; nothing was built or run. Text marked **New (N1)** to **(N8)** is in none of these comments; the owner accepted it with the record. The list
 "New since the owner's last decisions" gathers it.
-The sources **E** to **H** came after the record was merged; they are listed in the Amendment.
+The sources **E** to **I** came after the record was merged; they are listed in the Amendment.
 
 ## Context
 
@@ -139,6 +139,8 @@ Each rule names how it is checked. A test named here is written by the change th
      the whole pause: it takes the locks of single instances one by one, each with the shared hold. In the order of JR10 `instance-all` comes after
      the shared storage lock and before the item locks. (Tests: while unlock holds it, no change of one instance starts, old commands included; while
      one instance is held, unlock starts no instance and the pause still pauses the others; two changes of two instances run at the same time.)
+     *Changed by the owner 2026-11-29 (JR30): unlock is no longer the only one that takes `instance-all` exclusive. Update, rebuild and system
+     rollback take it too. This replaces "only unlock takes it exclusive" above and in the table of new items (N1).*
 8. **JR8. Pools and disks** (B8). A change of a pool or of a disk takes the shared lock and the pool's own file, a disk takes the file of its pool
    and has one of its own only when it is in no pool, so a change of one disk blocks every other change of its pool. (A test per case.)
 9. **JR9. ZFS pools** (B8). The core takes the shared lock for ZFS pools too, which no ZFS pool change was found to do today, so while one pool or
@@ -303,6 +305,8 @@ Each rule names how it is checked. A test named here is written by the change th
       waits for an answer. Other changes of that instance are refused and name the install job.
       *Added by the owner 2026-11-29 (JR26): while an install holds the lock, also while it waits for an answer, update, rebuild and system
       rollback are refused too.*
+      *Added by the owner 2026-11-29 (JR31): for a second instance of an install, the lock is taken when the install first changes that instance
+      and held to the end; when another job holds it then, the install stops there.*
 
     **New (N7):** these waits and this holding go before JR14, JR22 and N3 where those say otherwise.
 
@@ -317,7 +321,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 
 | | What is new | Rule |
 |---|---|---|
-| N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order | JR7 |
+| N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30)* | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
 | N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed | JR11 |
 | N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
@@ -393,6 +397,7 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
 - **F:** the decision on the lock test ([sixth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7257027936)).
 - **G:** the decision on the lock helper ([seventh comment](https://github.com/hobnix/core/issues/1339#issuecomment-7257659035)).
 - **H:** the decision on two more kinds of change ([eighth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7258903488)).
+- **I1, I2:** the two decisions on updates and on Pelican ([ninth comment](https://github.com/hobnix/core/issues/1339#issuecomment-7259847291)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -404,6 +409,7 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     stopped instances which are set to start at boot is expected, not tested. A holder that has no job: open point 1.
     (Per command: with one instance held, also by an install that waits for an answer, it is refused at once, names the job and has switched
     nothing.)
+    - How these commands hold the lock: JR30.
 27. **JR27. What the instance lock covers** (E2, H). The lock covers what Hobnix changes about an instance from outside.
     - A command run inside an instance needs no lock, except a reboot or shutdown written out in Hobnix's own code (E2).
     - A command a person types that shuts the instance down is not blocked, as today (E2).
@@ -431,6 +437,27 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       JR12 and JR24 ask for review that no old command is missing, that review stays.
 
     (A test of the test: an unusual script form is refused.)
+
+30. **JR30. Update, rebuild and rollback hold `instance-all`** (I1). Update, rebuild and system rollback take the lock over all instances
+    (`instance-all`) exclusive, without waiting, and hold it for the whole run. While one runs, instances cannot be started, stopped or changed
+    through Hobnix. This changes JR7 and N1, by which only unlock took that lock exclusive. Before it is built, it is checked that nothing the
+    update itself starts needs an instance lock. Considered and not chosen: holding it only while the new system is applied, and only checking at
+    the start.
+    - What others do meanwhile follows the rules above, and this decision adds none: whoever holds one instance holds `instance-all` shared (JR7),
+      so no such hold is possible during the run; a scheduled job that cannot get a lock follows JR14 with N6; a person's change follows N8 and
+      N3; the storage incident pause, which takes single instances each with the shared hold (JR7), and unlock's start of the instances have JR25.
+      A holder that has no job: open point 1.
+    (Per command: from its start to its end no change of an instance starts through Hobnix; the check of what the update starts is done before
+    the lock is built in.)
+31. **JR31. A second instance of an app install** (I2). The lock work does not wait for an updated recipe. When an app install has a second
+    instance (Pelican), the core takes that instance's lock when the install first changes it and holds it to the end. When another job holds it
+    at that moment, the install stops there. An updated recipe that declares both instances at the start comes later. Considered and not chosen:
+    waiting for a core release and then the updated recipe.
+    - Such a stop can come after the install has changed its first instance. The comment names neither JR10 nor N3; where they say that a job
+      takes its item locks in sorted order, or when it begins, and that one which loses the race has changed nothing, this later take differs.
+    - The third point of JR24 is not changed by this: the Rust change takes over only after the updated recipes are released.
+    (A free second instance is taken at its first change and stays held to the end; one that another job holds stops the install before that
+    instance is changed, and the refusal names the job.)
 
 ## What changes in older records on acceptance
 
