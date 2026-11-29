@@ -1139,6 +1139,25 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
 
   # ── Adopt: keep the files, label the disk, tidy the folders into shares/ ──
   if [ "$role" = adopt ]; then
+    # shellcheck source=scripts/lib/bulklock.sh
+    . "$(dirname "$0")/lib/bulklock.sh"
+    adopt_sync_blocker() {   # prints why the parity sync would not run now and returns 0; returns 1 when nothing stops it (bulk-sync.sh, same marks)
+      local f l
+      if bulk_paused; then echo "the health check paused the parity sync because of a failing disk or pool (see: hs health; lift it: hs health resume)"; return 0; fi
+      for f in "${HS_DETACHED_DIR:-/var/lib/hs/detached}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is detached (attach it: hs sys disk start attach ${f##*/})"; return 0; done
+      for f in "${HS_RECOVER_DIR:-/var/lib/hs/recovering}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is out of the pool for a recovery (give it back: hs sys disk start ${f##*/} recover-finish)"; return 0; done
+      # bulk-sync.sh refuses on every member of its list that is not mounted (after the marks: those are away on purpose). One entry it will not
+      # meet that way: parity-1, the name the spare takes, formatted and mounted before the sync.
+      while read -r l; do
+        [ -n "$l" ] && [[ "$l" != *-parity-1 ]] || continue
+        mountpoint -q "$(disk_dir "$l")" && continue
+        # what really gets rid of a dead disk differs: remove takes a missing parity disk; without parity, replace, remove and convert all refuse a missing data disk
+        if [[ "$l" == *-parity-* ]]; then echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount) or, if that old parity disk is gone for good, take it out (hs pool $pool remove ${l#*-})"
+        else echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount). If the disk failed for good: no hs command takes it out of an array without a parity disk yet"; fi
+        return 0
+      done < <(cat "${HS_SNAPRAID_MEMBERS:-/var/lib/snapraid/members}" 2>/dev/null || true)
+      return 1
+    }
     max_data=0; min_parity=0; next_data=0
     for m in "${members[@]}"; do
       read -r l s <<<"$m"
@@ -1214,6 +1233,10 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
         warn "$(t 'Not possible: the spare disk (%s) is smaller than the largest data disk (%s).' "$(human "$spare_size")" "$(human "$max_data")")"
         exit 1
       fi
+      if why=$(adopt_sync_blocker); then
+        warn "$(t 'Not possible now: %s. The parity sync would not run, so the spare disk is not erased and nothing is written.' "$why")"
+        exit 1
+      fi
       plt "  Order (no write to an adopted disk until the parity is finished):"
       pl "    1. the adopted disks are mounted read-only; no label is written"
       pl "    2. $spare ($(human "$spare_size")) is ERASED and becomes the parity disk; the parity is built from the read-only disks"
@@ -1241,6 +1264,10 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
 
     adoptdir=${HS_ADOPTING_DIR:-/var/lib/hs/adopting}
     if [ -n "$spare" ]; then
+      # no other storage job while the disks change hands: the lock (the syncs below run under it, bulk_held) and the marker (timer jobs skip quietly)
+      bulk_lock_wait 60 || fail "$(t 'A parity sync, the cache mover or another pool change is running. Nothing was changed; try again in a few minutes.')"
+      : > "$bulk_admin"; trap 'rm -f "$bulk_admin"' EXIT
+      if why=$(adopt_sync_blocker); then fail "$(t 'Not possible now: %s. Nothing was changed.' "$why")"; fi   # it may have changed since the plan
       # 1. a record per file system (the mount script mounts it read-only by UUID, its label to come is the content); nothing is written to the disks
       mkdir -p "$adoptdir"
       for t in "${todo[@]}"; do
@@ -1257,14 +1284,17 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
       udevadm settle 2>/dev/null || true
       snap_new_pool; newname=false   # the row is written once
       if [ -z "${HS_ADOPT_SKIP_MERGE:-}" ]; then
-        snap_mount
+        snap_mount 9>&-   # a mergerfs it starts must not keep the lock after this command
         for t in "${todo[@]}"; do
           IFS=$'	' read -r part fs label luksdev <<<"$t"
           mountpoint -q "$(disk_dir "$label")" || fail "$(t '%s is not mounted read-only. Nothing was written to it; the record in %s stays, fix the cause and run this again.' "${label#*-}" "$adoptdir")"
         done
       fi
       sync_script=${HS_BULK_SYNC:-$here/bulk-sync.sh}
-      bash "$sync_script" --no-mover --force || fail "$(t 'The parity sync did not finish. No adopted disk was written to (no label, no folder moved); the records in %s keep them read-only.' "$adoptdir")"
+      # a skipped sync exits 0 too: only the stamp says that one ran and finished
+      stamp=$(mktemp)
+      HS_SYNC_DONE=$stamp bash "$sync_script" --no-mover --force && [ "$(cat "$stamp")" = synced ] || { rm -f "$stamp"; fail "$(t 'The parity sync was skipped or did not finish (see above). No adopted disk was written to (no label, no folder moved); the records in %s keep them read-only.' "$adoptdir")"; }
+      rm -f "$stamp"
       ok "The parity is complete. Now the adopted disks are labelled."
       # 3. let go of the read-only mounts (out of the merge first), then label them below
       for t in "${todo[@]}"; do
@@ -1308,7 +1338,7 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
     done
     # merge the disks into /bulk (skipped in tests that have no mergerfs)
     snap_new_pool
-    [ -n "${HS_ADOPT_SKIP_MERGE:-}" ] || snap_mount
+    [ -n "${HS_ADOPT_SKIP_MERGE:-}" ] || if [ -n "$spare" ]; then snap_mount 9>&-; else snap_mount; fi
     pblank
     if $merge_folders; then pdone "Done. Every folder is now /bulk/shares/<name>, like the shares before."
     else pdone "Done. Every folder is now its own share /bulk/shares/<disk>-<name>. Move what belongs together by hand on the server, e.g.  mv /bulk/shares/data-02-media/Movies /bulk/shares/media/  (a rename on the same disk, copies nothing; always inside /bulk, never from /mnt/bulk/data-NN: those are the same files and a copy empties them); rename a share with: hs share <share> rename <new>"; fi
@@ -1316,7 +1346,11 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
     $chown_files || echo "Files still belong to their old owner (Unraid: nobody:users). To make them adminuser's: sudo chown -R adminuser:users /bulk/shares (slow on big disks), or use --chown next time."
     if [ -n "$spare" ]; then
       # the moved folders and the content files on the disks: one more (short) sync, the parity itself is already complete
-      [ -n "${HS_ADOPT_SKIP_MERGE:-}" ] || bash "$sync_script" --no-mover --force || warn "The sync after the move did not finish: run hs pool $pool sync."
+      if [ -z "${HS_ADOPT_SKIP_MERGE:-}" ]; then
+        stamp=$(mktemp)
+        HS_SYNC_DONE=$stamp bash "$sync_script" --no-mover --force && [ "$(cat "$stamp")" = synced ] || warn "The sync after the move was skipped or did not finish: run hs pool $pool sync."
+        rm -f "$stamp"
+      fi
     else
       say "Parity is only written by the next sync: hs pool $pool sync."
     fi
