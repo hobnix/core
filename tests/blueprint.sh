@@ -29,6 +29,13 @@ show_media | sed "s/^part${tab}recipes${tab}r2${tab}ok/part${tab}recipes${tab}r2
 show_media | sed "s/^part${tab}capabilities${tab}a${tab}-/part${tab}capabilities${tab}edge-ports${tab}-/" > "$WORK/bp/edgeports"
 show_media | sed "s/^roles${tab}homeserver/roles${tab}edge/" > "$WORK/bp/edge"
 
+# probe.sh <step>: with HELD_LOG set, write down whether another command could take the instances at this moment
+cat > "$WORK/probe.sh" <<'STUB'
+#!/usr/bin/env bash
+[ -n "${HELD_LOG:-}" ] || exit 0
+if [ ! -e "$HS_ILOCK_DIR/instance-all" ] || flock -n -s "$HS_ILOCK_DIR/instance-all" true; then echo "$1 free"; else echo "$1 held"; fi >> "$HELD_LOG"
+STUB
+export PROBE=$WORK/probe.sh
 CAPS=$WORK/caps.tsv
 printf '%s\n' "a${tab}caps${tab}1.0.0${tab}-${tab}new${tab}-${tab}feature${tab}A" > "$CAPS"
 cat > "$WORK/pkg.sh" <<STUB
@@ -39,22 +46,22 @@ case "\$1" in
   blueprint)
     case "\$2" in
       show) f="$WORK/bp/\$3"; [ -f "\$f" ] || { printf 'error\tNo blueprint called %s.\n' "\$3"; exit 1; }; cat "\$f"; grep -q '^error' "\$f" && exit 1 || exit 0 ;;
-      record) echo "record \$3 \$4" >> "$LOG"; echo "[applied.\$3]" > "$WORK/applied.toml" ;;
+      record) "$PROBE" record; echo "record \$3 \$4" >> "$LOG"; echo "[applied.\$3]" > "$WORK/applied.toml" ;;
       list) printf 'media\tofficial\t1.0.0\thomeserver\ta,r1,docker\tnew\tMedia server\n' ;;
     esac ;;
-  install) echo "install \$2" >> "$LOG"; [ "\$2" != "\${FAIL_INSTALL:-}" ] ;;
+  install) "$PROBE" install; echo "install \$2" >> "$LOG"; [ "\$2" != "\${FAIL_INSTALL:-}" ] ;;
 esac
 STUB
 printf '#!/usr/bin/env bash\ncat "%s"\n' "$WORK/parts.tsv" > "$WORK/parts.sh"
 : > "$WORK/parts.tsv"
-printf '#!/usr/bin/env bash\necho "enable $3" >> "%s"\nprintf "status\\tdone\\n"\n' "$LOG" > "$WORK/part-change.sh"
-printf '#!/usr/bin/env bash\necho rebuild >> "%s"\n[ -z "${FAIL_REBUILD:-}" ]\n' "$LOG" > "$WORK/rebuild.sh"
+printf '#!/usr/bin/env bash\n"$PROBE" enable\necho "enable $3" >> "%s"\nprintf "status\\tdone\\n"\n' "$LOG" > "$WORK/part-change.sh"
+printf '#!/usr/bin/env bash\n"$PROBE" rebuild\necho rebuild >> "%s"\n[ -z "${FAIL_REBUILD:-}" ]\n' "$LOG" > "$WORK/rebuild.sh"
 echo no > "$WORK/docker.on"
 cat > "$WORK/docker.sh" <<STUB
 #!/usr/bin/env bash
 case "\$1" in
   --status) printf 'owned\t%s\n' "\$(cat "$WORK/docker.on")" ;;
-  enable) echo "docker enable \$*" >> "$LOG"; [ -z "\${FAIL_DOCKER:-}" ] ;;
+  enable) "\$PROBE" docker; echo "docker enable \$*" >> "$LOG"; [ -z "\${FAIL_DOCKER:-}" ] ;;
 esac
 STUB
 cat > "$WORK/docker-setup.sh" <<STUB
@@ -69,6 +76,7 @@ cat > "$WORK/apps-change.sh" <<STUB
 #!/usr/bin/env bash
 echo "apps \$*" >> "$LOG"
 r=\$3
+[ "\$1" != start ] || "\$PROBE" "app-\$r"
 [ "\$1" != plan ] || { printf 'status\tok\n'; [ "\$r" = "\${NOTAG_APP:-}" ] || printf 'command\ths sys apps start install %s --tag v1.0.0\nlong\tyes\n' "\$r"; exit 0; }
 if [ "\$r" = "\${REFUSE_APP:-}" ]; then printf 'status\trefused\nreason\tboom\n'; exit 1; fi
 printf 'status\tstarted\nunit\ths-job-%s\njob\tJ-%s\n' "\$r" "\$r"
@@ -203,22 +211,53 @@ printf 'edge-ports\tcaps\t1.0.0\t-\tnew\t-\tfeature\tE\n' > "$CAPS"
 run run apply edgeports --tag v1.0.0
 if has "edge-ports opens public"; then pass "the job warns when it switches edge-ports on"; else fail "edge-ports job: $out"; fi
 
-echo "-- an instance is held: a blueprint that rebuilds is refused before the first change"
+echo "-- an instance is held: apply is refused before the first change"
 if real_flock; then
   reset; hold_instance
   before_toml=$(cat "$HS_MACHINE_FILE")
   for how in "start apply media" "run apply media --tag v1.0.0"; do
-    : > "$LOG"; run $how
+    : > "$LOG"; HS_JOB_ID=job-record-of-this-test run $how
     check_busy "${how%% *}: refused, the holder is named"
     check_eq "${how%% *}: no job, no part, no app" "" "$(grep -v '^docker-setup ' "$LOG" | grep -v '^apps plan ' || true)"
     check_eq "${how%% *}: machine.toml and the settings are as they were" "$before_toml|0" "$(cat "$HS_MACHINE_FILE")|$(ls -A "$HS_SETTINGS_DIR" | wc -l | tr -d ' ')"
   done
   run plan apply media; check_eq "plan: checks no lock" 0 "$rc"
+  reset; : > "$LOG"; run run apply media --tag v1.0.0
+  check_match "a job without a record: one failure line that names the holder" "$HOLDER_BUSY" "$out"
+  check_eq "and changes nothing" "1 0" "$rc $(grep -cE '^(install|enable|rebuild|docker enable|apps start)' "$LOG")"
   release_instance
-  : > "$LOG"; run run apply media --tag v1.0.0
+  reset; : > "$LOG"; run run apply media --tag v1.0.0
   check_eq "free: the job runs and rebuilds" "0 1" "$rc $(grep -c '^rebuild$' "$LOG")"
   check "and keeps no lock" instances_free
-else skip "no real flock (Linux only): the lock check of a blueprint"; fi
+  # applied once, nothing is left to rebuild: it holds the lock through settings and Docker all the same (ADR 0038 JR33)
+  echo yes > "$WORK/docker.on"
+  printf '%s\n' "a${tab}caps${tab}1.0.0${tab}1.0.0${tab}current${tab}-${tab}feature${tab}A" > "$CAPS"
+  printf 'a\ton\tpart\tno\tyes\tA\n' > "$WORK/parts.tsv"
+  run plan apply media
+  check_eq "the plan of a second apply has no rebuild" "0 0" "$rc $(grep -c "^part${tab}[0-9]*${tab}rebuild" <<<"$out")"
+  hold_instance
+  : > "$LOG"; HS_JOB_ID=job-record-of-this-test run run apply media --tag v1.0.0
+  check_busy "a job with nothing to rebuild: refused too"
+  check_eq "and starts no app" 0 "$(grep -c '^apps start' "$LOG")"
+  run start apply media
+  check_busy "and so is its start"
+  release_instance
+
+  echo "-- the lock over all instances is held through Docker and free before the first app"
+  export HELD_LOG=$WORK/held.log
+  reset; : > "$HELD_LOG"
+  run run apply media --tag v1.0.0
+  check_eq "every step through Docker runs under the hold; the apps and what follows them do not" \
+    "0|install held,enable held,rebuild held,docker held,app-r1 free,app-r2 free,record free" \
+    "$rc|$(uniq "$HELD_LOG" | paste -sd,)"
+  for fault in FAIL_INSTALL=a FAIL_REBUILD=1 FAIL_DOCKER=1; do
+    reset; : > "$HELD_LOG"
+    rc=0; out=$(env "$fault" $C run apply media --tag v1.0.0 2>&1 </dev/null) || rc=$?
+    check_eq "$fault: the job fails, each step it ran was under the hold" "1 0" "$rc $(grep -c ' free$' "$HELD_LOG")"
+    check "$fault: the lock is free afterwards" instances_free
+  done
+  unset HELD_LOG
+else skip "no real flock (Linux only): the lock of a blueprint"; fi
 
 echo "-- failure rule"
 reset

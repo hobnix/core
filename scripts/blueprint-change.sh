@@ -5,6 +5,7 @@
 # System command (hs sys blueprint plan|start): for the interface, first-run and tests. It never asks and prints plain key<TAB>value lines like pkg-bundle.sh.
 # A blueprint (kind = "blueprint", docs/PLAN-registry.md) is read through `hs pkg blueprint show` (signed index, tree hash checked). ONE job applies it, in this
 # order: config (machine.toml and settings that are not set), parts (install and switch on), one rebuild, docker (only with a [docker] table), then the apps.
+# The job holds the lock over all instances from before config through docker and frees it before the apps (ADR 0038 JR33).
 # Fill-only: a value that is set is kept. config, parts, rebuild and docker stop the job at the first failure (the rest is `skipped`); an app that fails does
 # not stop the next one. The result of the job record is one flat object: <part>[:<name>] -> done|kept|later|failed|skipped[: reason].
 # plan: status ok|refused, reason, heading, blueprint<TAB>name<TAB>repo<TAB>version<TAB>tag, part<TAB>n<TAB>config|parts|rebuild|docker|app<TAB>name|-<TAB>
@@ -183,7 +184,7 @@ fi
 
 # ── start: one job ──
 if [ "$verb" = start ]; then
-  if $need_rebuild; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
+  . "$here/lib/ilock.sh"; ilock_check_switch   # the job takes all instances: refused now, to the person (ADR 0038 N3)
   # shellcheck source=scripts/lib/job.sh
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   utmp=$(mktemp)   # not a subshell: hs_job leaves the record id in HS_JOB_LAST_ID
@@ -219,7 +220,9 @@ stopped() {   # stopped <part...>: the rest is skipped
 }
 all_parts=(config parts rebuild docker)
 
-if $need_rebuild; then . "$here/lib/ilock.sh"; ilock_check_switch; fi   # refused before the first setting is written
+# all instances from before the first setting through Docker, so no refusal leaves it half applied there; freed before the apps,
+# whose installs are jobs of their own (ADR 0038 JR33). A step that stops the job ends it, and that frees the lock.
+. "$here/lib/ilock.sh"; ilock_hold_for_switch
 
 step "Blueprint: $title"
 hs_job_step 1 5 config
@@ -254,6 +257,7 @@ else
   else warn "Docker could not be turned on: the apps after it are not installed."; mark docker "failed: hs docker enable"; stopped docker; fi
 fi
 
+ilock_release_switch
 # an app job is a job of its own (apps-change.sh start install); look at its record until it ends, at most HS_BLUEPRINT_APP_LIMIT seconds
 job_state() { hs_job_record get "$1" 2>/dev/null | grep -o '"state": *"[a-z]*"' | head -n1 | sed 's/.*: *"//; s/"//' || true; }
 hs_job_step 5 5 apps

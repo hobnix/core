@@ -7,6 +7,7 @@
 #   ilock_all_hold [--wait S] [--try]              take all instances (exclusive) for the rest of this process
 #   ilock_all [--wait S] [--try] -- <cmd>          the same around one command
 #   ilock_hold_for_switch                          update, rebuild, system rollback, package bundle: all instances, no wait, whole run
+#   ilock_release_switch                           free what that call took, before the run ends (a blueprint, before its apps)
 #   ilock_check_switch                             for a caller of those: refuse now when they would be refused; nothing is kept
 #   ilock_require <incus arguments>                refuse unless every instance the arguments change is locked
 #   ict <incus arguments>                          ilock_require, then incus
@@ -330,13 +331,23 @@ ilock_all_hold() {
   ilock_take exclusive || ilock_busy
 }
 
-# Update, rebuild and system rollback (ADR 0038 JR26, JR30), and the package bundle (JR33): all instances, exclusive, without waiting, held to the end of the
-# run, so no instance is changed through Hobnix meanwhile. A person reads one failure line; a job gets the refusal lines, so
-# that its record has the code.
+# Update, rebuild and system rollback (ADR 0038 JR26, JR30), the package bundle and a blueprint (JR33): all instances, exclusive,
+# without waiting, held to the end of the run unless ilock_release_switch frees it, so no instance is changed through Hobnix
+# meanwhile. A person reads one failure line; a job gets the refusal lines, so that its record has the code.
+ilock_switch_held=()
 ilock_hold_for_switch() {
   refuse_terminal() { [ -n "${HS_JOB_ID:-}" ] || fail "$1"; }   # refuse_code (lib/refuse-code.sh)
   ilock_all_hold --wait 0
   unset -f refuse_terminal
+  ilock_switch_held=(${ilock_new[@]+"${ilock_new[@]}"})   # nothing when a parent holds it: then it is not this script's to free
+}
+
+# The descriptor is closed, not unlocked: a process started meanwhile that still runs and inherited it would keep the lock
+# (start such a process with ilock_detach).
+ilock_release_switch() {
+  ilock_refuse_subshell
+  ilock_release ${ilock_switch_held[@]+"${ilock_switch_held[@]}"}
+  ilock_switch_held=()
 }
 
 # For what changes something and only then starts one of those, as a step or as a job (ADR 0038 N3, JR11): refused to the caller

@@ -141,7 +141,8 @@ Each rule names how it is checked. A test named here is written by the change th
      one instance is held, unlock starts no instance and the pause still pauses the others; two changes of two instances run at the same time.)
      *Changed by the owner 2026-11-29 (JR30): unlock is no longer the only one that takes `instance-all` exclusive. Update, rebuild and system
      rollback take it too. This replaces "only unlock takes it exclusive" above and in the table of new items (N1).*
-     *Widened by the owner 2026-11-29 (JR33): applying a blueprint or a package bundle takes it too.*
+     *Widened by the owner 2026-11-29 (JR33): applying a package bundle or a blueprint takes it too, a bundle for its whole run, a blueprint from
+     its start through its Docker step only.*
 8. **JR8. Pools and disks** (B8). A change of a pool or of a disk takes the shared lock and the pool's own file, a disk takes the file of its pool
    and has one of its own only when it is in no pool, so a change of one disk blocks every other change of its pool. (A test per case.)
 9. **JR9. ZFS pools** (B8). The core takes the shared lock for ZFS pools too, which no ZFS pool change was found to do today, so while one pool or
@@ -335,7 +336,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 
 | | What is new | Rule |
 |---|---|---|
-| N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30). Widened the same day: also for applying a blueprint or package bundle (JR33)* | JR7 |
+| N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30). Widened the same day: also for applying a package bundle, and for a blueprint through its Docker step (JR33)* | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
 | N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed | JR11 |
 | N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
@@ -416,6 +417,8 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
 - **K1, K2:** the two decisions from the review of the update, rebuild and rollback step
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7262086351)). K1 is on an app install that ends with a rebuild, K2 on
   blueprints and package bundles.
+- **K3:** the decision on how a blueprint locks, which corrects K2 for blueprints
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7263283427)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -469,7 +472,8 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       A holder that has no job: open point 1.
       *Narrowed by the owner 2026-11-29 (JR32): a change of a test-lab VM by the test lab, also by a person's run, waits for the update instead of
       being refused.*
-    - *Widened by the owner 2026-11-29 (JR33): applying a blueprint or a package bundle locks all instances from the start too.*
+    - *Widened by the owner 2026-11-29 (JR33): applying a package bundle or a blueprint takes `instance-all` too. A bundle holds it for its whole
+      run. A blueprint holds it from its start through its Docker step and frees it before it installs its apps.*
     (Per command: from its start to its end no change of an instance starts through Hobnix; the check of what the update starts is done before
     the lock is built in.)
 31. **JR31. A second instance of an app install** (I2). The lock work does not wait for an updated recipe. When an app install has a second
@@ -503,18 +507,23 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       the unit's stop time limit ends it.
     (Per change: it runs under the locks of exactly the VMs it changes; no lock is held while the harness runs; with a held lock it waits, then
     fails and changes nothing; with a lock that is freed in time it goes on.)
-33. **JR33. A blueprint or package bundle locks all instances from the start** (K2). Applying a blueprint or a package bundle locks all instances
-    from the start, so nothing is left half done. While it runs, no instance can be started, stopped or changed through Hobnix, as during an
+33. **JR33. Package bundles and blueprints lock all instances** (K2, K3). Applying a package bundle or a blueprint locks all instances from its
+    start, so nothing is left half done. While the lock is held, no instance can be started, stopped or changed through Hobnix, as during an
     update. This widens the rule on who may lock all instances (JR7, N1, JR30). The reason, as the owner was asked: both change settings and then
     rebuild; with a check at the start only, an instance that gets busy later makes the rebuild fail, which leaves a blueprint half applied without
-    its Docker step and a bundle's parts switched on until a rebuild. Considered and not chosen: only checking at the start.
-    - Written for this amendment and not asked: built for the package bundle only; a blueprint still only checks at its start. A blueprint
-      installs each of its apps as a background job of its own, a separate unit that it starts and waits for (`scripts/blueprint-change.sh`).
-      Such a job does not share the blueprint's hold, so one that ends with a rebuild, or later takes its instance's lock, would be refused. The
-      comment does not say how that step goes with this rule: open.
-    (Written for this amendment and not asked: with one instance held, applying is refused, names the holder and has changed nothing; while it
-    runs, the rebuild and the Docker step included, no change of an instance starts through Hobnix; the lock is free after success and after a
-    failure.)
+    its Docker step and a bundle's parts switched on until a rebuild.
+    - **A package bundle** keeps the lock from its start to its end (K2, K3).
+    - **A blueprint** keeps it through settings, parts, the rebuild and the Docker step, then frees it before it installs the apps (K3). This
+      narrows "to the end" for blueprints only. The reason: a blueprint installs each of its apps as a separate job, so a lock held to the end
+      would refuse an app that needs a rebuild. A blueprint is still never left half applied without its Docker step. A failed app does not stop
+      the others, and applying again retries it.
+    - Considered and not chosen: only checking at the start (K2, K3), and installing the apps inside the blueprint job, which changes how app
+      installs work (K3).
+    - Written for this amendment and not asked: a blueprint takes the lock also when it has nothing to rebuild, and the request to apply one is
+      refused to the person while an instance is held (N3).
+    (Written for this amendment and not asked: with one instance held, applying either is refused, names the holder and has changed nothing; every
+    step of a blueprint through Docker, and every step of a bundle, runs under the lock; the lock is free when a blueprint starts its first app
+    install, after success and after a failure.)
 34. **JR34. An app install that ends with a rebuild unlocks before it** (K1). Such an install frees its instance after its last change, then
     rebuilds. Others are blocked only during the rebuild. If another job takes an instance just before it, the rebuild step fails and that step
     can be retried. This narrows the rule that an install holds its lock for the whole install (JR25, N7) and holds the lock of a second instance
