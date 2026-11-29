@@ -310,6 +310,12 @@ via=1 list" "$(cat "$WORK/incus.log" 2>/dev/null)"
 check_eq "and its standard input" "web.idmap" "$(cat "$WORK/incus.stdin" 2>/dev/null)"
 sh_ 'HS_INCUS=false; ilock_hold web; rc=0; ict stop web || rc=$?; echo $rc'
 went "the status of incus is the status of ict" "1"
+rm -f "$WORK/incus.log"
+sh_ 'ict storage volume snapshot delete pool container/web s0'
+refused "an instance's own disk volume needs its lock" instance.lock-missing "'web' is not locked"
+check "incus was not called for it" test ! -e "$WORK/incus.log"
+sh_ 'ilock_hold web; ict storage volume set pool virtual-machine/web size=20GiB; ict storage volume set pool data size=1GiB; echo ran'
+went "with the lock it runs; a custom volume of that pool needs none" "ran"
 
 echo "-- names are checked before any path is built"
 rm -rf "$WORK/run"
