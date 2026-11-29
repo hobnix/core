@@ -1,6 +1,6 @@
 # 0036: Operations are plain Rust with one list, and one layer reaches the system
 
-Status: Accepted (2026-11-28) by the owner. All rules (OP1 to OP15, SA1 to SA12, the allowed dependencies) are decided. They confirm P-a and P-b of Later (2026-11-29): ADR 0038 (job runner, #1339) is proposed; it changes nothing here while it is proposed.
+Status: Accepted (2026-11-28) by the owner. All rules (OP1 to OP15, SA1 to SA12, the allowed dependencies) are decided. They confirm P-a and P-b of Later (2026-11-29): ADR 0038 (job runner, #1339, accepted) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written.
 ADR 0033 in the form written here.
 Issue: hobnix/core#1338. Related: ADR 0001, 0028, 0032, 0033 (D1, D3, D11, P-a, P-b), 0034, 0035, 0037 (web server), docs/PLAN-core-daemon.md
 (sections 4 and 14), docs/PLAN-game-servers.md (C1 to C12), docs/CODE-PRACTICES.md.
