@@ -786,3 +786,150 @@ Two lessons from finishing PLAN-app-lifecycle. Not tested on hardware yet.
 - **A recipes-repo check needs core `develop` at the same API level.** The `check` of hobnix/recipes validates against core `develop`; the recipes of step 14
   use API level 9, which only branch `0.6` has. So the recipes pull requests hobnix/recipes#33 and #34 wait until 0.6 reaches `develop`; merging them
   earlier turns the recipes CI red for a reason that is not in the recipes.
+
+## Inventory of instance changes for the per-instance lock (#1339, #1342, 2026-11-29)
+
+Made on develop 171f394f before any lock exists. Nothing was run on a server. `scripts/dev/instance_lock_scan.py` finds the changes
+(it reports and never fails; self-test tests/instance-lock-scan-self.sh; its docstring and the tables at its top are the definition of a change
+and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
+
+**What the scanner finds** in the code that runs on a server (develop 37fed67d): 90 changes on 88 lines, none through `ilock` (it does not
+exist yet), none in Python or Nix, no `exec-stop`, and 7 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below). Apart from
+the findings it lists 11 entries that an instance is handed and it does not read (`outside-rule`, below). "Runs on a server" is derived:
+scripts/ without scripts/dev, capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today
+build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py). A file
+of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that set, so it is refused (today there is none).
+
+| File (scripts/) | Changes: lines |
+|---|---|
+| manage-ct.sh | 32: 101, 240-249, 283-312, 353-382, 407-442 (430 has two), 459 |
+| recipes/_lib.sh | 14: 140, 147, 226, 247, 263, 264, 280, 285-289, 609 (two, inside `bash -c`), 645 |
+| testlab.sh | 11: 191, 192, 369, 374-378, 384, 432, 461, 462 |
+| backup.sh | 6: 1120, 1183 (drill delete), 1218, 1221 (drill init, start), 1551, 1558 (restore) |
+| create-share.sh | 6: 144-172 |
+| docker.sh | 4: 442, 737, 819, 834 |
+| mac.sh, manage-shares.sh, remote.sh, storage-incident.sh | 2 each: 29, 30; 312, 314; 552, 560; 436, 446 |
+| share-cache.sh, share-delete.sh, lib/created-remove.sh | 1 each: 85; 75; 47 |
+| dev/nested.sh (run by `hs testlab` from the checkout of the tested ref, on its own VMs) | 6: 84, 100, 103, 104, 109, 114 |
+
+**The rule** (owner, https://github.com/hobnix/core/issues/1339#issuecomment-7254338912 item 2): the lock covers the changes made from
+outside an instance. A command run inside an instance is no change, except a reboot or shutdown written out in Hobnix's own code.
+
+**Definition, where it needs words:** `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
+dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
+assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `storage volume create|delete` and `image ...` change
+no instance. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE
+on an instance and a POST that makes, moves, snapshots or rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`,
+written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (or kexec) is `exec-stop`. The scanner is stricter than
+"`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does not carry over `&&`, into a
+`$(...)` that runs first, or from an earlier `ilock_hold`.
+
+**Followed or refused** (owner, 2026-11-29: the scanner refuses unusual forms instead of following them). Followed:
+`$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
+holds the program; a function whose whole body is `program [words] "$@"`. The counts are the places on develop (core, and the recipes below)
+that a refusal hits. The writers PR rewrites them.
+
+| Form | Refused when | Places |
+|---|---|---|
+| a Python command built with `+` | the left side starts with the program | 5 lines: app_version.py:87, 92, 222, 227, live-collect.py:78; write `[*incus(), ...]` |
+| `eval` | the code, or what its variables hold when it is only variables, mentions the program | 1: capabilities/samba/module.nix:157, a `for cmd in ...` loop whose name holds program text in other files; call the three commands without `eval` |
+| `trap` | the same | 0 |
+| an assignment whose value begins with the program and goes on | always, also as plain text | 1: dns.sh:55, `mine=" incus arcane ... "`, a list of DNS names and no command (a false positive); put another name first |
+| a here document fed to a shell of the host | it mentions the program | 0 |
+| a Python list extended later (`+=`, `append`, `extend`) | it starts with the program | 0 |
+| Python `shell=True`, `os.system`; code for a shell in a list | the text is not a constant, or it mentions the program | 0 |
+| a URL of the API | not a constant, f-string or % format, in a file that names the socket or with a written-out `/1.0` | 0 |
+| a function that hands on with `shift`, `local` or `"${@:N}"` | its arguments can be the subcommand (`dynamic` at the definition) | 0; the one function with `shift`, `in_ct`, fixes `exec` |
+| a stop word that can reach an unfollowed place inside an instance | in the command's words, in what their variables and arrays hold, in the pipe, or in a call of a function that passes its arguments in | 0 |
+
+The last row replaces the following of variables, arrays, defaults, pipes and the arguments of such functions. It is coarse: the word in
+printed text refuses too. Two forms stay followed, because refusing them would cost more than the code saves. A variable later run with
+`bash -c "$name"` has 8 places (recipes/_lib.sh:156, 227, 246, 248, 281, 290, _media.sh:27, 80: `wait_address` and `probe`, which only
+read); refusing it would turn two shell snippets that `spin` runs into functions or script files. A forwarding function may name another one
+(`dx` calls `inc`, docker.sh:841), which takes one short loop. A variable of a variable that holds the program, and an array that holds only
+the program, occur nowhere on develop; refusing them would take about as much code as following them.
+
+**What the scanner cannot see in the text** (its docstring has the full list). Code built as text at run time that does not name the
+program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"`: `eval "$(build)"` gives no finding, and no scan of the text can. A
+program name built at run time or taken from a parameter. A command kept in a variable that does not begin with the program
+(`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`. A stop word that is built from parts, comes from a file or
+stands in an array of another file. So a run with no finding does not prove that the code holds no change.
+
+**Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
+comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
+patterns (config-change.sh:219; create-share.sh:31, 145; mac.sh:32; manage-ct.sh:96, 369, 449; share-change.sh:291; share-delete.sh:57;
+storage-incident.sh:464, 487; testlab.sh:379). The scanner finds no line the grep misses. A second grep for a program name followed by a variable
+finds only the three forwarding definitions `inc()` (backup.sh, docker.sh) and `incus_bin()` (manage-pool.sh). The other files that name the
+program (among them apps-change, apps-remove, cleanup, ct-access, ct-guided, ct-pools, ct-update-all, dc-cert, dc-change, dns, docker-setup,
+gateway-setup, health-check, manage-pool, net-ip, pkg-fit, pool-record, ports, rebuild, services and zoraxy) hold no change of their own; several
+reach one through another script (below).
+
+**`incus exec`:** no command that was read, in core or recipes, reboots or stops an instance (`exec-stop`: none; a grep for reboot, poweroff,
+shutdown, halt, telinit and sysrq found none inside an exec). The snippets given to `in_ct` are not parsed any more: no call of it holds a
+stop word. Outside the rule, because the command is not written out where the scanner reads it:
+- typed by a person or passed in by a caller: ct-access.sh:24 (`hs ct <name> exec ...`), lib/ask.sh:93, manage-users.sh:88 and :96
+  (`"$@"` inside `with_password` and `on_dc_t`), recipes/_lib.sh:105 (`$snippet` of `in_ct`);
+- held in a variable or array: manage-users.sh:223 (the samba-tool array), docker-app-change.sh:561 and lib/docker-auth.sh:106
+  (`$DOCKER_AUTH_LOGIN`), docker-registry-change.sh:72 (`$LOGIN_TEST`), backup.sh:500 (each line of a dump file, `sh -c "$cmd"`);
+- a pipe: docker.sh:469 (`manager_prepare | ... -- bash`). In the recipes: recipes/jellyfin/run.sh:159 (`$ffmpeg`).
+The command of app_version.py:222 (from package.toml) will join them once that line is rewritten.
+Not seen: a script an instance runs from its own disk, which includes the instance's own `update` command (`manage-ct.sh --update`,
+:314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
+
+**Changes made without the client** (no scanner sees them):
+- `systemctl start incus.service` starts the instances. incusd restores them before it reports ready (Incus branch stable-6.0,
+  cmd/incusd/daemon.go: `instancesStart` before `waitReady.Cancel`), and the unit's `ExecStartPost` is `incusd waitready` (nixpkgs pin 5b31ff9).
+  incus-startup.service is `Type=oneshot` with `RemainAfterExit=true`, and its start script exits at once when incus.service is active. So in
+  `hs unlock` the instances start in the unit loop (unlock.sh:50-53; `incus.service` is in /etc/hs/unlock-units), not at unlock.sh:56. The
+  socket (incus.socket) also starts the daemon at the first client call. Not verified on hardware, and the installed Incus version was not
+  compared with the branch read.
+- The same daemon start happens when a rebuild or update restarts incus.service. Shutdown and reboot (system-change, power, ups) stop all
+  instances through incus-startup's `incusd shutdown`. incusd also takes the scheduled snapshots, and the nixpkgs unit incus-preseed rewrites
+  profiles, pools and the internal network.
+
+**Nix units:** the incus lines in capabilities/*.nix and configuration.nix are the preseed, ordering, groups and conditions; no unit script runs
+the client. Units that reach a change through a script: hs-mac (mac.sh, every instance, 03:30), hs-backup-drill-ct (drill instance),
+hs-health-check (storage-incident pause), hs-apps-autoupdate (snapshot, recipe, restore), hs-testlab-nightly, and the jobs hs-web starts. Of
+these timers only hs-testlab-nightly sets `HS_CALLER=timer`: a rule "timers wait" keyed on it does not reach the others. hs-unlock (`--boot`)
+opens disks and starts no unit; hs-remote-mount, hs-sync-shares and hs-backup (`now`, `report`) change no instance.
+
+**Python, Rust, web:** Python outside scripts/dev runs `list`, `monitor` and `exec` only; web_vmconsole.py uses the socket for GET and the console POST.
+app_autoupdate.py changes instances through manage-ct.sh and `hs recipe`, as separate processes (no lock would last from its snapshot to its
+restore). Rust (system/incus.rs) only runs `list -f json`. web/src calls the API only. vps, installer, pkgs and sdk hold no match.
+
+**One instance held, more needed.** No path from a one-instance writer to something that needs all instances was found: manage-ct.sh --create
+and recipes/_lib.sh:181 call mac.sh with that one name; hs-mac and `pin-macs` of the web run it for all. Paths that reach a second instance:
+- apps-remove.sh and apps-recover.sh -> created_remove_all -> share-delete.sh, which detaches the share from every instance that has it and may
+  take the bulk lock.
+- recipes: pelican (panel and wings); recipes/_media.sh:78 -> docker.sh mount (instance docker).
+- docker-app-change.sh:802 and docker.sh:1003 call `ct-change.sh start docker snapshot`, which only starts a job and returns. With the lock in
+  manage-ct.sh that job is refused while the caller (or anyone) holds `docker`, or the caller's next change is refused while the job holds it.
+  The caller sees only that the job started, so a refused snapshot goes unnoticed. Already today nothing waits for that snapshot to finish.
+- ct-change.sh apply-create runs `--create` and each `--add-storage` as separate processes: another command can get between them.
+
+**Where non-waiting locks would be worse than today** (today there is no instance lock, and the share commands wait 600 s for the bulk lock):
+- manage-shares.sh rename: the device change (:312) comes after the folder and the Samba share are renamed. A refusal there leaves mounts on the
+  old path. Every instance lock must be taken after the bulk lock (:275) and before the first change.
+- share-delete.sh: a refusal in the loop at :75 leaves some mounts detached. The same: all locks before the first removal. If it then keeps them
+  while it calls manage-shares.sh --rename (:85), that script's bulk wait (:275) happens under instance locks, where "-n while holding" refuses
+  what waits today, after the mounts are gone.
+- apps-remove and apps-recover, if one lock covered all of created_remove_all: share-delete's bulk wait would become a refusal.
+- mac.sh over all instances (`set -e`): one busy instance must not end the nightly run for the rest.
+- A restore or rollback (backup.sh:1551-1558, app_autoupdate.py) must not be refused between its steps.
+- No recipe script and nothing an install was seen to call takes the bulk lock.
+
+**Long-lived children while holding a lock:** no writer above was found to start a host process that outlives it. `spin` waits for its child;
+health-check.sh:460 starts `backup.sh now &` but would hold no instance lock; the `&` in the paperclip and steamos recipes runs inside the
+instance. bulk-mount.sh starts mergerfs, which stays and would inherit open lock files: it matters if share-cache.sh (:167, :186) came to hold
+the locks of its users across the switch.
+
+**Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21), scanned together with core's recipes/_lib.sh and
+_media.sh (without them `in_ct` is unknown): 24 changes in the run.sh of claude-vm, domain, homeassistant, jellyfin, monitoring, pelican,
+qbittorrent, steamos and sunshine, nothing refused and no `exec-stop` (2 `outside-rule` entries: jellyfin above and core's _lib.sh:105); a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
+pattern in tests/steamos.sh:20. Extensions e79dd1a (2026-11-20): nothing found in its shell and Python files; extension code may call `incus`
+directly (the permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
+
+**What the planned rule does not fit yet** (for the lock PRs): "every change has `ilock` on its command" together with "an install or
+manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
+in a dry run, which ct-change.sh turns into the plan, so `run ilock ... -- incus ...` would change that output and `ilock ... -- run ...` would
+lock during a plan.
