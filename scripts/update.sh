@@ -22,6 +22,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/locked.sh"
 . "$(dirname "$0")/lib/stamp.sh"
 . "$(dirname "$0")/lib/update-channel.sh"
+. "$(dirname "$0")/lib/ilock.sh"
 
 ask_new=auto; pass=(); force=false
 for a in "$@"; do
@@ -30,6 +31,7 @@ done
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GUIDED_TTY:-}" ]; }
 
 refuse_if_locked   # before any fetch or build
+ilock_hold_for_switch   # before the checkout changes; rebuild.sh inherits the lock through the exec at the end
 
 repo=${HS_REPO:-/etc/nixos}   # HS_REPO: tests
 owner=$(stat -c %U "$repo")

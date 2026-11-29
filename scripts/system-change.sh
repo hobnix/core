@@ -10,7 +10,7 @@
 #                        commits, the diffstat, new machine.toml options, a checkout that would stop the update; refused while the storage is locked
 #   rebuild              apply the configuration in /etc/nixos without pulling (rebuild.sh): what "takes effect with hs rebuild" means; the plan names the
 #                        last measured duration; refused while the storage is locked
-#   rollback             switch back to the previous generation (nixos-rebuild switch --rollback); RED: the word `rollback` is typed
+#   rollback             switch back to the previous generation (system.sh rollback --yes); RED: the word `rollback` is typed
 #   gc [--days <N>]      delete the generations older than N days (default 30) and free the space (system.sh gc N --yes)
 #   reboot | shutdown    power.sh reboot|shutdown --yes, started 5 seconds later by a systemd timer so the answer still reaches the caller; RED: the word
 #                        `reboot` / `shutdown` is typed. Nothing is duplicated: power.sh refuses while a backup, sync, scrub or pool change runs (the plan
@@ -90,7 +90,7 @@ case "$action" in
   rebuild)
     [ ! -e "${HS_LOCKED_MARKER:-/run/hs/storage-locked}" ] || refuse_code system.storage-locked "The storage is locked: unlock it first (hs unlock), a rebuild would refuse."
     cmd=(bash "$rebuild") ;;
-  rollback) cmd=("nixos-rebuild" switch --rollback) ;;
+  rollback) cmd=(bash "$system" rollback --yes) ;;   # system.sh holds the instance lock for the switch
   gc) cmd=(bash "$system" gc "$days" --yes) ;;
   reboot|shutdown)
     cmd=(bash "$power" "$action" --yes)

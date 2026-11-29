@@ -59,6 +59,7 @@ FAKE
 chmod +x "$BIN"/* "$WORK/health"
 export WORK HS_HEALTH_CHECK=$WORK/health HS_HEALTH_WINDOW=0 HS_HEALTH_INTERVAL=0
 export PATH="$BIN:$PATH"
+flock_standin
 export HS_EVENT_NOROOT=1 HS_STATE_DB=$WORK/ev.db
 evs() { python3 "$SCRIPTS/state-db.py" event-list 100 | cut -f3-6,8 | tr '\t' ' '; }   # source kind subject level payload, oldest first is not promised: use grep
 

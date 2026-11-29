@@ -111,7 +111,7 @@ check_eq "start without the word is refused" 1 "$rc"
 [ ! -s "$WORK/jobcalls" ] && pass "no job was started" || fail "a job was started"
 run start rollback --confirm rollback
 check_eq "start with the word" 0 "$rc"
-grep -q 'nixos-rebuild switch --rollback' "$WORK/jobcalls" && pass "the job switches back" || fail "job: $(cat "$WORK/jobcalls")"
+grep -q 'system rollback --yes$' "$WORK/jobcalls" && pass "the job switches back through system.sh, which takes the instance lock" || fail "job: $(cat "$WORK/jobcalls")"
 
 echo "-- collecting garbage"
 run plan gc

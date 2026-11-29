@@ -13,6 +13,8 @@ LINKS=$WORK/.links
 # The disks of the array are mounted under /var/lib/hs/disks since the switch of ; these tests build their pools under /mnt/bulk (tests/bulkpath.sh and
 # tests/bulk-switch.sh check the default).
 export HS_DISKS_ROOT=${HS_DISKS_ROOT:-/mnt/bulk} HS_DETACHED_ROOT=${HS_DETACHED_ROOT:-/mnt/bulk}
+# the instance locks (scripts/lib/ilock.sh) of a test never are the ones of the machine under /run/hs (hs update and hs rebuild take them)
+export HS_ILOCK_DIR=${HS_ILOCK_DIR:-$WORK/run/lock}
 
 pass() { T_PASS=$((T_PASS + 1)); echo "  ok    $*"; }
 fail() { T_FAIL=$((T_FAIL + 1)); echo "  FAIL  $*"; }
@@ -60,6 +62,15 @@ need_root() {
   POOL_MOUNTS_OURS=true
 }
 have() { command -v "$1" >/dev/null 2>&1; }
+# for a test of hs update or hs rebuild where flock is missing (Git Bash): a stand-in that grants every lock. The exclusion itself is
+# tested with the real one (tests/instance-lock-update.sh, Linux only).
+flock_standin() {
+  have flock && return 0
+  mkdir -p "$WORK/noflock"; printf '#!/usr/bin/env bash
+exit 0
+' > "$WORK/noflock/flock"; chmod +x "$WORK/noflock/flock"
+  export PATH="$WORK/noflock:$PATH"
+}
 
 mkloop() {   # mkloop <name> <size> -> device; /dev/disk/by-id/ata-TEST_<name> points at it
   local img=$WORK/$1.img dev
