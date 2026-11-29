@@ -152,12 +152,17 @@ in
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     script = ''
-      for cmd in 'getent initgroups ${adminUser}' 'getent group "domain admins"' 'getent hosts ${lib.toLower ad.realm}'; do
+      look() {   # look <database> <key>
+        key=$2
+        case $key in *" "*) key="\"$key\"" ;; esac   # as one would type it, for the log
         s=$(date +%s%N)
-        eval "$cmd" >/dev/null 2>&1 || true
+        getent "$1" "$2" >/dev/null 2>&1 || true
         ms=$(( ($(date +%s%N) - s) / 1000000 ))
-        [ "$ms" -gt 1000 ] && echo "slow: $cmd took $ms ms" | systemd-cat -t hs-nss-warm -p warning
-      done
+        if [ "$ms" -gt 1000 ]; then echo "slow: getent $1 $key took $ms ms" | systemd-cat -t hs-nss-warm -p warning; fi
+      }
+      look initgroups '${adminUser}'
+      look group 'domain admins'
+      look hosts '${lib.toLower ad.realm}'
       exit 0
     '';
     startAt = "minutely";

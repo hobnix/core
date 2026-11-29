@@ -1397,7 +1397,10 @@ class DockerEvents(unittest.TestCase):
         env["HS_INCUS"] = "/x/incus"
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             cmd = lc.docker_events_cmd()
-        self.assertEqual(cmd[:5], ["/x/incus", "exec", "docker", "--", "docker"])
+        # the whole command, word for word
+        self.assertEqual(cmd, ["/x/incus", "exec", "docker", "--", "docker", "events", "--format", "{{json .}}",
+                               "--filter", "type=container", "--filter", "type=network", "--filter", "type=volume"]
+                         + [x for e in lc.DOCKER_ACTIONS for x in ("--filter", "event=" + e)])
         self.assertIn("type=volume", cmd)
         self.assertIn("event=die", cmd)
         self.assertFalse([c for c in cmd if c.startswith("event=exec") or c == "event=health_status"])

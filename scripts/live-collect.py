@@ -76,8 +76,8 @@ def docker_events_cmd():
     if o:
         return shlex.split(o)
     return [os.environ.get("HS_INCUS") or "incus", "exec", "docker", "--", "docker", "events", "--format", "{{json .}}",
-            "--filter", "type=container", "--filter", "type=network", "--filter", "type=volume"] + [
-        x for e in DOCKER_ACTIONS for x in ("--filter", "event=" + e)]
+            "--filter", "type=container", "--filter", "type=network", "--filter", "type=volume",
+            *(x for e in DOCKER_ACTIONS for x in ("--filter", "event=" + e))]
 
 
 class DockerWatch:
