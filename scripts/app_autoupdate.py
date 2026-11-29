@@ -11,7 +11,9 @@ policy is `automatic`:
      a release that changes `needs`/`requires`, commands.tsv, [web.*] or asks for new permissions is not applied either (one notification);
   3. a snapshot of the instance (manage-ct.sh --snapshot autoupdate-<date>), then `hs pkg update <name> --yes`, then `hs recipe <name>`;
   4. the declared health check (`hs sys apps health`, waits up to HS_AUTOUPDATE_WAIT s, default 60);
-  5. on a failure: restore the snapshot, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message.
+  5. on a failure: restore the snapshot, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message. It says
+     "put back" only if each of these commands succeeded and the health check (as in 4, then run again) is not unhealthy; else it names what failed
+     or that the app does not answer, with the instance and the snapshot. Without a snapshot nothing was changed, and it says that.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
 Exit 0 always (a timer unit must not fail because an app did; the push message says so).
 Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR, HS_PKG_CMD, HS_MANAGE_CT, HS_RECIPE_CMD, HS_HEALTH_CMD, HS_NOTIFY_CMD, HS_REPOS_FILE, HS_AUTOUPDATE_NOW (HH:MM),
@@ -234,17 +236,28 @@ def update_one(r, market, seen, dry):
     label = "autoupdate-" + datetime.date.today().strftime("%Y%m%d")
     steps = []
 
+    def health():
+        return health_of(inst, int(os.environ.get("HS_AUTOUPDATE_WAIT", "60") or 60))
+
     def fail_update(what):
         # the way back: the instance first (its data), then the package copy, so both agree again
-        restored = rc_restore = 0
-        if "snapshot" in steps:
-            rc_restore, _, _ = sh(ct + [inst, "--restore", label], 900)
-        if "package" in steps:
-            sh(pkg + ["rollback", name], 120)
+        broken = []
+        if "snapshot" in steps and sh(ct + [inst, "--restore", label], 900)[0] != 0:
+            broken.append("instance snapshot")
+        if "package" in steps and sh(pkg + ["rollback", name], 120)[0] != 0:
+            broken.append("package copy")
         av.set_policy(inst, "notify")
+        check = "check the instance %s and its snapshot %s." % (inst, label)
+        if "snapshot" not in steps:      # it failed before the first change
+            tail = "Nothing was changed."
+        elif broken:
+            tail = "Putting it back FAILED (%s): %s" % (" and ".join(broken), check)
+        elif health() == "unhealthy":    # "none" is also a health read that failed: so no message claims a passed check
+            tail = "It was restored, but it does not answer its health check: %s" % check
+        else:
+            tail = "It was put back as it was."
         key = "failed:%s" % target
         if seen.new(inst, key):
-            tail = "It was put back as it was." if rc_restore == 0 else "Putting it back FAILED: check the instance %s and its snapshot %s." % (inst, label)
             notify("App update failed", "%s %s did not work (%s). %s Automatic updates are off for it." % (name, target, what, tail), "problem")
             seen.mark(inst, key)
         return "failed: %s: %s" % (name, what)
@@ -262,8 +275,7 @@ def update_one(r, market, seen, dry):
     rc, _, _ = sh(recipe, 3600)
     if rc != 0:
         return fail_update("its recipe failed")
-    h = health_of(inst, int(os.environ.get("HS_AUTOUPDATE_WAIT", "60") or 60))
-    if h == "unhealthy":
+    if health() == "unhealthy":
         return fail_update("it does not answer its health check")
     seen.mark(inst, "done:%s" % target)
     return "updated: %s %s -> %s" % (name, r["running"], target)

@@ -115,4 +115,85 @@ printf 'app = "good"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/good.toml"
 HS_AUTOUPDATE_NOW=04:00 $A >/dev/null 2>&1
 check_eq "a changed commands.tsv is not applied automatically" 0 "$(calls 'ct good')"
 check_eq "... and says so once" 1 "$(grep -c 'good 1.2.0 is not applied automatically' "$NOTES" || true)"
+
+# the way back (#1476): the message says what really happened. Stand-ins that fail on a flag file; the health read is logged and set per case.
+cat > "$WORK/ct" <<F
+#!/usr/bin/env bash
+echo "ct \$*" >> "$CALLS"
+case "\$2" in
+  --snapshot) [ ! -e "$WORK/fail-snapshot" ] ;;
+  --restore) [ ! -e "$WORK/fail-restore" ] ;;
+esac
+F
+cat > "$WORK/pkg-way-back" <<F
+#!/usr/bin/env bash
+if [ "\$1" = rollback ] && [ -e "$WORK/fail-rollback" ]; then echo "pkg \$*" >> "$CALLS"; exit 1; fi
+exec "$WORK/pkg" "\$@"
+F
+printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\n[ ! -e "%s" ]\n' "$CALLS" "$WORK/fail-recipe" > "$WORK/recipe"
+cat > "$WORK/health" <<F
+#!/usr/bin/env bash
+echo health >> "$CALLS"
+[ ! -e "$WORK/fail-health" ] || exit 1
+printf 'bad\t%s\n' "\$(cat "$WORK/health-bad")"
+F
+chmod +x "$WORK/pkg-way-back"
+export HS_PKG_CMD=$WORK/pkg-way-back
+for a in good maj added; do printf 'app = "%s"\npolicy = "notify"\n' "$a" > "$HS_STATE_DIR/apps/$a.toml"; done
+# way_back <health after: healthy|unhealthy> [flag ...]: one night in which only bad is tried; its message is in $NOTES
+way_back() {
+  local f
+  rm -f "$WORK"/fail-* "$HS_STATE_DIR/apps-autoupdate.json"; : > "$CALLS"; : > "$NOTES"
+  echo "$1" > "$WORK/health-bad"; shift
+  for f in "$@"; do : > "$WORK/fail-$f"; done
+  printf 'app = "bad"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/bad.toml"
+  OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+}
+said() { grep -c -- "$1" "$NOTES" || true; }
+order() { sed -n 's/^\(ct bad --[a-z]*\).*/\1/p; s/^\(pkg rollback\) .*/\1/p; /^health$/p' "$CALLS" | tr '\n' ',' ; }
+# every case: one message, the policy is notify again
+one_message() {
+  check_eq "$1: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+  check_eq "$1: the policy is notify again" 'policy = "notify"' "$(grep '^policy' "$HS_STATE_DIR/apps/bad.toml")"
+}
+
+way_back healthy snapshot
+one_message "no snapshot"
+check_eq "no snapshot: says nothing was changed" 1 "$(said 'Nothing was changed')"
+check_eq "no snapshot: never says put back" 0 "$(said 'put back')"
+check_eq "no snapshot: no way back is tried" "ct bad --snapshot," "$(order)"
+check "no snapshot: the printed line is unchanged" grep -q "failed: bad: no snapshot could be made" <<<"$OUT"
+
+way_back healthy recipe
+one_message "healthy way back"
+check_eq "healthy way back: says it was put back" 1 "$(said 'It was put back as it was')"
+check_eq "healthy way back: the health check runs after it" "ct bad --snapshot,ct bad --restore,pkg rollback,health," "$(order)"
+
+way_back healthy recipe restore
+one_message "failed restore"
+check_eq "failed restore: says it failed and what" 1 "$(said 'Putting it back FAILED (instance snapshot)')"
+check_eq "failed restore: names the instance and the snapshot" 1 "$(said 'instance bad and its snapshot autoupdate-')"
+check_eq "failed restore: never says put back" 0 "$(said 'put back')"
+check_eq "failed restore: the package rollback still runs" 1 "$(calls 'pkg rollback bad')"
+
+way_back healthy recipe rollback
+one_message "failed package rollback"
+check_eq "failed package rollback: says it failed and what" 1 "$(said 'Putting it back FAILED (package copy)')"
+check_eq "failed package rollback: names the instance and the snapshot" 1 "$(said 'instance bad and its snapshot autoupdate-')"
+check_eq "failed package rollback: never says put back" 0 "$(said 'put back')"
+
+way_back healthy recipe restore rollback
+one_message "both failed"
+check_eq "both failed: names both" 1 "$(said 'Putting it back FAILED (instance snapshot and package copy)')"
+
+way_back unhealthy
+one_message "unhealthy after the way back"
+check_eq "unhealthy after the way back: says so" 1 "$(said 'It was restored, but it does not answer its health check')"
+check_eq "unhealthy after the way back: names the instance and the snapshot" 1 "$(said 'instance bad and its snapshot autoupdate-')"
+check_eq "unhealthy after the way back: never says put back" 0 "$(said 'put back')"
+
+way_back healthy recipe health
+one_message "health cannot be read"
+check_eq "health cannot be read: put back" 1 "$(said 'It was put back as it was')"
+check_eq "health cannot be read: no health check is claimed" 0 "$(said 'health')"
 finish
