@@ -1141,11 +1141,16 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
   if [ "$role" = adopt ]; then
     # shellcheck source=scripts/lib/bulklock.sh
     . "$(dirname "$0")/lib/bulklock.sh"
-    adopt_sync_blocker() {   # prints why the parity sync would be skipped now and returns 0; returns 1 when nothing stops it (bulk-sync.sh, same marks)
-      local f
+    adopt_sync_blocker() {   # prints why the parity sync would not run now and returns 0; returns 1 when nothing stops it (bulk-sync.sh, same marks)
+      local f l
       if bulk_paused; then echo "the health check paused the parity sync because of a failing disk or pool (see: hs health; lift it: hs health resume)"; return 0; fi
       for f in "${HS_DETACHED_DIR:-/var/lib/hs/detached}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is detached (attach it: hs sys disk start attach ${f##*/})"; return 0; done
       for f in "${HS_RECOVER_DIR:-/var/lib/hs/recovering}"/*; do [ -f "$f" ] || continue; echo "${f##*/} is out of the pool for a recovery (give it back: hs sys disk start ${f##*/} recover-finish)"; return 0; done
+      # a data member that is not mounted looks like "all its files were deleted": bulk-sync.sh refuses (after the marks: those are away on purpose)
+      while read -r l; do
+        [[ "$l" == *-data-* ]] || continue
+        mountpoint -q "$(disk_dir "$l")" || { echo "${l#*-} is not mounted (disk failed or missing, or not mounted yet): mount it (hs bulk-mount) or, if it failed, replace it (hs pool $pool replace)"; return 0; }
+      done < <(cat "${HS_SNAPRAID_MEMBERS:-/var/lib/snapraid/members}" 2>/dev/null || true)
       return 1
     }
     max_data=0; min_parity=0; next_data=0
@@ -1224,7 +1229,7 @@ if pool_is_snapraid "$pool" || { $newname && [ "$kind" = snapraid ]; }; then
         exit 1
       fi
       if why=$(adopt_sync_blocker); then
-        warn "$(t 'Not possible now: %s. The parity sync would be skipped, so the spare disk is not erased and nothing is written.' "$why")"
+        warn "$(t 'Not possible now: %s. The parity sync would not run, so the spare disk is not erased and nothing is written.' "$why")"
         exit 1
       fi
       plt "  Order (no write to an adopted disk until the parity is finished):"

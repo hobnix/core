@@ -3,4 +3,6 @@ type  = "fix"
 title = "Adopting with a spare disk no longer writes to the old disks after a skipped parity sync"
 body  = """When the parity sync was paused by the health check, or a disk was detached or out for a recovery, hs pool add --role adopt --spare erased the spare disk, took the skipped sync for a finished one and labelled the adopted disks although no parity existed.
 
-It now refuses before it erases the spare, labels the disks only after a sync that ran and finished, and keeps other storage jobs out while the disks change hands."""
+The same happened up to the failing sync when a data disk of the array was not mounted.
+
+It now refuses before it erases the spare in all these cases, labels the disks only after a sync that ran and finished, and keeps other storage jobs out while the disks change hands. A parity sync that drops removed disks no longer leaves the storage lock taken when it has to mount the pool again."""

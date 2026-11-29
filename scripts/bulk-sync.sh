@@ -219,7 +219,7 @@ if $ok_sync; then
   if [ ${#removals[@]} -gt 0 ]; then
     rm -f "${HS_REMOVALS_FILE:-/var/lib/hs/removals}"
     for r in "${removals[@]}"; do rmdir "/var/lib/hs/removed/$r" 2>/dev/null || true; done
-    bash "$here/bulk-mount.sh" >/dev/null 2>&1 || true   # config without the removed disks
+    bash "$here/bulk-mount.sh" >/dev/null 2>&1 9>&- || true   # config without the removed disks; a mergerfs it starts must not keep the lock (fd 9)
   fi
 else
   fail "The sync did not finish (see above)."
