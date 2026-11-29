@@ -122,7 +122,7 @@ case "$cmd" in
         [ "$minutes" -le 0 ] || extra=" It shuts down after $minutes min or when the battery is low."
         notify --category alarm "$host: power failure" "The mains power is out, the server runs on the UPS battery.$extra" high
         if [ "$minutes" -gt 0 ]; then
-          "${HS_SYSTEMD_RUN:-systemd-run}" --unit=hs-ups-deadline --on-active="${minutes}m" --description="Shut down after $minutes min on UPS battery" \
+          "${HS_SYSTEMD_RUN:-systemd-run}" --unit=hs-ups-deadline --on-active="${minutes}m" --setenv=HS_CALLER=timer --description="Shut down after $minutes min on UPS battery" \
             "$(command -v bash)" "$(readlink -f "$0")" deadline >/dev/null 2>&1 || true
         fi ;;
       ONLINE)
