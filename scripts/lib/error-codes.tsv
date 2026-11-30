@@ -497,6 +497,8 @@ fm.no-cache	script	The upload cache was asked for on a server without one.	There
 fm.share-unknown	script	No pool holds a share of this name.	There is no such share.	-
 fm.location-unusable	script	The location exists but is not mounted.	The location cannot be used now.	-
 fm.same-files	script	Two locations show the same files.	Both sides show the same files.	-
+incident.list-unwritten	script	The list of apps paused for a storage incident could not be written: the reason names the apps that are paused but not listed (resume each by hand), or that run again and are still listed	The list of paused apps could not be written.	-
+incident.pause-failed	script	A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app	The apps could not be paused.	-
 instance.busy	script	An instance, or all of them, is being changed by another command	The instance is being changed; try again when it is done.	-
 instance.lock-order	script	A command asked for an instance lock in a way that could deadlock: all instances while holding one, or a busy one while holding another	The command stopped before it could block another one.	-
 instance.lock-missing	script	A change of an instance was about to run without the lock of that instance	The command did not run: its instance was not locked.	-

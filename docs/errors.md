@@ -3928,6 +3928,22 @@ Two locations show the same files.
 - Text: Both sides show the same files.
 - Fix: none
 
+### incident.list-unwritten
+
+The list of apps paused for a storage incident could not be written: the reason names the apps that are paused but not listed (resume each by hand), or that run again and are still listed.
+
+- Layer: script
+- Text: The list of paused apps could not be written.
+- Fix: none
+
+### incident.pause-failed
+
+A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app.
+
+- Layer: script
+- Text: The apps could not be paused.
+- Fix: none
+
 ### instance.busy
 
 An instance, or all of them, is being changed by another command.
