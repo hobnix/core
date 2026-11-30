@@ -993,8 +993,9 @@ the daemon through the socket. That systemd stops the units that require the soc
 `After=`, is its documented behaviour and was not read in its source. One call stopping both units would run `incusd shutdown` with the
 daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
 `hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
-run started anything (found while building the switch-off); it now goes on when Incus is in the unit list and not running. While the start
-and the switch-off run, `unstoppable` in unlock.sh
+run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
+(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running. A server
+without encryption ends as before. While the start and the switch-off run, `unstoppable` in unlock.sh
 ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
 cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
 when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real

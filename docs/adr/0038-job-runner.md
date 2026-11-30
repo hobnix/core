@@ -563,15 +563,17 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       cleanly, so run `hs unlock` again before a shutdown. The terminal also says that a request between the two stops can briefly wake Incus.
       When a stop fails, all three places say that Incus may still start.
     - **A second `hs unlock` with nothing left to unlock.** With encrypted ZFS pools only, nothing shows as left to unlock once they are
-      open. When Incus is one of the units that wait for the unlock and does not run, unlock then goes on to start the waiting units and asks
-      no passphrase. With Incus running it ends as before, and with a LUKS device it asks for the passphrase as before. The web interface
-      still unlocks only a locked server.
+      open. When there is no LUKS device, there are encrypted ZFS roots and all of them are open, Incus is one of the units that wait for the
+      unlock and it does not run, unlock goes on to start the waiting units and asks no passphrase. With Incus running it ends as before, and
+      with a LUKS device it asks for the passphrase as before. A server without any encryption behaves as before: unlock says that it found
+      no encrypted disk or pool and starts nothing. The web interface still unlocks only a locked server.
     (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
     says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
     done, the next unlock starts Incus under the lock, then winbind after the controller. With Ctrl-C and a hangup sent to the process group
     during the start or the switch-off, and its output closed, the lock stays held until that ends, and unlock finishes. With a start that
     fails, unlock stops the service, then the socket, under the lock, and calls no Incus client; with a first stop that fails it makes no
-    second one. With encrypted ZFS only, a second unlock with the pools open starts Incus without a passphrase.)
+    second one. With encrypted ZFS only, a second unlock with the pools open starts Incus without a passphrase; with ZFS without encryption
+    or with no pool, and Incus down, it starts nothing.)
 
 ## What changes in older records on acceptance
 

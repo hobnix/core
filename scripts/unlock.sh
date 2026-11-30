@@ -11,8 +11,8 @@
 # Incus, and with it the instances, starts under the lock over all instances (ADR 0038 JR25 and JR35): while another command is changing an
 # instance, unlock waits up to 60 s, then leaves Incus off, names that command and ends with 0. A start of Incus that failed is followed by
 # switching Incus off. In both cases it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts
-# them, also when nothing is left to unlock (then without a passphrase). While Incus is starting or being switched off, Ctrl-C and a
-# hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
+# them, also when nothing is left to unlock on a server with encrypted ZFS only (then without a passphrase). While Incus is starting or
+# being switched off, Ctrl-C and a hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
 set -euo pipefail
 # --passphrase-stdin: the passphrase comes as the first line on standard input, plain output (no gum): for tools that unlock over SSH (homeserver-cli)
 [ "${1:-}" != --passphrase-stdin ] || export HS_PLAIN=1
@@ -85,6 +85,8 @@ incus_up() { systemctl is-active --quiet incus.service && systemctl is-active --
 # What waits for the disks (written by configuration.nix)
 unlock_units() { cat "${HS_UNLOCK_UNITS:-/etc/hs/unlock-units}" 2>/dev/null || true; }
 incus_waits() { [[ " $(unlock_units) " == *" incus.service "* ]] && ! incus_up; }   # Incus is one of them and does not run
+# There is an encrypted ZFS root (a dataset that is its own encryption root; without encryption that column is "-")
+zfs_encrypted() { zfs list -H -o name,encryptionroot,keystatus 2>/dev/null | awk -F'\t' '$1 == $2 { f = 1 } END { exit !f }'; }
 
 # Starting the Incus daemon also starts the instances, so all of it is one call under the lock over all instances. Starting a unit that runs
 # changes nothing, so when both run there is nothing to lock. When the lock stays with another command, or the start fails, incus_off says
@@ -302,8 +304,9 @@ cmd_unlock() {
   if [ "$found" -gt 0 ]; then
     open_encrypted
   else
-    # With encrypted ZFS pools only, nothing is left here once they are open: a second run is then for Incus, and no passphrase is needed
-    incus_waits || { note "No encrypted disk or pool found."; exit 0; }
+    # With encrypted ZFS pools only, nothing is left here once they are open: a second run is then for Incus, and no passphrase is needed.
+    # Without any encryption there never was something to unlock
+    { zfs_encrypted && incus_waits; } || { note "No encrypted disk or pool found."; exit 0; }
     note "Nothing is left to unlock, but Incus is not running."
   fi
   mkdir -p "$crypt_run"

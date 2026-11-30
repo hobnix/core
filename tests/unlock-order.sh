@@ -206,7 +206,11 @@ if real_flock; then
   cat > "$BIN/zfs" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  list) [ -e "$WORK/zfs-open" ] || printf 'tank\ttank\tunavailable\n' ;;
+  list)   # as zfs does: an open encrypted root stays listed; without encryption the root and the key state are "-"
+    if [ -n "${ZFS_NONE:-}" ]; then :
+    elif [ -n "${ZFS_PLAIN:-}" ]; then printf 'tank\t-\t-\ntank/data\t-\t-\n'
+    elif [ -e "$WORK/zfs-open" ]; then printf 'tank\ttank\tavailable\ntank/data\ttank\tavailable\n'
+    else printf 'tank\ttank\tunavailable\ntank/data\ttank\tunavailable\n'; fi ;;
   load-key) echo "zfs load-key" >> "$LOG"; cat >/dev/null; : > "$WORK/zfs-open" ;;
 esac
 FAKE
@@ -267,6 +271,12 @@ FAKE
   rc=0; second || rc=$?
   check_eq "a server whose list has no Incus: as before" "0 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
   echo "$UNITS" > "$HS_UNLOCK_UNITS"
+  for kind in ZFS_PLAIN ZFS_NONE; do   # no encryption at all (ZFS without it, or no pool): as before, also with Incus down
+    rc=0; export "$kind=1"; second || rc=$?; unset "$kind"
+    check_eq "no encryption ($kind), Incus down: ends with 0 and starts nothing" "0 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
+    check_out "with the same message" 'No encrypted disk or pool found' cat "$WORK/out"
+    check_eq "and nothing about Incus" "0" "$(grep -c 'Incus' "$WORK/out" || true)"
+  done
 
   echo "-- real signals to the process group, as a terminal sends them"
   # signals.py <how>: hs unlock in a process group of its own, its output into a pipe. It waits until a call is at the gate.

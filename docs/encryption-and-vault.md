@@ -111,8 +111,9 @@ to 60 seconds. If a command, for example an update or an install, still holds on
 
 When that command is done, log in to the server and run `hs unlock` again. It starts Incus and the apps, waits for the domain controller
 and then starts winbind. With a vault or other encrypted disks (LUKS) it asks for the passphrase again. On a server with encrypted ZFS
-pools only, where nothing is left to unlock, it asks for none and starts what waits. The web interface cannot do this second run: it
-unlocks only a locked server. When Incus runs already, `hs unlock` does not wait. Not tested on hardware yet.
+pools only, where nothing is left to unlock once they are all open, it asks for none and starts what waits. The web interface cannot do
+this second run: it unlocks only a locked server. When Incus runs already, `hs unlock` does not wait. On a server without any encryption
+`hs unlock` starts nothing: it says that it found no encrypted disk or pool. Not tested on hardware yet.
 
 ### While Incus is starting, and when the start fails
 
