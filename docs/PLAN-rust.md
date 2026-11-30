@@ -4,7 +4,7 @@ Design record. Contributor document, not a guide. Written 2026-11-24 during 0.13
 
 ## Where we are
 
-- The core is bash, Python and Rust. Rust is `rust/` with three crates: `hobnix-core` (service layer), `hobnix-cli` (adapter: jobs, secrets so far) and `hobnix-ext-sdk` (extension protocol), about 3.9k lines. Beside it are 227 files in `scripts/` and 102 in `scripts/lib/`, bash and Python (counted 2026-11-24 with `ls`; lines of code not counted).
+- The core is bash, Python and Rust. Rust is `rust/` with three crates: `hobnix-core` (service layer), `hobnix-cli` (adapter: jobs, secrets so far) and `hobnix-ext-sdk` (extension protocol), about 3.9k lines (2026-11-24; since then the SDK is split into the `hobnix-pkg` crates, #1262, and the workspace has six crates, `rust/Cargo.toml`). Beside it are 227 files in `scripts/` and 102 in `scripts/lib/`, bash and Python (counted 2026-11-24 with `ls`; lines of code not counted).
 - ADR 0001 sets the method: strangler. A command moves when it is touched, behind its `hs sys` row, with a characterization test that passes on both implementations. It also lists what stays in shell and says shell and Python have "no deadline for removing them".
 - Python programs named in the ADRs: `web-serve.py` (the web backend), `pkg.py`, `forecast.py`, `live-collect.py`, `job-record.py` (already also in Rust), `event-notify.py`, the generators (`schema-gen.py`, `openapi-gen.py`, `openapi-ts-gen.py`, `events-doc-gen.py`) and `changelog.py`. The list is not complete; step 1 below makes it complete.
 
@@ -286,7 +286,12 @@ Test files are not programs of the server. Each is retired when the subject it t
 - **Build time and size.** Rust builds are slower than editing a script. The Nix build and the binary cache (ADR 0003) carry this; the build time and closure size of `hobnix` are not measured here. Measure before step 6.
 - **Editing on the server.** Today a script on `/etc/nixos` can be fixed in place. A Rust change needs a rebuild. That is acceptable for the core (changes come through `hs update`) and is the reason recovery stays in bash.
 - **Contributors.** Fewer people read Rust than shell. The practices document, the SDK and the characterization tests are meant to lower that barrier; a "good first issue" label for small Rust moves helps.
-- **Dependencies.** Each crate is a cost under Nix without network (CODE-PRACTICES). The `std`-only rule of `hobnix-core` stays, with `serde` and `serde_json` as the accepted exception.
+- **Dependencies.** Each crate is a cost under Nix without network (CODE-PRACTICES). The dependencies of `hobnix-core` are the list of ADR 0036
+  rule 28, checked by `rust/hobnix-core/tests/dependencies.rs`; a new one changes that list by decision. The boundaries:
+  - `hobnix-core`: domain rules, operations, the job runner, events, the system access layer; blocking, no Tokio, no network transport.
+  - `hobnixd` and `hobnix-web`: Tokio, sockets, HTTP; a later connection to other nodes goes into a crate of their side, never into the core
+    (docs/PLAN-core-daemon.md 13.1).
+  - Packages (capabilities, extensions): their own system and provider integrations, through the SDK crates.
 - **Rewrite risk.** Every move is a behaviour change risk. The characterization test, the side-by-side release and the one-line way back are the guard; never move without them.
 
 ## Open points
