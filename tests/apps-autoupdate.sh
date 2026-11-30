@@ -601,7 +601,7 @@ interrupted() {
   for _ in {1..150}; do [ "$(wc -l < "$PIDS" | tr -d ' ')" != 2 ] || break; sleep 0.1; done
   check_eq "SIG$1: the recipe runs" 2 "$(alive)"
   kill -s "$1" -- "-$pid"
-  for _ in {1..200}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  for _ in {1..450}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done     # a stop gives the step 20 s before SIGKILL
   check "SIG$1: the run ends" bash -c '! kill -0 "$0" 2>/dev/null' "$pid"
   OUT=$(cat "$WORK/cut.out")
   check_eq "SIG$1: no process of the recipe is left" 0 "$(alive)"
@@ -654,6 +654,83 @@ sed -i '1a if [ "$1" = show ] && grep -qa -- --apply /proc/$PPID/cmdline; then k
 OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
 check_eq "killed before the first snapshot: says what happened" 1 "$(grep -c 'error: pelican: the update ended before its first snapshot; the app was not changed' <<<"$OUT")"
 check_eq "... no message, both stay automatic, nothing ran" "0 automatic automatic " "$(wc -l < "$NOTES" | tr -d ' ') $(policy pelican-panel) $(policy pelican-wings) $(changes)"
+
+# a step that ends and leaves a process behind: it is ended before anything else happens
+# leaving <exit status of the recipe> <where the leftover writes>: a recipe that leaves one process, which ignores TERM and keeps the locks
+leaving() {
+  cat > "$WORK/recipe" <<F
+#!/usr/bin/env bash
+echo "recipe \$*" >> "$CALLS"
+bash -c 'trap "" TERM; echo \$\$ >> "$PIDS"; exec sleep 60' $2 &
+for _ in {1..100}; do [ ! -s "$PIDS" ] || break; sleep 0.1; done
+exit $1
+F
+}
+cp "$WORK/pkg-way-back.kept" "$WORK/pkg-way-back"
+# the rollback of the package notes what still runs, as the restore does
+sed -i "1a case \"\$*\" in \"rollback pelican\") for p in \$(cat \"$PIDS\" 2>/dev/null); do s=\$(sed 's/.*) //' /proc/\$p/stat 2>/dev/null) || continue; [ \"\${s%% *}\" = Z ] || echo restore-over-a-running-step >> \"$CALLS\"; done ;; esac" "$WORK/pkg-way-back"
+for where in '>/dev/null 2>\&1' ''; do
+  what="a failed recipe leaves a process${where:+ that holds no output}"
+  fresh; leaving 1 "${where//\\/}"
+  OUT=$(HS_AUTOUPDATE_NOW=04:00 timeout 90 bash "$WORK/tree/scripts/apps-autoupdate.sh" 2>&1)
+  check_eq "$what: it has run" 1 "$(wc -l < "$PIDS" | tr -d ' ')"
+  check_eq "$what: it is ended" 0 "$(alive)"
+  check_eq "$what: nothing is restored or rolled back while it runs" 0 "$(calls restore-over-a-running-step)"
+  check_eq "$what: then both are restored" "$back" "$(changes)"
+  check_eq "$what: reported as the recipe's failure" 1 "$(grep -c 'failed: pelican: its recipe failed' <<<"$OUT")"
+  check "$what: the locks are free" free_again
+done
+fresh; leaving 0 '>/dev/null 2>&1'
+OUT=$(HS_AUTOUPDATE_NOW=04:00 timeout 90 bash "$WORK/tree/scripts/apps-autoupdate.sh" 2>&1)
+check_eq "a recipe that ends well and leaves a process: it is ended" 0 "$(alive)"
+check_eq "... and the app is updated" 1 "$(grep -c 'updated: pelican' <<<"$OUT")"
+fresh; leaving 1 '>/dev/null 2>&1'
+OUT=$(HS_AUTOUPDATE_NOW=04:00 timeout 90 bash "$WORK/stuck/scripts/apps-autoupdate.sh" 2>&1)
+check_eq "a left process that cannot be ended: nothing is restored or rolled back" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+check_eq "... and the message says that it may still run" 1 "$(said 'could not be ended and may still be running (processes [0-9]')"
+gone_all
+
+# a stop of the service: systemd gives it 90 s, so every part of the way out has a limit of its own, well inside that
+limits=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import app_autoupdate as a
+print(a.STOP_TERM_WAIT + a.STOP_KILL_WAIT, a.STOP_APPLY_WAIT, a.STOP_APPLY_WAIT + a.STOP_REAP_WAIT + a.STOP_CHECK_TIME + a.STOP_NOTIFY_TIME)' "$SCRIPTS")
+read -r step_limit apply_limit all_limit <<<"$limits"
+check "the first half waits longer than the second half needs to end its step ($step_limit < $apply_limit)" test "$step_limit" -lt "$apply_limit"
+check "all parts together stay well inside 90 s ($all_limit)" test "${all_limit:-99}" -le 75
+# and it holds with the real limits: a step that ignores TERM, and a push message that hangs
+fresh
+cp "$WORK/notify" "$WORK/notify.kept"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\necho $$ >> "%s"\nexec sleep 150\n' "$NOTES" "$WORK/notify.pid" > "$WORK/notify"
+printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\nbash -c '\''trap "" TERM; echo $$ >> "%s"; exec sleep 150'\'' &\nbash -c '\''trap "" TERM; echo $$ >> "%s"; exec sleep 150'\'' &\nwait\n' "$CALLS" "$PIDS" "$PIDS" > "$WORK/recipe"
+python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' env HS_AUTOUPDATE_NOW=04:00 $A > "$WORK/cut.out" 2>&1 &
+pid=$!
+for _ in {1..150}; do [ "$(wc -l < "$PIDS" | tr -d ' ')" != 2 ] || break; sleep 0.1; done
+start=$SECONDS
+kill -s TERM -- "-$pid"
+for _ in {1..1000}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+took=$((SECONDS - start))
+check "a stop with a step that ignores TERM and a hanging push ends in time (${took}s)" test "$took" -le 75
+check_eq "... the message was begun" 1 "$(said 'pelican 1.1.0 was cut off')"
+check_eq "... and the step is gone" 0 "$(alive)"
+check_eq "... both are on notify" "notify notify" "$(policy pelican-panel) $(policy pelican-wings)"
+kill "$(head -n1 "$WORK/notify.pid")" 2>/dev/null || true
+kill -9 -- "-$pid" 2>/dev/null || true
+cp "$WORK/notify.kept" "$WORK/notify"
+
+# the lock is asked honestly also during a pool change, when a timer's own take would end quietly
+fresh
+cp "$WORK/pkg-way-back.kept" "$WORK/pkg-way-back"
+cat > "$WORK/recipe" <<F
+#!/usr/bin/env bash
+echo "recipe \$*" >> "$CALLS"
+echo \$\$ >> "$PIDS"
+: > "$HS_LOCK_ADMIN"
+kill -9 \$PPID
+exec sleep 60
+F
+OUT=$(HS_CALLER=timer HS_AUTOUPDATE_NOW=04:00 timeout 90 $A 2>&1)
+check_eq "a timer during a pool change, something runs on: the message says that it may" 1 "$(said 'may still be running')"
+rm -f "$HS_LOCK_ADMIN"
+gone_all
 for f in ct recipe pkg-way-back health; do cp "$WORK/$f.kept" "$WORK/$f"; done
 fresh
 

@@ -788,14 +788,18 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
   the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
   recipe's direct `nixos-rebuild switch` takes no lock.
 - **A step that does not end, and a cut-off run** (review, 2026-11-30): a locked step runs with `start_new_session` and the whole session is
-  ended (TERM, 30 s, KILL, 30 s) on a time limit or a stop, because the old `subprocess.run` killed only the direct child and its children went on
-  during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
+  ended (TERM, 30 s, KILL, 30 s) after every end of the step, also a normal one. The old `subprocess.run` killed only the direct child, and a
+  step's processes went on during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
   another session, so SIGINT, SIGTERM and SIGHUP are caught and end the step. A stop of the unit still reaches it: KillMode stays the default
   (control-group; tests/instance-lock-switch.sh holds that none is set). What cannot be ended is named and nothing is restored over it. A process
   that makes a session of its own is not seen. The second half prints `started`, `taking` and `snapshot` lines; ending without `result` after a
   `snapshot` line is a cut-off update: no automatic restore (owner), one message with the snapshots, policy notify. The label has the time, so a
   snapshot that was left behind cannot make the next run's snapshot fail. Not covered: both halves killed at once (SIGKILL of the unit, power
-  cut) leaves no message and the policy stays automatic.
+  cut) leaves no message and the policy stays automatic. The lock check of that message runs without HS_CALLER (a timer's take ends with 0
+  during a pool change). A stop gets systemd's 90 s, so it has its own limits (STOP_*: step 20 + 5, first half 35 + 5, lock check 5, push 25;
+  70 s at most, and a push that takes longer is given up). The step's output is not read, and the second half prints into files.
+  `ilock_detach` keeps no process out of this: a daemon a step starts directly (not through systemd) ends with the step; today only rebuild.sh
+  uses it, and it is refused under these locks.
 - **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
   the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
   into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update

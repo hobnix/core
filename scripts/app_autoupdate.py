@@ -25,9 +25,10 @@ ends quietly during a pool change), a person is refused at once. A busy app: not
 app and version names the job. For a timer (HS_CALLER=timer) the quiet window is asked again before an app's first change, when its turn comes
 and again under the lock: once it has closed, that app is left as it is (no failure, no message) and a later window tries again; a change already
 begun is finished. A person's run asks only at the start. Only manage-ct.sh and recipe.sh get the lock descriptors; no other child gets them or HS_ILOCK_HELD.
-A locked step (manage-ct.sh, recipe.sh) runs in a session of its own. Over its time, or when this run is stopped (Ctrl-C, SIGTERM, SIGHUP),
-every process of that session gets SIGTERM, then SIGKILL, and nothing goes on before they are gone. One that stays is named in the message, and
-nothing is restored over it. A stop of the service reaches them anyway: systemd signals the whole cgroup.
+A locked step (manage-ct.sh, recipe.sh) runs in a session of its own. After EVERY end of it (done, failed, over its time, or this run stopped by
+Ctrl-C, SIGTERM or SIGHUP) every process left in that session gets SIGTERM, then SIGKILL, and nothing goes on before they are gone. One that stays
+is named in the message, and nothing is restored over it. A stop of the service reaches them anyway: systemd signals the whole cgroup. It gives
+the unit 90 s, so a stopped run uses the STOP_ limits below, one for every part of the way to the message.
 An update that is cut off (the second half ends without a result after a snapshot) is NOT restored: one message names the app and the snapshots
 taken, and the policy goes to notify. A kill of both halves at once, or a power cut, leaves no message.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
@@ -43,6 +44,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +104,18 @@ def lock_fds():
 
 
 # ── being stopped ──
+# Limits of a stopped run, in seconds; tests/apps-autoupdate.sh holds that together they stay well inside systemd's 90.
+STOP_TERM_WAIT, STOP_KILL_WAIT = 20, 5     # the second half ends its step: after SIGTERM, after SIGKILL
+STOP_APPLY_WAIT = 35                       # the first half waits that long for the second, then kills it
+STOP_REAP_WAIT = 5                         # ... and for it to be gone
+STOP_CHECK_TIME = 5                        # cut_off: is the app still locked
+STOP_NOTIFY_TIME = 25                      # cut_off: the push message
+
+
+def within(normal, stopped):
+    return stopped if STOPPING else normal
+
+
 class Stop(BaseException):
     """Ctrl-C or a signal to end. Not an Exception: "one app never stops the others" must not catch it."""
 
@@ -153,8 +167,8 @@ def session_members(sid):
 def end_session(proc):
     """Ends every process of the step's session and waits for it; returns those that are still there."""
     left = []
-    for number in (signal.SIGTERM, signal.SIGKILL):
-        deadline = time.time() + ENDING_WAIT
+    for number, wait in zip((signal.SIGTERM, signal.SIGKILL), within((ENDING_WAIT, ENDING_WAIT), (STOP_TERM_WAIT, STOP_KILL_WAIT))):
+        deadline = time.time() + wait
         signalled = set()
         while True:
             proc.poll()     # reaps the step itself
@@ -174,23 +188,22 @@ def end_session(proc):
 
 
 def sh_locked(cmd, timeout):
-    """sh() for a command that changes instances: it inherits the locks, in a session of its own, which is ended as a whole."""
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    """sh() for a command that changes instances: it inherits the locks, in a session of its own. Nothing of that session is left when this
+    returns, however the command ended; else StillRunning. What it prints is not read: no pipe that a left process could hold open."""
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                          env=dict(os.environ, HS_ILOCK_HELD=ILOCK_HELD), pass_fds=lock_fds())
     try:
         try:
-            out, err = p.communicate(timeout=timeout)
-            return p.returncode, out, err
+            rc = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            left = end_session(p)
-            if left:
-                raise StillRunning(left)
-            return 124, "", "not done after %d s" % timeout
-    except StillRunning:
-        raise
+            rc = 124
+        left = end_session(p)
     except BaseException:     # this run is stopped: the terminal's Ctrl-C does not reach the other session
         end_session(p)
         raise
+    if left:
+        raise StillRunning(left)
+    return rc, "", ""
 
 
 def sh(cmd, timeout=1800, locked=False):
@@ -205,14 +218,28 @@ def sh(cmd, timeout=1800, locked=False):
 
 
 def run_to_its_end(cmd):
-    """(returncode, stdout, stderr) of the second half. It is never killed from here: it ends its own step, and what it printed is read."""
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    while True:
-        try:
-            out, err = p.communicate()
-            return p.returncode, out, err
-        except Stop:
-            p.send_signal(signal.SIGTERM)     # for a signal that reached only this process
+    """(returncode, stdout, stderr) of the second half. It ends its own step; only in a stop that takes too long is it killed. It prints into
+    files, so what it said can be read however it ended."""
+    with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        deadline = None
+        while True:
+            try:
+                p.wait(timeout=None if deadline is None else max(0, deadline - time.time()))
+                break
+            except Stop:
+                p.send_signal(signal.SIGTERM)     # for a signal that reached only this process
+                deadline = time.time() + STOP_APPLY_WAIT
+            except subprocess.TimeoutExpired:
+                p.kill()
+                try:
+                    p.wait(timeout=STOP_REAP_WAIT)
+                except subprocess.TimeoutExpired:
+                    pass
+                break
+        out.seek(0)
+        err.seek(0)
+        return p.returncode, out.read(), err.read()
 
 
 def pkg_cmd():
@@ -286,7 +313,7 @@ class Seen:
 
 def notify(title, msg, category):
     cmd = cmd_of("HS_NOTIFY_CMD", ["bash", os.path.join(HERE, "notify.sh"), "--category", category])
-    sh(cmd + [title, msg], 60)
+    sh(cmd + [title, msg], within(60, STOP_NOTIFY_TIME))
 
 
 def blocked_by_diff(text):
@@ -372,8 +399,9 @@ def cut_off(name, insts, target, taken, taking):
     msg += " Check the app, or restore it yourself. Snapshots taken: %s." % ", ".join("%s: %s" % t for t in taken)
     if taking:
         msg += " A snapshot of %s was being made: it may be missing or not complete." % " and ".join(taking)
-    # asked of the lock: what of the update still runs holds it
-    if sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "run", "--wait", "0"] + insts + ["--", "true"], 60)[0] != 0:
+    # asked of the lock: what of the update still runs holds it. Not as a timer: its take ends with 0 during a pool change, held or not
+    if sh(["env", "-u", "HS_CALLER", "bash", os.path.join(HERE, "lib", "ilock.sh"), "run", "--wait", "0"] + insts + ["--", "true"],
+          within(60, STOP_CHECK_TIME))[0] != 0:
         msg += " An instance of it is still locked, so a command of the update may still be running: wait for it before you restore."
     notify("App update cut off", msg + " Automatic updates are off for it.", "problem")
     return "failed: %s: the update was cut off" % name
