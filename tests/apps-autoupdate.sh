@@ -196,4 +196,113 @@ way_back healthy recipe health
 one_message "health cannot be read"
 check_eq "health cannot be read: put back" 1 "$(said 'It was put back as it was')"
 check_eq "health cannot be read: no health check is claimed" 0 "$(said 'health')"
+
+# an app with two instances (pelican: the recipe changes both): both snapshotted, one recipe run, both restored on a failure
+for a in good bad maj added; do printf 'app = "%s"\npolicy = "notify"\n' "$a" > "$HS_STATE_DIR/apps/$a.toml"; done
+mkdir -p "$HS_RECIPES_DIR/pelican"
+printf '#!/usr/bin/env bash\n# kind: generic\n# recipe: pelican: a test app with two instances\necho x\n' > "$HS_RECIPES_DIR/pelican/run.sh"
+printf 'name = "pelican"\nversion = "1.0.0"\nkind = "recipe"\ntitle = "pelican"\napp_version = "1.0.0"\n[app]\n[app.version]\nsource = "exec"\ncommand = ["v"]\n' > "$HS_RECIPES_DIR/pelican/package.toml"
+printf '[package.pelican]\nversion = "1.0.0"\nrepo = "official"\n' >> "$HS_STATE_DIR/packages/installed.toml"
+cat > "$WORK/incus" <<F
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "list -f") printf 'pelican-panel\npelican-wings\n' ;;
+  "exec "*) cat "$WORK/run-\$2" ;;
+  *) exit 1 ;;
+esac
+F
+cat > "$WORK/pkg-way-back" <<F
+#!/usr/bin/env bash
+echo "pkg \$*" >> "$CALLS"
+case "\$1" in
+  market) printf 'pelican\trecipe\tofficial\t1.1.0\t1.0.0\tupdate\tno\tgeneric\tpelican\n' ;;
+  show) printf 'status\tok\nname\tpelican\nrepo\tofficial\nversion\t1.1.0\napp_version\t1.1.0\n' ;;
+  update) case "\$*" in *--yes*) exit 0 ;; esac; exit 1 ;;
+esac
+F
+cat > "$WORK/ct" <<F
+#!/usr/bin/env bash
+echo "ct \$*" >> "$CALLS"
+case "\$2" in
+  --snapshot) [ ! -e "$WORK/fail-snapshot-\$1" ] ;;
+  --restore) [ ! -e "$WORK/fail-restore-\$1" ] ;;
+esac
+F
+cat > "$WORK/health" <<F
+#!/usr/bin/env bash
+printf 'pelican-panel\thealthy\npelican-wings\t%s\n' "\$(cat "$WORK/health-wings")"
+F
+# two_instances <policy of the panel> <policy of wings> [flag ...]: one night with only pelican
+two_instances() {
+  local f
+  rm -f "$WORK"/fail-* "$HS_STATE_DIR/apps-autoupdate.json"; : > "$CALLS"; : > "$NOTES"
+  printf 'app = "pelican-panel"\npolicy = "%s"\n' "$1" > "$HS_STATE_DIR/apps/pelican-panel.toml"
+  printf 'app = "pelican-wings"\npolicy = "%s"\n' "$2" > "$HS_STATE_DIR/apps/pelican-wings.toml"
+  shift 2
+  for f in "$@"; do : > "$WORK/fail-$f"; done
+  OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+}
+# the changing calls in order, without the date of the snapshot
+changes() { sed -n 's/^\(ct [a-z-]* --[a-z]*\).*/\1/p; s/^\(pkg update pelican --yes\)$/\1/p; s/^\(pkg rollback pelican\)$/\1/p; /^recipe /p' "$CALLS" | tr '\n' ',' ; }
+policy() { sed -n 's/^policy = "\(.*\)"/\1/p' "$HS_STATE_DIR/apps/$1.toml"; }
+both_snapshots="ct pelican-panel --snapshot,ct pelican-wings --snapshot,"
+both_restores="ct pelican-panel --restore,ct pelican-wings --restore,pkg rollback pelican,"
+echo 1.0.0 > "$WORK/run-pelican-panel"; echo 1.0.0 > "$WORK/run-pelican-wings"; echo healthy > "$WORK/health-wings"
+
+two_instances automatic automatic
+check_eq "two instances: both snapshotted first, one update, one recipe run without --name" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+check_eq "two instances: one result line" 1 "$(grep -c 'updated: pelican 1.0.0 -> 1.1.0' <<<"$OUT")"
+
+two_instances automatic automatic recipe
+check_eq "two instances, recipe fails: both restored" "${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}" "$(changes)"
+check_eq "two instances, recipe fails: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+check_eq "two instances, recipe fails: both are on notify" "notify notify" "$(policy pelican-panel) $(policy pelican-wings)"
+
+two_instances automatic automatic snapshot-pelican-wings
+check_eq "two instances, second snapshot fails: nothing is updated or restored" "$both_snapshots" "$(changes)"
+check_eq "two instances, second snapshot fails: says nothing was changed" 1 "$(said 'Nothing was changed')"
+
+echo unhealthy > "$WORK/health-wings"
+two_instances automatic automatic
+check_eq "two instances, one unhealthy: both restored" "${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}" "$(changes)"
+check_eq "two instances, one unhealthy: the message names both" 1 "$(said 'instances pelican-panel and pelican-wings and their snapshot autoupdate-')"
+echo healthy > "$WORK/health-wings"
+
+two_instances automatic automatic recipe restore-pelican-panel
+check_eq "two instances, one restore fails: the other is still restored" "${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}" "$(changes)"
+check_eq "two instances, one restore fails: names it" 1 "$(said 'Putting it back FAILED (instance snapshot of pelican-panel)')"
+
+# the recipe changes both, so every existing instance must be on automatic; else neither is touched
+for other in pinned notify; do
+  two_instances "$other" automatic
+  check_eq "one $other, one automatic: nothing changes" "" "$(changes)"
+  check_eq "one $other, one automatic: no message of this run" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
+  check_eq "one $other, one automatic: both policies stay" "$other automatic" "$(policy pelican-panel) $(policy pelican-wings)"
+done
+two_instances automatic notify
+check_eq "the other way round: nothing changes" "" "$(changes)"
+# a record without a policy line, and no record at all: the default (notify, or the manifest's notify|pinned), never automatic
+printf 'app = "pelican-panel"\n' > "$HS_STATE_DIR/apps/pelican-panel.toml"; : > "$CALLS"
+HS_AUTOUPDATE_NOW=04:00 $A >/dev/null 2>&1
+check_eq "no stored policy: nothing changes" "" "$(changes)"
+rm "$HS_STATE_DIR/apps/pelican-panel.toml"; : > "$CALLS"
+HS_AUTOUPDATE_NOW=04:00 $A >/dev/null 2>&1
+check_eq "no record: nothing changes" "" "$(changes)"
+# the weekly message about offered updates still reaches the person for the instance that is not automatic
+echo 0.9.0 > "$WORK/run-pelican-panel"; echo 0.9.0 > "$WORK/run-pelican-wings"; : > "$NOTES"
+bash "$SCRIPTS/apps-version.sh" --summary >/dev/null 2>&1
+check_eq "mixed policy: the weekly summary still names the app" 1 "$(grep -c 'update offered: .*pelican' "$NOTES" || true)"
+echo 1.0.0 > "$WORK/run-pelican-panel"; echo 1.0.0 > "$WORK/run-pelican-wings"
+
+# only one of the two exists: it alone must be automatic, and the recipe still gets no --name (it would only drop --applied)
+sed -i "s/printf 'pelican-panel.npelican-wings.n'/printf 'pelican-panel\\\\n'/" "$WORK/incus"
+two_instances automatic notify
+check_eq "one instance of two exists: no --name" "ct pelican-panel --snapshot,pkg update pelican --yes,recipe pelican," "$(changes)"
+sed -i "s/printf 'pelican-panel.n'/printf 'pelican-panel\\\\npelican-wings\\\\n'/" "$WORK/incus"
+
+# a major step of one instance holds back the whole app
+echo 0.9.0 > "$WORK/run-pelican-wings"
+two_instances automatic automatic
+check_eq "two instances, major on one: nothing changes" "" "$(changes)"
+check_eq "two instances, major on one: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
 finish

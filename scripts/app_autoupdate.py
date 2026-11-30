@@ -5,13 +5,16 @@
 
 Runs from a timer (scripts/apps-autoupdate.sh). Does nothing unless the setting appsAutoupdateEnabled is true AND the local time is inside the
 quiet window (setting appsAutoupdateWindow, default 03:00-05:00; --any-time skips only this check, for tests). Then, for every installed app whose
-policy is `automatic`:
+policy is `automatic`. An app with several instances (pelican) is handled ONCE, and only when EVERY existing instance of it is `automatic` (else
+none is touched: its one recipe changes all of them; an instance without a stored policy is not automatic, no default can be). Steps 3 to 5 cover
+every one of them, and one instance that step 2 holds back holds back the app:
   1. only an app of a DEFAULT repository (the package's recorded repository is one of config/package-repos.toml); never an added one;
   2. only a patch or minor change: a different major version (the app, or the package) is never applied, it becomes ONE notification;
      a release that changes `needs`/`requires`, commands.tsv, [web.*] or asks for new permissions is not applied either (one notification);
-  3. a snapshot of the instance (manage-ct.sh --snapshot autoupdate-<date>), then `hs pkg update <name> --yes`, then `hs recipe <name>`;
+  3. a snapshot of each instance (manage-ct.sh --snapshot autoupdate-<date>; if one fails, nothing is updated), then
+     `hs pkg update <name> --yes`, then `hs recipe <name>` once;
   4. the declared health check (`hs sys apps health`, waits up to HS_AUTOUPDATE_WAIT s, default 60);
-  5. on a failure: restore the snapshot, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message. It says
+  5. on a failure: restore the snapshots, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message. It says
      "put back" only if each of these commands succeeded and the health check (as in 4, then run again) is not unhealthy; else it names what failed
      or that the app does not answer, with the instance and the snapshot. Without a snapshot nothing was changed, and it says that.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
@@ -187,40 +190,48 @@ def health_of(inst, wait):
         time.sleep(min(5, max(0.2, end - time.time())))
 
 
-def update_one(r, market, seen, dry):
-    name, inst = r["name"], r["instance"]
+def update_one(rows, market, seen, dry, several):
+    """One app. rows: all of its rows, one per existing instance. several: its recipe sets up more than one (pelican), whether all exist or not."""
+    name = rows[0]["name"]
+    insts = [r["instance"] for r in rows]
+    inst = insts[0]      # the key of the messages
     pkg = pkg_cmd()
     ct = cmd_of("HS_MANAGE_CT", ["bash", os.path.join(HERE, "manage-ct.sh")])
     repo = recorded_repo(name)
     if repo not in default_repos():
         return "skip: %s is not from a default repository" % name
     row = market.get(name)
-    target, pkg_new = r["offered"], None
+    target, pkg_new = rows[0]["offered"], None     # offered comes from the manifest: the same in every row
     if row and row[5] == "update":
         rc, out, _ = sh(pkg + ["show", name, "--repo", repo], 120)     # the release of its own repository, also when another has the name
         info = kv(out) if rc == 0 else {}
         if info.get("status") != "ok":
             return "skip: %s: the new release cannot be read" % name
         pkg_new = info.get("version")
-        target = info.get("app_version") if info.get("app_version", "-") != "-" else r["offered"]
+        target = info.get("app_version") if info.get("app_version", "-") != "-" else target
         if info.get("repo") not in default_repos():
             return "skip: %s: the release is not from a default repository" % name
-    elif r["offered"] in ("-", "") or r["offered"] == r["running"]:
-        return "current: %s" % name
-    if r["running"] in ("-", "") or target in ("-", "", None):
+        due = rows
+    else:
+        due = [r for r in rows if r["offered"] not in ("-", "") and r["offered"] != r["running"]]
+        if not due:
+            return "current: %s" % name
+    if target in ("-", "", None) or any(r["running"] in ("-", "") for r in due):
         return "skip: %s: the running or the offered version is not known" % name
     new_pkg_major = major(pkg_new) if pkg_new else None
+    jumps = [r for r in due if major(target) is None or major(target) != major(r["running"])]
+    old = (jumps or due)[0]["running"]
     why = ""
-    if major(target) is None or major(target) != major(r["running"]):
+    if jumps:
         why = "major"
     elif new_pkg_major is not None and row and major(row[4]) is not None and new_pkg_major != major(row[4]):
         why = "major"
     if why:
         key = "major:%s" % target
         if seen.new(inst, key) and not dry:
-            notify("App update waiting", "%s %s is a major update (now %s). It is not applied automatically: update it yourself." % (name, target, r["running"]), "info")
+            notify("App update waiting", "%s %s is a major update (now %s). It is not applied automatically: update it yourself." % (name, target, old), "info")
             seen.mark(inst, key)
-        return "major: %s %s -> %s not applied" % (name, r["running"], target)
+        return "major: %s %s -> %s not applied" % (name, old, target)
     if row and row[5] == "update":
         rc, out, _ = sh(pkg + ["update", name], 120)   # without --yes: prints the diff, then refuses without a terminal
         reason = blocked_by_diff(out)
@@ -231,28 +242,36 @@ def update_one(r, market, seen, dry):
                 seen.mark(inst, key)
             return "manual: %s: %s" % (name, reason)
     if dry:
-        return "would update: %s %s -> %s" % (name, r["running"], target)
+        return "would update: %s %s -> %s" % (name, old, target)
 
     label = "autoupdate-" + datetime.date.today().strftime("%Y%m%d")
     steps = []
 
-    def health():
-        return health_of(inst, int(os.environ.get("HS_AUTOUPDATE_WAIT", "60") or 60))
+    def healthy():     # False as soon as one instance does not answer its health check
+        wait = int(os.environ.get("HS_AUTOUPDATE_WAIT", "60") or 60)
+        return all(health_of(i, wait) != "unhealthy" for i in insts)
 
     def fail_update(what):
-        # the way back: the instance first (its data), then the package copy, so both agree again
+        # the way back: the instances first (their data), then the package copy, so both agree again
         broken = []
-        if "snapshot" in steps and sh(ct + [inst, "--restore", label], 900)[0] != 0:
-            broken.append("instance snapshot")
+        if "snapshot" in steps:
+            for i in insts:
+                if sh(ct + [i, "--restore", label], 900)[0] != 0:
+                    broken.append("instance snapshot" if len(insts) == 1 else "instance snapshot of %s" % i)
         if "package" in steps and sh(pkg + ["rollback", name], 120)[0] != 0:
             broken.append("package copy")
-        av.set_policy(inst, "notify")
-        check = "check the instance %s and its snapshot %s." % (inst, label)
+        for i in insts:
+            if stored_policy(i) == "automatic":      # a pin set while the update ran stays a pin
+                av.set_policy(i, "notify")
+        if len(insts) == 1:
+            check = "check the instance %s and its snapshot %s." % (inst, label)
+        else:
+            check = "check the instances %s and their snapshot %s." % (" and ".join(insts), label)
         if "snapshot" not in steps:      # it failed before the first change
             tail = "Nothing was changed."
         elif broken:
             tail = "Putting it back FAILED (%s): %s" % (" and ".join(broken), check)
-        elif health() == "unhealthy":    # "none" is also a health read that failed: so no message claims a passed check
+        elif not healthy():              # "none" is also a health read that failed: so no message claims a passed check
             tail = "It was restored, but it does not answer its health check: %s" % check
         else:
             tail = "It was put back as it was."
@@ -262,23 +281,25 @@ def update_one(r, market, seen, dry):
             seen.mark(inst, key)
         return "failed: %s: %s" % (name, what)
 
-    rc, _, _ = sh(ct + [inst, "--snapshot", label], 900)
-    if rc != 0:
-        return fail_update("no snapshot could be made")
+    for i in insts:      # all of them before the first change
+        if sh(ct + [i, "--snapshot", label], 900)[0] != 0:
+            return fail_update("no snapshot could be made")
     steps.append("snapshot")
     if row and row[5] == "update":
         rc, _, _ = sh(pkg + ["update", name, "--yes"], 600)
         if rc != 0:
             return fail_update("the package could not be updated")
         steps.append("package")
-    recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + (["--name", inst] if inst != name else [])
+    # --name only for the one instance of a recipe, named unlike it: a recipe with several does not take one instance's name
+    own_name = ["--name", inst] if not several and inst != name else []
+    recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + own_name
     rc, _, _ = sh(recipe, 3600)
     if rc != 0:
         return fail_update("its recipe failed")
-    if health() == "unhealthy":
+    if not healthy():
         return fail_update("it does not answer its health check")
     seen.mark(inst, "done:%s" % target)
-    return "updated: %s %s -> %s" % (name, r["running"], target)
+    return "updated: %s %s -> %s" % (name, old, target)
 
 
 def main(argv):
@@ -295,7 +316,10 @@ def main(argv):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return 0
-    todo = [r for r in av.rows() if stored_policy(r["instance"]) == "automatic"]
+    apps = {}      # recipe -> its rows. recipes-list.sh has one line per recipe with the DEFAULT instance names, so a group is never two installs
+    for r in av.rows():
+        apps.setdefault(r["name"], []).append(r)
+    todo = [rs for rs in apps.values() if all(stored_policy(r["instance"]) == "automatic" for r in rs)]
     if not todo:
         return 0
     if not dry:
@@ -306,12 +330,13 @@ def main(argv):
         p = ln.split("\t")
         if len(p) >= 6 and (p[0] not in market or p[4] != "-"):
             market[p[0]] = p      # of several rows of a name, the one that carries the installed copy (its own repository, #933)
+    several = {r[0] for r in av.recipes_rows() if "," in r[2]}
     seen = Seen()
-    for r in todo:
+    for rs in todo:
         try:
-            print(update_one(r, market, seen, dry))
+            print(update_one(rs, market, seen, dry, rs[0]["name"] in several))
         except Exception as e:  # noqa: BLE001 - one app never stops the others
-            print("error: %s: %s" % (r["name"], e))
+            print("error: %s: %s" % (rs[0]["name"], e))
     return 0
 
 
