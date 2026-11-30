@@ -52,6 +52,9 @@ in
     unitConfig.ConditionPathExists = [ "!/run/hs/storage-locked" "/var/lib/hs/restic-password" ];
     after = [ bulkReady "incus.service" ];
     path = [ "/run/current-system/sw" "/run/wrappers" ];
+    # NEVER stop or restart it during a switch: the switch waits for the new run of a oneshot, which would wait up to 30 minutes for the
+    # instance lock that `hs update` holds. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig = {
       Type = "oneshot";
       Nice = 10;
