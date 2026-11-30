@@ -2,7 +2,7 @@
 """Automatic app updates (docs/PLAN-app-lifecycle.md step 13, D12; EXPERIMENTAL, hidden, off, not tested on hardware).
 
   app_autoupdate.py [--dry-run] [--any-time]
-  app_autoupdate.py --apply <app> <instance>...    internal: the second half of one app, started under lib/ilock.sh hold
+  app_autoupdate.py --apply <app> <instance>... [--any-time]    internal: the second half of one app, started under lib/ilock.sh hold
 
 Runs from a timer (scripts/apps-autoupdate.sh). Does nothing unless the setting appsAutoupdateEnabled is true AND the local time is inside the
 quiet window (setting appsAutoupdateWindow, default 03:00-05:00; --any-time skips only this check, for tests). Then, for every installed app whose
@@ -22,7 +22,9 @@ Instance locks (ADR 0038, scripts/lib/ilock.sh): steps 1 and 2 hold nothing. For
 `ilock.sh hold <every existing instance of the app>`, and there asks again whether the switch is on, the instances are the held ones, every one
 is automatic and steps 1 and 2 still want the update: the wait for a busy app can be long. The library decides about waiting: a timer waits (and
 ends quietly during a pool change), a person is refused at once. A busy app: nothing is changed, the policy stays, and for a timer one message per
-app and version names the job. Only manage-ct.sh and recipe.sh get the lock descriptors; no other child gets them or HS_ILOCK_HELD.
+app and version names the job. For a timer (HS_CALLER=timer) the quiet window is asked again before an app's first change, when its turn comes
+and again under the lock: once it has closed, that app is left as it is (no failure, no message) and a later window tries again; a change already
+begun is finished. A person's run asks only at the start. Only manage-ct.sh and recipe.sh get the lock descriptors; no other child gets them or HS_ILOCK_HELD.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
 Exit 0 always (a timer unit must not fail because an app did; the push message says so).
 Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR, HS_PKG_CMD, HS_MANAGE_CT, HS_RECIPE_CMD, HS_HEALTH_CMD, HS_NOTIFY_CMD, HS_REPOS_FILE, HS_AUTOUPDATE_NOW (HH:MM),
@@ -74,6 +76,14 @@ def in_window(now, window):
 
 def cmd_of(env, default):
     return shlex.split(os.environ[env]) if os.environ.get(env) else default
+
+
+def window_open():
+    now = os.environ.get("HS_AUTOUPDATE_NOW") or datetime.datetime.now().strftime("%H:%M")
+    return in_window(now, setting("appsAutoupdateWindow", "03:00-05:00"))
+
+
+ANY_TIME = False     # --any-time, set by main(); the second half gets it passed on
 
 
 # HS_ILOCK_HELD, taken out of the environment by main(): a child learns of the locks only with locked=True
@@ -209,7 +219,8 @@ def health_of(inst, wait):
 def update_held(name, insts, target, seen):
     """Starts the second half (--apply) while the app's instances are held; its result line, or what the lock said instead."""
     again = os.path.join(HERE, "apps-autoupdate.sh")     # by this name: it is what somebody else's refusal calls the holder
-    rc, out, err = sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "hold"] + insts + ["--", "bash", again, "--apply", name] + insts,
+    rc, out, err = sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "hold"] + insts + ["--", "bash", again, "--apply", name] + insts
+                      + (["--any-time"] if ANY_TIME else []),
                       None)     # no limit around it: the wait is the library's, and every step inside has its own
     said = kv(out)
     if "result" in said:
@@ -281,6 +292,9 @@ def update_one(rows, market, seen, dry, several, held=False):
             return "manual: %s: %s" % (name, reason)
     if dry:
         return "would update: %s %s -> %s" % (name, old, target)
+    # the last look before the first change: without the locks when the app's turn comes, with them after the wait
+    if os.environ.get("HS_CALLER") == "timer" and not ANY_TIME and not window_open():
+        return "skip: %s: the update window has closed; a later window tries again" % name
     if not held:
         return update_held(name, sorted(insts), target, seen)
 
@@ -388,16 +402,17 @@ def apply(name, insts):
 
 
 def main(argv):
-    global ILOCK_HELD
+    global ILOCK_HELD, ANY_TIME
     ILOCK_HELD = os.environ.pop("HS_ILOCK_HELD", "")
+    ANY_TIME = "--any-time" in argv
     if argv[:1] == ["--apply"] and len(argv) > 2:
-        print("result\t%s" % " ".join(apply(argv[1], argv[2:]).split()))     # one line, read by update_held
+        insts = [a for a in argv[2:] if a != "--any-time"]
+        print("result\t%s" % " ".join(apply(argv[1], insts).split()))     # one line, read by update_held
         return 0
     dry = "--dry-run" in argv
     if setting("appsAutoupdateEnabled") != "true":
         return 0
-    now = os.environ.get("HS_AUTOUPDATE_NOW") or datetime.datetime.now().strftime("%H:%M")
-    if "--any-time" not in argv and not in_window(now, setting("appsAutoupdateWindow", "03:00-05:00")):
+    if not ANY_TIME and not window_open():
         return 0
     os.makedirs(av.state_dir(), exist_ok=True)
     lock = open(os.path.join(av.state_dir(), "apps-autoupdate.lock"), "w")

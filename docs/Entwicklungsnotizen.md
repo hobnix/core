@@ -786,7 +786,15 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
   `instance.busy`: nothing changed, policy kept, for the timer one push per app and version (key `busy:<version>`). A refusal and the child's own
   failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
   the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
-  recipe's direct `nixos-rebuild switch` takes no lock; and a switch restarts this oneshot unit when it is running and its unit changed.
+  recipe's direct `nixos-rebuild switch` takes no lock.
+- **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
+  the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
+  into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update
+  cut off halfway) and started again, and the switch awaits that start job: for a oneshot it ends with the script, which would wait for the lock
+  `hs update` holds, 30 minutes per app. A unit that the new system no longer has is stopped anyway (here only when a server becomes an edge
+  node). Held by tests/instance-lock-switch.sh.
+- **Window** (owner, 2026-11-30): a timer asks the quiet window again just before an app's first change, without the locks when its turn comes and
+  with them after the wait. Closed: the app is skipped, nothing else changes. A person's run asks at the start only.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.

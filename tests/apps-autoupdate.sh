@@ -463,6 +463,20 @@ wait "$pid"
 check_eq "an instance more after the wait: nothing changes" "" "$(changes)"
 check_out "an instance more after the wait: says so" 'skip: pelican: its instances changed' cat "$WORK/waiting.out"
 
+# the quiet window is asked again under the lock: a timer whose window closed during the wait changes nothing
+window=$HS_SETTINGS_DIR/appsAutoupdateWindow
+while_waiting 'echo 01:00-02:00 > "$window"'
+check_eq "the window closed while it waited: nothing changes" "" "$(changes)"
+check_eq "... both stay automatic" "automatic automatic" "$(policy pelican-panel) $(policy pelican-wings)"
+check_eq "... no message" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
+check_out "... and it is no failure" '^ *[^a-z]*skip: pelican: the update window has closed' echo "$OUT"
+check "... and the instances are free again" bash "$LIB" run pelican-panel pelican-wings -- true
+rm -f "$window"
+: > "$CALLS"; night
+check_eq "a later window: updated" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+check_eq "... --any-time skips the window under the lock too" 1 "$(echo 01:00-02:00 > "$window"; HS_CALLER=timer HS_AUTOUPDATE_NOW=04:00 $A --any-time 2>&1 | grep -c 'updated: pelican')"
+rm -f "$window"
+
 # direction 2: the auto-update holds, others keep off and are told who is in the way
 : > "$CALLS"; : > "$WORK/block-recipe"; rm -f "$WORK/in-recipe" "$HS_STATE_DIR/apps-autoupdate.json"
 HS_AUTOUPDATE_NOW=04:00 $A > "$WORK/holding.out" 2>&1 &
@@ -483,4 +497,40 @@ check "then both are free again" bash "$LIB" run pelican-panel pelican-wings -- 
 : > "$CALLS"
 OUT=$(bash "$SCRIPTS/apps-autoupdate.sh" --apply pelican pelican-panel pelican-wings 2>&1)
 check_eq "--apply without the lock: nothing changes" "" "$(changes)"
+
+# the window also holds for the apps that still wait their turn: two apps, and the window closes in the first one's recipe
+cat > "$WORK/incus.plain" <<F
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "list -f") printf 'good\npelican-panel\npelican-wings\n' ;;
+  "exec "*) cat "$WORK/run-\$2" ;;
+  *) exit 1 ;;
+esac
+F
+cat > "$WORK/pkg-way-back.plain" <<F
+#!/usr/bin/env bash
+echo "pkg \$*" >> "$CALLS"
+case "\$1" in
+  market) for a in good pelican; do printf '%s\trecipe\tofficial\t1.1.0\t1.0.0\tupdate\tno\tgeneric\t%s\n' \$a \$a; done ;;
+  show) printf 'status\tok\nname\t%s\nrepo\tofficial\nversion\t1.1.0\napp_version\t1.1.0\n' "\$2" ;;
+  update) case "\$*" in *--yes*) exit 0 ;; esac; exit 1 ;;
+esac
+F
+printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\necho 01:00-02:00 > "%s"\n' "$CALLS" "$window" > "$WORK/recipe"
+echo 1.0.0 > "$WORK/run-good"
+# turns <HS_CALLER>: one run with both apps automatic, in an open window
+turns() {
+  local i
+  : > "$CALLS"; : > "$NOTES"; rm -f "$window" "$HS_STATE_DIR/apps-autoupdate.json"
+  for i in good pelican-panel pelican-wings; do printf 'app = "%s"\npolicy = "automatic"\n' "$i" > "$HS_STATE_DIR/apps/$i.toml"; done
+  OUT=$(HS_CALLER=$1 HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+}
+turns timer
+check_eq "timer: the app already being updated is finished" 1 "$(grep -c 'updated: good' <<<"$OUT")"
+check_eq "timer: the one whose turn comes after the window closed is not started" 1 "$(grep -c 'skip: pelican: the update window has closed' <<<"$OUT")"
+check_eq "timer: nothing of it is changed" 0 "$(grep -cE '^(ct pelican|pkg update pelican --yes|recipe pelican)' "$CALLS")"
+check_eq "timer: it stays automatic, without a message" "automatic automatic 0" "$(policy pelican-panel) $(policy pelican-wings) $(wc -l < "$NOTES" | tr -d ' ')"
+turns ""
+check_eq "a person: the window is asked at the start only, both are updated" 2 "$(grep -c 'updated: ' <<<"$OUT")"
+rm -f "$window"
 finish
