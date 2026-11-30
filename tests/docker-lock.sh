@@ -21,7 +21,8 @@ mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR"
 cat > "$BIN/changed" <<'FAKE'
 #!/usr/bin/env bash
 f=$HS_ILOCK_DIR/instance/$1; shift
-if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$CHANGES"; else echo "free $*" >> "$CHANGES"; fi
+a=$HS_ILOCK_DIR/instance-all
+if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$CHANGES"; else echo "free $*" >> "$CHANGES"; fi
 FAKE
 cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
@@ -204,6 +205,76 @@ check_eq "--no-backup is handed to the job" "disable --yes --confirm docker --no
 on; hold docker
 rc=0; out=$(HS_CALLER=job $D disable --yes --confirm docker 2>&1 </dev/null) || rc=$?
 [ "$rc" -ne 0 ] && [ ! -s "$CHANGES" ] && pass "a job that finds docker held ends before the backup" || fail "job (rc $rc): $(cat "$CHANGES") $out"
+let_go
+
+cat > "$WORK/switch.sh" <<'X'
+. "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
+ilock_hold_for_switch
+"$@"
+X
+# under_switch <title> <state> <change expected> <command...>: a holder of all instances runs it; the nested take is granted
+under_switch() {
+  local title=$1 state=$2 want=$3 out rc
+  shift 3
+  echo "-- under the hold of all instances: $title"
+  $state
+  rc=0; out=$(bash "$WORK/switch.sh" "$@" 2>&1 </dev/null) || rc=$?
+  check_eq "granted" 0 "$rc"
+  grep -qF -- "$want" "$CHANGES" && pass "made its change" || fail "$title: change missing: $(cat "$CHANGES") $out"
+  grep -v "^held " "$CHANGES" | grep -q . && fail "$title: a change without a lock: $(cat "$CHANGES")" || pass "every change ran under the lock"
+  flock -n -x "$HS_ILOCK_DIR/instance-all" true && pass "free again afterwards" || fail "$title: the lock stayed"
+}
+under_switch "enable" off "incus config set docker user.hs.managed_by=docker" $D enable --yes
+under_switch "disable with its backup, whose own takes are granted too" on "manage-ct docker --delete --yes" $D disable --yes --confirm docker
+under_switch "mount" on "manage-ct docker --add-storage shares media" $D mount media /media --as 1001:1001 --yes
+under_switch "gpu on" on "incus config device add docker gpu" $D gpu on --yes
+under_switch "remote attach" plain "incus config device add web remote-nas" $R attach nas web
+under_switch "peer-change start attach" plain "incus config device add web remote-nas" bash "$SCRIPTS/peer-change.sh" start attach nas web
+under_switch "peer-change start detach" attached "incus config device remove web remote-nas" bash "$SCRIPTS/peer-change.sh" start detach nas web
+
+echo "-- the control: it is the inherited lock that grants it; without it the same command is refused"
+off; rc=0; out=$(bash "$WORK/switch.sh" env -u HS_ILOCK_HELD $D enable --yes 2>&1 </dev/null) || rc=$?
+[ "$rc" -ne 0 ] && grep -q "all instances are being changed by switch.sh" <<<"$out" && [ ! -s "$CHANGES" ] &&
+  pass "refused, nothing changed" || fail "control (rc $rc): $out $(cat "$CHANGES")"
+
+echo "-- blueprint apply: the real job turns Docker on with the real docker.sh under its hold of all instances"
+mkdir -p "$WORK/bpl/jobs"
+cat > "$WORK/bpl/pkg.sh" <<'FAKE'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  "blueprint show") printf '%s\n' $'repo\tofficial' $'version\t1.0.0' $'tag\tv1.0.0' $'title\tDocker only' $'roles\thomeserver' $'added\tno' $'docker\twebui\tm' ;;
+esac
+FAKE
+cat > "$WORK/bpl/job.sh" <<'FAKE'
+hs_job_step() { :; }
+hs_job_record() { case "$1" in result) echo "$4" > "$WORK/bpl/result.json" ;; esac; }
+FAKE
+printf '#!/usr/bin/env bash\nexit 0\n' > "$WORK/bpl/empty.sh"; chmod +x "$WORK"/bpl/*.sh
+export WORK
+printf 'role = "homeserver"\n' > "$WORK/bpl/machine.toml"
+blueprint() {
+  env -u HS_DOCKER_SCRIPT HS_CALLER=job HS_JOB_ID=J1 HS_PKG="$WORK/bpl/pkg.sh" HS_PARTS="$WORK/bpl/empty.sh" HS_APPS_LIST="$WORK/bpl/empty.sh" \
+    HS_JOB_LIB="$WORK/bpl/job.sh" HS_JOBS_DIR="$WORK/bpl/jobs" HS_MACHINE_FILE="$WORK/bpl/machine.toml" HS_BUNDLE_NET=ok HS_LOCKED_MARKER="$WORK/bpl/locked" \
+    HS_EVENT_NOROOT=1 HS_STATE_DB="$WORK/ev.db" bash "$SCRIPTS/blueprint-change.sh" run apply media --tag v1.0.0
+}
+off; rm -f "$WORK/bpl/result.json"
+rc=0; out=$(blueprint 2>&1 </dev/null) || rc=$?
+check_eq "blueprint apply ends well" 0 "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | tail -20
+check_match "Docker was turned on by the job" '"docker":"done"' "$(cat "$WORK/bpl/result.json" 2>/dev/null)"
+grep -qF "manage-ct --create docker --docker" "$CHANGES" && ! grep -q "^free " "$CHANGES" &&
+  pass "the container was made, every change under the lock" || fail "changes: $(cat "$CHANGES") $out"
+flock -n -x "$HS_ILOCK_DIR/instance-all" true && pass "free again afterwards" || fail "the lock stayed"
+
+echo "-- the timer unit of remote shares, which a switch can start, takes no lock: it runs while all instances are held"
+plain; rm -f "$WORK/ready" "$WORK/go"
+bash "$WORK/switch.sh" bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the switch holder did not start"
+rc=0; out=$(HS_CALLER=timer timeout 20 $R mount-all 2>&1 </dev/null) || rc=$?
+check_eq "mount-all runs" 0 "$rc"
+check_eq "and changes no instance" "" "$(cat "$CHANGES")"
+rc=0; out=$($D migrate 2>&1 </dev/null) || rc=$?
+check_eq "and so does docker migrate, which update runs" 0 "$rc"
 let_go
 
 finish

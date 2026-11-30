@@ -77,7 +77,8 @@ export HELD=$WORK/held.log; : > "$HELD"
 cat > "$BIN/lockstate" <<'FAKE'
 #!/usr/bin/env bash
 f=$HS_ILOCK_DIR/instance/docker
-if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+a=$HS_ILOCK_DIR/instance-all
+if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
 FAKE
 chmod +x "$BIN/lockstate"
 chmod +x "$BIN"/*
@@ -171,6 +172,18 @@ check_eq "held: no app was stopped" "" "$(grep -E 'compose (down|up)' "$DLOG")"
 rc=0; $D --dry-run >/dev/null 2>&1 || rc=$?
 check_eq "a dry run needs no lock" 0 "$rc"
 let_go
+
+cat > "$WORK/switch.sh" <<'X'
+. "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
+ilock_hold_for_switch
+"$@"
+X
+echo "-- under the hold of all instances (the real library): the nested take is granted"
+mkapps; : > "$HELD"
+out=$(bash "$WORK/switch.sh" $D --yes --confirm docker 2>&1)
+check_eq "the snapshot is taken under the lock" "held snapshot" "$(grep -m1 . "$HELD")"
+grep -q "^held docker down" "$HELD" && ! grep -q "^free " "$HELD" && pass "the apps are moved under the lock" || fail "lock: $(cat "$HELD") $out"
+flock -n -x "$HS_ILOCK_DIR/instance-all" true && pass "free again afterwards" || fail "the lock stayed"
 
 echo "-- move"
 mkapps

@@ -195,7 +195,8 @@ export HELD=$WORK/held.log; : > "$HELD"
 cat > "$BIN/lockstate" <<'FAKE'
 #!/usr/bin/env bash
 f=$HS_ILOCK_DIR/instance/docker
-if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+a=$HS_ILOCK_DIR/instance-all
+if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
 FAKE
 chmod +x "$BIN/lockstate"
 printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n"$(dirname "$0")/lockstate" share-snap\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
@@ -280,6 +281,15 @@ rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) |
 check_eq "free: the delete runs" 0 "$rc"
 check_eq "both snapshots are taken under the lock" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
 flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
+cat > "$WORK/switch.sh" <<'X'
+. "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
+ilock_hold_for_switch
+"$@"
+X
+: > "$HELD"; : > "$STATE.snaps"
+rc=0; out=$(bash "$WORK/switch.sh" $D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "under the hold of all instances: the delete is granted" 0 "$rc"
+check_eq "and both snapshots run under it" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
 : > "$STATE.snaps"   # the deletes below may fall in the same second
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true
 echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is taken first" && pass "plan says the share is snapshotted" || fail "plan note: $out"
