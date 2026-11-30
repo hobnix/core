@@ -16,7 +16,16 @@ if [ "$1" = is-active ]; then
   case " ${ACTIVE:-} " in *" ${*: -1} "*) exit 0 ;; esac
   exit 3
 fi
+# cat <unit>: the loaded unit, with the block of a switch-off; OLD_UNIT=<unit>: that one is of a build from before it
+if [ "$1" = cat ]; then
+  printf '[Unit]\nConditionPathExists=!/run/hs/storage-locked\n'
+  [ "${OLD_UNIT:-}" = "$2" ] || printf 'ConditionPathExists=!/run/hs/incus-off\n'
+  exit 0
+fi
 echo "systemctl $*" >> "$LOG"
+case "$1" in start|stop|reset-failed) echo "$* :: $([ -e "$HS_RUN_DIR/incus-off" ] && echo blocked || echo free)" >> "$WORK/block" ;; esac
+# MARKER_UNWRITABLE=1: from the start of Incus on, nobody can write the block (a folder is in its place)
+if [ "${MARKER_UNWRITABLE:-}" = 1 ] && [ "$*" = "start incus.service incus-startup.service" ]; then mkdir -p "$HS_RUN_DIR/incus-off"; fi
 # GATE="<arguments>": this call does not end until $WORK/gate.go is there (a start that takes long)
 if [ "${GATE:-}" = "$*" ]; then
   : > "$WORK/gate.at"
@@ -48,12 +57,13 @@ echo "probe $1 try $n" >> "$LOG"
 FAKE
 chmod +x "$BIN"/*
 export PATH="$BIN:$PATH" LOG WORK SCRIPTS
+export HS_RUN_DIR=$WORK/run; mkdir -p "$HS_RUN_DIR"
 export HS_ILOCK_DIR=$WORK/lock
 flock_standin
 export HS_UNLOCK_UNITS=$WORK/units HS_INCUS=$BIN/incus HS_DC_PROBE=$BIN/probe HS_DC_SLEEP=0 HS_DC_WAIT=10 HS_TEST_START_UNITS=1
 UNITS="zfs-mount.service incus.service samba-smbd.service samba-winbindd.service"
 echo "$UNITS" > "$HS_UNLOCK_UNITS"
-run() { : > "$LOG"; : > "$WORK/during"; rm -f "$WORK/probe.n"; bash "$SCRIPTS/unlock.sh" >"$WORK/out" 2>&1; }
+run() { : > "$LOG"; : > "$WORK/during"; : > "$WORK/block"; rm -f "$WORK/probe.n"; bash "$SCRIPTS/unlock.sh" >"$WORK/out" 2>&1; }
 line() { grep -n "$1" "$LOG" | head -n1 | cut -d: -f1; }
 INCUS_START='^systemctl start incus\.service incus-startup\.service$'
 incus_starts() { grep -cE '^systemctl (start|restart) .*incus' "$LOG" || true; }
@@ -136,7 +146,8 @@ check_out "a line says that the start failed and Incus is off" '^  ! The start o
 check_out "that started apps keep running" 'Apps that had already started keep running' cat "$WORK/out"
 check_out "that a shutdown does not stop them cleanly now, so hs unlock again first" \
   'server down does not stop them cleanly.*hs unlock again before a shutdown' cat "$WORK/out"
-check_out "that a request between the two stops can have woken it" 'between the two stops.*woken' cat "$WORK/out"
+check_out "that nothing can start it until the next unlock or a reboot" 'Until the next hs unlock or a reboot.*also during .*hs rebuild' cat "$WORK/out"
+check_eq "and not that a request can wake it" "0" "$(grep -ci 'woken\|wake' "$WORK/out" || true)"
 check_out "and to run hs unlock again" 'Next: hs unlock' cat "$WORK/out"
 check_out "and why winbind waits" 'samba-winbindd is not started.*hs unlock' cat "$WORK/out"
 check_eq "it does not say that instances are starting" "0" "$(grep -c 'Instances with start at boot' "$WORK/out" || true)"
@@ -157,6 +168,43 @@ check_out "and says that Incus may still start" 'it may still start\.$' cat "$WO
 run
 check_eq "a start that works stops nothing" "" "$(stops)"
 
+echo "-- the block: a queued request must not wake Incus between the two stops (it would start the instances, and the socket's stop end them)"
+marker=$HS_RUN_DIR/incus-off
+at() { grep -F "$1 :: " "$WORK/block" | tail -n1 | sed 's/.* :: //'; }   # the block as it was at the last such call
+cleared='reset-failed incus.service incus.socket incus-startup.service'
+rm -rf "$marker"
+FAIL_INCUS=1 run
+check_eq "it is there before the first stop and at the second" "blocked blocked" "$(at 'stop incus.service') $(at 'stop incus.socket')"
+check "and stays after the run" test -f "$marker"
+check "it is not the marker of the locked storage" test ! -e "$HS_RUN_DIR/storage-locked"
+run
+check_eq "the next unlock takes it away before it clears the failed states and starts" "free free" \
+  "$(at "$cleared") $(at 'start incus.service incus-startup.service')"
+check_eq "the failed states are cleared once, right before the start" "1" "$(grep -cF "$cleared :: " "$WORK/block")"
+check "and it is gone" test ! -e "$marker"
+FAIL_INCUS=1 FAIL_STOP=incus.service run
+check "a stop fails: the block stays" test -f "$marker"
+ACTIVE="incus.service incus-startup.service" run
+check "Incus runs: a left-over block is taken away, so a restart of Incus is not skipped" test ! -e "$marker"
+FAIL_INCUS=1 MARKER_UNWRITABLE=1 run
+check_eq "the block cannot be written: nothing is stopped" "" "$(stops)"
+check_out "unlock says that Incus may still start" '^  ! The start of Incus failed\. Switching Incus off failed too: it may still start\.$' cat "$WORK/out"
+check_out "and why" 'The block .*incus-off could not be written, so nothing was stopped' cat "$WORK/out"
+check_eq "and not that it is off" "0" "$(grep -c 'Incus is switched off' "$WORK/out" || true)"
+rmdir "$marker"
+for unit in incus.service incus.socket incus-startup.service; do
+  FAIL_INCUS=1 OLD_UNIT=$unit run
+  check_eq "$unit is of an older build, without the block: nothing is stopped" "" "$(stops)"
+  check_out "Incus may still start" 'it may still start\.$' cat "$WORK/out"
+  check_out "the reason and the way out" 'do not know the block yet.*so nothing was stopped.*hs rebuild' cat "$WORK/out"
+  check_eq "and nothing claims that it is off or blocked" "0" "$(grep -c 'switched off\|Until the next hs unlock' "$WORK/out" || true)"
+  check "no block is left" test ! -e "$marker"
+done
+module=$ROOT/capabilities/incus/module.nix
+check "the Incus module gives both conditions" \
+  grep -qF 'ConditionPathExists = [ whenUnlocked.ConditionPathExists "!/run/hs/incus-off" ];' "$module"
+check "and nix-matrix evaluates it" grep -qF 'systemd.sockets.incus.unitConfig.ConditionPathExists' "$ROOT/scripts/dev/nix-matrix.sh"
+
 echo "-- spin with an ignored Ctrl-C (SPIN_INT_IGNORED, ui.sh live_spin): it leaves that alone, and installs its trap for everybody else"
 spun() {   # spun <environment...>: the traps for INT after a live_spin in a shell that ignores INT
   env "$@" bash -c '. "$1/lib/ui.sh"; trap "" INT; live_spin title "$2" true >/dev/null; trap -p INT' spun.sh "$SCRIPTS" "$WORK/spin.log"
@@ -172,8 +220,10 @@ if real_flock; then
   check "nobody holds an instance lock afterwards" instances_free
 
   hold_instance
+  : > "$HS_RUN_DIR/incus-off"   # left by a failed start
   t0=$SECONDS; rc=0
   HS_UNLOCK_WAIT=2 run || rc=$?
+  check "the block is taken away only under the lock: it stays while the instance is held" test -f "$HS_RUN_DIR/incus-off"
   took=$((SECONDS - t0))
   check_eq "an instance is held: unlock still ends with 0" "0" "$rc"
   check "after it waited" test "$took" -ge 2
@@ -277,6 +327,15 @@ FAKE
     check_out "with the same message" 'No encrypted disk or pool found' cat "$WORK/out"
     check_eq "and nothing about Incus" "0" "$(grep -c 'Incus' "$WORK/out" || true)"
   done
+  echo "-- a second hs unlock with a vault that is not open (its device is missing): refused"
+  echo 0000-vault > "$HS_STATE_DIR/vault-uuid"; : > "$HS_RUN_DIR/storage-locked"
+  rc=0; HS_VAULT_DIR=$WORK/vault second || rc=$?
+  check_eq "it ends with an error and starts nothing" "1 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
+  check_out "it says that the vault is closed" 'vault is closed' cat "$WORK/out"
+  check "the storage stays marked as locked" test -e "$HS_RUN_DIR/storage-locked"
+  rc=0; HS_VAULT_OPEN=1 second || rc=$?
+  check_eq "with the vault open it goes on" "0 1" "$rc $(grep -c "$INCUS_START" "$LOG")"
+  rm -f "$HS_STATE_DIR/vault-uuid" "$HS_RUN_DIR/storage-locked"
 
   echo "-- real signals to the process group, as a terminal sends them"
   # signals.py <how>: hs unlock in a process group of its own, its output into a pipe. It waits until a call is at the gate.
@@ -366,7 +425,7 @@ fi
 
 echo "-- a closed vault: the Incus socket and the autostart wait with incus.service (else the socket hits its trigger limit)"
 mod=$(dirname "$0")/../capabilities/incus/module.nix
-check "incus.service waits for the unlock" grep -q 'systemd.services.incus.unitConfig = whenUnlocked' "$mod"
-check "incus.socket waits too" grep -q 'systemd.sockets.incus.unitConfig = whenUnlocked' "$mod"
-check "incus-startup waits too" grep -q 'systemd.services.incus-startup.unitConfig = whenUnlocked' "$mod"
+check "incus.service waits for the unlock" grep -q 'systemd.services.incus.unitConfig = incusMayStart' "$mod"
+check "incus.socket waits too" grep -q 'systemd.sockets.incus.unitConfig = incusMayStart' "$mod"
+check "incus-startup waits too" grep -q 'systemd.services.incus-startup.unitConfig = incusMayStart' "$mod"
 finish

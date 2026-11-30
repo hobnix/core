@@ -142,6 +142,15 @@ for dir in "$repo"/capabilities/*/; do
     *)         variant "only-$cap" "$PROM=false|$TS=false|$PRIV=[ ]" "capabilities = [\"$cap\"]" ;;   # no Nix module: it must still evaluate
   esac
 done
+# the three Incus units start neither with locked storage nor after hs unlock switched Incus off (scripts/unlock.sh): systemd needs both
+# conditions, read here from the rendered unit files (a list becomes one line each)
+MAY='[ "!/run/hs/storage-locked" "!/run/hs/incus-off" ]'
+variant incus-block  "systemd.services.incus.unitConfig.ConditionPathExists=$MAY|systemd.sockets.incus.unitConfig.ConditionPathExists=$MAY|systemd.services.incus-startup.unitConfig.ConditionPathExists=$MAY" 'capabilities = ["incus"]'
+for u in incus.service incus.socket incus-startup.service; do
+  [ -z "$only" ] || [ "$only" = incus-block ] || break
+  got=$(facts "systemd.units.\"$u\".text" | jq -r '.[0] | split("\n") | map(select(startswith("ConditionPathExists="))) | join(" ")' 2>&1)
+  if [ "$got" = 'ConditionPathExists=!/run/hs/storage-locked ConditionPathExists=!/run/hs/incus-off' ]; then ok "incus-block: $u has both condition lines"; else bad "incus-block: $u does not have both condition lines: $got"; fi
+done
 # the vendored packages are each switched on alone: the module must load from vendor/ and its /etc file (if it ships one) must exist
 for n in "${vendored[@]}"; do
   case "$n" in

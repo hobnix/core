@@ -10,7 +10,7 @@
 # At boot nothing is opened: that step and its push messages are in scripts/unlock-boot.sh.
 # Incus, and with it the instances, starts under the lock over all instances (ADR 0038 JR25 and JR35): while another command is changing an
 # instance, unlock waits up to 60 s, then leaves Incus off, names that command and ends with 0. A start of Incus that failed is followed by
-# switching Incus off. In both cases it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts
+# switching Incus off, behind the block /run/hs/incus-off that keeps systemd from starting it until the next unlock or a reboot. In both cases it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts
 # them, also when nothing is left to unlock on a server with encrypted ZFS only (then without a passphrase). While Incus is starting or
 # being switched off, Ctrl-C and a hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
 set -euo pipefail
@@ -58,23 +58,51 @@ unstoppable() {
   return "$rc"
 }
 
-# After a failed start, under the same hold of the lock: switch Incus off, so that no request wakes it later without the lock. The order is
-# fixed, one call each, and the second only after the first worked:
+# While this file is there, systemd skips every start of the three Incus units (ConditionPathExists, capabilities/incus/module.nix); a
+# reboot clears it. Not the marker of the locked storage: the disks are open.
+incus_block=$crypt_run/incus-off
+incus_not_stopped=""   # why no stop was tried
+incus_knows_block() {   # the units systemd has carry the condition: a build from before it would ignore the file
+  local guarded   # a name of its own: u is the loop over what waits for the disks, which starts no unit of Incus
+  for guarded in incus.service incus.socket incus-startup.service; do
+    systemctl cat "$guarded" 2>/dev/null | grep -xF 'ConditionPathExists=!/run/hs/incus-off' >/dev/null || return 1
+  done
+}
+
+# After a failed start, under the same hold of the lock: switch Incus off, so that no request wakes it later without the lock. First the
+# block. Without it nothing is stopped: while the first stop runs (up to 30 s) the socket takes a waiting request, systemd wakes the daemon
+# after it, the daemon starts the instances without the lock, and the second stop would then end every one of them. With it that start is
+# skipped (systemd checks the condition when the start runs, after the stop). Then the order is fixed, one call each, and the second only
+# after the first worked:
 #   1. incus.service alone. The daemon ends and the instances it started keep running (SIGTERM, the unit's KillMode=process). It also ends
 #      the unit's own restart after a failure (Restart=on-failure).
 #   2. incus.socket. systemd stops incus-startup.service with it (it requires the socket), whose stop runs `incusd shutdown`, which stops
 #      every instance, only while incus.service is active. So never both in one call, and not this one after a failed first stop.
-# A request that comes between the two can wake the daemon for a moment; the second stop ends it again.
 incus_switch_off() {
+  if ! incus_knows_block; then
+    incus_not_stopped="The Incus units of this system do not know the block yet (an older build), so nothing was stopped. Run hs rebuild."
+    return 1
+  fi
+  if ! { : > "$incus_block"; } 2>/dev/null; then
+    incus_not_stopped="The block $incus_block could not be written, so nothing was stopped."
+    return 1
+  fi
   ilock_all -- spin "Stop the Incus service" systemctl stop incus.service || return 1
   ilock_all -- spin "Stop the Incus socket" systemctl stop incus.socket || return 1
   systemctl reset-failed incus.service incus.socket incus-startup.service 2>/dev/null || true
 }
 
 incus_switched_off=false
-incus_start_or_off() {   # incus_start_or_off <command that starts Incus...>: its status; a failure switches Incus off
+incus_start_or_off() {   # incus_start_or_off <command that starts Incus...>: its status; a failure switches Incus off. Call under the lock
   local rc=0
-  "$@" || rc=$?
+  # the block of an earlier switch-off goes first: with it systemd would skip the start and still report success. Then the "failed" states
+  # that a locked boot or a failed start can have left, so the units can start and nothing stays red
+  if rm -f "$incus_block"; then
+    systemctl reset-failed incus.service incus.socket incus-startup.service 2>/dev/null || true
+    "$@" || rc=$?
+  else
+    rc=1
+  fi
   [ "$rc" != 0 ] || return 0
   ! incus_switch_off || incus_switched_off=true
   return "$rc"
@@ -95,6 +123,8 @@ zfs_encrypted() { zfs list -H -o name,encryptionroot,keystatus 2>/dev/null | awk
 start_incus() {
   local rc=0
   if incus_up; then
+    # a block left by a stop that failed would make systemd skip the next restart of Incus
+    [ ! -e "$incus_block" ] || ilock_all --wait 0 --try -- rm -f "$incus_block" || true
     note "Incus is running already."
     return 0
   fi
@@ -120,12 +150,13 @@ start_incus() {
     note "journalctl -u incus shows why."
     note "Apps that had already started keep running."
     note "While Incus is off, shutting the server down does not stop them cleanly: run hs unlock again before a shutdown."
-    note "A request to Incus that came between the two stops can have woken it for a moment."
+    note "Until the next hs unlock or a reboot, systemd skips every start of Incus, also during hs rebuild and hs update."
   else
     incus_off="The start of Incus failed. Switching Incus off failed too: it may still start."
     incus_last=$incus_off
     incus_then="Run hs unlock on the server again, and before a shutdown."
     warn "$incus_off"
+    [ -z "$incus_not_stopped" ] || note "$incus_not_stopped"
     note "journalctl -u incus shows why."
   fi
   next_step "hs unlock"
@@ -135,8 +166,6 @@ incus_off="" incus_last="" incus_then=""   # set when Incus was not started
 start_units() {
   local u units
   units=$(unlock_units)
-  # the locked boot, or a start that failed, can have left these "failed": clear that, so they can start and nothing stays red
-  systemctl reset-failed incus.service incus.socket incus-startup.service 2>/dev/null || true
   # Order matters: the domain controller is an instance (dc1) that starts with the others. winbind started before it answers made every user and
   # group lookup, `sudo` included, wait for an RPC timeout for the first minutes. So: everything except Samba, then the instances, then wait
   # for the domain controller, then Samba.
@@ -307,6 +336,8 @@ cmd_unlock() {
     # With encrypted ZFS pools only, nothing is left here once they are open: a second run is then for Incus, and no passphrase is needed.
     # Without any encryption there never was something to unlock
     { zfs_encrypted && incus_waits; } || { note "No encrypted disk or pool found."; exit 0; }
+    # a configured vault that is not open has no device here (nothing LUKS was found): what needs it must not start
+    if vault_configured && ! vault_is_open; then fail "$(vault_locked_note)"; fi
     note "Nothing is left to unlock, but Incus is not running."
   fi
   mkdir -p "$crypt_run"

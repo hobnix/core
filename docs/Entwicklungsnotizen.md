@@ -1015,9 +1015,23 @@ as locked. With both units active unlock takes no lock. The order of the two uni
 incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
 not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
 nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
-`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: `systemctl stop
-incus.service`, then (only if that worked) `systemctl stop incus.socket`, then `reset-failed` of the three units, which the start of the
-unit list also does now for incus.service. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
+`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: it writes the
+block `/run/hs/incus-off`, then `systemctl stop incus.service`, then (only if that worked) `systemctl stop incus.socket`, then
+`reset-failed` of the three units. `incusMayStart` in capabilities/incus/module.nix gives the three units two `ConditionPathExists` (a
+list: one line each, both must hold; scripts/dev/nix-matrix.sh variant incus-block evaluates the unit files). Without the block a request
+queued during the first stop (up to 30 s; live-collect asks by itself) wakes the daemon after it, which starts the instances, and the
+socket's stop then runs `incusd shutdown` on them. Why the block closes it, read in systemd v260.5 (the version of the pin), src/core: the
+socket does not watch for connections while a job of the service is queued (`socket_trigger_notify` in socket.c); `unit_start` (unit.c)
+puts a start off while a unit is deactivating and tests the conditions when it runs; it does not test them for a unit that is activating,
+which an automatic restart is, and the explicit stop replaces that restart. A skipped start leaves the connection waiting, so the socket
+triggers again, throttled by its poll limit, until it is stopped; a socket that failed by itself does not pull incus-startup down
+(`Requires=` has no retroactive stop, unit-dependency-atom.c). Every start under the lock removes the block first, then `reset-failed`
+(now only there), then the start: with the block systemd would skip the start and report success. Only `hs unlock` starts the Incus
+units by `systemctl`; a boot has a new /run; a switch (`hs rebuild`, `hs update`) skips the three units and keeps the file, and
+incus-preseed is bound to incus.service (`bindsTo` in the nixpkgs module), so it does not run either; `post_check` of rebuild.sh then
+finds that Incus does not answer, so `hs update` goes back (this follows from the code; not run). Before writing the block,
+`incus_knows_block` reads `systemctl cat` of the three units: with a unit that lacks the line (a build from before it), or when the file
+cannot be written, nothing is stopped. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
 that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
 (5b31ff946309736077f0c4ee23bb85d0a0a1c181), nixos/modules/virtualisation/incus.nix and pkgs/by-name/in/incus/lts.nix, and Incus tag
 v7.0.2, which that package builds (the stable-6.0 read in the inventory above is not the version of the pin), cmd/incusd/daemon.go,
@@ -1031,8 +1045,8 @@ the daemon through the socket. That systemd stops the units that require the soc
 daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
 `hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
 run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
-(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running. A server
-without encryption ends as before. While the start and the switch-off run, `unstoppable` in unlock.sh
+(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running; with a
+configured vault that is not open it is refused. A server without encryption ends as before. While the start and the switch-off run, `unstoppable` in unlock.sh
 ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
 cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
 when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real
