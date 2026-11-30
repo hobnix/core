@@ -365,6 +365,22 @@ check "a wait that is no number is refused" test "$rc" = 1
 sh_ 'ilock web echo'
 check "a call without -- is refused" test "$rc" = 1
 
+echo "-- ilock_release_switch: a hold for the first part of a run"
+sh_ 'ilock_hold_for_switch; taken "$L/instance-all" && echo held; ilock_release_switch; free "$L/instance-all" && echo free; echo "[$HS_ILOCK_HELD]"
+  ilock_hold web; ilock_require stop web && echo and-takes-again'
+went "it frees the lock while the script goes on, and forgets the entry" "held
+free
+[]
+and-takes-again"
+sh_ 'ilock_hold_for_switch; ilock web -- true; ilock_release_switch; free "$L/instance-all" && echo free'
+went "also after another take in between" "free"
+sh_ 'ilock_all_hold; bash -c '\''. "$LIB"; ilock_hold_for_switch; ilock_release_switch'\''; taken "$L/instance-all" && ilock_require stop --all && echo parent-keeps'
+went "a nested script cannot free the hold of its parent" "parent-keeps"
+sh_ 'ilock_hold_for_switch; ilock_release_switch; ilock_release_switch; free "$L/instance-all" && echo free'
+went "a second release does nothing" "free"
+sh_ 'ilock_hold_for_switch; (ilock_release_switch)'
+refused "a release in a subshell is refused" instance.lock-subshell
+
 echo "-- ilock_detach: a long-lived process keeps no lock"
 # the stand-in for a daemon: it lists the lock files it has open and its lock variables, then lives on
 cat >"$WORK/bin/daemon" <<'EOF'

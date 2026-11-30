@@ -10,6 +10,7 @@ for c in nixos-rebuild git sudo; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$HS_FAKE_LOG"\n' "$c" > "$BIN/$c"; chmod +x "$BIN/$c"
 done
 export PATH="$BIN:$PATH"
+flock_standin
 : > "$HS_FAKE_LOG"
 
 echo "-- locked"

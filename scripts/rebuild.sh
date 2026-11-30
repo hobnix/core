@@ -18,8 +18,10 @@ set -euo pipefail
 . "$(dirname "$0")/lib/internal-link.sh"
 . "$(dirname "$0")/lib/setting.sh"
 . "$(dirname "$0")/lib/event.sh"
+. "$(dirname "$0")/lib/ilock.sh"
 
 refuse_if_locked   # before any build (also with --verbose / nixos-rebuild options)
+ilock_hold_for_switch   # also before --verbose; already held when `hs update` started this run
 
 # A background job (systemd-run, started from the web interface) has no login environment: without NIX_PATH nix-build cannot find
 # <nixpkgs/nixos> and the build ends with "file 'nixpkgs/nixos' was not found in the Nix search path". NixOS writes the value it
@@ -57,7 +59,8 @@ move_bulk_disks() {
   if [ "${1:-}" = back ]; then
     for d in /var/lib/hs/disks/data-* /var/lib/hs/disks/parity-*; do
       mountpoint -q "$d" 2>/dev/null || continue
-      HS_DISKS_ROOT=/mnt/bulk bash "$(dirname "$0")/bulk-mount.sh" >/dev/null 2>&1 || warn "The disks of the array could not be moved back to /mnt/bulk (hs pool bulk)"
+      # ilock_detach: the mergerfs daemons stay running and must not keep the instance lock
+      HS_DISKS_ROOT=/mnt/bulk ilock_detach -- bash "$(dirname "$0")/bulk-mount.sh" >/dev/null 2>&1 || warn "The disks of the array could not be moved back to /mnt/bulk (hs pool bulk)"
       return 0
     done
     return 0
@@ -65,7 +68,7 @@ move_bulk_disks() {
   for d in /mnt/bulk/data-* /mnt/bulk/parity-*; do
     mountpoint -q "$d" 2>/dev/null || continue
     [ ! -e "${HS_STATE_DIR:-/var/lib/hs}/detached/${d##*/}" ] || continue   # a detached disk lives there on purpose
-    bash "$(dirname "$0")/bulk-mount.sh" >/dev/null 2>&1 || warn "The disks of the array could not be moved to /var/lib/hs/disks (hs pool bulk)"
+    ilock_detach -- bash "$(dirname "$0")/bulk-mount.sh" >/dev/null 2>&1 || warn "The disks of the array could not be moved to /var/lib/hs/disks (hs pool bulk)"
     return 0
   done
 }

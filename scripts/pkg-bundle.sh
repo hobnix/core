@@ -33,6 +33,8 @@ if [ "$verb" = run ]; then
   . "$here/lib/ui.sh"
   inst_csv=$2; en_csv=$3
   . "$here/lib/install-steps.sh"   # the same code the Install job of hs sys apps start install runs
+  # all instances from before the first change to the end, so a rebuild that is refused leaves nothing half done (ADR 0038 JR33)
+  . "$here/lib/ilock.sh"; ilock_hold_for_switch
   if [ "$inst_csv" != - ]; then
     IFS=, read -ra todo <<<"$inst_csv"
     for n in "${todo[@]}"; do inst_fetch "$n" || exit 1; done
@@ -80,6 +82,7 @@ csv() { if [ $# -eq 0 ]; then printf '%s' -; else join , "$@"; fi; }
 if [ ${#inst[@]} -eq 0 ] && [ ${#en[@]} -eq 0 ]; then refuse_code pkg.nothing-to-do "$(join ', ' "${picked[@]}") installed and on already."; fi
 
 if [ "$verb" = start ]; then
+  . "$here/lib/ilock.sh"; ilock_check_switch   # the job ends in a rebuild
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   unit=$(hs_job "pkg-bundle" "hs pkg bundle $(join , "${picked[@]}")" -- bash "$here/pkg-bundle.sh" run "$(csv ${inst[@]+"${inst[@]}"})" "$(csv ${en[@]+"${en[@]}"})") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
