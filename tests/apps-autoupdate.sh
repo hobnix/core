@@ -272,10 +272,33 @@ two_instances automatic automatic recipe restore-pelican-panel
 check_eq "two instances, one restore fails: the other is still restored" "${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}" "$(changes)"
 check_eq "two instances, one restore fails: names it" 1 "$(said 'Putting it back FAILED (instance snapshot of pelican-panel)')"
 
-# only one instance on automatic: the recipe still changes both, so both are held; a pin is never turned into notify
-two_instances pinned automatic recipe
-check_eq "one automatic: both snapshotted and restored" "${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}" "$(changes)"
-check_eq "one automatic: the pin stays" "pinned notify" "$(policy pelican-panel) $(policy pelican-wings)"
+# the recipe changes both, so every existing instance must be on automatic; else neither is touched
+for other in pinned notify; do
+  two_instances "$other" automatic
+  check_eq "one $other, one automatic: nothing changes" "" "$(changes)"
+  check_eq "one $other, one automatic: no message of this run" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
+  check_eq "one $other, one automatic: both policies stay" "$other automatic" "$(policy pelican-panel) $(policy pelican-wings)"
+done
+two_instances automatic notify
+check_eq "the other way round: nothing changes" "" "$(changes)"
+# a record without a policy line, and no record at all: the default (notify, or the manifest's notify|pinned), never automatic
+printf 'app = "pelican-panel"\n' > "$HS_STATE_DIR/apps/pelican-panel.toml"; : > "$CALLS"
+HS_AUTOUPDATE_NOW=04:00 $A >/dev/null 2>&1
+check_eq "no stored policy: nothing changes" "" "$(changes)"
+rm "$HS_STATE_DIR/apps/pelican-panel.toml"; : > "$CALLS"
+HS_AUTOUPDATE_NOW=04:00 $A >/dev/null 2>&1
+check_eq "no record: nothing changes" "" "$(changes)"
+# the weekly message about offered updates still reaches the person for the instance that is not automatic
+echo 0.9.0 > "$WORK/run-pelican-panel"; echo 0.9.0 > "$WORK/run-pelican-wings"; : > "$NOTES"
+bash "$SCRIPTS/apps-version.sh" --summary >/dev/null 2>&1
+check_eq "mixed policy: the weekly summary still names the app" 1 "$(grep -c 'update offered: .*pelican' "$NOTES" || true)"
+echo 1.0.0 > "$WORK/run-pelican-panel"; echo 1.0.0 > "$WORK/run-pelican-wings"
+
+# only one of the two exists: it alone must be automatic, and the recipe still gets no --name (it would only drop --applied)
+sed -i "s/printf 'pelican-panel.npelican-wings.n'/printf 'pelican-panel\\\\n'/" "$WORK/incus"
+two_instances automatic notify
+check_eq "one instance of two exists: no --name" "ct pelican-panel --snapshot,pkg update pelican --yes,recipe pelican," "$(changes)"
+sed -i "s/printf 'pelican-panel.n'/printf 'pelican-panel\\\\npelican-wings\\\\n'/" "$WORK/incus"
 
 # a major step of one instance holds back the whole app
 echo 0.9.0 > "$WORK/run-pelican-wings"

@@ -772,9 +772,11 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
   the policy goes back to `notify`; ONE push message ("did not work ... put back" or "putting it back FAILED"). `/var/lib/hs/apps-autoupdate.json` keeps
   the last message per instance (`failed:<version>`, `major:<version>`, `manual:<version>`), so the same case is announced once.
 - **An app with several instances** (only pelican, 2026-11-30): its rows are grouped by recipe name (a `--name` second copy is never listed, so a group
-  is never two installs). One instance on automatic starts it; then every instance is snapshotted before the first change (one snapshot fails: nothing is
-  updated), the recipe runs once without `--name`, every health check must pass, and a failure restores all of them. A pin stays a pin. Messages are keyed
-  to the first instance. No instance locks yet.
+  is never two installs). It runs only when EVERY existing instance is on automatic (owner decision; else none is touched; the weekly summary of offered
+  updates is unchanged). Every instance is snapshotted before the first change (one snapshot fails: nothing is updated), the recipe runs once without
+  `--name` (also when only one of the two exists), every health check must pass, and a failure restores all of them. Messages are keyed to the first
+  instance. No instance locks yet. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
+  server (without it, and without `--join`, its recipe means `dc1`), at the price that recipe.sh then records no applied version.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.

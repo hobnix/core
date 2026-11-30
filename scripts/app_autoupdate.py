@@ -5,8 +5,9 @@
 
 Runs from a timer (scripts/apps-autoupdate.sh). Does nothing unless the setting appsAutoupdateEnabled is true AND the local time is inside the
 quiet window (setting appsAutoupdateWindow, default 03:00-05:00; --any-time skips only this check, for tests). Then, for every installed app whose
-policy is `automatic`. An app with several instances (pelican) is handled ONCE, as soon as one of them is `automatic`: its recipe changes all of
-them, so steps 3 to 5 cover every one of its instances, and one instance that step 2 holds back holds back the app:
+policy is `automatic`. An app with several instances (pelican) is handled ONCE, and only when EVERY existing instance of it is `automatic` (else
+none is touched: its one recipe changes all of them; an instance without a stored policy is not automatic, no default can be). Steps 3 to 5 cover
+every one of them, and one instance that step 2 holds back holds back the app:
   1. only an app of a DEFAULT repository (the package's recorded repository is one of config/package-repos.toml); never an added one;
   2. only a patch or minor change: a different major version (the app, or the package) is never applied, it becomes ONE notification;
      a release that changes `needs`/`requires`, commands.tsv, [web.*] or asks for new permissions is not applied either (one notification);
@@ -189,8 +190,8 @@ def health_of(inst, wait):
         time.sleep(min(5, max(0.2, end - time.time())))
 
 
-def update_one(rows, market, seen, dry):
-    """One app. rows: all of its rows, one per instance (more than one only when its one recipe sets up several, as pelican does)."""
+def update_one(rows, market, seen, dry, several):
+    """One app. rows: all of its rows, one per existing instance. several: its recipe sets up more than one (pelican), whether all exist or not."""
     name = rows[0]["name"]
     insts = [r["instance"] for r in rows]
     inst = insts[0]      # the key of the messages
@@ -260,7 +261,7 @@ def update_one(rows, market, seen, dry):
         if "package" in steps and sh(pkg + ["rollback", name], 120)[0] != 0:
             broken.append("package copy")
         for i in insts:
-            if stored_policy(i) == "automatic":      # a pin stays a pin
+            if stored_policy(i) == "automatic":      # a pin set while the update ran stays a pin
                 av.set_policy(i, "notify")
         if len(insts) == 1:
             check = "check the instance %s and its snapshot %s." % (inst, label)
@@ -289,8 +290,8 @@ def update_one(rows, market, seen, dry):
         if rc != 0:
             return fail_update("the package could not be updated")
         steps.append("package")
-    # --name only for an app with one instance under another name: a recipe with several does not take one instance's name
-    own_name = ["--name", inst] if len(insts) == 1 and inst != name else []
+    # --name only for the one instance of a recipe, named unlike it: a recipe with several does not take one instance's name
+    own_name = ["--name", inst] if not several and inst != name else []
     recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + own_name
     rc, _, _ = sh(recipe, 3600)
     if rc != 0:
@@ -318,7 +319,7 @@ def main(argv):
     apps = {}      # recipe -> its rows. recipes-list.sh has one line per recipe with the DEFAULT instance names, so a group is never two installs
     for r in av.rows():
         apps.setdefault(r["name"], []).append(r)
-    todo = [rs for rs in apps.values() if any(stored_policy(r["instance"]) == "automatic" for r in rs)]
+    todo = [rs for rs in apps.values() if all(stored_policy(r["instance"]) == "automatic" for r in rs)]
     if not todo:
         return 0
     if not dry:
@@ -329,10 +330,11 @@ def main(argv):
         p = ln.split("\t")
         if len(p) >= 6 and (p[0] not in market or p[4] != "-"):
             market[p[0]] = p      # of several rows of a name, the one that carries the installed copy (its own repository, #933)
+    several = {r[0] for r in av.recipes_rows() if "," in r[2]}
     seen = Seen()
     for rs in todo:
         try:
-            print(update_one(rs, market, seen, dry))
+            print(update_one(rs, market, seen, dry, rs[0]["name"] in several))
         except Exception as e:  # noqa: BLE001 - one app never stops the others
             print("error: %s: %s" % (rs[0]["name"], e))
     return 0
