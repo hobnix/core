@@ -194,6 +194,7 @@ FAKE
   # the backup of the disable: it lasts until the test lets it go
   cat > "$BIN/docker-backup" <<'FAKE'
 #!/usr/bin/env bash
+[ "$1" != --covers ] || { printf 'covers\tall\n'; exit 0; }
 : > "$BACKUP.ready"
 for _ in {1..600}; do [ -e "$BACKUP.go" ] && exit 0; sleep 0.1; done
 exit 1

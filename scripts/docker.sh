@@ -13,6 +13,7 @@
 #                          The exact old value (or - for unset) is kept in docker-manager-undo; --undo puts it back, removes docker, the legacy file
 #                          and that record, and does nothing when there is no record (so a second --undo is a no-op).
 #   hs docker disable      plan, a backup offer, the typed name docker, then delete the container and unset docker, dockerManager and the legacy file
+#                          (a wanted backup must hold all of docker and run now, else nothing is deleted)
 #   hs sys docker mount    the only route that gives the locked container a folder (the lock refuses create-share, hs remote attach): plan, then
 #                          <share> <path> --as <uid:gid> (a local share; the idmap change restarts the container and so every app in it) or
 #                          remote:<peer> <path> (/mnt/remote/<peer>, recursive, rslave, as hs remote attach does); needs --yes without a terminal
@@ -617,6 +618,27 @@ cmd_migrate() {   # quiet; nothing is stopped, removed or restarted: only settin
   return 0
 }
 
+need_all_in_backup() {   # stops unless a backup holds all of the container docker; backup.sh decides, and any other answer than "all" stops
+  local out state kind val
+  out=$(HS_JOB_ID='' backup_cmd --covers "$CT" </dev/null) || out=
+  state=${out%%$'\n'*}
+  case "$state" in
+    $'covers\tall') return 0 ;;
+    $'covers\tnone') warn "$(t 'The container docker is not in the backup: a backup now would hold nothing of it.')" ;;
+    $'covers\tpart') warn "$(t 'The backup would hold only parts of docker. Everything outside the included paths is left out.')" ;;
+    *) fail "$(t 'Could not find out whether the backup holds all of docker. Nothing was deleted.')" ;;
+  esac
+  while IFS=$'\t' read -r kind val; do
+    case "$kind" in
+      include) note "$(t 'Included by a rule: %s' "$val")" ;;
+      exclude) note "$(t 'Left out by a rule: %s' "$val")" ;;
+      fix) note "$(t 'To back up all of it: %s' "$val")" ;;
+    esac
+  done <<<"$out"
+  note "$(t 'Or turn Docker off without a backup: %s' "hs docker disable --no-backup")"
+  fail "$(t 'Nothing was deleted.')"
+}
+
 cmd_disable() {
   local yes=0 confirm_arg= nobackup=0 job=0 dry=0 snap n
   while [ $# -gt 0 ]; do
@@ -645,6 +667,9 @@ cmd_disable() {
   elif [ "$confirm_arg" != "$CT" ]; then fail "$(t 'This needs --confirm docker.')"; fi   # before the backup: a refusal costs nothing
   if [ "$yes" = 0 ]; then   # every question comes before the lock and the backup
     if [ "$nobackup" = 0 ]; then confirm "$(t 'Back it up first (hs backup now)?')" || nobackup=1; fi
+  fi
+  if [ "$nobackup" = 0 ]; then need_all_in_backup; fi   # early, to the person: before the name is asked and before a job starts
+  if [ "$yes" = 0 ]; then
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was deleted.')"
   fi
   if [ "$job" = 1 ]; then
@@ -654,8 +679,10 @@ cmd_disable() {
   fi
   ilock_hold "$CT"   # before the backup and to the end: no change made meanwhile is deleted with the container
   if [ "$nobackup" = 0 ]; then
+    need_all_in_backup   # again under the lock: the job runs later than the starter's check
     # without HS_JOB_ID: the backup must not write its steps or "skipped" into the record of this job
-    HS_JOB_ID='' backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
+    # --whole: the run itself proves that it held all of docker (hs backup ct does not take docker's lock)
+    HS_JOB_ID='' backup_cmd now --required --whole "$CT" || fail "$(t 'The backup failed. Nothing was deleted.')"
   fi
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"
