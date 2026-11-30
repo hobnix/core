@@ -5,7 +5,7 @@ branch `0.14`. It says for every command, background service, timer, web route, 
 it moves, which test guards it and when the old part goes. Nothing here is built or run on a server. Not tested on hardware yet.
 
 The records behind it are ADR 0033 (`docs/adr/0033-core-and-daemon.md`) (core and daemon) and ADR 0034 (`docs/adr/0034-job-system.md`) (job system), both
-**Proposed**. Where this map picks an owner the plan does not name, the row says "map's reading" or lands in [Missing from the plan](#missing-from-the-plan);
+accepted on 2026-11-26 (their Decided items). Where this map picks an owner the plan does not name, the row says "map's reading" or lands in [Missing from the plan](#missing-from-the-plan);
 such a row is a proposal for the owner, not a decision. The gaps the map first found are answered below the tables
 ([Missing from the plan](#missing-from-the-plan), step "P0, rest", #1337, 2026-11-27).
 
@@ -39,6 +39,9 @@ table therefore lists groups, and a name found later goes into the group of its 
   says "P7", it means: after that release, when no caller of the area's rows is left. Scripts that stay go with P8 at the latest, as far as the bash rules
   of ADR 0032 decision 3 allow.
 - **0.15 (ADR 0035, 2026-11-28):** all steps are in 0.15, and a 0.15 beta that has run on the owner's server is the one release side by side.
+- **A row moves what exists.** No row adds a function that 0.14 does not have (ADR 0035 item 11). In particular: remote, nodes and VPS move the
+  SSH status pull and the pairing by code as they are (ADR 0013); networking adds no new tunnel or provider; users and the domain controller add no
+  new directory integration; shares add no new remote share function. Nodes that talk both ways are planned outside this map (#203).
 - **Test names** are files in `tests/` that exist today; a characterization test for a group that has none is written first (ADR 0001 "Must").
 - Step **-** means the plan gives the part no move (it stays bash, Nix, or a package's own).
 
@@ -231,7 +234,7 @@ The parts the map found without an owner or a step, each with its answer (#1337,
 
 | # | Gap | Answer | Owner and step | Source |
 |---|---|---|---|---|
-| 1 | **Remote, edge and displays** (`remote`, `peers`, `node`, `vps`, `deck` rows; `hs-deck-status`, `hs-deck-api`, `hs-edge-status`, `hs-edge-api`, `hs-edge-watch`, `deck-serve.py`, `vps/hs-watch.sh`; the routes `/api/remote/claim` and `/api/remote/push`; `nodes.tsv`, `deck-history`, `/run/hs-deck`) | ADR 0033 item 22 is confirmed: the reads and the pairing go to the core, the deck feed to `hobnixd`, `deck-serve.py` stays a server of its own until `hobnix-web` can serve the deck API. The edge-node units stay unchanged until they move | core and `hobnixd`, P7 (after 0.15) | Owner decided. That the changes of these areas are core operations too follows from D1 |
+| 1 | **Remote, edge and displays** (`remote`, `peers`, `node`, `vps`, `deck` rows; `hs-deck-status`, `hs-deck-api`, `hs-edge-status`, `hs-edge-api`, `hs-edge-watch`, `deck-serve.py`, `vps/hs-watch.sh`; the routes `/api/remote/claim` and `/api/remote/push`; `nodes.tsv`, `deck-history`, `/run/hs-deck`) | ADR 0033 item 22 is confirmed: the reads and the pairing go to the core, the deck feed to `hobnixd`, `deck-serve.py` stays a server of its own until `hobnix-web` can serve the deck API. The edge-node units stay unchanged until they move | core and `hobnixd`, P7 (in 0.15, ADR 0035 item 2) | Owner decided. That the changes of these areas are core operations too follows from D1 |
 | 2 | **Timers** | systemd timers stay and start the core operation (through the CLI or the core, plan section 2) of their area. A scheduled change is a job. They keep working while `hobnixd` is stopped. Not timers of this kind: the polling programs that move into the daemon (`hs-event-notify` at P3, and the deck feed `hs-deck-status` by gap 1) | the area of each timer, in that area's step | Owner decided. The two exceptions follow from step P3 and gap 1 |
 | 3 | **Boot and shutdown units** | none of them needs the daemon; [which part is bash and which is core](#boot-and-shutdown-units) | per unit | Map's reading |
 | 4 | **Event sources outside the daemon** (the udev rules that start `hs-disk-event@` and `hs-disk-spindown`, the ZED zedlet, the UPS `NOTIFYCMD`) | the hooks stay, keep firing and start the core operation of their area. The operation they start is the producer of its events (plan 7 rule 4); the `hobnixd` watcher only sends refresh signals. The UPS countdown unit `hs-ups-deadline` stays with its hook | core; storage at P7, UPS with health at P7 | Owner decided (the hooks stay, the daemon only watches). The producer rule is the map's reading |

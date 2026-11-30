@@ -453,6 +453,21 @@ P3, the deck feed) lose their timers.
 - a full terminal dashboard
 - new product features added while old ones move
 
+### 13.1 Constraints from later federation (not 0.15 work)
+
+Nodes that trust each other and run operations for each other are planned outside 0.15 (#203; ADR 0013 stays the record until a new one
+supersedes parts of it). This adds no feature and no step to 0.15 (ADR 0035 item 4). The design above already keeps these, and a change of it
+must too:
+
+- `hobnix-core` stays blocking and transport-free: no Tokio, gRPC, HTTP or network provider in its tree (ADR 0036 SA5 and rule 28).
+- Every operation is in the one list: the core's own in `ops::all()` (ADR 0036 OP2), a package's through the record of #1379. A later remote
+  caller uses this list; there is no second operation system.
+- The core checks who asks (ADR 0036 OP6); a later peer requester is a new kind of `Requester`, checked by the node that runs the operation.
+- A change is a local job on the node that owns the resource (ADR 0034, ADR 0038); there is no second job system for remote work.
+- A local call runs directly: the CLI links the core (ADR 0033 D4), the web goes through the local daemon only.
+- Long-running connections to other nodes, if they come, live in a crate of their own that `hobnixd` hosts.
+- Do not assume a resource id is unique across machines, and do not add a node id to objects that do not need one now.
+
 ## 14. Measure first
 
 On a real server, before any port, and again after P3, P4 and P6. Results go into this file. How to take and compare them:
