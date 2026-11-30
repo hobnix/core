@@ -9,8 +9,9 @@
 # LUKS disks that are not recorded in luks-uuids are other people's and are neither opened nor listed. Test knobs: HS_MAPPER_DIR, HS_SYS_BLOCK.
 # At boot nothing is opened: that step and its push messages are in scripts/unlock-boot.sh.
 # Incus, and with it the instances, starts under the lock over all instances (ADR 0038 JR25 and JR35): while another command is changing an
-# instance, unlock waits up to 60 s, then leaves Incus off (and winbind, on a server with a domain), names that command and ends with 0;
-# the next `hs unlock` starts them. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
+# instance, unlock waits up to 60 s, then leaves Incus off, names that command and ends with 0. After that, and after a start of Incus
+# that failed, it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts them. While Incus is
+# starting, Ctrl-C and a hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
 set -euo pipefail
 # --passphrase-stdin: the passphrase comes as the first line on standard input, plain output (no gum): for tools that unlock over SSH (homeserver-cli)
 [ "${1:-}" != --passphrase-stdin ] || export HS_PLAIN=1
@@ -43,9 +44,23 @@ case "${1:-}" in
   *) usage ;;
 esac
 
+# Runs the command while Ctrl-C, a hangup and writing to a terminal that is gone cannot end unlock: systemd goes on with a start it was
+# asked for, so the lock has to stay until that start has ended. The signals are ignored, not trapped: what is started here inherits that.
+unstoppable() {
+  local rc=0
+  trap '' INT HUP PIPE
+  note "Until the start of Incus has ended, Ctrl-C and a lost SSH connection do not stop hs unlock."
+  SPIN_INT_IGNORED=1 "$@" || rc=$?
+  # a terminal that went meanwhile refuses this line: the rest is written to nowhere, else the next line would end the run
+  note "The start of Incus has ended." 2>/dev/null || exec >/dev/null 2>&1
+  trap - INT HUP PIPE
+  return "$rc"
+}
+
 # Starting the Incus daemon also starts the instances, so all of it is one call under the lock over all instances. Starting a unit that runs
-# changes nothing, so when both run there is nothing to lock. Held by another command after the wait: nothing of Incus is started and
-# incus_skipped says who holds it. systemctl only asks systemd to start the units: no process that stays gets the lock.
+# changes nothing, so when both run there is nothing to lock. When the lock stays with another command, or the start fails, incus_off says
+# so and nothing may ask Incus afterwards: a failed start can leave incus.socket listening, and a client then starts the daemon, and with it
+# the instances, without the lock. systemctl only asks systemd to start the units: no process that stays gets the lock.
 start_incus() {
   local rc=0
   if systemctl is-active --quiet incus.service && systemctl is-active --quiet incus-startup.service; then
@@ -54,18 +69,29 @@ start_incus() {
   fi
   local -x ilock_what="hs unlock"   # the name a refused command reads
   ilock_all --wait "${HS_UNLOCK_WAIT:-60}" --try -- \
-    spin "Start Incus and the instances set to start at boot" systemctl start incus.service incus-startup.service || rc=$?
-  if [ "$rc" = "${ilock_busy_status:?}" ] && [ -n "$ilock_why" ]; then
-    incus_skipped=$ilock_why
-    warn "Incus and the instances were not started: $incus_skipped"   # web-serve.py (parse_unlock) reads this line
-    next_step "hs unlock"
-  else
+    unstoppable spin "Start Incus and the instances set to start at boot" systemctl start incus.service incus-startup.service || rc=$?
+  if [ "$rc" = 0 ]; then
     note "Instances with start at boot on start, and so do those that were running before; stopped ones without the flag stay stopped."
+    return 0
   fi
+  # web-serve.py (parse_unlock) reads these two warn lines
+  if [ "$rc" = "${ilock_busy_status:?}" ] && [ -n "$ilock_why" ]; then
+    incus_off="Incus and the instances were not started: $ilock_why"
+    incus_last="Incus and the instances are not started."
+    incus_then="Then run hs unlock on the server."
+    warn "$incus_off"
+  else
+    incus_off="The start of Incus failed."
+    incus_last=$incus_off
+    incus_then="Run hs unlock on the server again."
+    warn "$incus_off"
+    note "journalctl -u incus shows why."
+  fi
+  next_step "hs unlock"
 }
 
 # What waits for the disks (written by configuration.nix)
-incus_skipped=""
+incus_off="" incus_last="" incus_then=""   # set when Incus was not started
 start_units() {
   local u units
   units=$(cat "${HS_UNLOCK_UNITS:-/etc/hs/unlock-units}" 2>/dev/null || true)
@@ -79,13 +105,13 @@ start_units() {
     spin "$(t 'Start %s' "$u")" systemctl start "$u" || true
   done
   case " $units " in *" incus.service "*) start_incus ;; esac
-  if [ -z "$incus_skipped" ]; then
+  if [ -z "$incus_off" ]; then
     case " $units " in *" samba-winbindd.service "*) SPIN_SOFT=1 spin "Wait for the domain controller" wait_dc || true ;; esac
   fi
   for u in $units; do
     case "$u" in samba-*) ;; *) continue ;; esac
-    # With Incus off nobody can ask where the controller is, so on every server with a domain winbind waits (ADR 0038 JR35)
-    if [ "$u" = samba-winbindd.service ] && [ -n "$incus_skipped" ]; then
+    # Without asking Incus nobody can say where the controller is, so on every server with a domain winbind waits (ADR 0038 JR35)
+    if [ "$u" = samba-winbindd.service ] && [ -n "$incus_off" ]; then
       warn "samba-winbindd is not started: without its domain controller every user lookup would wait. The next hs unlock starts it, after Incus."
       continue
     fi
@@ -235,14 +261,14 @@ cmd_unlock() {
   mkdir -p "$crypt_run"
   rm -f "$crypt_locked"
   start_units
-  if [ -n "$incus_skipped" ]; then ok "Unlocked: the disks are open. Incus and the instances are not started."; else ok "Unlocked."; fi
+  if [ -n "$incus_off" ]; then ok "Unlocked: the disks are open. $incus_last"; else ok "Unlocked."; fi
   # live state: refill the topics that were skipped while locked
   if [ -f "$here/lib/live.sh" ]; then . "$here/lib/live.sh"; live_refresh --all >/dev/null 2>&1 || true; fi
   event_emit unlock.done storage "Encrypted storage is unlocked"
-  # tell the owner (low priority: it also shows when somebody else unlocked; default when Incus was left off); never makes the unlock fail
+  # tell the owner (low priority: it also shows when somebody else unlocked; default when Incus was not started); never makes the unlock fail
   local said="The vault and the encrypted disks are open, services are starting." priority=low
-  if [ -n "$incus_skipped" ]; then
-    said="The vault and the encrypted disks are open. Incus and the instances were not started: $incus_skipped Then run hs unlock on the server."
+  if [ -n "$incus_off" ]; then
+    said="The vault and the encrypted disks are open. $incus_off $incus_then"
     priority=default
   fi
   bash "$here/notify.sh" --category ok "$(hostname): unlocked" "$said" "$priority" || true

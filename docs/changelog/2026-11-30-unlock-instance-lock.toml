@@ -4,4 +4,6 @@ title = "hs unlock leaves Incus off while another command is changing an app, an
 docs  = "encryption-and-vault#when-another-command-is-changing-an-app"
 body  = """Starting Incus also starts the apps, so hs unlock (also from the web interface) now waits up to 60 seconds while another command, for example an update or an install, is changing one. If it is still busy then, the disks are opened and the other services start, but Incus and the apps stay off, and the command is named. On a server joined to a domain, samba-winbindd is not started either. Run hs unlock on the server again when that command is done.
 
+While Incus is starting, Ctrl-C and a dropped SSH connection do not stop hs unlock. If the start fails, it now says so, also in the web interface, starts no samba-winbindd and asks you to run hs unlock again.
+
 Not tested on hardware yet."""

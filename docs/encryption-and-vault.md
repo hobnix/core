@@ -113,6 +113,17 @@ When that command is done, log in to the server and run `hs unlock` again. It as
 waits for the domain controller and then starts winbind. The web interface cannot do this second run: it unlocks only a locked server.
 When Incus runs already, `hs unlock` says so and does not wait. Not tested on hardware yet.
 
+### While Incus is starting, and when the start fails
+
+While Incus is starting, Ctrl-C and a dropped SSH connection do not stop `hs unlock`; it says so before the start. It waits until the
+start has ended, so that no other command changes an app meanwhile. Before and after that, Ctrl-C stops it as usual.
+
+If the start fails, the disks stay open and the command still ends as a successful unlock. The terminal, the web interface and the push
+message say that the start of Incus failed. `hs unlock` then does not ask Incus anything, and on a server joined to a domain it does not
+start `samba-winbindd`. It does not stop anything of Incus: part of it may already be running, for example the socket, and then another
+program that asks Incus can start it, with the apps. `journalctl -u incus` shows why the start failed. Log in to the server and run
+`hs unlock` again. Not tested on hardware yet.
+
 | Command | Does |
 | --- | --- |
 | `hs unlock` | asks for the passphrase and opens everything |

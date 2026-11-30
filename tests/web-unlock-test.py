@@ -123,6 +123,13 @@ class Unlock(unittest.TestCase):
         self.assertEqual(d["reason"], "Unlocked. Incus and the instances were not started: %s. "
                                       "Run `hs unlock` on the server when that job is done." % why)
 
+    def test_ok_with_a_failed_start_of_incus_says_so(self):
+        self.answer = (0, "  x Start Incus and the instances set to start at boot\n  ! The start of Incus failed.\n    Next: hs unlock\n")
+        s, d = self.unlock()
+        self.assertEqual((s, d["status"]), (200, "ok"))
+        self.assertEqual(sorted(d), ["reason", "status"])
+        self.assertEqual(d["reason"], "Unlocked, but the start of Incus failed. Run `hs unlock` on the server again.")
+
     def test_skip_reason_never_holds_the_passphrase(self):
         self.answer = (0, "  ! Incus and the instances were not started: all instances are being changed by %s; try again when it is done.\n" % SECRET)
         s, d = self.unlock()

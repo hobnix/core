@@ -17,6 +17,14 @@ if [ "$1" = is-active ]; then
   exit 3
 fi
 echo "systemctl $*" >> "$LOG"
+# GATE="<arguments>": this call does not end until $WORK/gate.go is there (a start that takes long)
+if [ "${GATE:-}" = "$*" ]; then
+  : > "$WORK/gate.at"
+  for _ in {1..300}; do [ ! -e "$WORK/gate.go" ] || break; sleep 0.1; done
+  : > "$WORK/gate.passed"
+fi
+# FAIL_INCUS=1: the start of Incus fails
+if [ "${FAIL_INCUS:-}" = 1 ] && [ "$*" = "start incus.service incus-startup.service" ]; then echo "Job for incus.service failed."; exit 1; fi
 if [ "${PROBE_LOCK:-}" = 1 ] && [ "$1" = start ]; then
   said=$(env -u HS_ILOCK_HELD bash -c '. "$1/lib/ilock.sh"; ilock --try web -- true; echo "$? $ilock_why"' probe.sh "$SCRIPTS")
   echo "${*:2} :: $said" >> "$WORK/during"
@@ -24,6 +32,7 @@ fi
 FAKE
 cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
+echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ "${NO_DC:-}" != 1 ] ;;
   list) echo '10.10.95.40 (enp5s0)' ;;
@@ -94,6 +103,40 @@ check_eq "both run: nothing of Incus is started" "0" "$(incus_starts)"
 check_out "and unlock says so" 'Incus is running already' cat "$WORK/out"
 check "winbind is started too, after the domain controller answered" test "$(line 'start samba-winbindd')" -gt "$(line 'try 3')"
 
+# what parse_unlock of the web server answers for the output of the last run
+web_reason() {
+  python3 -c 'import importlib.util, sys
+spec = importlib.util.spec_from_file_location("web_serve", sys.argv[1]); ws = importlib.util.module_from_spec(spec); spec.loader.exec_module(ws)
+print(ws.parse_unlock(0, open(sys.argv[2], encoding="utf-8").read(), "a passphrase")[1])' "$SCRIPTS/web-serve.py" "$WORK/out" 2>&1
+}
+
+echo "-- the notice before the start"
+run
+check "unlock says before the start that Ctrl-C and a lost connection do not stop it now" \
+  test "$(grep -n 'do not stop hs unlock' "$WORK/out" | head -n1 | cut -d: -f1)" -lt "$(grep -n 'Start Incus and the instances' "$WORK/out" | head -n1 | cut -d: -f1)"
+
+echo "-- the start of Incus fails: the socket may listen, so nothing may ask Incus any more"
+rc=0; FAIL_INCUS=1 run || rc=$?
+check_eq "unlock ends with 0, as before" "0" "$rc"
+check_eq "the start was tried once" "1" "$(grep -c "$INCUS_START" "$LOG")"
+check_eq "no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
+check_eq "no wait for the domain controller" "0" "$(grep -c '^probe' "$LOG" || true)"
+check_eq "winbind is not started" "0" "$(grep -c 'start samba-winbindd' "$LOG" || true)"
+check "samba-smbd is" grep -q 'start samba-smbd' "$LOG"
+check_eq "nothing of Incus is stopped or disabled" "0" "$(grep -cE '^systemctl (stop|disable|mask|kill) ' "$LOG" || true)"
+check_out "a line says that Incus did not start" '^  ! The start of Incus failed\.$' cat "$WORK/out"
+check_out "and to run hs unlock again" 'Next: hs unlock' cat "$WORK/out"
+check_out "and why winbind waits" 'samba-winbindd is not started.*hs unlock' cat "$WORK/out"
+check_eq "it does not say that instances are starting" "0" "$(grep -c 'Instances with start at boot' "$WORK/out" || true)"
+check_match "the web says it too" 'start of Incus failed.*hs unlock.*again' "$(web_reason)"
+
+echo "-- spin with an ignored Ctrl-C (SPIN_INT_IGNORED, ui.sh live_spin): it leaves that alone, and installs its trap for everybody else"
+spun() {   # spun <environment...>: the traps for INT after a live_spin in a shell that ignores INT
+  env "$@" bash -c '. "$1/lib/ui.sh"; trap "" INT; live_spin title "$2" true >/dev/null; trap -p INT' spun.sh "$SCRIPTS" "$WORK/spin.log"
+}
+check_match "with it INT stays ignored" "trap -- '' (SIG)?INT" "$(spun SPIN_INT_IGNORED=1)"
+check_eq "without it, as before: its own trap, taken away at the end" "" "$(spun SPIN_INT_IGNORED=)"
+
 if real_flock; then
   PROBE_LOCK=1 run
   check_out "during the start another command is refused an instance, and unlock is named" \
@@ -116,10 +159,7 @@ if real_flock; then
   check_eq "samba-winbindd stays stopped" "0" "$(grep -c 'start samba-winbindd' "$LOG")"
   check_out "and unlock says so" 'samba-winbindd is not started.*hs unlock' cat "$WORK/out"
   check_eq "no wait for the domain controller" "0" "$(grep -c '^probe' "$LOG")"
-  reason=$(python3 -c 'import importlib.util, sys
-spec = importlib.util.spec_from_file_location("web_serve", sys.argv[1]); ws = importlib.util.module_from_spec(spec); spec.loader.exec_module(ws)
-print(ws.parse_unlock(0, open(sys.argv[2], encoding="utf-8").read(), "a passphrase")[1])' "$SCRIPTS/web-serve.py" "$WORK/out" 2>&1)
-  check_match "the web reads that output and names the job" 'not started.*job hs-job-ct-web-101010' "$reason"
+  check_match "the web reads that output and names the job" 'not started.*job hs-job-ct-web-101010' "$(web_reason)"
 
   echo "zfs-mount.service incus.service samba-smbd.service" > "$HS_UNLOCK_UNITS"
   HS_UNLOCK_WAIT=0 run
@@ -167,6 +207,80 @@ FAKE
   check "and winbind after the domain controller answered" test "$(line 'start samba-winbindd')" -gt "$(line 'try 3')"
   check_out "the push message as before" 'services are starting' cat "$WORK/curl.calls"
   check_out "at the low priority" 'Priority: low' cat "$WORK/curl.calls"
+
+  rc=0; FAIL_INCUS=1 whole || rc=$?
+  check_eq "a failed start: hs unlock ends with 0" "0" "$rc"
+  check_out "the last line says that Incus did not start" 'Unlocked.*The start of Incus failed' cat "$WORK/out"
+  check_out "so does the push message" 'start of Incus failed.*hs unlock' cat "$WORK/curl.calls"
+  check_out "at the normal priority" 'Priority: default' cat "$WORK/curl.calls"
+  check_eq "and still no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
+
+  echo "-- real signals to the process group, as a terminal sends them"
+  # signals.py <how>: hs unlock in a process group of its own, its output into a pipe. It waits until a call is at the gate.
+  # start: during the start of Incus Ctrl-C, then the connection drops (HUP, and the pipe is closed); is the lock still held?
+  # int|hup: one signal at the gate. wait: Ctrl-C while unlock waits for the lock.
+  cat > "$WORK/signals.py" <<'PY'
+import os, signal, subprocess, sys, time
+how, scripts, work = sys.argv[1], os.environ["SCRIPTS"], os.environ["WORK"]
+def default():
+    for s in (signal.SIGINT, signal.SIGHUP, signal.SIGPIPE):
+        signal.signal(s, signal.SIG_DFL)
+def there(test):
+    for _ in range(300):
+        if test():
+            return True
+        time.sleep(0.1)
+    return False
+def lock():   # the status another command gets when it asks for an instance now
+    env = {k: v for k, v in os.environ.items() if k != "HS_ILOCK_HELD"}
+    return subprocess.run(["bash", "-c", '. "$1/lib/ilock.sh"; ilock --try web -- true', "p", scripts], env=env,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+p = subprocess.Popen(["bash", scripts + "/unlock.sh"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                     start_new_session=True, preexec_fn=default)
+result = []
+if how == "wait":
+    there(lambda: "start zfs-mount" in open(os.environ["LOG"]).read())
+    time.sleep(2)
+    os.killpg(p.pid, signal.SIGINT)
+elif not there(lambda: os.path.exists(work + "/gate.at")):
+    result.append("never at the gate")
+elif how == "start":
+    for s in (signal.SIGINT, signal.SIGHUP, signal.SIGINT):
+        os.killpg(p.pid, s)
+        time.sleep(0.5)
+    p.stdout.close()
+    time.sleep(0.5)
+    result.append("running=%s lock=%s ended-early=%s" % (p.poll() is None, lock(), os.path.exists(work + "/gate.passed")))
+    open(work + "/gate.go", "w").close()
+else:
+    os.killpg(p.pid, signal.SIGINT if how == "int" else signal.SIGHUP)
+try:
+    result.append("exit=%s" % p.wait(timeout=20))
+except subprocess.TimeoutExpired:
+    os.killpg(p.pid, signal.SIGKILL)
+    result.append("still running")
+result.append("lock-after=%s" % lock())
+print(" ".join(result))
+PY
+  signals() {   # signals <how> [environment...]
+    local how=$1; shift
+    rm -f "$WORK/zfs-open" "$WORK/curl.calls" "$WORK/probe.n" "$WORK/gate.at" "$WORK/gate.go" "$WORK/gate.passed"; : > "$LOG"
+    env -u HS_TEST_START_UNITS HS_DISK_PASSPHRASE=secret "$@" timeout 90 python3 "$WORK/signals.py" "$how" 2>&1
+  }
+  out=$(signals start "GATE=start incus.service incus-startup.service")
+  check_eq "Ctrl-C, a hangup and a closed terminal during the start: unlock keeps the lock until the start ends, then ends with 0" \
+    "running=True lock=75 ended-early=False exit=0 lock-after=0" "$out"
+  check "the start was not ended by the signals" test -e "$WORK/gate.passed"
+  check "winbind is started after it, with the terminal gone" grep -q 'start samba-winbindd' "$LOG"
+  check "and the push message is sent" grep -q 'services are starting' "$WORK/curl.calls"
+
+  check_eq "after the start Ctrl-C ends unlock as before" "exit=-2 lock-after=0" "$(signals int 'GATE=start samba-smbd.service')"
+  check_eq "and so does a hangup" "exit=-1 lock-after=0" "$(signals hup 'GATE=start samba-smbd.service')"
+  check_eq "before the start too: here at the pool mounts" "exit=-2 lock-after=0" "$(signals int 'GATE=start zfs-mount.service')"
+  hold_instance
+  check_eq "and while unlock waits for the lock Ctrl-C ends it (the holder keeps the lock)" "exit=-2 lock-after=75" "$(signals wait HS_UNLOCK_WAIT=40)"
+  check_eq "without having started Incus" "0" "$(incus_starts)"
+  release_instance
   rm -f "$BIN/zfs" "$BIN/curl" "$BIN/lsblk"
 
   echo "-- the job ends during the wait: Incus starts"

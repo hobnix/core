@@ -547,9 +547,21 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       Incus off unlock cannot ask whether the controller is one of its instances. The other Samba service starts as before. Until then, logins
       that need the domain do not work, also with a controller elsewhere.
     - Considered and not chosen for the skip: starting Incus after the wait (it would pass the lock) and waiting until the job ends.
+    - **While Incus is starting, Ctrl-C and a dropped SSH connection do not stop unlock.** From the moment it holds the lock until the start has
+      ended (done, failed or timed out), unlock ignores INT and HUP, and a line it cannot write to a terminal that is gone does not end it. It
+      says so before the start. So it keeps the lock as long as it waits for that start. Before and after, signals act as before. The reason:
+      systemd goes on with a start it was asked for, so the instances would start without the lock if unlock ended. This covers INT, HUP and
+      such writes only: a killed process (`kill`) frees the lock while systemd goes on.
+    - **A start of Incus that fails** (added after the review of this step): unlock then asks Incus nothing more, does not wait for the domain
+      controller, starts no winbind on a server joined to a domain, says that the start failed and to run `hs unlock` again, in the terminal, in
+      the answer to the web and in the push message, and ends with 0 as before. It stops and disables nothing of Incus. The reason: the failed
+      start can leave the socket listening, and a client would then start the daemon, and with it the instances, without the lock. This rule is
+      about what unlock itself does: another program that asks Incus then is not covered by it.
     (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
     says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
-    done, the next unlock starts Incus under the lock, then winbind after the controller.)
+    done, the next unlock starts Incus under the lock, then winbind after the controller. With Ctrl-C and a hangup sent to the process group
+    during the start, and its output closed, the lock stays held until the start ends, and unlock finishes. With a start that fails, unlock calls
+    no Incus client.)
 
 ## What changes in older records on acceptance
 
