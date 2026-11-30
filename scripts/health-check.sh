@@ -435,21 +435,24 @@ frz_on=${HS_AUTO_MITIGATE_FREEZE-$(setting_get autoMitigateFreeze 2>/dev/null ||
 bak_on=${HS_AUTO_MITIGATE_BACKUP-$(setting_get autoMitigateBackup 2>/dev/null || true)}
 mit_dir=${HS_STATE_DIR:-/var/lib/hs}
 frozen_mark=$mit_dir/mitigation-frozen; backup_mark=$mit_dir/mitigation-backup
+blocked_mark=$mit_dir/mitigation-blocked   # what a held lock kept out at the last run: pools=..., then one name<TAB>holder a line
 if ! $dry && ! $keys_only; then
+  blocked=""
   if [ "$frz_on" = true ]; then
     for p in $(capacity_imminent 2>/dev/null || true); do full_pools["$p"]=1; done
     if [ ${#full_pools[@]} -gt 0 ]; then
       incident_sh=${HS_STORAGE_INCIDENT:-$here/storage-incident.sh}
+      skip_file=$(mktemp "${TMPDIR:-/tmp}/hs-freeze.XXXXXX" 2>/dev/null || true)
       if [ ! -s "$incident_paused" ]; then
-        skip_file=$(mktemp "${TMPDIR:-/tmp}/hs-freeze.XXXXXX" 2>/dev/null || true)
+        rm -f "$frozen_mark" 2>/dev/null || true   # of a freeze that was resumed
         HS_INCIDENT_SKIPPED=$skip_file HS_INCIDENT_FULL="${!full_pools[*]}" bash "$incident_sh" pause --yes >/dev/null 2>&1 || true
+        [ -z "$skip_file" ] || blocked=$(cat "$skip_file")
         if [ -s "$incident_paused" ]; then
           mkdir -p "$mit_dir" 2>/dev/null || true
           { printf 'pools=%s\n' "${!full_pools[*]}"
-            [ ! -s "$skip_file" ] || printf 'skipped=%s\n' "$(paste -sd' ' "$skip_file")"
+            [ -z "$blocked" ] || printf 'skipped=%s\n' "$(cut -f1 <<<"$blocked" | paste -sd' ')"
           } > "$frozen_mark" 2>/dev/null || true
         fi
-        [ -z "$skip_file" ] || rm -f "$skip_file"
       elif [ -r "$frozen_mark" ]; then
         # ADR 0038 JR25: what a held lock kept out of the freeze is tried again, one by one; nothing else, so an app that a person
         # let run again by itself stays running. With nothing frozen at all, the branch above tries every writer again.
@@ -457,14 +460,22 @@ if ! $dry && ! $keys_only; then
         if [ ${#skipped[@]} -gt 0 ]; then
           left=()
           for n in "${skipped[@]}"; do
-            HS_INCIDENT_FULL="${!full_pools[*]}" bash "$incident_sh" pause --yes "$n" >/dev/null 2>&1 || true
+            [ -z "$skip_file" ] || : > "$skip_file"   # a refused name leaves it as it is
+            HS_INCIDENT_SKIPPED=$skip_file HS_INCIDENT_FULL="${!full_pools[*]}" bash "$incident_sh" pause --yes "$n" >/dev/null 2>&1 || true
             grep -qxF -- "$n" "$incident_paused" 2>/dev/null || left+=("$n")
+            [ -z "$skip_file" ] || [ ! -s "$skip_file" ] || blocked+=${blocked:+$'\n'}$(cat "$skip_file")
           done
           { sed '/^skipped=/d' "$frozen_mark"; [ ${#left[@]} -eq 0 ] || printf 'skipped=%s\n' "${left[*]}"; } > "$frozen_mark.new" 2>/dev/null &&
             mv -f "$frozen_mark.new" "$frozen_mark" || true
         fi
       fi
+      [ -z "$skip_file" ] || rm -f "$skip_file"
     fi
+  fi
+  if [ -n "$blocked" ]; then
+    mkdir -p "$mit_dir" 2>/dev/null || true
+    printf 'pools=%s\n%s\n' "${!full_pools[*]}" "$blocked" > "$blocked_mark" 2>/dev/null || true
+  else rm -f "$blocked_mark" 2>/dev/null || true
   fi
   [ -s "$incident_paused" ] || rm -f "$frozen_mark" 2>/dev/null || true     # resumed (by hand or by hs storage incident resume)
   if [ "$bak_on" = true ]; then
@@ -485,6 +496,15 @@ if ! $dry && ! $keys_only; then
 fi
 if [ -r "$frozen_mark" ] && [ -s "$incident_paused" ]; then
   problem "mitigation:frozen" "pool $(sed -n 's/^pools=//p' "$frozen_mark" | head -n1) is almost full, so the apps that write to it are frozen: $(paste -sd, "$incident_paused" | sed 's/,/, /g'). Samba still works. Free space, then let them run: hs storage incident resume"
+fi
+# The freeze discards the pause's output, so this names what it could not freeze (ADR 0038 JR25). One key for any set: a message goes
+# out when the problem appears, not at every run. Gone at once for one that is paused by now, and after a resume (a mark, nothing paused).
+if [ -r "$blocked_mark" ] && ! { [ -r "$frozen_mark" ] && [ ! -s "$incident_paused" ]; }; then
+  held_by=""
+  while IFS=$'\t' read -r n by; do
+    grep -qxF -- "$n" "$incident_paused" 2>/dev/null || held_by+="${held_by:+, }$n ($by)"
+  done < <(sed 1d "$blocked_mark")
+  [ -z "$held_by" ] || problem "mitigation:blocked" "pool $(sed -n '1s/^pools=//p' "$blocked_mark") is almost full, but some apps that write to it are not frozen, because another command holds them: $held_by. The next health check tries again."
 fi
 if [ -r "$backup_mark" ]; then
   problem "mitigation:backup" "$(head -n1 "$backup_mark"): a disk is failing and the newest backup is older than 24 hours, so a backup was started (hs backup now). Nothing was copied from disk to disk; to move the data to a new disk use: hs disk <disk> move"

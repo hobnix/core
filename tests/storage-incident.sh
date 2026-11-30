@@ -198,14 +198,30 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   check_eq "one held: the held one is not listed as paused" "jelly" "$(cat "$WORK/paused" 2>/dev/null)"
   check_out "one held: it is named with the job that holds it" "immich was not paused: 'immich' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\)" echo "$o"
   check_eq "one held: the final line names only the paused one" "1" "$(grep -c 'Paused: jelly$' <<<"$o")"
-  check_eq "one held: the caller is told which one was left out" "immich" "$(cat "$WORK/skipped" 2>/dev/null)"
-  rm -f "$WORK/twowriters"; : > "$WORK/calls"
-  out=$(bash "$S" start pause 2>/dev/null)   # immich is the only writer left, and it is held
-  check_eq "web start, held: a note names it and the job" "1" "$(grep -c "^note	immich was not paused: .*hs-job-ct-web-101010" <<<"$out")"
-  check_eq "web start, held: status done is the last line" "status	done" "$(tail -n1 <<<"$out")"
-  check_eq "web start, held: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
-  check_eq "web start, held: nothing was frozen" "0" "$(grep -c '^incus' "$WORK/calls")"
+  check_eq "one held: the caller is told which one was left out and who holds it" "immich	manage-ct.sh (job hs-job-ct-web-101010)" "$(cat "$WORK/skipped" 2>/dev/null)"
+  : > "$WORK/calls"
+  rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?   # two writers (the stand-in lists both as running), one of them held
+  check_eq "web start, one held: success" "0" "$rc"
+  check_eq "web start, one held: a note names it and the job" "1" "$(grep -c "^note	immich was not paused: .*hs-job-ct-web-101010" <<<"$out")"
+  check_eq "web start, one held: status done is the last line" "status	done" "$(tail -n1 <<<"$out")"
+  check_eq "web start, one held: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
+  check_eq "web start, one held: the other one is frozen" "incus pause jelly" "$(grep '^incus' "$WORK/calls")"
   release_instance
+
+  echo "-- every instance to pause is held: nothing is paused, and that is a failure"
+  rm -f "$WORK/twowriters" "$WORK/paused"; : > "$WORK/calls"; hold_instance immich
+  rc=0; o=$(bash "$S" pause --yes 2>&1) || rc=$?
+  check_eq "all held: the terminal pause fails" "1" "$rc"
+  check_out "all held: it names the job" "immich.*manage-ct\.sh \(job hs-job-ct-web-101010\)" echo "$o"
+  check_out "all held: says that nothing was paused" "Nothing was paused" echo "$o"
+  check_eq "all held: no line claims a pause" "0" "$(grep -c 'Paused:' <<<"$o")"
+  rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?
+  check_eq "web start, all held: refused as a sys command" "1 status	refused code	instance.busy" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+  check_eq "web start, all held: the refusal is the whole answer" "status reason code" "$(cut -f1 <<<"$out" | grep -v '^fix$' | paste -sd' ')"
+  check_eq "web start, all held: the reason names the job" "1" "$(grep -c "^reason	.*immich.*hs-job-ct-web-101010" <<<"$out")"
+  check_eq "all held: nothing was frozen or listed" "0" "$(grep -c '^incus' "$WORK/calls")$([ -e "$WORK/paused" ] && echo " listed")"
+  release_instance
+  printf 'jelly\n' > "$WORK/paused"
   : > "$WORK/calls"; rm -f "$WORK/skipped"
   HS_INCIDENT_SKIPPED=$WORK/skipped bash "$S" pause --yes immich >/dev/null 2>&1
   check_eq "once free it is paused" "incus pause immich" "$(grep '^incus' "$WORK/calls")"

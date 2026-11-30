@@ -20,13 +20,15 @@
 #       next     <command|-> <text>                                 the next safe step
 #   --alert-line      one sentence for the push message of the health check (nothing when there is no incident)
 #   pause             freeze the instances that WRITE to an affected share (incus pause), after a plan and a yes; the default is to only suggest it.
-#                     Each one under its instance lock (ADR 0038 JR25): it waits 10 s for a held one, leaves it out and names the job
+#                     Each one under its instance lock (ADR 0038 JR25): it waits 10 s for a held one, leaves it out and names the job.
+#                     When every one of them is held, nothing is paused and that is a failure (instance.busy for the web interface)
 #   resume            thaw what `pause` froze; refused as a whole while one of them is held
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
 # Test knobs: HS_MANAGE_POOL, HS_ZPOOL, HS_DISK_HEALTH, HS_MONITOR, HS_SHARE_OVERVIEW, HS_INCUS, HS_CT_POOLS, HS_JOBS, HS_DISK_DETACH, HS_DISK_REPLACE, HS_BULK_TYPE_FILE,
 #   HS_LOCK_ADMIN, HS_INCIDENT_PAUSED, HS_FREE_WAIT (seconds to wait for the new disk, default 600), HS_NOROOT.
-# HS_INCIDENT_SKIPPED=<file>: `pause` writes the instances it left out because of a lock there (health-check.sh tries them again).
+# HS_INCIDENT_SKIPPED=<file>: `pause` writes the instances it left out because of a lock there, as name<TAB>holder (health-check.sh names
+#   them in a problem and tries them again).
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -437,17 +439,18 @@ freeze() {   # <instance>, under its lock: written down before the lock is free,
   ict pause "$1" >/dev/null 2>&1 || return 1
   mkdir -p "$(dirname "$paused_file")" 2>/dev/null; printf '%s\n' "$1" >> "$paused_file"
 }
-do_pause() {   # sets froze (every name but those a lock kept out)
+do_pause() {   # sets froze (every name but those a lock kept out) and left_out (one sentence for each of those)
   local n rc text
-  froze=()
+  froze=(); left_out=()
   [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
   for n in "$@"; do
     # ADR 0038 JR25: 10 s for a held lock, then on to the next one; never past a lock
     rc=0; ilock --try --wait 10 "$n" -- freeze "$n" || rc=$?
     if [ "$rc" -eq "${ilock_busy_status:?}" ] && [ -n "$ilock_why" ]; then   # of lib/ilock.sh; ilock_why is empty unless a lock was busy
-      [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\n' "$n" >> "$HS_INCIDENT_SKIPPED"
+      [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\t%s\n' "$n" "${ilock_by:?}" >> "$HS_INCIDENT_SKIPPED"
       text=$(t '%s was not paused: %s' "$n" "$ilock_why")
-      if [ "$mode" = web ]; then printf 'note\t%s\n' "$text"; else warn "$text"; fi
+      left_out+=("$text")
+      [ "$mode" = web ] || warn "$text"   # the web answer is written after the last one: notes, or a refusal alone
       continue
     fi
     froze+=("$n")
@@ -488,7 +491,9 @@ case "$mode" in
     for n in "${list[@]}"; do note "$(t 'Freeze %s (incus pause). It keeps its memory and carries on after: hs storage incident resume' "$n")"; done
     note "$(t 'Nothing is deleted or changed on any disk.')"
     $yes || confirm "$(t 'Pause these apps now?')" || { note "$(t 'Nothing was paused.')"; exit 0; }
-    do_pause "${list[@]}"; [ "${#froze[@]}" -eq 0 ] || ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
+    do_pause "${list[@]}"
+    [ "${#froze[@]}" -gt 0 ] || fail "$(t 'Nothing was paused: another command is changing every app to pause. Try again when it is done.')"
+    ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
   resume)
     [ -s "$paused_file" ] || { note "$(t 'Nothing was paused by hs storage incident.')"; exit 0; }
     hold_paused; do_resume "${held[@]}"; ok "$(t 'The paused apps run again.')"; exit 0 ;;
@@ -511,7 +516,12 @@ case "$mode" in
       printf 'status\tok\nheading\tpause the apps that write to the affected shares\n'
       for n in "${list[@]}"; do printf 'step\tfreeze %s (incus pause)\n' "$n"; done
       printf 'note\tNothing is deleted or changed on any disk. Undo it with Resume.\nlong\tno\n'
-    else do_pause "${list[@]}"; printf 'status\tdone\n'; fi
+    else
+      do_pause "${list[@]}"
+      [ "${#froze[@]}" -gt 0 ] || refuse_code instance.busy "${left_out[*]}"
+      [ "${#left_out[@]}" -eq 0 ] || printf 'note\t%s\n' "${left_out[@]}"
+      printf 'status\tdone\n'
+    fi
     exit 0 ;;
   replace)
     pool=""; member=""; disk=""; dry=false

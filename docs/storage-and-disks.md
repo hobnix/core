@@ -375,7 +375,7 @@ moves anything. Not tested on hardware yet.
 | Level | Setting | When | What happens |
 | --- | --- | --- | --- |
 | 1 | `autoMitigate` | a failing disk, a degraded pool, a pool above 95 % or full within a week | the parity sync, the scrub and the cache mover pause; `hs health resume` lifts it |
-| 2 | `autoMitigateFreeze` | a pool above 98 % or full within a day | the apps that write to its shares are frozen (`incus pause`), Samba stays as it is; one push message names the apps; an app that another command is changing is left out and tried again at the next run; `hs storage incident resume` lets them run |
+| 2 | `autoMitigateFreeze` | a pool above 98 % or full within a day | the apps that write to its shares are frozen (`incus pause`), Samba stays as it is; one push message names the apps; an app that another command is changing is left out, named with that command in a health problem and tried again at the next run; `hs storage incident resume` lets them run |
 | 3 | `autoMitigateBackup` | a disk turns `failing` and the newest backup is older than 24 hours | `hs backup now` runs once (it only reads the pools and writes the backup disk); a copy from disk to disk is never automatic, the message names `hs disk <disk> move` |
 
 A long self-test runs every night in ONE disk, ordered by serial, so a disk is tested every N nights. A disk that cannot be

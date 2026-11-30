@@ -2,7 +2,7 @@ date  = "2026-11-30"
 type  = "change"
 title = "The storage incident pause waits for a busy app, then leaves it out and names who holds it"
 docs  = "disk-failures#let-hs-walk-you-through-it"
-body  = """hs storage incident pause (also from the web interface) now takes the lock of each instance. For one that another command is changing, for example during an install or an update, it waits 10 seconds, pauses the others and names the job that holds it. The one it left out is not listed as paused. With the automatic freeze (autoMitigateFreeze), the health check tries it again on its next run.
+body  = """hs storage incident pause (also from the web interface) now takes the lock of each instance. For one that another command is changing, for example during an install or an update, it waits 10 seconds, pauses the others and names the job that holds it. The one it left out is not listed as paused. If every app to pause is busy, the pause fails and names the jobs. With the automatic freeze (autoMitigateFreeze), a health problem names the apps left out and who holds them, and the health check tries them again on its next run.
 
 hs storage incident resume takes the same locks. While one of the paused instances is being changed, it is refused, names the job and lets none run again.
 
