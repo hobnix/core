@@ -277,4 +277,41 @@ rc=0; out=$($D migrate 2>&1 </dev/null) || rc=$?
 check_eq "and so does docker migrate, which update runs" 0 "$rc"
 let_go
 
+# job_checked <title> <state> <job args or -> <command...>: held: refused before a job starts; free: the job is started
+asjob() { env -u HS_DOCKER_NO_JOB HS_JOBS_DIR="$WORK/jobs" "$@" 2>&1 </dev/null; }
+job_checked() {
+  local title=$1 state=$2 want=$3 out rc
+  shift 3
+  echo "-- as a job: $title"
+  $state; rm -f "$JOBARGS"; hold docker
+  rc=0; out=$(asjob "$@") || rc=$?
+  [ "$rc" -ne 0 ] && grep -q "'docker' is being changed by other-change.sh" <<<"$out" && ! grep -qE "^status.started|Started in the background" <<<"$out" &&
+    pass "held: refused, not started" || fail "$title: held (rc $rc): $out"
+  [ ! -e "$JOBARGS" ] && [ ! -s "$CHANGES" ] && pass "held: no job and no change" || fail "$title: job or change: $(cat "$JOBARGS" "$CHANGES" 2>/dev/null)"
+  rc=0; out=$(asjob env HS_CALLER=web "$@") || rc=$?
+  grep -qx $'status\trefused' <<<"$out" && grep -qx $'code\tinstance.busy' <<<"$out" && [ ! -e "$JOBARGS" ] &&
+    pass "held: the interface gets the coded refusal" || fail "$title: web (rc $rc): $out"
+  let_go
+  $state; rm -f "$JOBARGS"
+  rc=0; out=$(asjob "$@") || rc=$?
+  check_eq "free: ends well" 0 "$rc"
+  check_eq "free: the job is started" "$want" "$(job_args 2>/dev/null | paste -sd' ')"
+  flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free: the starter keeps nothing" || fail "$title: the lock stayed"
+}
+S="bash $SCRIPTS/docker-setup.sh"
+job_checked "enable" off "enable --yes --manager webui" $D enable --yes --job
+job_checked "enable, Docker on already: the share apps" on "enable --yes" $D enable --yes --job
+job_checked "the web start of the setup" off "enable --yes --manager webui" $S start setup --set dockerManager=webui
+job_checked "mount" on "mount media /media --yes --as 1001:1001" $D mount media /media --as 1001:1001 --yes --job
+job_checked "the web start of a mount" on "mount media /media --yes --as 1001:1001" $S start mount media --path /media --as 1001:1001
+
+echo "-- plans of the web take no lock"
+off; hold docker
+rc=0; asjob $S plan setup --set dockerManager=webui >/dev/null || rc=$?
+check_eq "plan setup while held" 0 "$rc"
+let_go; on; hold docker
+rc=0; asjob $S plan mount media --path /media --as 1001:1001 >/dev/null || rc=$?
+check_eq "plan mount while held" 0 "$rc"
+let_go
+
 finish

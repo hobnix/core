@@ -429,6 +429,7 @@ cmd_list() {
 as_job() {   # as_job <slug> <description> <args of this script...>
   local slug=$1 desc=$2 unit; shift 2
   if [ -n "${HS_DOCKER_NO_JOB:-}" ]; then return 1; fi
+  ilock "$CT" -- true   # every job here takes docker itself; a busy docker is refused now, to the person (ADR 0038 N3)
   unit=$(hs_job "$slug" "$desc" -- bash "$0" "$@") || fail "$(t 'The background job could not be started.')"
   ok "$(t 'Started in the background: %s' "$unit")"
 }
@@ -647,7 +648,6 @@ cmd_disable() {
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was deleted.')"
   fi
   if [ "$job" = 1 ]; then
-    ilock "$CT" -- true   # the job takes the lock itself and backs up under it; a busy docker is refused here, to the person
     set -- disable --yes --confirm "$CT"
     if [ "$nobackup" = 1 ]; then set -- "$@" --no-backup; fi
     if as_job docker-disable "hs docker disable" "$@"; then return 0; fi
@@ -1009,10 +1009,7 @@ cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was changed.')"
     if [ "$job" = 0 ] && confirm "$(t 'Run in the background?')"; then job=1; fi
   fi
-  if [ "$job" = 1 ]; then
-    ilock "$CT" -- true   # the job takes the lock itself; a busy docker is refused here, to the person (ADR 0038 N3)
-    if as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
-  fi
+  if [ "$job" = 1 ] && as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
   ilock_hold "$CT"   # before the snapshot and to the end
   step "$(t 'Snapshot docker')"
   # waited for, not a job; a new name each time (a name that is taken, a second run in the same second, fails)
