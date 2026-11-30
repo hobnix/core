@@ -12,7 +12,7 @@ names=$($SCAN --names "$ROOT" | tr -d '\r')
 for unit in bulk-mount hs-ext-boot hs-job-reconcile hs-setup-code hs-unlock; do
   check "the scan reads $unit" grep -qx "$unit" <<<"$names"
 done
-check "a service only a timer starts is not one of them" bash -c "! grep -qx hs-health-check <<<'$names'"
+check "a service only a timer starts is not one of them" bash -c "! grep -qx hs-backup <<<'$names'"
 
 # A running automatic app update (#1339) is left alone by a switch: restartIfChanged = false is what makes switch-to-configuration skip a
 # changed unit (neither stopped nor started, whatever stopIfChanged says), and no target wants it, so a switch does not start it either.
@@ -25,13 +25,22 @@ from switch_units import services
 texts = [text for name, _, text in services(sys.argv[2])[0] if name == "hs-apps-autoupdate"]
 sys.exit(not (len(texts) == 1 and "KillMode" not in texts[0]))
 ' "$SCRIPTS" "$ROOT"
-check "and a switch neither stops nor restarts it while it runs" python3 -c '
+left_alone() {   # left_alone <unit>: a switch neither stops nor restarts it while it runs
+  python3 -c '
 import re, sys
 sys.path.insert(0, sys.argv[1] + "/dev")
 from switch_units import services
-texts = [text for name, _, text in services(sys.argv[2])[0] if name == "hs-apps-autoupdate"]
+texts = [text for name, _, text in services(sys.argv[2])[0] if name == sys.argv[3]]
 sys.exit(not (len(texts) == 1 and re.search(r"(?m)^\s*restartIfChanged\s*=\s*false;", texts[0]) and "reloadIfChanged" not in texts[0]))
-' "$SCRIPTS" "$ROOT"
+' "$SCRIPTS" "$ROOT" "$1"
+}
+check "and a switch neither stops nor restarts it while it runs" left_alone hs-apps-autoupdate
+# The same for two timer jobs that can wait for an instance lock (the container drill up to 30 minutes, the health check 10 s for each
+# busy instance when it pauses apps): a restarted one would hold up the switch that holds that lock.
+for unit in hs-backup-drill-ct hs-health-check; do
+  check "$unit is not a unit a switch starts" bash -c "! grep -qx $unit <<<'$names'"
+  check "a switch neither stops nor restarts a running $unit" left_alone "$unit"
+done
 
 with() {   # with <lines...>: a repository of one module
   printf '%s\n' '{' "$@" '}' > "$T/module.nix"
