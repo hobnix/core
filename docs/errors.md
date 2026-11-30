@@ -3936,6 +3936,14 @@ The list of apps paused for a storage incident could not be written: the reason 
 - Text: The list of paused apps could not be written.
 - Fix: none
 
+### incident.resume-failed
+
+Incus did not resume an app paused for a storage incident, and it is still frozen or its state cannot be read: it stays on the list of paused apps.
+
+- Layer: script
+- Text: Not every paused app runs again.
+- Fix: none
+
 ### incident.pause-failed
 
 A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app.

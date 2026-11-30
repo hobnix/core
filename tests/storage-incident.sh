@@ -72,7 +72,13 @@ printf 'fastone\tshares\t/fast/shares/x\toff\t1\t-\ton\tfast\t-\n'
 X
 cat > "$WORK/m/incus.sh" <<'X'
 #!/usr/bin/env bash
-case "$1" in list) if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) d=$(dirname "$0")/..; echo "incus $*" >> "$d/calls"
+case "$1" in list)   # the state question of a resume (-c ns) answers from ../states, or not at all with ../nostate
+  if [ "$5" = ns ]; then
+    [ ! -e "$(dirname "$0")/../nostate" ] || exit 1
+    [ ! -e "$(dirname "$0")/../slowstate" ] || sleep 20   # a request that waits; what it says afterwards comes too late
+    if [ -e "$(dirname "$0")/../states" ]; then cat "$(dirname "$0")/../states"; exit 0; fi
+  fi
+  if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) d=$(dirname "$0")/..; echo "incus $*" >> "$d/calls"
   if [ "$1" = pause ]; then
     ! grep -qx "$2" "$d/paused" 2>/dev/null || echo "$2" >> "$d/noted"   # written down before the pause
     [ ! -e "$d/breaklist" ] || mkdir -p "$d/paused.new"                  # from here on the list cannot be rewritten
@@ -336,6 +342,58 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   check_eq "it ends well and the list is gone" "0 gone" "$rc $([ -e "$WORK/paused" ] && echo there || echo gone)"
   check_out "it says that incus did not resume it" "Could not resume immich\." echo "$o"
   rm -f "$WORK/failresume"
+
+  echo "-- resume: incus fails for one; it stays listed unless Incus says that it is not frozen any more"
+  # the events: a stand-in for the python that writes the event log keeps kind and subject
+  printf '#!/usr/bin/env bash\n[ "${2:-}" = emit ] || exec python3 "$@"\necho "$3 $4" >> "$(dirname "$0")/../events"\n' > "$WORK/m/py.sh"; chmod +x "$WORK/m/py.sh"
+  resume() { HS_PYTHON=$WORK/m/py.sh HS_EVENT_NOROOT=1 bash "$S" "$@" 2>&1; }
+  resumed() { grep '^storage\.incident-resume ' "$WORK/events" 2>/dev/null | cut -d' ' -f2 | paste -sd' '; }
+  echo immich > "$WORK/failresume"
+  for state in FROZEN ERROR unreadable; do
+    printf 'immich\njelly\n' > "$WORK/paused"; : > "$WORK/calls"; rm -f "$WORK/events" "$WORK/nostate" "$WORK/states"
+    if [ "$state" = unreadable ]; then : > "$WORK/nostate"; else printf 'immich,%s\njelly,RUNNING\n' "$state" > "$WORK/states"; fi
+    rc=0; o=$(resume resume) || rc=$?
+    check_eq "$state: the command fails" "1" "$rc"
+    check_eq "$state: the other one is still resumed" "incus resume immich incus resume jelly" "$(grep '^incus' "$WORK/calls" | paste -sd' ')"
+    check_eq "$state: the failed one stays listed, alone" "immich" "$(paste -sd' ' "$WORK/paused" 2>/dev/null)"
+    check_out "$state: it is named, with what to do" "Not resumed.*: immich\. .*run resume again" echo "$o"
+    check_eq "$state: no line says that all run again" "0" "$(grep -c 'The paused apps run again\.' <<<"$o")"
+    check_eq "$state: an event for the resumed one only" "jelly" "$(resumed)"
+    printf 'immich\njelly\n' > "$WORK/paused"
+    rc=0; out=$(resume start resume) || rc=$?
+    check_eq "$state, web: refused with its own code" "1 status	refused code	incident.resume-failed" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+    check_eq "$state, web: the refusal is the whole answer" "status reason code" "$(cut -f1 <<<"$out" | paste -sd' ')"
+    check_eq "$state, web: the reason names it" "1" "$(grep -c '^reason	Not resumed.*: immich\.' <<<"$out")"
+    check "$state: no instance lock is left held" instances_free
+  done
+  rm -f "$WORK/nostate"
+  echo "-- resume: the state question has a time limit, the locks are held meanwhile"
+  printf 'immich\n' > "$WORK/paused"; printf 'jelly,RUNNING\n' > "$WORK/states"; : > "$WORK/slowstate"
+  t0=$SECONDS; rc=0; o=$(HS_INCUS_STATE_WAIT=2 resume resume) || rc=$?; took=$((SECONDS - t0))
+  check_eq "no answer in time: unknown, so it stays listed and the command fails" "1 immich" "$rc $(paste -sd' ' "$WORK/paused" 2>/dev/null)"
+  check_eq "it does not wait for the late answer" "1" "$([ "$took" -lt 15 ] && echo 1 || echo "0 ($took s)")"
+  check "no instance lock is left held" instances_free
+  rm -f "$WORK/slowstate"
+  for state in RUNNING STOPPED deleted; do
+    printf 'immich\njelly\n' > "$WORK/paused"; rm -f "$WORK/events"
+    if [ "$state" = deleted ]; then printf 'jelly,RUNNING\nimmich-2,FROZEN\n' > "$WORK/states"; else printf 'immich,%s\njelly,RUNNING\n' "$state" > "$WORK/states"; fi
+    rc=0; o=$(resume resume) || rc=$?
+    check_eq "$state: it ends well and the list is gone" "0 gone" "$rc $([ -e "$WORK/paused" ] && echo there || echo gone)"
+    check_out "$state: it says that incus did not resume it" "Could not resume immich\." echo "$o"
+    check_eq "$state: no event for the one incus did not resume" "jelly" "$(resumed)"
+    printf 'immich\njelly\n' > "$WORK/paused"
+    rc=0; out=$(resume start resume) || rc=$?
+    check_eq "$state, web: done, and a note names it" "0 status	done note	Could not resume immich." "$rc $(grep -E '^status	done|^note	' <<<"$out" | paste -sd' ')"
+    check_eq "$state, web: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
+  done
+  echo "-- resume: one stays frozen and the list cannot be written: both are said"
+  printf 'immich\njelly\n' > "$WORK/paused"; printf 'immich,FROZEN\njelly,RUNNING\n' > "$WORK/states"
+  rm -f "$WORK/paused.lock"; mkdir "$WORK/paused.lock"
+  rc=0; out=$(resume start resume) || rc=$?
+  check_eq "refused for the app that is still paused" "1 code	incident.resume-failed" "$rc $(grep '^code' <<<"$out")"
+  check_eq "the reason names it and what is still listed" "1" "$(grep '^reason	Not resumed.*: immich\.' <<<"$out" | grep -c 'could not be written: jelly\.')"
+  check_eq "the list is whole" "immich jelly" "$(paste -sd' ' "$WORK/paused")"
+  rmdir "$WORK/paused.lock"; rm -f "$WORK/failresume" "$WORK/states" "$WORK/paused" "$WORK/events"
 
   echo "-- resume: the list cannot be written"
   echo immich > "$WORK/paused"; rm -f "$WORK/paused.lock"; mkdir "$WORK/paused.lock"; : > "$WORK/calls"
