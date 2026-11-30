@@ -169,6 +169,11 @@ if [ "$verb" = start ]; then
   if [ "$action" = add ]; then out=$(bash "$remote" "${args[@]}" 2>&1) || rc=$?
   else out=$(bash "$remote" "${args[@]}" </dev/null 2>&1) || rc=$?; fi
   if [ "$rc" -ne 0 ]; then
+    # a coded refusal of remote.sh (the instance is being changed) keeps its reason, fix and code
+    if grep -qx "status$(printf '\t')refused" <<<"$out" && grep -q "^code$(printf '\t')" <<<"$out"; then
+      awk -F'\t' '$1 == "status" || $1 == "reason" || $1 == "fix" || $1 == "code"' <<<"$out"
+      exit 1
+    fi
     refuse_code peer.failed "$(printf '%s' "$out" | sed -e 's/^[[:space:]]*//' -e 's/^[✗!] *//' | awk 'NF' | tail -n 1)"
   fi
   printf 'status\tdone\n'

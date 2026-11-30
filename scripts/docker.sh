@@ -47,10 +47,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/effect.sh"
 . "$here/lib/docker-apps.sh"
 . "$here/lib/sharepath.sh"
+. "$here/lib/ilock.sh"
 CT=docker
 OWNER=docker
 tab=$'\t'
 
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 usage() { fail "$(t 'usage: hs docker status | list | enable | migrate | disable | mount | move-apps | gpu [on|off]')" >&2; }
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ]; }
 inc() { "${HS_INCUS:-incus}" "$@"; }
@@ -427,6 +429,7 @@ cmd_list() {
 as_job() {   # as_job <slug> <description> <args of this script...>
   local slug=$1 desc=$2 unit; shift 2
   if [ -n "${HS_DOCKER_NO_JOB:-}" ]; then return 1; fi
+  ilock "$CT" -- true   # every job here takes docker itself; a busy docker is refused now, to the person (ADR 0038 N3)
   unit=$(hs_job "$slug" "$desc" -- bash "$0" "$@") || fail "$(t 'The background job could not be started.')"
   ok "$(t 'Started in the background: %s' "$unit")"
 }
@@ -439,7 +442,7 @@ run_step() {
 }
 st_create() { ct_cmd --create "$CT" --docker --ram "$MEM" --cpu "$CPUS"; }
 st_lock() {   # a container that cannot be locked is removed again: never leave an unlocked docker behind
-  inc config set "$CT" "user.hs.managed_by=$OWNER" && return 0
+  ict config set "$CT" "user.hs.managed_by=$OWNER" && return 0
   ct_cmd "$CT" --delete --yes || true
   return 1
 }
@@ -514,6 +517,7 @@ ensure_apps() {   # ensure_apps <yes> <dry> <job>
     confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
   fi
   if [ "$job" = 1 ] && as_job docker-enable "hs docker enable" enable --yes; then return 0; fi
+  ilock_hold "$CT"
   if [ "$have_share" = 0 ]; then step "$(t 'Make the share apps')"; st_share || fail "$(t 'Making the share apps failed.')"; fi
   if [ "$have_dev" = 0 ]; then step "$(t 'Give Docker the share')"; st_give || fail "$(t 'Giving Docker the share failed.')"; fi
   ok "$(t 'Docker has the share apps at %s.' "$DOCKER_APPS_ROOT")"
@@ -557,6 +561,7 @@ cmd_enable() {
     if [ -n "$size" ]; then set -- "$@" --size "$size"; fi
     if as_job docker-enable "hs docker enable" "$@"; then return 0; fi
   fi
+  ilock_hold "$CT"   # to the end: manage-ct.sh and what it runs inherit it
   case "$manager" in arcane|portainer) steps 8 ;; *) steps 7 ;; esac
   run_step "$(t 'Create the container')" st_create
   run_step "$(t 'Lock the container')" st_lock
@@ -638,16 +643,19 @@ cmd_disable() {
   if [ "$dry" = 1 ]; then return 0; fi
   if [ "$yes" = 0 ]; then interactive || fail "$(t 'This needs a terminal or --yes.')"
   elif [ "$confirm_arg" != "$CT" ]; then fail "$(t 'This needs --confirm docker.')"; fi   # before the backup: a refusal costs nothing
-  if [ "$nobackup" = 0 ]; then
-    if [ "$yes" = 1 ] || confirm "$(t 'Back it up first (hs backup now)?')"; then
-      backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
-    fi
-  fi
-  if [ "$yes" = 0 ]; then
+  if [ "$yes" = 0 ]; then   # every question comes before the lock and the backup
+    if [ "$nobackup" = 0 ]; then confirm "$(t 'Back it up first (hs backup now)?')" || nobackup=1; fi
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was deleted.')"
   fi
   if [ "$job" = 1 ]; then
-    if as_job docker-disable "hs docker disable" disable --yes --confirm "$CT" --no-backup; then return 0; fi
+    set -- disable --yes --confirm "$CT"
+    if [ "$nobackup" = 1 ]; then set -- "$@" --no-backup; fi
+    if as_job docker-disable "hs docker disable" "$@"; then return 0; fi
+  fi
+  ilock_hold "$CT"   # before the backup and to the end: no change made meanwhile is deleted with the container
+  if [ "$nobackup" = 0 ]; then
+    # without HS_JOB_ID: the backup must not write its steps or "skipped" into the record of this job
+    HS_JOB_ID='' backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
   fi
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"
@@ -733,8 +741,9 @@ cmd_mount() {   # mount <share|remote:peer> <path> [--as uid:gid] [--yes] [--dry
     if [ -n "$as" ]; then set -- "$@" --as "$as"; fi
     if as_job docker-mount "hs docker mount $src" "$@"; then return 0; fi
   fi
+  ilock_hold "$CT"
   if [ -n "$peer" ]; then
-    inc config device add "$CT" "$dev" disk source="$root/$peer" path="$path" recursive=true propagation=rslave >/dev/null       || fail "$(t 'Adding the folder failed.')"
+    ict config device add "$CT" "$dev" disk source="$root/$peer" path="$path" recursive=true propagation=rslave >/dev/null       || fail "$(t 'Adding the folder failed.')"
   else
     ct_cmd "$CT" --add-storage shares "$src" "$path" --as "$as" || fail "$(t 'Adding the folder failed.')"
   fi
@@ -816,7 +825,8 @@ cmd_gpu() {   # gpu [on|off] [--pci <address>] [--yes] [--dry-run]: without on|o
         interactive || fail "$(t 'This needs a terminal or --yes.')"
         confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
       fi
-      inc config device add "$CT" "$GPU_DEV" gpu gputype=physical "pci=$pci" "gid=$gid" mode=0660 >/dev/null </dev/null ||
+      ilock_hold "$CT"
+      ict config device add "$CT" "$GPU_DEV" gpu gputype=physical "pci=$pci" "gid=$gid" mode=0660 >/dev/null </dev/null ||
         fail "$(t 'Adding the graphics chip failed.')"
       ok "$(t 'The container docker has the graphics chip %s.' "$pci")"
       kv "$(t 'Group in compose')" "group_add: [\"$gid\"]"
@@ -831,7 +841,8 @@ cmd_gpu() {   # gpu [on|off] [--pci <address>] [--yes] [--dry-run]: without on|o
         interactive || fail "$(t 'This needs a terminal or --yes.')"
         confirm "$(t 'Do it?')" || { note "$(t 'Nothing changed.')"; return 0; }
       fi
-      inc config device remove "$CT" "$GPU_DEV" >/dev/null </dev/null || fail "$(t 'Removing the graphics chip failed.')"
+      ilock_hold "$CT"
+      ict config device remove "$CT" "$GPU_DEV" >/dev/null </dev/null || fail "$(t 'Removing the graphics chip failed.')"
       ok "$(t 'The container docker has no graphics chip any more.')" ;;
     *) usage ;;
   esac
@@ -999,8 +1010,10 @@ cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--
     if [ "$job" = 0 ] && confirm "$(t 'Run in the background?')"; then job=1; fi
   fi
   if [ "$job" = 1 ] && as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
+  ilock_hold "$CT"   # before the snapshot and to the end
   step "$(t 'Snapshot docker')"
-  bash "${HS_CT_CHANGE:-$here/ct-change.sh}" start "$CT" snapshot --label "pre-move-apps" >/dev/null 2>&1 || fail "$(t 'The snapshot of docker failed. Nothing was changed.')"
+  # waited for, not a job; a new name each time (a name that is taken, a second run in the same second, fails)
+  ct_cmd "$CT" --snapshot "pre-move-apps-$(date +%Y%m%d-%H%M%S)" >/dev/null || fail "$(t 'The snapshot of docker failed. Nothing was changed.')"
   as=$(mapped_user); [ -n "$as" ] || as=1000:1000
   day=$(date +%F)
   steps "$n"

@@ -113,15 +113,24 @@ const VAULT: &[&str] = &[
     "HS_VAULT_OPEN",
 ];
 
-/// remote.sh with lib/secret.sh (and so lib/vault.sh, see [`VAULT`]) and lib/instance.sh.
+/// remote.sh with lib/secret.sh (and so lib/vault.sh, see [`VAULT`]), lib/instance.sh and lib/ilock.sh (which sources lib/bulklock.sh).
 const REMOTE: &[&str] = &[
     "HOBNIX_BIN",
     "HOBNIX_LOG",
+    "HS_BULK_HELD",
+    "HS_BULK_PAUSE",
     "HS_CURL",
     "HS_DOMAIN_SHORT",
     "HS_HOST_KEY_FILE",
     "HS_HOST_NAME",
+    "HS_ILOCK_DIR",
+    "HS_ILOCK_HELD",
     "HS_INCUS",
+    // the label of a lock names the job (lib/ilock.sh)
+    "HS_JOB_ID",
+    "HS_JOB_UNIT",
+    "HS_LOCK",
+    "HS_LOCK_ADMIN",
     "HS_MANAGE_USERS",
     "HS_MOUNTPOINT",
     "HS_MOUNT_CMD",

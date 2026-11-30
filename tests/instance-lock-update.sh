@@ -183,6 +183,49 @@ for way in there back; do
   kill "$(cat "$WORK/daemon.pid" 2>/dev/null)" 2>/dev/null || true
 done
 
+echo "-- hs docker disable while it backs up: update, rebuild and system rollback are refused until it ends"
+if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: the check with hs docker disable"
+else
+  cat > "$BIN/docker-incus" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in query) echo '{"config":{"user.hs.managed_by":"docker"}}' ;; list) echo RUNNING ;; esac
+exit 0
+FAKE
+  # the backup of the disable: it lasts until the test lets it go
+  cat > "$BIN/docker-backup" <<'FAKE'
+#!/usr/bin/env bash
+: > "$BACKUP.ready"
+for _ in {1..600}; do [ -e "$BACKUP.go" ] && exit 0; sleep 0.1; done
+exit 1
+FAKE
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/docker-manage"
+  chmod +x "$BIN/docker-incus" "$BIN/docker-backup" "$BIN/docker-manage"
+  export BACKUP=$WORK/backup
+  mkdir -p "$WORK/docker-settings"; : > "$WORK/docker-caps"
+  reset
+  env -u HS_CALLER HS_INCUS="$BIN/docker-incus" HS_DOCKER_BACKUP="$BIN/docker-backup" HS_DOCKER_MANAGE_CT="$BIN/docker-manage" HS_DOCKER_NO_JOB=1 \
+    HS_SETTINGS_DIR="$WORK/docker-settings" HS_CAPABILITIES_FILE="$WORK/docker-caps" \
+    timeout 60 bash "$SCRIPTS/docker.sh" disable --yes --confirm docker > "$WORK/disable.out" 2>&1 < /dev/null &
+  disable_pid=$!
+  for _i in {1..200}; do [ ! -e "$BACKUP.ready" ] || break; sleep 0.1; done
+  check "the backup of the disable runs" test -e "$BACKUP.ready"
+  before=$(head_of)
+  for what in "$UPDATE" "$REBUILD" "$ROLLBACK"; do
+    name=${what#bash "$SCRIPTS"/}
+    reset; run $what
+    check_eq "$name: refused during the backup" 1 "$rc"
+    check_match "$name: names the disable" "'docker' is being changed by docker\.sh; try again when it is done\." "$out"
+    check_eq "$name: no git and no nixos-rebuild was run" "" "$(cat "$LOG")"
+    check_eq "$name: the checkout did not move" "$before" "$(head_of)"
+  done
+  : > "$BACKUP.go"
+  rc=0; wait "$disable_pid" || rc=$?
+  check_eq "the disable ends well" 0 "$rc"
+  check "and all instances are free again" all_free
+  reset; run $REBUILD
+  check "afterwards a rebuild is no longer refused" bash -c '! grep -q "being changed" <<<"$1"' _ "$out"
+fi
+
 echo "-- plans and previews take no lock"
 printf '#!/usr/bin/env bash
 exit 0
