@@ -766,11 +766,48 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
 - **Per app with policy automatic**: only a package whose recorded repository (installed.toml) AND whose new release come from a default repository
   (config/package-repos.toml); only a patch or minor change (a different major of the app version or of the package version is never applied: one
   notification "major update waiting"); a diff that touches `needs`/`requires`/`permissions`, `commands.tsv` or `[web.*]`, or asks for new permissions,
-  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>`), `pkg update --yes`,
+  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>-<time>`), `pkg update --yes`,
   `hs recipe <name>`, then the declared health check (`sys apps health`, waits `HS_AUTOUPDATE_WAIT` s, default 60; an app without a declaration passes).
 - **Rollback order** on any failure after the snapshot: restore the snapshot first (the data), then `pkg rollback` (the package copy), so both agree;
   the policy goes back to `notify`; ONE push message ("did not work ... put back" or "putting it back FAILED"). `/var/lib/hs/apps-autoupdate.json` keeps
   the last message per instance (`failed:<version>`, `major:<version>`, `manual:<version>`), so the same case is announced once.
+- **An app with several instances** (only pelican, 2026-11-30): its rows are grouped by recipe name (a `--name` second copy is never listed, so a group
+  is never two installs). It runs only when EVERY existing instance is on automatic (owner decision; else none is touched; the weekly summary of offered
+  updates is unchanged). Every instance is snapshotted before the first change (one snapshot fails: nothing is updated), the recipe runs once without
+  `--name` (also when only one of the two exists), every health check must pass, and a failure restores all of them. Messages are keyed to the first
+  instance. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
+  server (without it, and without `--join`, its recipe means `dc1`), at the price that recipe.sh then records no applied version.
+- **Instance locks** (#1339, ADR 0038, 2026-11-30, not tested on hardware): the read-only checks hold nothing. Where the first change would come,
+  app_autoupdate.py starts `lib/ilock.sh hold <the app's existing instances> -- bash apps-autoupdate.sh --apply <app> <instances>` (by that file name,
+  because it is the holder's name in other commands' refusals). The second half asks everything again (switch, same instances, every policy
+  automatic, market, versions, diff) and does snapshot to way back. Only manage-ct.sh and recipe.sh get the descriptors (`sh(..., locked=True)`:
+  `pass_fds` and HS_ILOCK_HELD, which main() takes out of the environment): a child that outlives its call, as an ssh master of a package git
+  call could, would keep the lock. Waiting is the library's (timer 1800 s per app, quiet exit during a pool change, a person refused at once).
+  `instance.busy`: nothing changed, policy kept, for the timer one push per app and version (key `busy:<version>`). A refusal and the child's own
+  failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
+  the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
+  recipe's direct `nixos-rebuild switch` takes no lock.
+- **A step that does not end, and a cut-off run** (review, 2026-11-30): a locked step runs with `start_new_session` and the whole session is
+  ended (TERM, 30 s, KILL, 30 s) after every end of the step, also a normal one. The old `subprocess.run` killed only the direct child, and a
+  step's processes went on during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
+  another session, so SIGINT, SIGTERM and SIGHUP are caught and end the step. A stop of the unit still reaches it: KillMode stays the default
+  (control-group; tests/instance-lock-switch.sh holds that none is set). What cannot be ended is named and nothing is restored over it. A process
+  that makes a session of its own is not seen. The second half prints `started`, `taking` and `snapshot` lines; ending without `result` after a
+  `snapshot` line is a cut-off update: no automatic restore (owner), one message with the snapshots, policy notify. The label has the time, so a
+  snapshot that was left behind cannot make the next run's snapshot fail. Not covered: both halves killed at once (SIGKILL of the unit, power
+  cut) leaves no message and the policy stays automatic. The lock check of that message runs without HS_CALLER (a timer's take ends with 0
+  during a pool change). A stop gets systemd's 90 s, so it has its own limits (STOP_*: step 20 + 5, first half 35 + 5, lock check 5, push 25;
+  70 s at most, and a push that takes longer is given up). The step's output is not read, and the second half prints into files.
+  `ilock_detach` keeps no process out of this: a daemon a step starts directly (not through systemd) ends with the step; today only rebuild.sh
+  uses it, and it is refused under these locks.
+- **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
+  the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
+  into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update
+  cut off halfway) and started again, and the switch awaits that start job: for a oneshot it ends with the script, which would wait for the lock
+  `hs update` holds, 30 minutes per app. A unit that the new system no longer has is stopped anyway (here only when a server becomes an edge
+  node). Held by tests/instance-lock-switch.sh.
+- **Window** (owner, 2026-11-30): a timer asks the quiet window again just before an app's first change, without the locks when its turn comes and
+  with them after the wait. Closed: the app is skipped, nothing else changes. A person's run asks at the start only.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.
