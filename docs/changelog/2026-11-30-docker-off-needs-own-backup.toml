@@ -1,0 +1,8 @@
+date  = "2026-11-30"
+type  = "fix"
+title = "Turning Docker off deletes nothing when its backup cannot run"
+body  = """With "back it up first", hs docker disable could delete the container although this request had made no backup: while another backup was running, and in a background job also while the vault was closed. Inside a background job the first case also marked the job as skipped.
+
+Now it stops and nothing is deleted. It asks for the backup with hs backup now --required, which fails when it cannot make a backup itself. The nightly run and a plain second start of a backup still skip as before.
+
+Not tested on hardware yet."""

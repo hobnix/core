@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: back up shares, chosen containers, the domain controller and the host config with restic to the disk labelled "backup"
 # help.de: sichert Freigaben, ausgewählte Container, den Domänencontroller und die Server-Einstellungen mit restic auf die Platte mit dem Etikett "backup"
-# args: [--state | --shares | --snapshots | status | now | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
+# args: [--state | --shares | --snapshots | status | now [--required] | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/dc.sh"
@@ -16,6 +16,8 @@ usage() {
   while IFS= read -r _l; do say "$_l"; done <<'EOF'
 usage: hs backup [status]                    what is in the backup, last run, space
        hs backup now [--dry-run]             back up right now (also runs every night)
+       hs backup now --required              the same, but fail when this call cannot make a backup itself (another one runs,
+                                             the vault is closed): for a step that deletes something afterwards
        hs backup <share> on|off              include a share in the backup or leave it out
        hs backup ct <name> on|off            same for a container (needs to be running) or a virtual machine
                                              (the whole machine as one export file every night, needs that much
@@ -172,7 +174,8 @@ check_words() {   # check_words <command> [<word>...]
   local c=$1 w
   shift
   case "$c" in
-    now|report) only --scheduled "$@" ;;
+    now) if [ "${1:-}" = --required ]; then only --required "$@"; else only --scheduled "$@"; fi ;;
+    report) only --scheduled "$@" ;;
     verify|prune) only - "$@" ;;
     browse) only --off "$@" ;;
     drill)
@@ -587,12 +590,17 @@ ct_partial_backup() {
   R backup "${opts[@]}" --tag "ct:$name" --tag partial "${ex[@]}" "${paths[@]}"
 }
 
+# --required: the caller deletes something after this backup (hs docker disable), so exit 0 means "this call made it". Whatever
+# otherwise ends 0 without a backup fails instead, and no job is marked skipped (HS_JOB_ID may be the caller's own job).
 cmd_now() {
-  local scheduled=false
+  local scheduled=false required=false
   [ "${1:-}" = --scheduled ] && scheduled=true
+  [ "${1:-}" = --required ] && required=true
+  if $required && $dry; then die "$(t 'A dry run makes no backup, so it does not go with --required. Nothing was changed.')"; fi
   if [ "$(pass_state)" = locked ] && ! $dry; then
     # the nightly run does not fail because of a closed vault (the storage-locked marker already says it)
     if $scheduled; then vault_locked_note >&2; return 0; fi
+    if $required; then vault_locked_note >&2; exit 1; fi   # secret_locked_exit ends 0 in a job
     secret_locked_exit
   fi
   if [ ! -f "$PASSFILE" ] && ! $dry; then
@@ -621,6 +629,7 @@ cmd_now() {
   [ -w /run ] || lock=$STATE/.backup.lock
   exec 9>"$lock"
   if ! flock -n 9; then
+    if $required; then die "$(t 'Another backup is running, so no backup was made now. Try again when it has finished.')"; fi
     # a second start is not a failure: as a job it ends skipped (exit 0), at a terminal it says so
     if [ -n "${HS_JOB_ID:-}" ]; then . "$(dirname "$0")/lib/job.sh"; hs_job_skip "Already running" || true; fi
     note "$(t 'Already running')"

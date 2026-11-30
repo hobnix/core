@@ -47,7 +47,7 @@ sudo hs docker disable --dry-run
 sudo hs docker disable
 ```
 
-It offers a backup, then asks you to type `docker`.
+It offers a backup, then asks you to type `docker`. If you take the backup and it cannot run now (another backup is running, or the vault is closed) or it ends with errors, nothing is deleted: fix that and run the command again.
 
 ## Check that it worked
 - `hs docker status` shows `state on` and `owned yes`.

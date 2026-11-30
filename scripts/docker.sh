@@ -640,7 +640,7 @@ cmd_disable() {
   elif [ "$confirm_arg" != "$CT" ]; then fail "$(t 'This needs --confirm docker.')"; fi   # before the backup: a refusal costs nothing
   if [ "$nobackup" = 0 ]; then
     if [ "$yes" = 1 ] || confirm "$(t 'Back it up first (hs backup now)?')"; then
-      backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
+      backup_cmd now --required || fail "$(t 'The backup failed. Nothing was deleted.')"
     fi
   fi
   if [ "$yes" = 0 ]; then
