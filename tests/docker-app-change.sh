@@ -275,10 +275,19 @@ case "$out" in *"'docker' is being changed by other-change.sh"*) pass "names the
 grep -qE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" && fail "held, but it changed something: $(cat "$LOG")" || pass "held: no snapshot, nothing changed"
 rc=0; $D plan web1 delete </dev/null >/dev/null 2>&1 || rc=$?
 check_eq "the plan needs no lock" 0 "$rc"
+: > "$SLOG"
+rc=0; out=$(env -u HS_DOCKER_NO_JOB HS_CALLER=web HS_JOBS_DIR="$WORK/jobs" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+check_eq "held: the start as a job is refused" 1 "$rc"
+grep -qx $'status\trefused' <<<"$out" && grep -qx $'code\tinstance.busy' <<<"$out" && ! grep -q "started" <<<"$out" &&
+  pass "held: the coded refusal, not started" || fail "start: $out"
+check_eq "held: no job is started" "" "$(cat "$SLOG")"
 let_go
 : > "$HELD"
 rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
 check_eq "free: the delete runs" 0 "$rc"
+: > "$SLOG"
+rc=0; out=$(env -u HS_DOCKER_NO_JOB HS_CALLER=web HS_JOBS_DIR="$WORK/jobs" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+grep -qx $'status\tstarted' <<<"$out" && grep -q "docker-app-delete-web1" "$SLOG" && pass "free: the job is started" || fail "job (rc $rc): $out"
 check_eq "both snapshots are taken under the lock" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
 flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
 cat > "$WORK/switch.sh" <<'X'

@@ -1009,7 +1009,10 @@ cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was changed.')"
     if [ "$job" = 0 ] && confirm "$(t 'Run in the background?')"; then job=1; fi
   fi
-  if [ "$job" = 1 ] && as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
+  if [ "$job" = 1 ]; then
+    ilock "$CT" -- true   # the job takes the lock itself; a busy docker is refused here, to the person (ADR 0038 N3)
+    if as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
+  fi
   ilock_hold "$CT"   # before the snapshot and to the end
   step "$(t 'Snapshot docker')"
   # waited for, not a job; a new name each time (a name that is taken, a second run in the same second, fails)

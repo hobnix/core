@@ -785,6 +785,7 @@ cmd_start_delete() {
     printf 'status\tdone\n'
   else
     local unit
+    ilock "$CT" -- true   # the job takes the lock itself; a busy docker is refused here, to the person (ADR 0038 N3)
     unit=$(hs_job "docker-app-delete-$app" "Delete $app" -- bash "$0" --apply-delete "$app" "$data") || refuse_code job.start-failed "The background job could not be started."
     printf 'status\tstarted\nunit\t%s\n' "$unit"
   fi

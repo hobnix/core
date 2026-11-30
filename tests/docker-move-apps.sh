@@ -171,7 +171,23 @@ check_eq "held: tree unchanged" "$before" "$(snap)"
 check_eq "held: no app was stopped" "" "$(grep -E 'compose (down|up)' "$DLOG")"
 rc=0; $D --dry-run >/dev/null 2>&1 || rc=$?
 check_eq "a dry run needs no lock" 0 "$rc"
+mkdir -p "$WORK/jobbin"; export JOBLOG=$WORK/job.log; : > "$JOBLOG"
+printf '#!/usr/bin/env bash\necho started >> "$JOBLOG"\n' > "$WORK/jobbin/systemd-run"; chmod +x "$WORK/jobbin/systemd-run"
+asjob() { env -u HS_DOCKER_NO_JOB PATH="$WORK/jobbin:$PATH" HS_JOBS_DIR="$WORK/jobs" "$@" 2>&1 </dev/null; }
+rc=0; out=$(asjob $D --yes --confirm docker --job) || rc=$?
+[ "$rc" -ne 0 ] && grep -q "'docker' is being changed by other-change.sh" <<<"$out" && ! grep -qE "^(status|code)|Started in the background" <<<"$out" &&
+  pass "held, --job at a terminal: one failure, not started" || fail "job (rc $rc): $out"
+rc=0; out=$(asjob bash "$SCRIPTS/docker-setup.sh" start move-apps) || rc=$?
+[ "$rc" -ne 0 ] && grep -qx $'status\trefused' <<<"$out" && grep -qx $'code\tinstance.busy' <<<"$out" && ! grep -q "started" <<<"$out" &&
+  pass "held, the web start: the coded refusal" || fail "web (rc $rc): $out"
+check_eq "held: no job is started" "" "$(cat "$JOBLOG")"
+check_eq "held, as a job: nothing changed" "$before" "$(snap)"
+rc=0; asjob bash "$SCRIPTS/docker-setup.sh" plan move-apps >/dev/null || rc=$?
+check_eq "held: the web plan needs no lock" 0 "$rc"
 let_go
+rc=0; out=$(asjob $D --yes --confirm docker --job) || rc=$?
+check_eq "free: --job ends well" 0 "$rc"
+check_eq "free: the job is started" "started" "$(cat "$JOBLOG")"
 
 cat > "$WORK/switch.sh" <<'X'
 . "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
