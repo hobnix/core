@@ -681,8 +681,8 @@ cmd_disable() {
   if [ "$nobackup" = 0 ]; then
     need_all_in_backup   # again under the lock: the job runs later than the starter's check
     # without HS_JOB_ID: the backup must not write its steps or "skipped" into the record of this job
-    HS_JOB_ID='' backup_cmd now --required || fail "$(t 'The backup failed. Nothing was deleted.')"
-    need_all_in_backup   # and before the delete: hs backup ct does not take docker's lock, the selection can change during the backup
+    # --whole: the run itself proves that it held all of docker (hs backup ct does not take docker's lock)
+    HS_JOB_ID='' backup_cmd now --required --whole "$CT" || fail "$(t 'The backup failed. Nothing was deleted.')"
   fi
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"

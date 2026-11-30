@@ -15,7 +15,7 @@ export HS_SETTINGS_DIR=$WORK/settings HS_STATE_DIR=$WORK/state HS_CAPABILITIES_F
 export HS_VAULT_DIR=$WORK/vault HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_CACHE=$WORK/cache
 export HS_BULK=$WORK/nobulk HS_FAST=$WORK/nofast HS_ZFS=false HS_JOBS_DIR=$WORK/jobs HS_JOB_RECORD=python HS_JOB_NOBUMP=1
 export HS_BACKUP_HOST_FILES=$WORK/host.nix HS_RUN_DIR=$WORK/run HS_DC=dc1 HS_INCUS_ROOT=$WORK/incus
-export BLOG=$WORK/backup.log SLOG=$WORK/systemd-run.log CTKIND=$WORK/ct-kind DESELECT=$WORK/deselect SCRIPTS
+export BLOG=$WORK/backup.log SLOG=$WORK/systemd-run.log CTKIND=$WORK/ct-kind DESELECT=$WORK/deselect RESTORE=$WORK/restore.sh CHANGE=$WORK/change.sh HS_VM_EXPORT_DIR=$WORK/vm SCRIPTS
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-rules" "$HS_VAULT_DIR/secrets" "$HS_BACKUP_MOUNT/restic" "$HS_JOBS_DIR" "$HS_INCUS_ROOT/docker/rootfs/opt/apps"
 : > "$HS_CAPABILITIES_FILE"; : > "$HS_BACKUP_MOUNT/restic/config"; : > "$WORK/host.nix"
 
@@ -24,6 +24,7 @@ cat > "$BIN/incus" <<'FAKE'
 case "$1" in
   info) [ "$2" = docker ] && [ -e "$STATE" ]; exit $? ;;
   query) printf '{"type":"%s","status":"Stopped","config":{"user.hs.managed_by":"docker"},"expanded_devices":{}}\n' "$(cat "$CTKIND" 2>/dev/null || echo container)" ;;
+  export) echo image > "$3" ;;   # a virtual machine as one file
 esac
 exit 0
 FAKE
@@ -32,7 +33,8 @@ cat > "$BIN/restic" <<'FAKE'
 echo "restic $*" >> "$RLOG"
 case " $* " in *" backup "*)
   [ ! -e "$RFAIL" ] || exit 3
-  [ ! -e "$DESELECT" ] || : > "$HS_STATE_DIR/backup-instances" ;;   # someone switches docker off while the backup runs
+  [ ! -e "$DESELECT" ] || : > "$HS_STATE_DIR/backup-instances"      # someone switches docker off while the backup runs
+  if [ -e "$RESTORE" ]; then bash "$RESTORE" "$*"; fi ;;                 # ... or puts back what was changed just before the run
 esac
 exit 0
 FAKE
@@ -43,6 +45,13 @@ echo "backup $* job=${HS_JOB_ID-unset}" >> "$BLOG"
 exec bash "$SCRIPTS/backup.sh" "$@"
 FAKE
 printf '#!/usr/bin/env bash\necho "backup $*" >> "$BLOG"\n' > "$BIN/backup-mute"   # answers nothing and exits 0
+# stands in for backup.sh: runs $CHANGE just before the backup run, after disable's check; the fake restic runs $RESTORE during it
+cat > "$BIN/backup-toggle" <<'FAKE'
+#!/usr/bin/env bash
+if [ "$1" = now ]; then bash "$CHANGE" >/dev/null || exit 9; fi
+exec bash "$SCRIPTS/backup.sh" "$@"
+FAKE
+chmod +x "$BIN/backup-toggle"
 printf '#!/usr/bin/env bash\necho "$*" >> "$SLOG"\n' > "$BIN/systemd-run"
 cat > "$BIN/manage" <<'FAKE'
 #!/usr/bin/env bash
@@ -59,7 +68,7 @@ J="python3 $SCRIPTS/job-record.py"
 reset() {
   : > "$STATE"; echo webui > "$HS_SETTINGS_DIR/dockerManager"; : > "$MLOG"; : > "$RLOG"
   rm -f "$RFAIL" "$HS_STATE_DIR/restic-password" "$HS_STATE_DIR/vault-uuid" "$HS_STATE_DIR/backup.state"
-  rm -f "$HS_STATE_DIR/backup-rules/docker" "$CTKIND" "$DESELECT"; : > "$BLOG"; : > "$SLOG"
+  rm -f "$HS_STATE_DIR/backup-rules/docker" "$CTKIND" "$DESELECT" "$RESTORE" "$CHANGE"; : > "$BLOG"; : > "$SLOG"
   echo pw > "$HS_STATE_DIR/restic-password"; echo docker > "$HS_STATE_DIR/backup-instances"
 }
 unselect() { : > "$HS_STATE_DIR/backup-instances"; }
@@ -173,7 +182,7 @@ echo "-- the backup of disable does not report into the caller's job"
 reset; new_job
 rc=0; HS_JOB_ID=$jid HS_CALLER=job HS_DOCKER_BACKUP=$BIN/backup-seen $D disable --yes --confirm docker </dev/null >/dev/null 2>&1 || rc=$?
 check_eq "job: exit 0" 0 "$rc"
-check_match "backup now gets an empty HS_JOB_ID" '^backup now --required job=$' "$(grep ' now ' "$BLOG" || true)"
+check_match "backup now gets an empty HS_JOB_ID" '^backup now --required --whole docker job=$' "$(grep ' now ' "$BLOG" || true)"
 
 echo "-- backup.sh --covers"
 reset; check_eq "selected, no rules: all" $'covers\tall' "$(covers)"
@@ -210,9 +219,62 @@ rc=0; out=$(HS_DOCKER_BACKUP=$BIN/backup-mute $D disable --yes --confirm docker 
 refused "no answer" "Could not find out"
 check_eq "no answer: no backup was asked for" 0 "$(grep -c ' now' "$BLOG" || true)"
 
-echo "-- the selection changes while the backup runs"
+echo "-- the run itself proves that it held docker: changed before it reads its selection and rules, put back while it runs"
+toggled() { rc=0; out=$(HS_DOCKER_BACKUP=$BIN/backup-toggle $D disable --yes --confirm docker </dev/null 2>&1) || rc=$?; }
+reset
+echo "bash '$SCRIPTS/backup.sh' ct docker off" > "$CHANGE"
+echo "bash '$SCRIPTS/backup.sh' ct docker on" > "$RESTORE"
+toggled
+check_eq "docker off, then on: selected again afterwards" $'covers\tall' "$(covers)"
+refused "docker off, then on" "did not back up all of docker"
+reset
+echo "bash '$SCRIPTS/backup.sh' ct docker include /opt/apps" > "$CHANGE"
+echo "case \$1 in *ct:docker*) bash '$SCRIPTS/backup.sh' ct docker reset ;; esac" > "$RESTORE"   # while docker's parts are copied
+toggled
+check_eq "an include rule, then reset: no rules afterwards" $'covers\tall' "$(covers)"
+grep -q -- '--tag partial' "$RLOG" && pass "the run took parts only" || fail "no partial backup: $(cat "$RLOG")"
+refused "an include rule, then reset" "did not back up all of docker"
+reset
+echo "bash '$SCRIPTS/backup.sh' ct docker include /opt/apps" > "$CHANGE"
+echo "bash '$SCRIPTS/backup.sh' ct docker reset" > "$RESTORE"   # already while the host files are copied: docker's turn comes after
+toggled
+check_eq "reset before docker's turn: the run took all of it, exit 0" 0 "$rc"
+! grep -q -- '--tag partial' "$RLOG" && deleted && pass "then deleted" || fail "reset in time: $out"
+
+echo "-- the selection changes after the run has read it: this run holds docker, so it is deleted"
 reset; : > "$DESELECT"; disable
-refused "changed during the backup" "not in the backup"
+check_eq "exit 0" 0 "$rc"
+grep -q -- '--tag ct:docker ' "$RLOG" && deleted && pass "docker was backed up, then deleted" || fail "off during the run: $out"
+
+echo "-- backup now --required --whole"
+whole() { rc=0; out=$($B now --required --whole "$1" 2>&1) || rc=$?; }
+reset; whole docker
+check_eq "backed up in full: exit 0" 0 "$rc"
+reset; rules 'exclude *.log'; whole docker
+check_eq "excludes without an include do nothing: exit 0" 0 "$rc"
+reset; unselect; whole docker
+check_eq "not in the backup: exit 1" 1 "$rc"
+check_match "not in the backup: says why" "did not back up all of docker" "$out"
+reset; rules 'include /opt/apps'; whole docker
+check_eq "only parts: exit 1" 1 "$rc"
+check_match "only parts: says why" "did not back up all of docker" "$out"
+reset; whole other
+check_eq "another instance than the one backed up: exit 1" 1 "$rc"
+reset; : > "$RFAIL"; whole docker
+check_eq "restic fails: exit 1" 1 "$rc"
+reset; echo virtual-machine > "$CTKIND"; rules 'include /opt/apps'; whole docker
+check_eq "a virtual machine, exported whole: exit 0" 0 "$rc"
+reset; echo virtual-machine > "$CTKIND"; echo dc1 > "$HS_STATE_DIR/backup-instances"; whole dc1
+check_eq "a domain controller VM is not exported: exit 1" 1 "$rc"
+reset
+for words in "--whole docker" "--required --whole" "--required docker" "--scheduled --whole docker" "--required --whole docker extra"; do
+  read -ra w <<<"$words"
+  rc=0; $B now "${w[@]}" >/dev/null 2>&1 || rc=$?
+  check_eq "now $words: refused" 1 "$rc"
+done
+rc=0; $B now --required --whole '' >/dev/null 2>&1 || rc=$?
+check_eq "an empty name: refused" 1 "$rc"
+no_restic "the refused words"
 
 echo "-- --no-backup is not affected"
 reset; unselect; rules 'include /opt/apps'

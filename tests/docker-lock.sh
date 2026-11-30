@@ -199,7 +199,7 @@ check_eq "the job backs up itself" "disable --yes --confirm docker" "$(job_args 
 mapfile -t jargs < <(job_args)
 rc=0; out=$(HS_CALLER=job HS_JOB_ID=job-1 HS_JOBS_DIR="$WORK/jobs" $D "${jargs[@]}" 2>&1 </dev/null) || rc=$?
 check_eq "the job ends well" 0 "$rc"
-check_eq "backup, then delete, both under the lock" "held backup now --required,held manage-ct docker --delete --yes" "$(paste -sd, "$CHANGES")"
+check_eq "backup, then delete, both under the lock" "held backup now --required --whole docker,held manage-ct docker --delete --yes" "$(paste -sd, "$CHANGES")"
 check_eq "the backup does not report into the record of this job" "job=" "$(cat "$CHANGES.job")"
 on; rm -f "$JOBARGS"
 starter --no-backup >/dev/null

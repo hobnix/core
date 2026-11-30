@@ -37,6 +37,8 @@ All files of the apps are in one share, `apps`, on the SSD pool (`/fast/shares/a
 ## Turn Docker off
 **This deletes the container `docker` and its containers.** Snapshots go with it; the backup stays. The share `apps` with the files of your apps stays on the SSD pool; delete it too with `hs share apps delete`. Apps still in `/opt/apps` are deleted with the container. Look at the plan first.
 
+**No backup takes Docker's container layers (`overlay2`).** Files an app wrote inside its container, outside its volumes and bind folders, are lost (Docker also loses them when it recreates the container). No backup takes what is in a folder marked as a cache either (it holds a `CACHEDIR.TAG` file).
+
 Not tested on hardware yet.
 
 ```bash
@@ -49,7 +51,7 @@ sudo hs docker disable
 
 It offers a backup and asks you to type `docker`; then the backup runs and the container is deleted. If you take the backup and it cannot run now (another backup is running, or the vault is closed) or it ends with errors, nothing is deleted: fix that and run the command again.
 
-With the backup (also with `--yes` and `--job`), nothing is deleted either when it would not hold all of the container `docker`: the container is not in the backup, or include rules choose only parts of it. The command says which and how to change it (`sudo hs backup ct docker on`, or `sudo hs backup ct docker reset` for the rules). What no backup takes (image and layer folders, temporary files, caches, the system journal) does not count. Nor do the share `apps` and volumes you attached to `docker`: the delete keeps them. To turn Docker off without a backup, use `sudo hs docker disable --no-backup`.
+With the backup (also with `--yes` and `--job`), nothing is deleted either when it would not hold all of the container `docker`: the container is not in the backup, or include rules choose only parts of it. The command says which and how to change it (`sudo hs backup ct docker on`, or `sudo hs backup ct docker reset` for the rules). What no backup takes (image and layer folders, temporary files, caches, the system journal) does not count. The backup itself must also confirm that it took all of `docker`: if that changed while it ran, nothing is deleted. Nor do the share `apps` and volumes you attached to `docker`: the delete keeps them. To turn Docker off without a backup, use `sudo hs docker disable --no-backup`.
 
 ## Check that it worked
 - `hs docker status` shows `state on` and `owned yes`.

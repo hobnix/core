@@ -1,10 +1,10 @@
 date  = "2026-11-30"
 type  = "fix"
 title = "Turning Docker off deletes nothing when its backup cannot run"
-body  = """With "back it up first", hs docker disable could delete the container although this request had made no backup: while another backup was running, and in a background job also while the vault was closed. Inside a background job the first case also marked the job as skipped.
+body  = """With "back it up first", hs docker disable could delete the container without a backup of its own: while another backup ran, and in a background job also with the vault closed. The first case also marked a job as skipped.
 
-Now it stops and nothing is deleted. It asks for the backup with hs backup now --required, which fails when it cannot make a backup itself. The nightly run and a plain second start of a backup still skip as before.
+Now it stops and nothing is deleted. It also stops when the container docker is not in the backup or include rules choose parts of it, says how to change that, and deletes only if the backup run itself took it. With --job this is checked before the job starts and by the job. --no-backup skips the backup and these checks.
 
-With a backup asked for, it also stops when that backup would not hold all of the container docker (not in the backup, or include rules choose parts), and says how to change that. With --job this is checked before the job starts, and again by the job, which makes the backup. The share apps and attached volumes do not count: the delete keeps them. --no-backup skips the backup and these checks.
+No backup takes Docker's container layers (files written inside a container outside volumes and bind folders), folders marked as cache, or temporary files. The share apps and attached volumes stay and do not count.
 
-Not tested on hardware yet."""
+The nightly run and a plain second start of a backup still skip as before. Not tested on hardware yet."""

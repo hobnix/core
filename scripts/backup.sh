@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: back up shares, chosen containers, the domain controller and the host config with restic to the disk labelled "backup"
 # help.de: sichert Freigaben, ausgewählte Container, den Domänencontroller und die Server-Einstellungen mit restic auf die Platte mit dem Etikett "backup"
-# args: [--state | --shares | --snapshots | status | now [--required] | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
+# args: [--state | --shares | --snapshots | status | now [--required [--whole <name>]] | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/dc.sh"
@@ -16,8 +16,10 @@ usage() {
   while IFS= read -r _l; do say "$_l"; done <<'EOF'
 usage: hs backup [status]                    what is in the backup, last run, space
        hs backup now [--dry-run]             back up right now (also runs every night)
-       hs backup now --required              the same, but fail when this call cannot make a backup itself (another one runs,
-                                             the vault is closed): for a step that deletes something afterwards
+       hs backup now --required [--whole <name>]
+                                             the same, but fail when this call cannot make a backup itself (another one runs,
+                                             the vault is closed): for a step that deletes something afterwards. --whole also
+                                             fails unless this run backed up all of that instance
        hs backup <share> on|off              include a share in the backup or leave it out
        hs backup ct <name> on|off            same for a container (needs to be running) or a virtual machine
                                              (the whole machine as one export file every night, needs that much
@@ -174,7 +176,15 @@ check_words() {   # check_words <command> [<word>...]
   local c=$1 w
   shift
   case "$c" in
-    now) if [ "${1:-}" = --required ]; then only --required "$@"; else only --scheduled "$@"; fi ;;
+    now)
+      if [ "${1:-}" != --required ]; then only --scheduled "$@"; return 0; fi
+      shift
+      if [ "${1:-}" = --whole ]; then
+        [ -n "${2:-}" ] || refuse_word --whole   # without a name there would be nothing to prove
+        no_option "$2"
+        shift 2
+      fi
+      only - "$@" ;;
     report) only --scheduled "$@" ;;
     verify|prune) only - "$@" ;;
     browse) only --off "$@" ;;
@@ -615,10 +625,13 @@ ct_partial_backup() {
 
 # --required: the caller deletes something after this backup (hs docker disable), so exit 0 means "this call made it". Whatever
 # otherwise ends 0 without a backup fails instead, and no job is marked skipped (HS_JOB_ID may be the caller's own job).
+# --whole <instance> (after --required): exit 0 also means THIS run took all of it. That is noted where the run backs it up, after
+# restic succeeded: the selection and the rules can change before, during and after a run, so asking them again proves nothing.
 cmd_now() {
-  local scheduled=false required=false
+  local scheduled=false required=false whole="" whole_done=false
   [ "${1:-}" = --scheduled ] && scheduled=true
   [ "${1:-}" = --required ] && required=true
+  if $required && [ "${2:-}" = --whole ]; then whole=${3:-}; fi
   if $required && $dry; then die "$(t 'A dry run makes no backup, so it does not go with --required. Nothing was changed.')"; fi
   if [ "$(pass_state)" = locked ] && ! $dry; then
     # the nightly run does not fail because of a closed vault (the storage-locked marker already says it)
@@ -695,6 +708,8 @@ cmd_now() {
     cfail=0
     if [ "$(ct_kind "$name")" = virtual-machine ]; then
       vm_backup "$name" "${b[@]}" || cfail=1
+      # vm_backup ends 0 for the domain controller without an export
+      if [ "$name" = "$whole" ] && [ "$name" != "$DC" ] && [ "$cfail" = 0 ]; then whole_done=true; fi
       [ "$cfail" = 0 ] || fail=1
       cat_event "ct:$name" "$cfail"
       continue
@@ -710,8 +725,9 @@ cmd_now() {
     mapfile -t ex < <(ct_excludes "$root")
     if rules_has "$name"; then
       ct_partial_backup "$name" "$root" "${b[@]}" -- "${ex[@]}" || cfail=1
-    else
-      R backup "${b[@]}" --tag "ct:$name" "${ex[@]}" "$root" || cfail=1
+    elif R backup "${b[@]}" --tag "ct:$name" "${ex[@]}" "$root"; then
+      if [ "$name" = "$whole" ]; then whole_done=true; fi
+    else cfail=1
     fi
     [ "$cfail" = 0 ] || fail=1
     cat_event "ct:$name" "$cfail"
@@ -760,6 +776,9 @@ cmd_now() {
     event_emit backup.failed backup "Backup finished with errors"
     note "Details: journalctl -u hs-backup. Try again: hs backup now"
     die "Backup finished with errors (see above)."
+  fi
+  if [ -n "$whole" ] && ! $whole_done; then
+    die "$(t 'This run did not back up all of %s: it was not in the backup, or only parts of it.' "$whole")"
   fi
 }
 
