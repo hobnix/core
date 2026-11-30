@@ -3,6 +3,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): hs remote tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
 export HS_STATE_DIR=$WORK/state HS_REMOTE_ROOT=$WORK/mnt HS_DOMAIN_SHORT=HOME HS_HOST_NAME=Alpha
 mkdir -p "$HS_STATE_DIR" "$WORK/bin"
 LOG=$WORK/calls.log; : > "$LOG"; export LOG

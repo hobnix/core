@@ -5,6 +5,6 @@ body  = """With "back it up first", hs docker disable could delete the container
 
 Now it stops and nothing is deleted. It asks for the backup with hs backup now --required, which fails when it cannot make a backup itself. The nightly run and a plain second start of a backup still skip as before.
 
-With a backup asked for, it also stops when that backup would not hold all of the container docker (not in the backup, or include rules choose parts), and says how to change that. hs docker disable --no-backup works as before.
+With a backup asked for, it also stops when that backup would not hold all of the container docker (not in the backup, or include rules choose parts), and says how to change that. With --job this is checked before the job starts, and again by the job, which makes the backup. The share apps and attached volumes do not count: the delete keeps them. --no-backup skips the backup and these checks.
 
 Not tested on hardware yet."""

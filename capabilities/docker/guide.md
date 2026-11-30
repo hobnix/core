@@ -47,9 +47,9 @@ sudo hs docker disable --dry-run
 sudo hs docker disable
 ```
 
-It offers a backup, then asks you to type `docker`. If you take the backup and it cannot run now (another backup is running, or the vault is closed) or it ends with errors, nothing is deleted: fix that and run the command again.
+It offers a backup and asks you to type `docker`; then the backup runs and the container is deleted. If you take the backup and it cannot run now (another backup is running, or the vault is closed) or it ends with errors, nothing is deleted: fix that and run the command again.
 
-With the backup (also with `--yes` and `--job`), nothing is deleted either when it would not hold all of the container `docker`: the container is not in the backup, or include rules choose only parts of it. The command says which and how to change it (`sudo hs backup ct docker on`, or `sudo hs backup ct docker reset` for the rules). What no backup takes (image and layer folders, temporary files, caches, the system journal) does not count. To turn Docker off without a backup, use `sudo hs docker disable --no-backup`.
+With the backup (also with `--yes` and `--job`), nothing is deleted either when it would not hold all of the container `docker`: the container is not in the backup, or include rules choose only parts of it. The command says which and how to change it (`sudo hs backup ct docker on`, or `sudo hs backup ct docker reset` for the rules). What no backup takes (image and layer folders, temporary files, caches, the system journal) does not count. Nor do the share `apps` and volumes you attached to `docker`: the delete keeps them. To turn Docker off without a backup, use `sudo hs docker disable --no-backup`.
 
 ## Check that it worked
 - `hs docker status` shows `state on` and `owned yes`.

@@ -245,13 +245,26 @@ reset
 rc=0; out=$($D disable --yes --confirm docker --job </dev/null 2>&1) || rc=$?
 check_eq "--job: exit 0" 0 "$rc"
 ! deleted && pass "the starter deletes nothing" || fail "the starter deleted"
-check_match "the job is told to check again" "disable --yes --confirm docker --no-backup --check-backup" "$(cat "$SLOG")"
+no_restic "the starter"
+check_match "the job is asked for the backup" 'docker\.sh disable --yes --confirm docker$' "$(cat "$SLOG")"
 unselect; new_job
-rc=0; out=$(HS_JOB_ID=$jid HS_CALLER=job $D disable --yes --confirm docker --no-backup --check-backup </dev/null 2>&1) || rc=$?
+rc=0; out=$(HS_JOB_ID=$jid HS_CALLER=job $D disable --yes --confirm docker </dev/null 2>&1) || rc=$?
 refused "the job, docker switched off since" "not in the backup"
-reset
+no_restic "the job, docker switched off since"
+reset; new_job
+rc=0; out=$(HS_JOB_ID=$jid HS_CALLER=job $D disable --yes --confirm docker </dev/null 2>&1) || rc=$?
+check_eq "the job: exit 0" 0 "$rc"
+grep -q ' backup ' "$RLOG" && deleted && pass "the job backs up, then deletes" || fail "the job: $out"
+if hold; then
+  reset; new_job
+  rc=0; out=$(HS_JOB_ID=$jid HS_CALLER=job $D disable --yes --confirm docker </dev/null 2>&1) || rc=$?
+  refused "the job, another backup runs" "Another backup is running"
+  check_eq "the job is not marked skipped" running "$(job_state)"
+  release
+fi
+reset; unselect
 rc=0; out=$($D disable --yes --confirm docker --no-backup --job </dev/null 2>&1) || rc=$?
 check_eq "--job --no-backup: exit 0" 0 "$rc"
-grep -q -- '--check-backup' "$SLOG" && fail "--no-backup: the job checks the backup" || pass "--no-backup: the job does not check the backup"
+check_match "--no-backup is handed to the job" 'docker\.sh disable --yes --confirm docker --no-backup$' "$(cat "$SLOG")"
 
 finish
