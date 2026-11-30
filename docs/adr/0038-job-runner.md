@@ -552,16 +552,26 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       says so before the start. So it keeps the lock as long as it waits for that start. Before and after, signals act as before. The reason:
       systemd goes on with a start it was asked for, so the instances would start without the lock if unlock ended. This covers INT, HUP and
       such writes only: a killed process (`kill`) frees the lock while systemd goes on.
-    - **A start of Incus that fails** (added after the review of this step): unlock then asks Incus nothing more, does not wait for the domain
-      controller, starts no winbind on a server joined to a domain, says that the start failed and to run `hs unlock` again, in the terminal, in
-      the answer to the web and in the push message, and ends with 0 as before. It stops and disables nothing of Incus. The reason: the failed
-      start can leave the socket listening, and a client would then start the daemon, and with it the instances, without the lock. This rule is
-      about what unlock itself does: another program that asks Incus then is not covered by it.
+    - **A start of Incus that fails** (after the review of this step): still holding the lock, unlock switches Incus off. It stops
+      `incus.service` alone, then `incus.socket`, then clears the failed states, never with one call for both stops, and does not make the
+      second stop when the first failed. The signals stay ignored during this. The reason: after the failed start the socket can be listening,
+      and any later request, also one the web interface makes by itself, would start the daemon, and with it the instances, without the lock.
+      The reason for the order: systemd stops `incus-startup.service` together with the socket, and that unit's stop stops every instance
+      while the service is active. Unlock then asks Incus nothing, does not wait for the domain controller, starts no winbind on a server
+      joined to a domain, and ends with 0. What it says: the start failed and Incus is off until `hs unlock` runs again (terminal, answer to
+      the web, push message); instances that had already started keep running; while Incus is off, shutting the server down does not stop them
+      cleanly, so run `hs unlock` again before a shutdown. The terminal also says that a request between the two stops can briefly wake Incus.
+      When a stop fails, all three places say that Incus may still start.
+    - **A second `hs unlock` with nothing left to unlock.** With encrypted ZFS pools only, nothing shows as left to unlock once they are
+      open. When Incus is one of the units that wait for the unlock and does not run, unlock then goes on to start the waiting units and asks
+      no passphrase. With Incus running it ends as before, and with a LUKS device it asks for the passphrase as before. The web interface
+      still unlocks only a locked server.
     (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
     says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
     done, the next unlock starts Incus under the lock, then winbind after the controller. With Ctrl-C and a hangup sent to the process group
-    during the start, and its output closed, the lock stays held until the start ends, and unlock finishes. With a start that fails, unlock calls
-    no Incus client.)
+    during the start or the switch-off, and its output closed, the lock stays held until that ends, and unlock finishes. With a start that
+    fails, unlock stops the service, then the socket, under the lock, and calls no Incus client; with a first stop that fails it makes no
+    second one. With encrypted ZFS only, a second unlock with the pools open starts Incus without a passphrase.)
 
 ## What changes in older records on acceptance
 

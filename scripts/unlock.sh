@@ -9,9 +9,10 @@
 # LUKS disks that are not recorded in luks-uuids are other people's and are neither opened nor listed. Test knobs: HS_MAPPER_DIR, HS_SYS_BLOCK.
 # At boot nothing is opened: that step and its push messages are in scripts/unlock-boot.sh.
 # Incus, and with it the instances, starts under the lock over all instances (ADR 0038 JR25 and JR35): while another command is changing an
-# instance, unlock waits up to 60 s, then leaves Incus off, names that command and ends with 0. After that, and after a start of Incus
-# that failed, it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts them. While Incus is
-# starting, Ctrl-C and a hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
+# instance, unlock waits up to 60 s, then leaves Incus off, names that command and ends with 0. A start of Incus that failed is followed by
+# switching Incus off. In both cases it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts
+# them, also when nothing is left to unlock (then without a passphrase). While Incus is starting or being switched off, Ctrl-C and a
+# hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
 set -euo pipefail
 # --passphrase-stdin: the passphrase comes as the first line on standard input, plain output (no gum): for tools that unlock over SSH (homeserver-cli)
 [ "${1:-}" != --passphrase-stdin ] || export HS_PLAIN=1
@@ -57,19 +58,48 @@ unstoppable() {
   return "$rc"
 }
 
+# After a failed start, under the same hold of the lock: switch Incus off, so that no request wakes it later without the lock. The order is
+# fixed, one call each, and the second only after the first worked:
+#   1. incus.service alone. The daemon ends and the instances it started keep running (SIGTERM, the unit's KillMode=process). It also ends
+#      the unit's own restart after a failure (Restart=on-failure).
+#   2. incus.socket. systemd stops incus-startup.service with it (it requires the socket), whose stop runs `incusd shutdown`, which stops
+#      every instance, only while incus.service is active. So never both in one call, and not this one after a failed first stop.
+# A request that comes between the two can wake the daemon for a moment; the second stop ends it again.
+incus_switch_off() {
+  ilock_all -- spin "Stop the Incus service" systemctl stop incus.service || return 1
+  ilock_all -- spin "Stop the Incus socket" systemctl stop incus.socket || return 1
+  systemctl reset-failed incus.service incus.socket incus-startup.service 2>/dev/null || true
+}
+
+incus_switched_off=false
+incus_start_or_off() {   # incus_start_or_off <command that starts Incus...>: its status; a failure switches Incus off
+  local rc=0
+  "$@" || rc=$?
+  [ "$rc" != 0 ] || return 0
+  ! incus_switch_off || incus_switched_off=true
+  return "$rc"
+}
+
+incus_up() { systemctl is-active --quiet incus.service && systemctl is-active --quiet incus-startup.service; }
+
+# What waits for the disks (written by configuration.nix)
+unlock_units() { cat "${HS_UNLOCK_UNITS:-/etc/hs/unlock-units}" 2>/dev/null || true; }
+incus_waits() { [[ " $(unlock_units) " == *" incus.service "* ]] && ! incus_up; }   # Incus is one of them and does not run
+
 # Starting the Incus daemon also starts the instances, so all of it is one call under the lock over all instances. Starting a unit that runs
 # changes nothing, so when both run there is nothing to lock. When the lock stays with another command, or the start fails, incus_off says
-# so and nothing may ask Incus afterwards: a failed start can leave incus.socket listening, and a client then starts the daemon, and with it
-# the instances, without the lock. systemctl only asks systemd to start the units: no process that stays gets the lock.
+# so and nothing here asks Incus afterwards: a client could start the daemon, and with it the instances, without the lock. systemctl only
+# asks systemd to start or stop the units: no process that stays gets the lock.
 start_incus() {
   local rc=0
-  if systemctl is-active --quiet incus.service && systemctl is-active --quiet incus-startup.service; then
+  if incus_up; then
     note "Incus is running already."
     return 0
   fi
   local -x ilock_what="hs unlock"   # the name a refused command reads
   ilock_all --wait "${HS_UNLOCK_WAIT:-60}" --try -- \
-    unstoppable spin "Start Incus and the instances set to start at boot" systemctl start incus.service incus-startup.service || rc=$?
+    unstoppable incus_start_or_off \
+    spin "Start Incus and the instances set to start at boot" systemctl start incus.service incus-startup.service || rc=$?
   if [ "$rc" = 0 ]; then
     note "Instances with start at boot on start, and so do those that were running before; stopped ones without the flag stay stopped."
     return 0
@@ -80,23 +110,31 @@ start_incus() {
     incus_last="Incus and the instances are not started."
     incus_then="Then run hs unlock on the server."
     warn "$incus_off"
-  else
-    incus_off="The start of Incus failed."
+  elif $incus_switched_off; then
+    incus_off="The start of Incus failed. Incus is switched off."
     incus_last=$incus_off
-    incus_then="Run hs unlock on the server again."
+    incus_then="Apps that had already started keep running. While Incus is off, a shutdown does not stop them cleanly: run hs unlock on the server again before one."
+    warn "$incus_off"
+    note "journalctl -u incus shows why."
+    note "Apps that had already started keep running."
+    note "While Incus is off, shutting the server down does not stop them cleanly: run hs unlock again before a shutdown."
+    note "A request to Incus that came between the two stops can have woken it for a moment."
+  else
+    incus_off="The start of Incus failed. Switching Incus off failed too: it may still start."
+    incus_last=$incus_off
+    incus_then="Run hs unlock on the server again, and before a shutdown."
     warn "$incus_off"
     note "journalctl -u incus shows why."
   fi
   next_step "hs unlock"
 }
 
-# What waits for the disks (written by configuration.nix)
 incus_off="" incus_last="" incus_then=""   # set when Incus was not started
 start_units() {
   local u units
-  units=$(cat "${HS_UNLOCK_UNITS:-/etc/hs/unlock-units}" 2>/dev/null || true)
-  # the locked boot left these "failed" (Incus was held back): clear that, so nothing stays red
-  systemctl reset-failed incus.socket incus-startup.service 2>/dev/null || true
+  units=$(unlock_units)
+  # the locked boot, or a start that failed, can have left these "failed": clear that, so they can start and nothing stays red
+  systemctl reset-failed incus.service incus.socket incus-startup.service 2>/dev/null || true
   # Order matters: the domain controller is an instance (dc1) that starts with the others. winbind started before it answers made every user and
   # group lookup, `sudo` included, wait for an RPC timeout for the first minutes. So: everything except Samba, then the instances, then wait
   # for the domain controller, then Samba.
@@ -235,11 +273,7 @@ cmd_setup_key() {
   warn "Anyone who has this server's OS disk can now unlock the data disks. The data disks alone stay locked."
 }
 
-cmd_unlock() {
-  step "Unlocking encrypted storage"
-  local found
-  found=$( { luks_devices; zfs_locked; } | wc -l)
-  [ "$found" -gt 0 ] || { note "No encrypted disk or pool found."; exit 0; }
+open_encrypted() {   # ask for the passphrase and open what is encrypted; it ends the command when something stays locked
   crypt_get_pass || fail "No passphrase."
   if vault_configured; then
     # 1. the vault, with the passphrase typed
@@ -257,7 +291,21 @@ cmd_unlock() {
   if [ "$crypt_skipped" -gt 0 ]; then warn "$(t '%s encrypted disk(s) did not accept the passphrase (other keys are left alone)' "$crypt_skipped")"; fi
   if [ "$crypt_opened" -eq 0 ] && { [ "$crypt_skipped" -gt 0 ] || crypt_is_locked; }; then fail "The passphrase opens nothing."; fi
   udevadm settle 2>/dev/null || true
-  crypt_is_locked && fail "$(t 'Still locked: %s' "$(crypt_locked_devices | tr '\n' ' ') $(zfs_locked | tr '\n' ' ')")"
+  if crypt_is_locked; then fail "$(t 'Still locked: %s' "$(crypt_locked_devices | tr '\n' ' ') $(zfs_locked | tr '\n' ' ')")"; fi
+}
+
+cmd_unlock() {
+  step "Unlocking encrypted storage"
+  local found
+  # every LUKS device, open or not, and every encrypted ZFS pool that is still locked
+  found=$( { luks_devices; zfs_locked; } | wc -l)
+  if [ "$found" -gt 0 ]; then
+    open_encrypted
+  else
+    # With encrypted ZFS pools only, nothing is left here once they are open: a second run is then for Incus, and no passphrase is needed
+    incus_waits || { note "No encrypted disk or pool found."; exit 0; }
+    note "Nothing is left to unlock, but Incus is not running."
+  fi
   mkdir -p "$crypt_run"
   rm -f "$crypt_locked"
   start_units

@@ -109,20 +109,27 @@ to 60 seconds. If a command, for example an update or an install, still holds on
   on another machine: winbind without a controller that answers makes every user lookup wait. Logins that need the domain do not work
   until then.
 
-When that command is done, log in to the server and run `hs unlock` again. It asks for the passphrase again, starts Incus and the apps,
-waits for the domain controller and then starts winbind. The web interface cannot do this second run: it unlocks only a locked server.
-When Incus runs already, `hs unlock` says so and does not wait. Not tested on hardware yet.
+When that command is done, log in to the server and run `hs unlock` again. It starts Incus and the apps, waits for the domain controller
+and then starts winbind. With a vault or other encrypted disks (LUKS) it asks for the passphrase again. On a server with encrypted ZFS
+pools only, where nothing is left to unlock, it asks for none and starts what waits. The web interface cannot do this second run: it
+unlocks only a locked server. When Incus runs already, `hs unlock` does not wait. Not tested on hardware yet.
 
 ### While Incus is starting, and when the start fails
 
-While Incus is starting, Ctrl-C and a dropped SSH connection do not stop `hs unlock`; it says so before the start. It waits until the
-start has ended, so that no other command changes an app meanwhile. Before and after that, Ctrl-C stops it as usual.
+While Incus is starting, and while it is switched off after a failed start, Ctrl-C and a dropped SSH connection do not stop `hs unlock`;
+it says so before the start. So no other command changes an app meanwhile. Before and after that, Ctrl-C stops it as usual.
 
-If the start fails, the disks stay open and the command still ends as a successful unlock. The terminal, the web interface and the push
-message say that the start of Incus failed. `hs unlock` then does not ask Incus anything, and on a server joined to a domain it does not
-start `samba-winbindd`. It does not stop anything of Incus: part of it may already be running, for example the socket, and then another
-program that asks Incus can start it, with the apps. `journalctl -u incus` shows why the start failed. Log in to the server and run
-`hs unlock` again. Not tested on hardware yet.
+If the start fails, `hs unlock` switches Incus off, so that no later request starts it by itself: first the Incus service, then its
+socket. The disks stay open and the command still ends as a successful unlock. The terminal, the web interface and the push message say
+that the start failed. On a server joined to a domain, `samba-winbindd` is not started.
+
+- **Apps that had already started keep running.** While Incus is off you cannot manage them.
+- **While Incus is off, shutting the server down does not stop those apps cleanly.** Run `hs unlock` again before a shutdown or reboot.
+- A request to Incus that arrives between the two stops can briefly wake it.
+- If a stop fails, the message says that Incus may still start. When the first stop fails, the socket is not stopped either: stopping it
+  while the service runs would stop every app.
+
+`journalctl -u incus` shows why the start failed. Log in to the server and run `hs unlock` again. Not tested on hardware yet.
 
 | Command | Does |
 | --- | --- |

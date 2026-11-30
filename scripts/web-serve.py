@@ -2384,7 +2384,8 @@ COOKIE = "hs_session"
 UNLOCK_LOCK = threading.Lock()
 # the warn line of unlock.sh when another job held an instance and Incus was left off (ADR 0038 JR25); group 1 says who held it
 UNLOCK_INCUS_SKIPPED = re.compile(r"^  ! Incus and the instances were not started: (.+?)(?:; try again when it is done\.)?\r?$", re.M)
-UNLOCK_INCUS_FAILED = re.compile(r"^  ! The start of Incus failed\.\r?$", re.M)   # and its line when that start failed
+# and its line when that start failed
+UNLOCK_INCUS_FAILED = re.compile(r"^  ! The start of Incus failed\. (Incus is switched off|Switching Incus off failed too: it may still start)\.\r?$", re.M)
 UNLOCK_NOT_RUN = "The unlock could not be run (or took longer than three minutes). Try `hs unlock` on the server."
 
 
@@ -2395,8 +2396,13 @@ def parse_unlock(rc, out, passphrase):
         skipped = UNLOCK_INCUS_SKIPPED.search(text)
         if skipped:
             return "ok", "Unlocked. Incus and the instances were not started: %s. Run `hs unlock` on the server when that job is done." % skipped.group(1)
-        if UNLOCK_INCUS_FAILED.search(text):
-            return "ok", "Unlocked, but the start of Incus failed. Run `hs unlock` on the server again."
+        failed = UNLOCK_INCUS_FAILED.search(text)
+        if failed and failed.group(1) == "Incus is switched off":
+            return "ok", ("Unlocked, but the start of Incus failed. Incus is off until `hs unlock` runs again on the server. Apps that had "
+                          "already started keep running and are not stopped cleanly by a shutdown now: run `hs unlock` again before one.")
+        if failed:
+            return "ok", ("Unlocked, but the start of Incus failed and it could not be switched off: it may still start. "
+                          "Run `hs unlock` on the server again, and before a shutdown.")
         return "ok", "Unlocked. The services are starting."
     low = text.lower()
     if rc == RC_NOT_RUN:

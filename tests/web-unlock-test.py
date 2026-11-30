@@ -124,11 +124,17 @@ class Unlock(unittest.TestCase):
                                       "Run `hs unlock` on the server when that job is done." % why)
 
     def test_ok_with_a_failed_start_of_incus_says_so(self):
-        self.answer = (0, "  x Start Incus and the instances set to start at boot\n  ! The start of Incus failed.\n    Next: hs unlock\n")
+        self.answer = (0, "  x Start Incus\n  ! The start of Incus failed. Incus is switched off.\n    Next: hs unlock\n")
         s, d = self.unlock()
         self.assertEqual((s, d["status"]), (200, "ok"))
         self.assertEqual(sorted(d), ["reason", "status"])
-        self.assertEqual(d["reason"], "Unlocked, but the start of Incus failed. Run `hs unlock` on the server again.")
+        self.assertEqual(d["reason"], "Unlocked, but the start of Incus failed. Incus is off until `hs unlock` runs again on the server. "
+                                      "Apps that had already started keep running and are not stopped cleanly by a shutdown now: "
+                                      "run `hs unlock` again before one.")
+        status, reason = ws.parse_unlock(0, "  ! The start of Incus failed. Switching Incus off failed too: it may still start.\n", SECRET)
+        self.assertEqual(status, "ok")
+        self.assertEqual(reason, "Unlocked, but the start of Incus failed and it could not be switched off: it may still start. "
+                                 "Run `hs unlock` on the server again, and before a shutdown.")
 
     def test_skip_reason_never_holds_the_passphrase(self):
         self.answer = (0, "  ! Incus and the instances were not started: all instances are being changed by %s; try again when it is done.\n" % SECRET)

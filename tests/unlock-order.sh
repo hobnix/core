@@ -25,7 +25,9 @@ if [ "${GATE:-}" = "$*" ]; then
 fi
 # FAIL_INCUS=1: the start of Incus fails
 if [ "${FAIL_INCUS:-}" = 1 ] && [ "$*" = "start incus.service incus-startup.service" ]; then echo "Job for incus.service failed."; exit 1; fi
-if [ "${PROBE_LOCK:-}" = 1 ] && [ "$1" = start ]; then
+# FAIL_STOP=<unit>: stopping that unit fails
+if [ -n "${FAIL_STOP:-}" ] && [ "$*" = "stop $FAIL_STOP" ]; then echo "Job for $FAIL_STOP failed."; exit 1; fi
+if [ "${PROBE_LOCK:-}" = 1 ] && { [ "$1" = start ] || [ "$1" = stop ]; }; then
   said=$(env -u HS_ILOCK_HELD bash -c '. "$1/lib/ilock.sh"; ilock --try web -- true; echo "$? $ilock_why"' probe.sh "$SCRIPTS")
   echo "${*:2} :: $said" >> "$WORK/during"
 fi
@@ -123,12 +125,37 @@ check_eq "no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
 check_eq "no wait for the domain controller" "0" "$(grep -c '^probe' "$LOG" || true)"
 check_eq "winbind is not started" "0" "$(grep -c 'start samba-winbindd' "$LOG" || true)"
 check "samba-smbd is" grep -q 'start samba-smbd' "$LOG"
-check_eq "nothing of Incus is stopped or disabled" "0" "$(grep -cE '^systemctl (stop|disable|mask|kill) ' "$LOG" || true)"
-check_out "a line says that Incus did not start" '^  ! The start of Incus failed\.$' cat "$WORK/out"
+# the calls that stop, one word each: the arguments of every systemctl stop, in order (a call with two units would show both in one entry)
+stops() { grep -E '^systemctl (stop|disable|mask|kill) ' "$LOG" | sed 's/^systemctl //' | paste -sd, - || true; }
+check_eq "Incus is switched off: the service alone, then the socket, and nothing else" "stop incus.service,stop incus.socket" "$(stops)"
+check "after the start" test "$(line "$INCUS_START")" -lt "$(line '^systemctl stop incus\.service$')"
+check "then the failed states are cleared, the service's too" \
+  test "$(line '^systemctl stop incus\.socket$')" -lt "$(grep -n '^systemctl reset-failed incus\.service incus\.socket incus-startup\.service$' "$LOG" | tail -n1 | cut -d: -f1)"
+check "before anything else is started" test "$(line '^systemctl stop incus\.socket$')" -lt "$(line 'start samba-smbd')"
+check_out "a line says that the start failed and Incus is off" '^  ! The start of Incus failed\. Incus is switched off\.$' cat "$WORK/out"
+check_out "that started apps keep running" 'Apps that had already started keep running' cat "$WORK/out"
+check_out "that a shutdown does not stop them cleanly now, so hs unlock again first" \
+  'server down does not stop them cleanly.*hs unlock again before a shutdown' cat "$WORK/out"
+check_out "that a request between the two stops can have woken it" 'between the two stops.*woken' cat "$WORK/out"
 check_out "and to run hs unlock again" 'Next: hs unlock' cat "$WORK/out"
 check_out "and why winbind waits" 'samba-winbindd is not started.*hs unlock' cat "$WORK/out"
 check_eq "it does not say that instances are starting" "0" "$(grep -c 'Instances with start at boot' "$WORK/out" || true)"
-check_match "the web says it too" 'start of Incus failed.*hs unlock.*again' "$(web_reason)"
+check_match "the web says that Incus is off until hs unlock runs again" \
+  'start of Incus failed.*Incus is off until .hs unlock. runs again.*keep running.*not stopped cleanly.*before one' "$(web_reason)"
+
+echo "-- a stop fails: Incus may still start, and unlock says so"
+rc=0; FAIL_INCUS=1 FAIL_STOP=incus.service run || rc=$?
+check_eq "unlock ends with 0" "0" "$rc"
+check_eq "the socket is not stopped: that would run incusd shutdown while the service may run" "stop incus.service" "$(stops)"
+check_out "it says that Incus may still start" '^  ! The start of Incus failed\. Switching Incus off failed too: it may still start\.$' cat "$WORK/out"
+check_eq "and not that it is off" "0" "$(grep -c 'Incus is switched off' "$WORK/out" || true)"
+check_eq "no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
+check_match "the web says it" 'may still start.*hs unlock' "$(web_reason)"
+rc=0; FAIL_INCUS=1 FAIL_STOP=incus.socket run || rc=$?
+check_eq "the socket's stop fails: unlock ends with 0" "0" "$rc"
+check_out "and says that Incus may still start" 'it may still start\.$' cat "$WORK/out"
+run
+check_eq "a start that works stops nothing" "" "$(stops)"
 
 echo "-- spin with an ignored Ctrl-C (SPIN_INT_IGNORED, ui.sh live_spin): it leaves that alone, and installs its trap for everybody else"
 spun() {   # spun <environment...>: the traps for INT after a live_spin in a shell that ignores INT
@@ -180,7 +207,7 @@ if real_flock; then
 #!/usr/bin/env bash
 case "$1" in
   list) [ -e "$WORK/zfs-open" ] || printf 'tank\ttank\tunavailable\n' ;;
-  load-key) cat >/dev/null; : > "$WORK/zfs-open" ;;
+  load-key) echo "zfs load-key" >> "$LOG"; cat >/dev/null; : > "$WORK/zfs-open" ;;
 esac
 FAKE
   cat > "$BIN/curl" <<'FAKE'
@@ -214,6 +241,32 @@ FAKE
   check_out "so does the push message" 'start of Incus failed.*hs unlock' cat "$WORK/curl.calls"
   check_out "at the normal priority" 'Priority: default' cat "$WORK/curl.calls"
   check_eq "and still no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
+  check_out "the push message names what to do before a shutdown" 'switched off.*keep running.*shutdown.*hs unlock' cat "$WORK/curl.calls"
+
+  echo "-- a second hs unlock on a server with encrypted ZFS only: the pool stays open, no passphrase is there to give"
+  second() {   # no LUKS disk, the pool as the run before left it; no passphrase in the environment, nothing on standard input
+    rm -f "$WORK/curl.calls" "$WORK/probe.n"; : > "$LOG"
+    env -u HS_TEST_START_UNITS -u HS_DISK_PASSPHRASE bash "$SCRIPTS/unlock.sh" >"$WORK/out" 2>&1 </dev/null
+  }
+  check "the pool is still open after the failed start" test -e "$WORK/zfs-open"
+  rc=0; second || rc=$?
+  check_eq "after a failed start: ends with 0" "0" "$rc"
+  check_eq "and starts Incus" "1" "$(grep -c "$INCUS_START" "$LOG")"
+  check_eq "without opening anything" "0" "$(grep -c 'load-key' "$LOG" || true)"
+  check_eq "and without asking a passphrase" "0" "$(grep -ci 'passphrase' "$WORK/out" || true)"
+  check "and winbind after the domain controller" test "$(line 'start samba-winbindd')" -gt "$(line 'try 3')"
+  hold_instance
+  rc=0; HS_UNLOCK_WAIT=0 whole || rc=$?
+  release_instance
+  rc=0; second || rc=$?
+  check_eq "after a skip: the second run starts Incus too" "0 1" "$rc $(grep -c "$INCUS_START" "$LOG")"
+  rc=0; ACTIVE="incus.service incus-startup.service" second || rc=$?
+  check_eq "with Incus running, as before: ends with 0 and starts nothing" "0 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
+  check_out "and says that there is nothing to unlock" 'No encrypted disk or pool found' cat "$WORK/out"
+  echo "zfs-mount.service samba-smbd.service" > "$HS_UNLOCK_UNITS"
+  rc=0; second || rc=$?
+  check_eq "a server whose list has no Incus: as before" "0 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
+  echo "$UNITS" > "$HS_UNLOCK_UNITS"
 
   echo "-- real signals to the process group, as a terminal sends them"
   # signals.py <how>: hs unlock in a process group of its own, its output into a pipe. It waits until a call is at the gate.
@@ -273,6 +326,12 @@ PY
   check "the start was not ended by the signals" test -e "$WORK/gate.passed"
   check "winbind is started after it, with the terminal gone" grep -q 'start samba-winbindd' "$LOG"
   check "and the push message is sent" grep -q 'services are starting' "$WORK/curl.calls"
+
+  check_eq "the same while Incus is switched off after a failed start: the lock is held during the stops" \
+    "running=True lock=75 ended-early=False exit=0 lock-after=0" "$(signals start FAIL_INCUS=1 'GATE=stop incus.service')"
+  check "and both stops happen" grep -q '^systemctl stop incus\.socket$' "$LOG"
+  : > "$WORK/during"; PROBE_LOCK=1 FAIL_INCUS=1 run
+  check_eq "at both stops another command is refused an instance" "2" "$(grep -cE '^incus\.(service|socket) :: 75 ' "$WORK/during")"
 
   check_eq "after the start Ctrl-C ends unlock as before" "exit=-2 lock-after=0" "$(signals int 'GATE=start samba-smbd.service')"
   check_eq "and so does a hangup" "exit=-1 lock-after=0" "$(signals hup 'GATE=start samba-smbd.service')"

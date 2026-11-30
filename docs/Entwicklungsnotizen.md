@@ -978,15 +978,29 @@ as locked. With both units active unlock takes no lock. The order of the two uni
 incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
 not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
 nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
-`wait_dc` is skipped then. The same holds after a start that failed: `incus.socket`, pulled in by that start, may listen, so an `incus`
-call (`wait_dc`) would start the daemon and the instances without the lock; nothing is stopped or disabled, and the topics are still counted
-up (`live_refresh`), so the web server's collector, like any other program, may ask Incus. While the start runs, `unstoppable` in unlock.sh
+`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: `systemctl stop
+incus.service`, then (only if that worked) `systemctl stop incus.socket`, then `reset-failed` of the three units, which the start of the
+unit list also does now for incus.service. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
+that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
+(5b31ff946309736077f0c4ee23bb85d0a0a1c181), nixos/modules/virtualisation/incus.nix and pkgs/by-name/in/incus/lts.nix, and Incus tag
+v7.0.2, which that package builds (the stable-6.0 read in the inventory above is not the version of the pin), cmd/incusd/daemon.go,
+main_daemon.go, main_activateifneeded.go and instances.go; the patches nixpkgs applies were not read, and a server follows the channel, so
+it can run another version. From these: incus.service and incus-startup.service require incus.socket; incus.service has
+`Restart=on-failure`, `KillMode=process`, no `ExecStop` (soft restart, the default) and `TimeoutStopSec=30s`; on SIGTERM the daemon
+stops no instance (only SIGPWR does, which `incusd shutdown` of incus-startup asks for, and its stop script calls it only while
+incus.service is active); the start script of incus-startup runs `incusd activateifneeded` when the service is not active, which can wake
+the daemon through the socket. That systemd stops the units that require the socket when it is stopped, and orders the stops against
+`After=`, is its documented behaviour and was not read in its source. One call stopping both units would run `incusd shutdown` with the
+daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
+`hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
+run started anything (found while building the switch-off); it now goes on when Incus is in the unit list and not running. While the start
+and the switch-off run, `unstoppable` in unlock.sh
 ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
 cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
 when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real
 `systemctl` keeps INT ignored, and what `sudo` (with its own pseudo terminal) does to the command when the SSH connection drops. TERM and KILL
 are not covered. web-serve.py (`parse_unlock`) reads the warn lines `Incus and the instances were not started: <who>` and `The start of Incus
-failed.` for the answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
+failed. ...` (switched off, or may still start) for the answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
 scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
 unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
 starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.
