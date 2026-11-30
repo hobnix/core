@@ -29,7 +29,8 @@
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
 # Test knobs: HS_MANAGE_POOL, HS_ZPOOL, HS_DISK_HEALTH, HS_MONITOR, HS_SHARE_OVERVIEW, HS_INCUS, HS_CT_POOLS, HS_JOBS, HS_DISK_DETACH, HS_DISK_REPLACE, HS_BULK_TYPE_FILE,
-#   HS_LOCK_ADMIN, HS_INCIDENT_PAUSED, HS_FREE_WAIT (seconds to wait for the new disk, default 600), HS_NOROOT.
+#   HS_LOCK_ADMIN, HS_INCIDENT_PAUSED, HS_FREE_WAIT (seconds to wait for the new disk, default 600), HS_NOROOT,
+#   HS_INCUS_STATE_WAIT (seconds a resume waits for the state of an app it could not resume, default 30).
 # HS_INCIDENT_SKIPPED=<file>: `pause` writes the instances it left out because of a lock there, as name<TAB>holder (health-check.sh names
 #   them in a problem and tries them again). HS_INCIDENT_UNLISTED=<file>: `pause` adds the names it paused but could not list.
 set -uo pipefail
@@ -515,7 +516,8 @@ do_pause() {
 }
 no_longer_frozen() {   # <instance>: only an answer that says so counts: running, stopped or no such instance. Anything else keeps the name
   local rows
-  rows=$("$incus" list -f csv -c ns 2>/dev/null </dev/null) || return 1
+  # a missing name counts: while Incus starts, a request waits, and its list comes from its database (unreadable ones show as Error)
+  rows=$(timeout -k 5 "${HS_INCUS_STATE_WAIT:-30}" "$incus" list -f csv -c ns 2>/dev/null </dev/null) || return 1   # too late = unknown
   case "$(awk -F, -v n="$1" '$1 == n { s = $2; found = 1; exit } END { print found ? s : "GONE" }' <<<"$rows")" in
     RUNNING|STOPPED|GONE) return 0 ;;
   esac

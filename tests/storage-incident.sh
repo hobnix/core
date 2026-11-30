@@ -75,6 +75,7 @@ cat > "$WORK/m/incus.sh" <<'X'
 case "$1" in list)   # the state question of a resume (-c ns) answers from ../states, or not at all with ../nostate
   if [ "$5" = ns ]; then
     [ ! -e "$(dirname "$0")/../nostate" ] || exit 1
+    [ ! -e "$(dirname "$0")/../slowstate" ] || sleep 20   # a request that waits; what it says afterwards comes too late
     if [ -e "$(dirname "$0")/../states" ]; then cat "$(dirname "$0")/../states"; exit 0; fi
   fi
   if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) d=$(dirname "$0")/..; echo "incus $*" >> "$d/calls"
@@ -366,6 +367,13 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
     check "$state: no instance lock is left held" instances_free
   done
   rm -f "$WORK/nostate"
+  echo "-- resume: the state question has a time limit, the locks are held meanwhile"
+  printf 'immich\n' > "$WORK/paused"; printf 'jelly,RUNNING\n' > "$WORK/states"; : > "$WORK/slowstate"
+  t0=$SECONDS; rc=0; o=$(HS_INCUS_STATE_WAIT=2 resume resume) || rc=$?; took=$((SECONDS - t0))
+  check_eq "no answer in time: unknown, so it stays listed and the command fails" "1 immich" "$rc $(paste -sd' ' "$WORK/paused" 2>/dev/null)"
+  check_eq "it does not wait for the late answer" "1" "$([ "$took" -lt 15 ] && echo 1 || echo "0 ($took s)")"
+  check "no instance lock is left held" instances_free
+  rm -f "$WORK/slowstate"
   for state in RUNNING STOPPED deleted; do
     printf 'immich\njelly\n' > "$WORK/paused"; rm -f "$WORK/events"
     if [ "$state" = deleted ]; then printf 'jelly,RUNNING\nimmich-2,FROZEN\n' > "$WORK/states"; else printf 'immich,%s\njelly,RUNNING\n' "$state" > "$WORK/states"; fi
