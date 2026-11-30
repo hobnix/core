@@ -12,7 +12,7 @@ every one of them, and one instance that step 2 holds back holds back the app:
   1. only an app of a DEFAULT repository (the package's recorded repository is one of config/package-repos.toml); never an added one;
   2. only a patch or minor change: a different major version (the app, or the package) is never applied, it becomes ONE notification;
      a release that changes `needs`/`requires`, commands.tsv, [web.*] or asks for new permissions is not applied either (one notification);
-  3. a snapshot of each instance (manage-ct.sh --snapshot autoupdate-<date>; if one fails, nothing is updated), then
+  3. a snapshot of each instance (manage-ct.sh --snapshot autoupdate-<date>-<time>; if one fails, nothing is updated), then
      `hs pkg update <name> --yes`, then `hs recipe <name>` once;
   4. the declared health check (`hs sys apps health`, waits up to HS_AUTOUPDATE_WAIT s, default 60);
   5. on a failure: restore the snapshots, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message. It says
@@ -25,6 +25,11 @@ ends quietly during a pool change), a person is refused at once. A busy app: not
 app and version names the job. For a timer (HS_CALLER=timer) the quiet window is asked again before an app's first change, when its turn comes
 and again under the lock: once it has closed, that app is left as it is (no failure, no message) and a later window tries again; a change already
 begun is finished. A person's run asks only at the start. Only manage-ct.sh and recipe.sh get the lock descriptors; no other child gets them or HS_ILOCK_HELD.
+A locked step (manage-ct.sh, recipe.sh) runs in a session of its own. Over its time, or when this run is stopped (Ctrl-C, SIGTERM, SIGHUP),
+every process of that session gets SIGTERM, then SIGKILL, and nothing goes on before they are gone. One that stays is named in the message, and
+nothing is restored over it. A stop of the service reaches them anyway: systemd signals the whole cgroup.
+An update that is cut off (the second half ends without a result after a snapshot) is NOT restored: one message names the app and the snapshots
+taken, and the policy goes to notify. A kill of both halves at once, or a power cut, leaves no message.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
 Exit 0 always (a timer unit must not fail because an app did; the push message says so).
 Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR, HS_PKG_CMD, HS_MANAGE_CT, HS_RECIPE_CMD, HS_HEALTH_CMD, HS_NOTIFY_CMD, HS_REPOS_FILE, HS_AUTOUPDATE_NOW (HH:MM),
@@ -35,6 +40,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -95,14 +101,118 @@ def lock_fds():
     return [int(e.split(":")[1]) for e in ILOCK_HELD.split()]
 
 
-def sh(cmd, timeout=1800, locked=False):
-    """(returncode, stdout, stderr); a command that cannot start is 127. locked: for a command that changes instances, it inherits the locks."""
+# ── being stopped ──
+class Stop(BaseException):
+    """Ctrl-C or a signal to end. Not an Exception: "one app never stops the others" must not catch it."""
+
+
+STOPPING = False
+
+
+def on_stop(signum, frame):
+    global STOPPING
+    if not STOPPING:     # once: a second signal must not cut short the ending of a step
+        STOPPING = True
+        raise Stop(signum)
+
+
+def catch_stops():
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is not None and signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, on_stop)
+
+
+# ── a step that changes instances ──
+ENDING_WAIT = 30     # seconds after SIGTERM, and again after SIGKILL
+
+
+class StillRunning(Exception):
+    """A locked step could not be ended: its processes (self.pids) may still change instances."""
+
+    def __init__(self, pids):
+        super().__init__("processes %s" % ", ".join(map(str, pids)))
+        self.pids = pids
+
+
+def session_members(sid):
+    """The processes of the session that run (a zombie does not). The session, not only the process group: `timeout` makes a group of its own."""
+    found = []
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                with open("/proc/%s/stat" % entry, "rb") as f:
+                    fields = f.read().rsplit(b")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            if int(fields[3]) == sid and fields[0] not in (b"Z", b"X"):
+                found.append(int(entry))
+    return found
+
+
+def end_session(proc):
+    """Ends every process of the step's session and waits for it; returns those that are still there."""
+    left = []
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        deadline = time.time() + ENDING_WAIT
+        signalled = set()
+        while True:
+            proc.poll()     # reaps the step itself
+            left = session_members(proc.pid)
+            if not left:
+                return []
+            for pid in set(left) - signalled:     # also one that was started meanwhile
+                try:
+                    os.kill(pid, number)
+                except OSError:
+                    pass
+                signalled.add(pid)
+            if time.time() >= deadline:
+                break
+            time.sleep(0.1)
+    return left
+
+
+def sh_locked(cmd, timeout):
+    """sh() for a command that changes instances: it inherits the locks, in a session of its own, which is ended as a whole."""
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                         env=dict(os.environ, HS_ILOCK_HELD=ILOCK_HELD), pass_fds=lock_fds())
     try:
-        more = {"env": dict(os.environ, HS_ILOCK_HELD=ILOCK_HELD), "pass_fds": lock_fds()} if locked else {}
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False, **more)
+        try:
+            out, err = p.communicate(timeout=timeout)
+            return p.returncode, out, err
+        except subprocess.TimeoutExpired:
+            left = end_session(p)
+            if left:
+                raise StillRunning(left)
+            return 124, "", "not done after %d s" % timeout
+    except StillRunning:
+        raise
+    except BaseException:     # this run is stopped: the terminal's Ctrl-C does not reach the other session
+        end_session(p)
+        raise
+
+
+def sh(cmd, timeout=1800, locked=False):
+    """(returncode, stdout, stderr); a command that cannot start is 127. locked: see sh_locked; it raises StillRunning."""
+    try:
+        if locked:
+            return sh_locked(cmd, timeout)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as e:
         return 127, "", str(e)
     return r.returncode, r.stdout, r.stderr
+
+
+def run_to_its_end(cmd):
+    """(returncode, stdout, stderr) of the second half. It is never killed from here: it ends its own step, and what it printed is read."""
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    while True:
+        try:
+            out, err = p.communicate()
+            return p.returncode, out, err
+        except Stop:
+            p.send_signal(signal.SIGTERM)     # for a signal that reached only this process
 
 
 def pkg_cmd():
@@ -219,12 +329,23 @@ def health_of(inst, wait):
 def update_held(name, insts, target, seen):
     """Starts the second half (--apply) while the app's instances are held; its result line, or what the lock said instead."""
     again = os.path.join(HERE, "apps-autoupdate.sh")     # by this name: it is what somebody else's refusal calls the holder
-    rc, out, err = sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "hold"] + insts + ["--", "bash", again, "--apply", name] + insts
-                      + (["--any-time"] if ANY_TIME else []),
-                      None)     # no limit around it: the wait is the library's, and every step inside has its own
+    # no limit around it: the wait is the library's, and every step inside has its own
+    rc, out, err = run_to_its_end(["bash", os.path.join(HERE, "lib", "ilock.sh"), "hold"] + insts + ["--", "bash", again, "--apply", name]
+                                  + insts + (["--any-time"] if ANY_TIME else []))
     said = kv(out)
     if "result" in said:
         return said["result"]
+    lines = [ln.split("\t") for ln in out.splitlines()]
+    taken = [(p[1], p[2]) for p in lines if p[0] == "snapshot" and len(p) == 3]
+    taking = [p[1] for p in lines if p[0] == "taking" and len(p) == 3 and p[1] not in dict(taken)]
+    if taken:
+        return cut_off(name, insts, target, taken, taking)
+    if taking:
+        return "error: %s: the update ended while the first snapshot was being made; the app was not updated" % name
+    if "started" in said:
+        return "error: %s: the update ended before its first snapshot; the app was not changed" % name
+    if STOPPING:
+        return "skip: %s: the run was stopped before the update began" % name
     if said.get("code") == "instance.busy":
         key = "busy:%s" % target
         # a push for the timer only: a person reads the line
@@ -236,6 +357,26 @@ def update_held(name, insts, target, seen):
     if rc == 0:     # the library's quiet end of a timer
         return "skip: %s: a pool change is running" % name
     return "error: %s: %s" % (name, said.get("reason") or " ".join((err or out).split()) or "status %d" % rc)
+
+
+def to_notify(insts):
+    for i in insts:
+        if stored_policy(i) == "automatic":      # a pin set while the update ran stays a pin
+            av.set_policy(i, "notify")
+
+
+def cut_off(name, insts, target, taken, taking):
+    """The second half ended after a snapshot without saying how. Nothing is restored: a person decides."""
+    to_notify(insts)
+    msg = "The automatic update of %s %s was cut off before it was done. Nothing more is done to it by itself." % (name, target)
+    msg += " Check the app, or restore it yourself. Snapshots taken: %s." % ", ".join("%s: %s" % t for t in taken)
+    if taking:
+        msg += " A snapshot of %s was being made: it may be missing or not complete." % " and ".join(taking)
+    # asked of the lock: what of the update still runs holds it
+    if sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "run", "--wait", "0"] + insts + ["--", "true"], 60)[0] != 0:
+        msg += " An instance of it is still locked, so a command of the update may still be running: wait for it before you restore."
+    notify("App update cut off", msg + " Automatic updates are off for it.", "problem")
+    return "failed: %s: the update was cut off" % name
 
 
 def update_one(rows, market, seen, dry, several, held=False):
@@ -298,30 +439,36 @@ def update_one(rows, market, seen, dry, several, held=False):
     if not held:
         return update_held(name, sorted(insts), target, seen)
 
-    label = "autoupdate-" + datetime.date.today().strftime("%Y%m%d")
+    # with the time: a snapshot that an earlier run left must not stand in the way of this one
+    label = "autoupdate-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     steps = []
 
     def healthy():     # False as soon as one instance does not answer its health check
         wait = int(os.environ.get("HS_AUTOUPDATE_WAIT", "60") or 60)
         return all(health_of(i, wait) != "unhealthy" for i in insts)
 
-    def fail_update(what):
+    def fail_update(what, stuck=None):
         # the way back: the instances first (their data), then the package copy, so both agree again
         broken = []
-        if "snapshot" in steps:
-            for i in insts:
-                if sh(ct + [i, "--restore", label], 900, locked=True)[0] != 0:
-                    broken.append("instance snapshot" if len(insts) == 1 else "instance snapshot of %s" % i)
-        if "package" in steps and sh(pkg + ["rollback", name], 120)[0] != 0:
+        if "snapshot" in steps and not stuck:
+            steps.append("restoring")
+            try:
+                for i in insts:
+                    if sh(ct + [i, "--restore", label], 900, locked=True)[0] != 0:
+                        broken.append("instance snapshot" if len(insts) == 1 else "instance snapshot of %s" % i)
+            except StillRunning as e:      # no further restore over it
+                stuck = e
+        if "package" in steps and not stuck and sh(pkg + ["rollback", name], 120)[0] != 0:
             broken.append("package copy")
-        for i in insts:
-            if stored_policy(i) == "automatic":      # a pin set while the update ran stays a pin
-                av.set_policy(i, "notify")
+        to_notify(insts)
         if len(insts) == 1:
             check = "check the instance %s and its snapshot %s." % (inst, label)
         else:
             check = "check the instances %s and their snapshot %s." % (" and ".join(insts), label)
-        if "snapshot" not in steps:      # it failed before the first change
+        if stuck:
+            back = "Nothing was put back" if "restoring" not in steps else "The way back did not finish"
+            tail = "A command of it could not be ended and may still be running (%s). %s: wait for it, then %s" % (stuck, back, check)
+        elif "snapshot" not in steps:      # it failed before the first change
             tail = "Nothing was changed."
         elif broken:
             tail = "Putting it back FAILED (%s): %s" % (" and ".join(broken), check)
@@ -335,21 +482,27 @@ def update_one(rows, market, seen, dry, several, held=False):
             seen.mark(inst, key)
         return "failed: %s: %s" % (name, what)
 
-    for i in insts:      # all of them before the first change
-        if sh(ct + [i, "--snapshot", label], 900, locked=True)[0] != 0:
-            return fail_update("no snapshot could be made")
-    steps.append("snapshot")
-    if row and row[5] == "update":
-        rc, _, _ = sh(pkg + ["update", name, "--yes"], 600)
+    try:
+        for i in insts:      # all of them before the first change
+            # "taking" and "snapshot" are read by update_held when this half is cut off
+            print("taking\t%s\t%s" % (i, label), flush=True)
+            if sh(ct + [i, "--snapshot", label], 900, locked=True)[0] != 0:
+                return fail_update("no snapshot could be made")
+            print("snapshot\t%s\t%s" % (i, label), flush=True)
+        steps.append("snapshot")
+        if row and row[5] == "update":
+            rc, _, _ = sh(pkg + ["update", name, "--yes"], 600)
+            if rc != 0:
+                return fail_update("the package could not be updated")
+            steps.append("package")
+        # --name only for the one instance of a recipe, named unlike it: a recipe with several does not take one instance's name
+        own_name = ["--name", inst] if not several and inst != name else []
+        recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + own_name
+        rc, _, _ = sh(recipe, 3600, locked=True)
         if rc != 0:
-            return fail_update("the package could not be updated")
-        steps.append("package")
-    # --name only for the one instance of a recipe, named unlike it: a recipe with several does not take one instance's name
-    own_name = ["--name", inst] if not several and inst != name else []
-    recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + own_name
-    rc, _, _ = sh(recipe, 3600, locked=True)
-    if rc != 0:
-        return fail_update("its recipe failed")
+            return fail_update("its recipe failed")
+    except StillRunning as e:
+        return fail_update("a step did not end", e)
     if not healthy():
         return fail_update("it does not answer its health check")
     seen.mark(inst, "done:%s" % target)
@@ -384,6 +537,8 @@ def one_app(rows, market, dry, held=False):
         # Seen is read anew for each app: the second half of an app writes the file too
         return update_one(rows, market, Seen(), dry, rows[0]["name"] in several, held)
     except Exception as e:  # noqa: BLE001 - one app never stops the others
+        if held:     # the second half ends without a result: update_held says what that means, by what was done
+            raise
         return "error: %s: %s" % (rows[0]["name"], e)
 
 
@@ -407,7 +562,12 @@ def main(argv):
     ANY_TIME = "--any-time" in argv
     if argv[:1] == ["--apply"] and len(argv) > 2:
         insts = [a for a in argv[2:] if a != "--any-time"]
-        print("result\t%s" % " ".join(apply(argv[1], insts).split()))     # one line, read by update_held
+        catch_stops()
+        try:
+            print("started\t%s" % argv[1], flush=True)
+            print("result\t%s" % " ".join(apply(argv[1], insts).split()))     # one line, read by update_held
+        except Stop:
+            return 1     # without a result; its step is ended already (sh_locked)
         return 0
     dry = "--dry-run" in argv
     if setting("appsAutoupdateEnabled") != "true":
@@ -421,14 +581,20 @@ def main(argv):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return 0
-    todo = [rs for rs in installed_apps().values() if all_automatic(rs)]
-    if not todo:
-        return 0
-    if not dry:
-        sh(pkg_cmd() + ["fetch"], 600)
-    market = read_market()
-    for rs in todo:
-        print(one_app(rs, market, dry), flush=True)
+    catch_stops()
+    try:
+        todo = [rs for rs in installed_apps().values() if all_automatic(rs)]
+        if not todo:
+            return 0
+        if not dry:
+            sh(pkg_cmd() + ["fetch"], 600)
+        market = read_market()
+        for rs in todo:
+            print(one_app(rs, market, dry), flush=True)
+            if STOPPING:     # the app that was being updated is reported; no further one is begun
+                break
+    except Stop:
+        print("skip: the run was stopped")
     return 0
 
 

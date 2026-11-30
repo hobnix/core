@@ -766,7 +766,7 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
 - **Per app with policy automatic**: only a package whose recorded repository (installed.toml) AND whose new release come from a default repository
   (config/package-repos.toml); only a patch or minor change (a different major of the app version or of the package version is never applied: one
   notification "major update waiting"); a diff that touches `needs`/`requires`/`permissions`, `commands.tsv` or `[web.*]`, or asks for new permissions,
-  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>`), `pkg update --yes`,
+  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>-<time>`), `pkg update --yes`,
   `hs recipe <name>`, then the declared health check (`sys apps health`, waits `HS_AUTOUPDATE_WAIT` s, default 60; an app without a declaration passes).
 - **Rollback order** on any failure after the snapshot: restore the snapshot first (the data), then `pkg rollback` (the package copy), so both agree;
   the policy goes back to `notify`; ONE push message ("did not work ... put back" or "putting it back FAILED"). `/var/lib/hs/apps-autoupdate.json` keeps
@@ -787,6 +787,15 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
   failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
   the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
   recipe's direct `nixos-rebuild switch` takes no lock.
+- **A step that does not end, and a cut-off run** (review, 2026-11-30): a locked step runs with `start_new_session` and the whole session is
+  ended (TERM, 30 s, KILL, 30 s) on a time limit or a stop, because the old `subprocess.run` killed only the direct child and its children went on
+  during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
+  another session, so SIGINT, SIGTERM and SIGHUP are caught and end the step. A stop of the unit still reaches it: KillMode stays the default
+  (control-group; tests/instance-lock-switch.sh holds that none is set). What cannot be ended is named and nothing is restored over it. A process
+  that makes a session of its own is not seen. The second half prints `started`, `taking` and `snapshot` lines; ending without `result` after a
+  `snapshot` line is a cut-off update: no automatic restore (owner), one message with the snapshots, policy notify. The label has the time, so a
+  snapshot that was left behind cannot make the next run's snapshot fail. Not covered: both halves killed at once (SIGKILL of the unit, power
+  cut) leaves no message and the policy stays automatic.
 - **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
   the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
   into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update

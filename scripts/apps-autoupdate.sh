@@ -10,6 +10,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 # internal: the second half of one app, which app_autoupdate.py starts under lib/ilock.sh hold (this file's name is then the holder's name)
 [ "${1:-}" != --apply ] || exec python3 -I "$here/app_autoupdate.py" "$@"
 . "$here/lib/ui.sh"
+# Ctrl-C or a stop: wait for the run, which ends its step and reports, and print that. A trap, not an ignore: python must get the signal.
+trap : INT TERM HUP
 out=$(python3 -I "$here/app_autoupdate.py" "$@" 2>&1) || true
 while IFS= read -r line; do
   [ -n "$line" ] || continue

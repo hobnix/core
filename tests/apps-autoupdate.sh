@@ -493,6 +493,170 @@ wait "$pid"
 check_out "and the run ends well" 'updated: pelican' cat "$WORK/holding.out"
 check "then both are free again" bash "$LIB" run pelican-panel pelican-wings -- true
 
+# ── a step that does not end, and a run that is cut off ──
+# the stand-ins from before, kept to put back
+for f in ct recipe pkg-way-back health; do cp "$WORK/$f" "$WORK/$f.kept"; done
+cat > "$WORK/health" <<F
+#!/usr/bin/env bash
+printf 'pelican-panel\thealthy\npelican-wings\thealthy\n'
+F
+PIDS=$WORK/step.pids
+# alive: how many processes of the stuck recipe still run (a zombie does not)
+alive() {
+  local p n=0 s
+  while read -r p; do
+    s=$(sed 's/.*) //' "/proc/$p/stat" 2>/dev/null) || continue
+    [ "${s%% *}" = Z ] || n=$((n + 1))
+  done < <(cat "$PIDS" 2>/dev/null)
+  echo "$n"
+}
+gone_all() { local p; while read -r p; do kill -9 "$p" 2>/dev/null || true; done < <(cat "$PIDS" 2>/dev/null); : > "$PIDS"; }
+# a recipe whose children outlive it: one ignores TERM, one is in a process group of its own (as under `timeout`)
+cat > "$WORK/recipe" <<F
+#!/usr/bin/env bash
+echo "recipe \$*" >> "$CALLS"
+bash -c 'trap "" TERM; echo \$\$ >> "$PIDS"; exec sleep 60' &
+timeout 60 bash -c 'echo \$\$ >> "$PIDS"; exec sleep 60' &
+wait
+F
+# like Incus, it refuses a snapshot name that is there; a restore notes whether the recipe's processes still run
+cat > "$WORK/ct" <<F
+#!/usr/bin/env bash
+echo "ct \$*" >> "$CALLS"
+HS_INCUS=true bash "$LIB" ict snapshot create "\$1" probe || exit 1
+case "\$2" in
+  --snapshot)
+    ! grep -qx "\$1 \$3" "$WORK/labels" 2>/dev/null || exit 1
+    if [ -e "$WORK/kill-at-snapshot-\$1" ]; then kill -9 \$PPID; [ ! -e "$WORK/linger" ] || { echo \$\$ >> "$PIDS"; exec sleep 60; }; exit 0; fi
+    echo "\$1 \$3" >> "$WORK/labels" ;;
+  --restore)
+    for p in \$(cat "$PIDS" 2>/dev/null); do
+      s=\$(sed 's/.*) //' "/proc/\$p/stat" 2>/dev/null) || continue
+      [ "\${s%% *}" = Z ] || echo restore-over-a-running-step >> "$CALLS"
+    done ;;
+esac
+F
+chmod +x "$WORK/ct" "$WORK/recipe" "$WORK/health"
+# a copy of the scripts whose recipe may take 3 seconds, and whose end of a step waits 2 seconds after each signal
+quick_tree() {   # quick_tree <folder> [<sed script>]
+  mkdir -p "$1"; cp -r "$SCRIPTS" "$ROOT/config" "$1/"
+  sed -i 's/sh(recipe, 3600, locked=True)/sh(recipe, 3, locked=True)/; s/^ENDING_WAIT = .*/ENDING_WAIT = 2/'"${2:+; $2}" "$1/scripts/app_autoupdate.py"
+}
+quick_tree "$WORK/quick"
+check "the quick copy has the short limits" bash -c 'grep -q "sh(recipe, 3, locked=True)" "$0" && grep -qx "ENDING_WAIT = 2" "$0"' "$WORK/quick/scripts/app_autoupdate.py"
+quick="bash $WORK/quick/scripts/apps-autoupdate.sh"
+# fresh: both automatic, nothing noted
+fresh() {
+  local i
+  gone_all; : > "$CALLS"; : > "$NOTES"
+  rm -f "$HS_STATE_DIR/apps-autoupdate.json" "$WORK/labels" "$WORK"/kill-* "$WORK/linger"
+  for i in pelican-panel pelican-wings; do printf 'app = "%s"\npolicy = "automatic"\n' "$i" > "$HS_STATE_DIR/apps/$i.toml"; done
+}
+free_again() { bash "$LIB" run pelican-panel pelican-wings -- true; }
+back="${both_snapshots}pkg update pelican --yes,recipe pelican,${both_restores}"
+
+fresh
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $quick 2>&1)
+check_eq "a recipe over its time: its processes have run" 2 "$(wc -l < "$PIDS" | tr -d ' ')"
+check_eq "... none of them is left" 0 "$(alive)"
+check_eq "... nothing is restored while one runs" 0 "$(calls restore-over-a-running-step)"
+check_eq "... then both are restored" "$back" "$(changes)"
+check_eq "... as a failure of the recipe" 1 "$(grep -c 'failed: pelican: its recipe failed' <<<"$OUT")"
+check "... and the locks are free" free_again
+
+# processes that cannot be ended (this copy's signals do nothing)
+quick_tree "$WORK/stuck" 's/os.kill(pid, number)/None/'
+check "the stuck copy sends no signal" bash -c '! grep -q "os.kill(pid, number)" "$0"' "$WORK/stuck/scripts/app_autoupdate.py"
+fresh
+OUT=$(HS_AUTOUPDATE_NOW=04:00 timeout 90 bash "$WORK/stuck/scripts/apps-autoupdate.sh" 2>&1)
+check_eq "a step that cannot be ended: nothing is restored or rolled back over it" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+check_eq "... one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+check_eq "... that says it may still run" 1 "$(said 'could not be ended and may still be running')"
+check_eq "... that nothing was put back" 1 "$(said 'Nothing was put back')"
+check_eq "... and names the instances and the snapshot" 1 "$(said 'pelican-panel and pelican-wings and their snapshot autoupdate-')"
+check_eq "... never that it was put back as it was" 0 "$(said 'put back as it was')"
+check_eq "... both are on notify" "notify notify" "$(policy pelican-panel) $(policy pelican-wings)"
+gone_all
+
+# cut_off <what>: after a run that ended in the middle
+cut_off() {
+  printf "DEBUG %s
+" "$OUT"; sed "s/^/DEBUGNOTE /" "$NOTES"
+  check_eq "$1: nothing is restored or rolled back" 0 "$(grep -cE -- '--restore|pkg rollback' "$CALLS")"
+  check_eq "$1: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+  check_eq "$1: that the update was cut off" 1 "$(said 'pelican 1.1.0 was cut off')"
+  check_eq "$1: never that nothing changed" 0 "$(said 'Nothing was changed')"
+  check_eq "$1: both are on notify" "notify notify" "$(policy pelican-panel) $(policy pelican-wings)"
+  check_eq "$1: the printed line says it" 1 "$(grep -c 'failed: pelican: the update was cut off' <<<"$OUT")"
+}
+label_of() { sed -n "s/^$1 //p" "$WORK/labels"; }
+
+# interrupted <signal>: a run in a process group of its own, as at a terminal; the signal goes to the whole group during the recipe
+interrupted() {
+  local pid
+  fresh
+  python3 -c 'import os, signal, sys; os.setsid(); signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+    env HS_AUTOUPDATE_NOW=04:00 bash "$WORK/tree/scripts/apps-autoupdate.sh" > "$WORK/cut.out" 2>&1 &
+  pid=$!
+  for _ in {1..150}; do [ "$(wc -l < "$PIDS" | tr -d ' ')" != 2 ] || break; sleep 0.1; done
+  check_eq "SIG$1: the recipe runs" 2 "$(alive)"
+  kill -s "$1" -- "-$pid"
+  for _ in {1..200}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  check "SIG$1: the run ends" bash -c '! kill -0 "$0" 2>/dev/null' "$pid"
+  OUT=$(cat "$WORK/cut.out")
+  check_eq "SIG$1: no process of the recipe is left" 0 "$(alive)"
+  check "SIG$1: the locks are free" free_again
+}
+sed -i 's/^ENDING_WAIT = .*/ENDING_WAIT = 2/' "$WORK/tree/scripts/app_autoupdate.py"
+interrupted INT     # Ctrl-C of a person's run: the locked step is in a session of its own, so the run has to end it
+cut_off "Ctrl-C"
+for i in pelican-panel pelican-wings; do check_eq "Ctrl-C: the message names the snapshot of $i" 1 "$(said "$i: $(label_of "$i")")"; done
+interrupted TERM
+cut_off "TERM to the run"
+
+# the second half is killed (out of memory): the first half reports
+fresh; : > "$WORK/kill-at-snapshot-pelican-wings"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+cut_off "killed at the second snapshot"
+check_eq "... it names the snapshot that was taken" 1 "$(said "pelican-panel: $(label_of pelican-panel)")"
+check_eq "... and the one that was being made" 1 "$(said 'A snapshot of pelican-wings was being made')"
+# the next time: the old snapshot is still there, and its name is not taken again
+sleep 1; rm -f "$WORK"/kill-*; : > "$CALLS"; : > "$NOTES"
+for i in pelican-panel pelican-wings; do printf 'app = "%s"\npolicy = "automatic"\n' "$i" > "$HS_STATE_DIR/apps/$i.toml"; done
+printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\n' "$CALLS" > "$WORK/recipe"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+check_eq "the next run takes its snapshots although the old one is there" 1 "$(grep -c 'updated: pelican' <<<"$OUT")"
+check_eq "... without a word that nothing was changed" 0 "$(said 'Nothing was changed')"
+
+# killed, and the command it started runs on and keeps the lock
+fresh; : > "$WORK/kill-at-snapshot-pelican-wings"; : > "$WORK/linger"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+check_eq "something runs on: the message says that it may" 1 "$(said 'may still be running')"
+check_eq "something runs on: nothing is restored" 0 "$(grep -cE -- '--restore|pkg rollback' "$CALLS")"
+gone_all
+
+# killed after both snapshots, in the package update
+fresh
+cp "$WORK/pkg-way-back.kept" "$WORK/pkg-way-back"
+sed -i '1a case "$*" in "update pelican --yes") kill -9 $PPID; exit 0 ;; esac' "$WORK/pkg-way-back"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+cut_off "killed in the package update"
+for i in pelican-panel pelican-wings; do check_eq "... it names the snapshot of $i" 1 "$(said "$i: $(label_of "$i")")"; done
+
+# ended before any snapshot was done: that is no cut-off update
+cp "$WORK/pkg-way-back.kept" "$WORK/pkg-way-back"
+fresh; : > "$WORK/kill-at-snapshot-pelican-panel"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+check_eq "killed in the first snapshot: says what happened" 1 "$(grep -c 'error: pelican: the update ended while the first snapshot was being made; the app was not updated' <<<"$OUT")"
+check_eq "... no message, both stay automatic, nothing else ran" "0 automatic automatic ct pelican-panel --snapshot," "$(wc -l < "$NOTES" | tr -d ' ') $(policy pelican-panel) $(policy pelican-wings) $(changes)"
+fresh
+sed -i '1a if [ "$1" = show ] && grep -qa -- --apply /proc/$PPID/cmdline; then kill -9 $PPID; exit 0; fi' "$WORK/pkg-way-back"
+OUT=$(HS_AUTOUPDATE_NOW=04:00 $A 2>&1)
+check_eq "killed before the first snapshot: says what happened" 1 "$(grep -c 'error: pelican: the update ended before its first snapshot; the app was not changed' <<<"$OUT")"
+check_eq "... no message, both stay automatic, nothing ran" "0 automatic automatic " "$(wc -l < "$NOTES" | tr -d ' ') $(policy pelican-panel) $(policy pelican-wings) $(changes)"
+for f in ct recipe pkg-way-back health; do cp "$WORK/$f.kept" "$WORK/$f"; done
+fresh
+
 # without the lock the second half does not run, however it is called
 : > "$CALLS"
 OUT=$(bash "$SCRIPTS/apps-autoupdate.sh" --apply pelican pelican-panel pelican-wings 2>&1)
