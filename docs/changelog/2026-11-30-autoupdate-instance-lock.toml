@@ -1,0 +1,4 @@
+date  = "2026-11-30"
+type  = "change"
+title = "An automatic app update locks the app's instances while it works"
+body  = """From its first snapshot to its last health check, also on the way back after a failure, an automatic app update now holds the lock of every instance of the app. Commands that use the lock are refused meanwhile and name the update; not every command uses it yet. From the timer, the update waits up to 30 minutes for a busy app. If it stays busy, nothing is changed, updates stay automatic, one message names what held it, and a later run tries again. It also changes nothing during a storage pool change, or when the update window has closed before it could start. After a wait it checks again that the update is still due and still automatic. Run by you, a busy app is refused at once. A server update does not stop or restart a running automatic update. Automatic updates are experimental and off by default. Not tested on hardware yet."""

@@ -649,6 +649,9 @@ in
     description = "Automatic app updates (experimental, off unless appsAutoupdateEnabled is true)";
     environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
+    # NEVER stop or restart it during a switch: a stop cuts an update off halfway, and the switch waits for the start of a oneshot, whose
+    # new run would wait up to 30 minutes per app for the lock that `hs update` holds. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/apps-autoupdate.sh";
   };
