@@ -124,7 +124,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
     };
-    script = "bash ${scripts}/unlock.sh --boot";
+    script = "bash ${scripts}/unlock-boot.sh --boot";
   };
   # While the vault is closed the server is not usable: tell the owner. hs-unlock (above) writes the marker and sends the push message
   # at once, but that is often before the network is up, so this unit repeats it after network-online until it arrives (or someone unlocks).
@@ -136,7 +136,7 @@ in
     unitConfig.ConditionPathExists = "/run/hs/storage-locked";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
-    script = "bash ${scripts}/unlock.sh --alarm";
+    script = "bash ${scripts}/unlock-boot.sh --alarm";
   };
 
   environment.etc."hs/unlock-units".text = lib.concatStringsSep " " (

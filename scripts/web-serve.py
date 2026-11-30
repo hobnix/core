@@ -2382,14 +2382,19 @@ COOKIE = "hs_session"
 
 
 UNLOCK_LOCK = threading.Lock()
+# the warn line of unlock.sh when another job held an instance and Incus was left off (ADR 0038 JR25); group 1 says who held it
+UNLOCK_INCUS_SKIPPED = re.compile(r"^  ! Incus and the instances were not started: (.+?)(?:; try again when it is done\.)?\r?$", re.M)
 UNLOCK_NOT_RUN = "The unlock could not be run (or took longer than three minutes). Try `hs unlock` on the server."
 
 
 def parse_unlock(rc, out, passphrase):
     """(status, reason) from the exit code and plain output of `hs sys unlock stdin`. The reason never holds the passphrase."""
-    if rc == 0:
-        return "ok", "Unlocked. The services are starting."
     text = out.replace(passphrase, "***") if passphrase else out
+    if rc == 0:
+        skipped = UNLOCK_INCUS_SKIPPED.search(text)
+        if skipped:
+            return "ok", "Unlocked. Incus and the instances were not started: %s. Run `hs unlock` on the server when that job is done." % skipped.group(1)
+        return "ok", "Unlocked. The services are starting."
     low = text.lower()
     if rc == RC_NOT_RUN:
         return "failed", UNLOCK_NOT_RUN

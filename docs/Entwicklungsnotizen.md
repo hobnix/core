@@ -245,7 +245,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   LUKS disks are listed in /var/lib/hs/luks-uuids (other people's LUKS disks are never opened);
   /var/lib/hs/disk-key (optional, `hs unlock --setup-key`) makes the boot unlock itself.
   hs-unlock.service (DefaultDependencies off, before zfs-mount/bulk-mount/incus/samba) runs
-  `unlock.sh --boot`: nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
+  `unlock-boot.sh --boot` (`unlock.sh` until step W7 of #1339, below): nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
   message, and incus, zfs-mount, samba-*, bulk-mount and the bulk timers (ConditionPathExists
   "!/run/hs/storage-locked") stay down until `hs unlock` starts the units in
   /etc/hs/unlock-units. Fails open: without the marker everything starts as before. candidates() (lib/crypt.sh crypt_disk_class: own = this server's, ambiguous = same UUID on two closed devices: both never offered; foreign / copy of our vault: offered)
@@ -969,3 +969,17 @@ directly (the permission text in lib/pkg_protocol.py says it is not blocked), an
 manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
 in a dry run, which ct-change.sh turns into the plan, so `run ilock ... -- incus ...` would change that output and `ilock ... -- run ...` would
 lock during a plan.
+
+**Step W7** (2026-11-30, `hs unlock`; ADR 0038 JR25 and JR35; not run on a server). The tables and counts above are of their date and keep
+their line numbers. This corrects them for unlock: no unit of Incus is started by the loop over /etc/hs/unlock-units any more (the loop
+skips incus.service, incus.socket and incus-startup.service), and the former finding `systemctl start incus-startup.service` is gone. One
+call, `systemctl start incus.service incus-startup.service`, written out, runs under `ilock_all --wait 60 --try`, and the scanner reads it
+as locked. With both units active unlock takes no lock. The order of the two units in that one call rests on `After=incus.service` of
+incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
+not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
+nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
+`wait_dc` is skipped then. web-serve.py (`parse_unlock`) reads the warn line `Incus and the instances were not started: <who>` for the
+answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
+scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
+unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
+starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.

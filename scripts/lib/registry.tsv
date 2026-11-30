@@ -441,11 +441,11 @@ sys	sys system updates	system-updates.sh	-	how many new commits the checkout is 
 sys	sys system config	config.sh	list	the common settings of machine.toml	-
 sys	sys system report	report.sh	-	collect what a helper needs into one text file, prints where it is	-
 sys	sys vault list	vault.sh	list	the vault's items: name, kind, state (tab separated)	-	-
-sys	sys unlock boot	unlock.sh	--boot	unlock at boot (systemd)	-
+sys	sys unlock boot	unlock-boot.sh	--boot	unlock at boot (systemd)	-
 sys	sys unlock stdin	unlock.sh	--passphrase-stdin	unlock the encrypted storage, the passphrase is the first line on standard input, plain output (for tools such as homeserver-cli; set HS_CALLER)	Entsperrt den verschlüsselten Speicher, die Passphrase kommt als erste Zeile auf der Standardeingabe, schlichte Ausgabe (für Programme wie homeserver-cli; HS_CALLER setzen)	-
 sys	sys power started	power-notice.sh	started	send the "server started" push message (hs-boot-notice.service)	die Push-Nachricht "Server gestartet" senden	-
 sys	sys power stopping	power-notice.sh	stopping	send the "going down" push message (hs-shutdown-notice.service)	die Push-Nachricht "Server fährt herunter" senden	-
-sys	sys unlock alarm	unlock.sh	--alarm	send the "unlock needed" push message until it arrives, while the storage is locked (hs-unlock-alarm.service)	die Push-Nachricht "Entsperren nötig" senden, bis sie ankommt, solange der Speicher gesperrt ist (hs-unlock-alarm.service)	-
+sys	sys unlock alarm	unlock-boot.sh	--alarm	send the "unlock needed" push message until it arrives, while the storage is locked (hs-unlock-alarm.service)	die Push-Nachricht "Entsperren nötig" senden, bis sie ankommt, solange der Speicher gesperrt ist (hs-unlock-alarm.service)	-
 sys	sys motd status	motd.sh	--force	the three status lines (problems, last backup, system) as plain text, no root (for tools such as homeserver-cli)	die drei Statuszeilen (Probleme, letztes Backup, System) als schlichter Text, ohne root (für Programme wie homeserver-cli)	-
 sys	sys backup scheduled	backup.sh	now --scheduled	nightly backup (systemd)	-
 sys	sys registry	-	-	the command registry (kind, path, script)	-

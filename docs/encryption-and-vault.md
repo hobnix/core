@@ -97,6 +97,22 @@ from the vault if there is one, otherwise the typed passphrase); then it starts 
 pool mounts and timers). It also unlocks only disks that belong to this server: LUKS disks that are not listed in
 `/var/lib/hs/luks-uuids` are other people's and are never opened (`--all` opens and adopts unknown ones on purpose).
 
+### When another command is changing an app
+
+Starting Incus also starts the apps (instances), so `hs unlock` does it only while no other command is changing one of them. It waits up
+to 60 seconds. If a command, for example an update or an install, still holds one then:
+
+- The disks are open and the other waiting services start. The command ends as a successful unlock.
+- Incus stays off: no app starts, and the Incus commands (`hs ct`, `incus`) do not reach it.
+- The terminal, the web interface and the push message name the command, with its background job when it has one.
+- On a server joined to a domain (`adDomain` in machine.toml), `samba-winbindd` is not started either, also when the domain controller is
+  on another machine: winbind without a controller that answers makes every user lookup wait. Logins that need the domain do not work
+  until then.
+
+When that command is done, log in to the server and run `hs unlock` again. It asks for the passphrase again, starts Incus and the apps,
+waits for the domain controller and then starts winbind. The web interface cannot do this second run: it unlocks only a locked server.
+When Incus runs already, `hs unlock` says so and does not wait. Not tested on hardware yet.
+
 | Command | Does |
 | --- | --- |
 | `hs unlock` | asks for the passphrase and opens everything |

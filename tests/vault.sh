@@ -131,7 +131,7 @@ printf %s "$PW" | cryptsetup luksFormat --batch-mode --type luks2 --pbkdf pbkdf2
 mapper1=/dev/mapper/hs-$(cryptsetup luksUUID "$dev" | tr -d - | cut -c1-12)
 cryptsetup luksUUID "$dev" >> "$WORK/state/luks-uuids"   # the server knows this disk (unknown ones stay closed)
 vault close --yes >/dev/null 2>&1
-check_out "boot with a closed vault: the marker" "locked" bash -c "bash $SCRIPTS/unlock.sh --boot 2>&1; test -e $WORK/run/storage-locked && echo locked"
+check_out "boot with a closed vault: the marker" "locked" bash -c "bash $SCRIPTS/unlock-boot.sh --boot 2>&1; test -e $WORK/run/storage-locked && echo locked"
 check "the marker is there" test -e "$WORK/run/storage-locked"
 check "boot opened nothing" test ! -e "$mapper1" -a ! -e /dev/mapper/hs-vault
 check_out "status shows the vault row as LOCKED" "VAULT .*LOCKED" unlock --status

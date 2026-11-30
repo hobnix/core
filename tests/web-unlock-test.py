@@ -114,6 +114,26 @@ class Unlock(unittest.TestCase):
         self.assertNotIn(SECRET, buf.getvalue())
         self.assertIn("web unlock: adminuser", buf.getvalue())
 
+    def test_ok_without_incus_names_the_job(self):
+        why = "'web' is being changed by manage-ct.sh (job hs-job-ct-web-101010)"
+        self.answer = (0, "  ! Incus and the instances were not started: %s; try again when it is done.\n    Next: hs unlock\n" % why)
+        s, d = self.unlock()
+        self.assertEqual((s, d["status"]), (200, "ok"))
+        self.assertEqual(sorted(d), ["reason", "status"])
+        self.assertEqual(d["reason"], "Unlocked. Incus and the instances were not started: %s. "
+                                      "Run `hs unlock` on the server when that job is done." % why)
+
+    def test_skip_reason_never_holds_the_passphrase(self):
+        self.answer = (0, "  ! Incus and the instances were not started: all instances are being changed by %s; try again when it is done.\n" % SECRET)
+        s, d = self.unlock()
+        self.assertEqual(s, 200)
+        self.assertIn("not started", d["reason"])
+        self.assertNotIn(SECRET, json.dumps(d))
+
+    def test_the_skip_text_inside_other_output_is_not_taken(self):
+        self.answer = (0, "      ! Incus and the instances were not started: quoted by a unit\n")
+        self.assertEqual(self.unlock()[1]["reason"], "Unlocked. The services are starting.")
+
     def test_failure_never_echoes_passphrase(self):
         self.answer = (1, "x The passphrase opens nothing. %s\n" % SECRET)
         buf = io.StringIO()

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # storage_locked: true while encrypted storage waits for `hs unlock` (marker /run/hs/storage-locked,
-# written by unlock.sh --boot). Never exists on a server without encryption.
+# written by unlock-boot.sh --boot). Never exists on a server without encryption.
 # HS_LOCKED_MARKER points tests at another path.
 storage_locked() { [ -e "${HS_LOCKED_MARKER:-/run/hs/storage-locked}" ]; }
 

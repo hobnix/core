@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, and JR35 of 2026-11-30); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -314,6 +314,8 @@ Each rule names how it is checked. A test named here is written by the change th
       again once anything is in the list.
     - **Unlock and start-up:** unlock waits up to 60 seconds before it starts the instances. If a job still holds one, unlock finishes the disks,
       skips the automatic instance start and names the job; you start the instances afterwards.
+      *Made precise by the owner 2026-11-30 (JR35): unlock then starts nothing of Incus, and no winbind on a server joined to a domain; you run
+      `hs unlock` again.*
     - **App installs:** an install holds its instance's lock for the whole install, from its first change to the end, also while a terminal install
       waits for an answer. Other changes of that instance are refused and name the install job.
       *Added by the owner 2026-11-29 (JR26): while an install holds the lock, also while it waits for an answer, update, rebuild and system
@@ -419,6 +421,7 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
   blueprints and package bundles.
 - **K3:** the decision on how a blueprint locks, which corrects K2 for blueprints
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7263283427)).
+- **L:** the decisions of 2026-11-30 on `hs unlock`, given while that step was built; no comment on #1339 is linked here.
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -533,6 +536,20 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - Not built now: it belongs to the later step that gives app installs their lock.
     (Written for this amendment and not asked: the install holds no instance lock when its rebuild starts; with an instance that another job
     holds then, the rebuild step fails, and a retry of that step runs it.)
+35. **JR35. What unlock leaves off when an instance stays busy** (L). Starting the Incus daemon also starts the instances, so the skip of JR25
+    ("skips the automatic instance start") means that unlock starts nothing of Incus: not the daemon, not its socket and not the startup unit.
+    It opens the disks, starts the other waiting services, names the job in the terminal and in the answer to the web, and ends as a successful
+    unlock (exit 0). To start Incus and the instances, a person runs `hs unlock` again. This says what "you start the instances afterwards" in
+    JR25 means.
+    - **Samba on a server that is joined to a domain** (`adDomain` is set, so winbind is in the list of units that wait for the unlock): unlock
+      then starts no `samba-winbindd`, also when the domain controller runs somewhere else, and says so. The next `hs unlock` starts it after
+      Incus and after its wait for the controller. The reason: winbind without a controller that answers makes every user lookup wait, and with
+      Incus off unlock cannot ask whether the controller is one of its instances. The other Samba service starts as before. Until then, logins
+      that need the domain do not work, also with a controller elsewhere.
+    - Considered and not chosen for the skip: starting Incus after the wait (it would pass the lock) and waiting until the job ends.
+    (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
+    says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
+    done, the next unlock starts Incus under the lock, then winbind after the controller.)
 
 ## What changes in older records on acceptance
 

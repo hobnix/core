@@ -18,7 +18,7 @@ a="$*"; echo "curl ${a//$'\n'/ }" >> "$CALLS"   # one line per call, the body ha
 FAKE
 chmod +x "$BIN/curl"
 export PATH="$BIN:$PATH" CALLS COUNT
-U="bash $SCRIPTS/unlock.sh --alarm"
+U="bash $SCRIPTS/unlock-boot.sh --alarm"
 reset() { : > "$CALLS"; echo 0 > "$COUNT"; }
 
 echo "-- nothing locked: nothing is sent"

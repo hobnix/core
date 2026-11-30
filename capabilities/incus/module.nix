@@ -103,7 +103,8 @@ in
 
   systemd.services.incus.unitConfig = whenUnlocked;
   # The socket and the autostart service wait too: otherwise the socket keeps triggering the skipped incus.service, hits the trigger limit
-  # and both end up failed on every boot with a closed vault. hs unlock resets them and starts the service (scripts/unlock.sh).
+  # and both end up failed on every boot with a closed vault. hs unlock resets them and starts the service and incus-startup under the lock
+  # over all instances; while another command holds an instance it leaves them off until the next hs unlock (scripts/unlock.sh).
   systemd.sockets.incus.unitConfig = whenUnlocked;
   systemd.services.incus-startup.unitConfig = whenUnlocked;
 
