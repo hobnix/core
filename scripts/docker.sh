@@ -642,18 +642,21 @@ cmd_disable() {
   if [ "$dry" = 1 ]; then return 0; fi
   if [ "$yes" = 0 ]; then interactive || fail "$(t 'This needs a terminal or --yes.')"
   elif [ "$confirm_arg" != "$CT" ]; then fail "$(t 'This needs --confirm docker.')"; fi   # before the backup: a refusal costs nothing
-  if [ "$nobackup" = 0 ]; then
-    if [ "$yes" = 1 ] || confirm "$(t 'Back it up first (hs backup now)?')"; then
-      backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
-    fi
-  fi
-  if [ "$yes" = 0 ]; then
+  if [ "$yes" = 0 ]; then   # every question comes before the lock and the backup
+    if [ "$nobackup" = 0 ]; then confirm "$(t 'Back it up first (hs backup now)?')" || nobackup=1; fi
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was deleted.')"
   fi
   if [ "$job" = 1 ]; then
-    if as_job docker-disable "hs docker disable" disable --yes --confirm "$CT" --no-backup; then return 0; fi
+    ilock "$CT" -- true   # the job takes the lock itself and backs up under it; a busy docker is refused here, to the person
+    set -- disable --yes --confirm "$CT"
+    if [ "$nobackup" = 1 ]; then set -- "$@" --no-backup; fi
+    if as_job docker-disable "hs docker disable" "$@"; then return 0; fi
   fi
-  ilock_hold "$CT"   # after the backup, which changes no instance and can take hours
+  ilock_hold "$CT"   # before the backup and to the end: no change made meanwhile is deleted with the container
+  if [ "$nobackup" = 0 ]; then
+    # without HS_JOB_ID: the backup must not write its steps or "skipped" into the record of this job
+    HS_JOB_ID='' backup_cmd now || fail "$(t 'The backup failed. Nothing was deleted.')"
+  fi
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"
   drop_settings
@@ -1007,6 +1010,7 @@ cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--
     if [ "$job" = 0 ] && confirm "$(t 'Run in the background?')"; then job=1; fi
   fi
   if [ "$job" = 1 ] && as_job docker-move-apps "hs docker move-apps" move-apps --yes --confirm "$CT"; then return 0; fi
+  ilock_hold "$CT"   # before the snapshot and to the end
   step "$(t 'Snapshot docker')"
   # waited for, not a job; a new name each time (a name that is taken, a second run in the same second, fails)
   ct_cmd "$CT" --snapshot "pre-move-apps-$(date +%Y%m%d-%H%M%S)" >/dev/null || fail "$(t 'The snapshot of docker failed. Nothing was changed.')"

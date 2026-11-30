@@ -3,6 +3,9 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker-app-change tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
+unset HS_ILOCK_HELD HS_BULK_HELD
 BIN=$WORK/bin; mkdir -p "$BIN"
 export STATE=$WORK/ct-state OWNERF=$WORK/ct-owner SETTINGS=$WORK/settings CAPS=$WORK/caps SLOG=$WORK/systemd.log
 : > "$STATE"; : > "$OWNERF"; : > "$CAPS"; mkdir -p "$SETTINGS"
@@ -188,11 +191,19 @@ printf '#!/usr/bin/env bash
 exit 0
 ' > "$BIN/ct-change.sh"
 chmod +x "$BIN/docker.sh" "$BIN/ct-change.sh"
-printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
+export HELD=$WORK/held.log; : > "$HELD"
+cat > "$BIN/lockstate" <<'FAKE'
+#!/usr/bin/env bash
+f=$HS_ILOCK_DIR/instance/docker
+if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+FAKE
+chmod +x "$BIN/lockstate"
+printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n"$(dirname "$0")/lockstate" share-snap\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
 # manage-ct.sh --snapshot: as Incus, it refuses a name that is taken; $STATE.snapfail: it fails. ct-change.sh above only starts a job and exits 0.
 cat > "$BIN/manage-ct.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo "manage-ct $*" >> "$LOG"
+"$(dirname "$0")/lockstate" snapshot
 [ ! -e "$STATE.snapfail" ] || exit 1
 ! grep -qxF -- "$3" "$STATE.snaps" 2>/dev/null || exit 1
 echo "$3" >> "$STATE.snaps"
@@ -243,6 +254,33 @@ check_eq "a failed snapshot fails the delete" 1 "$rc"
 case "$out" in *"Nothing was deleted"*) pass "says nothing was deleted" ;; *) fail "reason: $out" ;; esac
 grep -qE 'down --remove-orphans|rm -rf|share-snap' "$LOG" && fail "failed snapshot, but it went on: $(cat "$LOG")" || pass "failed snapshot: nothing is changed"
 rm -f "$STATE.snapfail"
+
+echo "-- the delete holds docker from before the snapshot"
+cat > "$WORK/other-change.sh" <<'X'
+: > "$1"
+while [ ! -e "$2" ]; do sleep 0.1; done
+X
+hold_docker() {   # another command that holds docker until let_go
+  rm -f "$WORK/ready" "$WORK/go"
+  bash "$SCRIPTS/lib/ilock.sh" run docker -- bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+  timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the holder of docker did not start"
+}
+let_go() { : > "$WORK/go"; wait "$HOLDER" 2>/dev/null; }
+hold_docker
+: > "$LOG"; : > "$STATE.snaps"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a held docker fails the delete" 1 "$rc"
+case "$out" in *"'docker' is being changed by other-change.sh"*) pass "names the holder" ;; *) fail "holder: $out" ;; esac
+grep -qE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" && fail "held, but it changed something: $(cat "$LOG")" || pass "held: no snapshot, nothing changed"
+rc=0; $D plan web1 delete </dev/null >/dev/null 2>&1 || rc=$?
+check_eq "the plan needs no lock" 0 "$rc"
+let_go
+: > "$HELD"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "free: the delete runs" 0 "$rc"
+check_eq "both snapshots are taken under the lock" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
+: > "$STATE.snaps"   # the deletes below may fall in the same second
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true
 echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is taken first" && pass "plan says the share is snapshotted" || fail "plan note: $out"
 rc=0; out=$($D start web1 delete --delete-data </dev/null 2>&1) || rc=$?

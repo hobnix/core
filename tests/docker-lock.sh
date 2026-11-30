@@ -34,14 +34,14 @@ case "$1" in
     esac ;;
   list) case "$*" in *" s"*) echo RUNNING ;; *) echo '"10.0.0.5 (eth0)"' ;; esac ;;
   config)
-    if [ "$2" = get ]; then exit 0; fi
+    if [ "$2" = get ] || [ "$2" = show ]; then exit 0; fi
     if [ "$2" = device ] && [ "$3" = get ]; then
       case "$5" in gpu) [ -e "$GPUDEV" ] || exit 1 ;; remote-*) [ -e "$RDEV" ] || exit 1 ;; *) exit 1 ;; esac
       echo x; exit 0
     fi
     if [ "$2" = device ]; then changed "$4" "incus $*"; else changed "$3" "incus $*"; fi
     [ "$2" != set ] || echo "${4#user.hs.managed_by=}" > "$OWNERF" ;;
-  exec) case "$*" in *"getent group render"*) echo "render:x:993:" ;; esac ;;
+  exec) case "$*" in *"getent group render"*) echo "render:x:993:" ;; *"cat /root/hs-dc-backup"*) echo domain-backup ;; esac ;;
 esac
 exit 0
 FAKE
@@ -52,13 +52,20 @@ changed docker "manage-ct $*"
 case "$*" in *--create*) : > "$STATE" ;; *--delete*) rm -f "$STATE" "$OWNERF" ;; esac
 exit 0
 FAKE
-for n in backup mkshare snaps; do
+# the backup: it records HS_JOB_ID, and takes docker and another instance itself, as a stage of it could (nested under the hold of disable)
+cat > "$BIN/backup" <<'FAKE'
+#!/usr/bin/env bash
+changed docker "backup $*"
+echo "job=${HS_JOB_ID:-}" >> "$CHANGES.job"
+for i in docker web; do bash "$SCRIPTS/lib/ilock.sh" run "$i" -- true || exit 1; done
+FAKE
+for n in mkshare snaps; do
   printf '#!/usr/bin/env bash\nchanged docker "%s $*"\n' "$n" > "$BIN/$n"
 done
 # hs remote wants root; a person (no HS_CALLER) must be able to be one here
 printf '#!/usr/bin/env bash\n[ "$*" = -u ] && { echo 0; exit 0; }\nexec /usr/bin/id "$@"\n' > "$BIN/id"
 chmod +x "$BIN"/*
-export PATH="$BIN:$PATH" HS_INCUS=$BIN/incus HS_DOCKER_MANAGE_CT=$BIN/manage HS_DOCKER_BACKUP=$BIN/backup HS_DOCKER_CREATE_SHARE=$BIN/mkshare HS_DOCKER_SNAPS=$BIN/snaps
+export SCRIPTS PATH="$BIN:$PATH" HS_INCUS=$BIN/incus HS_DOCKER_MANAGE_CT=$BIN/manage HS_DOCKER_BACKUP=$BIN/backup HS_DOCKER_CREATE_SHARE=$BIN/mkshare HS_DOCKER_SNAPS=$BIN/snaps
 
 D="bash $SCRIPTS/docker.sh"
 R="bash $SCRIPTS/remote.sh"
@@ -123,6 +130,7 @@ unlocked() {
 excluded "enable" off docker "incus config set docker user.hs.managed_by=docker" $D enable --yes
 excluded "enable, Docker on already: the share apps" on docker "manage-ct docker --add-storage shares apps" $D enable --yes
 excluded "disable" on docker "manage-ct docker --delete --yes" $D disable --yes --confirm docker --no-backup
+excluded "disable with its backup: locked before it" on docker "backup now" $D disable --yes --confirm docker
 excluded "mount a share" on docker "manage-ct docker --add-storage shares media /media --as 1001:1001" $D mount media /media --as 1001:1001 --yes
 excluded "mount a remote share" on docker "incus config device add docker remote-nas" $D mount remote:nas /media --yes
 excluded "gpu on" on docker "incus config device add docker gpu" $D gpu on --yes
@@ -154,6 +162,48 @@ check_eq "caller holds another instance, docker free" 0 "$rc"
 on; hold docker
 rc=0; out=$($ILOCK run films -- $D mount media /media --as 1001:1001 --yes 2>&1 </dev/null) || rc=$?
 [ "$rc" -ne 0 ] && grep -q "may not wait" <<<"$out" && [ ! -s "$CHANGES" ] && pass "a late take of a busy docker is refused" || fail "late (rc $rc): $out"
+let_go
+
+echo "-- disable with the real hs backup now under the hold"
+on; mkdir -p "$WORK/mnt-backup/restic"; echo x > "$WORK/mnt-backup/restic/config"; echo pw > "$HS_STATE_DIR/restic-password"
+printf '#!/usr/bin/env bash\nchanged docker "restic $*"\n' > "$BIN/restic"; chmod +x "$BIN/restic"
+rc=0; out=$(env -u HS_DOCKER_BACKUP HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT="$WORK/mnt-backup" HS_BACKUP_CACHE="$WORK/cache" HS_RUN_DIR="$WORK/run" \
+  HS_STATE_DB="$WORK/ev.db" HS_EVENT_NOROOT=1 HS_BACKUP_NOTIFY=true $D disable --yes --confirm docker 2>&1 </dev/null) || rc=$?
+check_eq "the real backup is not refused" 0 "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | tail -20
+grep -q "^held restic .*backup " "$CHANGES" && grep -q "^held manage-ct docker --delete" "$CHANGES" && ! grep -q "^free " "$CHANGES" &&
+  pass "backup and delete ran under the lock" || fail "changes: $(cat "$CHANGES")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && flock -n -x "$HS_ILOCK_DIR/instance-all" true &&
+  pass "nothing keeps a lock afterwards" || fail "a lock stayed"
+
+echo "-- disable --job: the starting command only checks, the job takes the lock and backs up under it"
+export JOBARGS=$WORK/job-args
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "$JOBARGS"\n' > "$BIN/systemd-run"; chmod +x "$BIN/systemd-run"
+starter() { env -u HS_DOCKER_NO_JOB HS_JOBS_DIR="$WORK/jobs" $D disable --yes --confirm docker --job "$@" 2>&1 </dev/null; }
+job_args() { awk 'seen { print } /\/docker\.sh$/ { seen = 1 }' "$JOBARGS"; }
+on; rm -f "$JOBARGS"; hold docker
+rc=0; out=$(starter) || rc=$?
+[ "$rc" -ne 0 ] && grep -q "'docker' is being changed by other-change.sh" <<<"$out" && pass "refused while held" || fail "job, held (rc $rc): $out"
+check_eq "held: no backup, nothing changed" "" "$(cat "$CHANGES")"
+[ ! -e "$JOBARGS" ] && pass "held: no job is started" || fail "a job was started"
+let_go
+on; rm -f "$JOBARGS" "$CHANGES.job"
+rc=0; out=$(starter) || rc=$?
+check_eq "the starting command ends well" 0 "$rc"
+check_eq "it changes nothing and makes no backup" "" "$(cat "$CHANGES")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free when it has ended" || fail "the starter kept the lock"
+check_eq "the job backs up itself" "disable --yes --confirm docker" "$(job_args | paste -sd' ')"
+mapfile -t jargs < <(job_args)
+rc=0; out=$(HS_CALLER=job HS_JOB_ID=job-1 HS_JOBS_DIR="$WORK/jobs" $D "${jargs[@]}" 2>&1 </dev/null) || rc=$?
+check_eq "the job ends well" 0 "$rc"
+check_eq "backup, then delete, both under the lock" "held backup now,held manage-ct docker --delete --yes" "$(paste -sd, "$CHANGES")"
+check_eq "the backup does not report into the record of this job" "job=" "$(cat "$CHANGES.job")"
+on; rm -f "$JOBARGS"
+starter --no-backup >/dev/null
+check_eq "--no-backup is handed to the job" "disable --yes --confirm docker --no-backup" "$(job_args | paste -sd' ')"
+on; hold docker
+rc=0; out=$(HS_CALLER=job $D disable --yes --confirm docker 2>&1 </dev/null) || rc=$?
+[ "$rc" -ne 0 ] && [ ! -s "$CHANGES" ] && pass "a job that finds docker held ends before the backup" || fail "job (rc $rc): $(cat "$CHANGES") $out"
 let_go
 
 finish

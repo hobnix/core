@@ -22,6 +22,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/setting.sh"
 . "$here/lib/docker-apps.sh"
 . "$here/lib/docker-auth.sh"
+. "$here/lib/ilock.sh"
 
 CT=docker
 APP_RE='^[a-z0-9][a-z0-9_-]{0,40}$'
@@ -798,6 +799,7 @@ apply_delete() {
   managed=$(current_managed "$app") || fail "The app '$app' cannot be read."
   [ "$managed" = web ] || fail "Only web-managed apps can be deleted."
   dir=$(app_dir_for "$app") || fail "$(t 'The folder of the app %s cannot be found.' "$app")"
+  ilock_hold "$CT"   # before the snapshot and to the end
   step "$(t 'Snapshot docker before deleting %s' "$app")"
   # a new name each time; a name that is taken (a second run in the same second) fails, as does the snapshot itself
   label="pre-delete-$app-$(date +%Y%m%d-%H%M%S)"

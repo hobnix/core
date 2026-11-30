@@ -4,6 +4,9 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker move-apps tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
+unset HS_ILOCK_HELD HS_BULK_HELD
 BIN=$WORK/bin; mkdir -p "$BIN"
 T=$WORK/tree
 export OPT=$T/opt/apps SHR=$T/shares/apps
@@ -30,6 +33,7 @@ cat > "$BIN/docker" <<'FAKE'
 #!/usr/bin/env bash
 # docker compose down | up -d | ps -q | ps -aq, run in the folder of the app; the project is the folder name; no -p
 echo "docker $* in $PWD" >> "$DLOG"
+case "$2" in down|up) "$(dirname "$0")/lockstate" "docker $2" ;; esac
 proj=$(basename "$PWD"); m=$ST/$proj
 case "$2" in
   down) grep -qx "$proj" "$STUCK" 2>/dev/null && exit 0; rm -f "$m" ;;
@@ -66,8 +70,16 @@ FAKE
 cat > "$BIN/managect" <<'FAKE'
 #!/usr/bin/env bash
 echo "manage-ct $*" >> "$CLOG"
+"$(dirname "$0")/lockstate" snapshot
 [ ! -e "$SNAPFAIL" ]
 FAKE
+export HELD=$WORK/held.log; : > "$HELD"
+cat > "$BIN/lockstate" <<'FAKE'
+#!/usr/bin/env bash
+f=$HS_ILOCK_DIR/instance/docker
+if [ -e "$f" ] && ! flock -n -x "$f" true; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+FAKE
+chmod +x "$BIN/lockstate"
 chmod +x "$BIN"/*
 export SNAPFAIL=$WORK/snapfail
 export PATH="$BIN:$PATH" HS_CT_CHANGE=$BIN/ctchange HS_DOCKER_MANAGE_CT=$BIN/managect
@@ -136,10 +148,38 @@ check_eq "tree unchanged after a failed snapshot" "$before" "$(snap)"
 check_eq "no app was stopped" "" "$(cat "$DLOG")"
 rm -f "$SNAPFAIL"
 
+cat > "$WORK/other-change.sh" <<'X'
+: > "$1"
+while [ ! -e "$2" ]; do sleep 0.1; done
+X
+hold_docker() {   # another command that holds docker until let_go
+  rm -f "$WORK/ready" "$WORK/go"
+  bash "$SCRIPTS/lib/ilock.sh" run docker -- bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+  timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the holder of docker did not start"
+}
+let_go() { : > "$WORK/go"; wait "$HOLDER" 2>/dev/null; }
+
+echo "-- docker is held by another command: nothing is changed"
+mkapps
+before=$(snap); hold_docker
+rc=0; out=$($D --yes --confirm docker 2>&1) || rc=$?
+[ "$rc" -ne 0 ] && pass "refused while docker is held" || fail "not refused: $out"
+case "$out" in *"'docker' is being changed by other-change.sh"*) pass "names the holder" ;; *) fail "holder: $out" ;; esac
+check_eq "held: no snapshot" "" "$(cat "$CLOG")"
+check_eq "held: tree unchanged" "$before" "$(snap)"
+check_eq "held: no app was stopped" "" "$(grep -E 'compose (down|up)' "$DLOG")"
+rc=0; $D --dry-run >/dev/null 2>&1 || rc=$?
+check_eq "a dry run needs no lock" 0 "$rc"
+let_go
+
 echo "-- move"
 mkapps
+: > "$HELD"
 out=$($D --yes --confirm docker 2>&1); rc=$?
 check_eq "exit 1 (some apps stayed)" 1 "$rc"
+check_eq "the snapshot is taken under the lock" "held snapshot" "$(grep -m1 . "$HELD")"
+grep -q "^held docker down" "$HELD" && ! grep -q "^free " "$HELD" && pass "every app is stopped and started under the lock" || fail "lock: $(cat "$HELD")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
 grep -qE '^manage-ct docker --snapshot pre-move-apps-[0-9]{8}-[0-9]{6}$' "$CLOG" && pass "snapshot taken, the name holds date and time" || fail "no snapshot: $(cat "$CLOG")"
 grep -q 'docker compose down in .*/opt/apps/webby' "$DLOG" && pass "down runs in the folder of the app" || fail "no down: $(cat "$DLOG")"
 grep -q ' -p ' "$DLOG" && fail "docker was called with -p" || pass "no -p override"
