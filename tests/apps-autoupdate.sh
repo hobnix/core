@@ -4,6 +4,7 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 have python3 || { skip "needs python3"; finish; exit 0; }
+if ! have flock || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): an update takes the instance locks"; finish; exit $?; fi
 tab=$'\t'
 export HS_LANG=en HS_PLAIN=1 HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/state/settings HS_RECIPES_DIR=$WORK/recipes HS_INCUS=$WORK/incus
 export HS_PKG_CMD=$WORK/pkg HS_MANAGE_CT=$WORK/ct HS_RECIPE_CMD=$WORK/recipe HS_HEALTH_CMD=$WORK/health HS_NOTIFY_CMD=$WORK/notify HS_AUTOUPDATE_WAIT=0
@@ -305,4 +306,181 @@ echo 0.9.0 > "$WORK/run-pelican-wings"
 two_instances automatic automatic
 check_eq "two instances, major on one: nothing changes" "" "$(changes)"
 check_eq "two instances, major on one: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+echo 1.0.0 > "$WORK/run-pelican-wings"
+
+# ── the instance locks (ADR 0038): the app's instances are held from the first snapshot to the end of the way back ──
+LIB=$SCRIPTS/lib/ilock.sh
+FDLOG=$WORK/fds.log
+export LIB FDLOG HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin
+unset HS_ILOCK_HELD HS_CALLER HS_JOB_UNIT HS_JOB_ID HS_JOB_PID
+# every stand-in notes which lock files it has open and whether it was told about them: <call>|<files>|<env or empty>
+cat > "$WORK/probe.sh" <<'F'
+probe() {
+  local link f held=""
+  for f in "$HS_ILOCK_DIR/instance-all" "$HS_ILOCK_DIR"/instance/*; do
+    [[ $f != *.holder* ]] || continue
+    for link in /proc/$$/fd/*; do
+      if [ "$link" -ef "$f" ]; then held+="${f##*/} "; break; fi
+    done
+  done
+  printf '%s|%s|%s\n' "$1" "$held" "${HS_ILOCK_HELD+env}" >> "$FDLOG"
+}
+F
+# probed <name> <more lines>: the stand-in $WORK/<name>, which probes first and then does what it did before
+probed() {
+  mv "$WORK/$1" "$WORK/$1.plain"
+  printf '#!/usr/bin/env bash\n. "%s"\nprobe "%s $*"\n%s\nexec "%s" "$@"\n' "$WORK/probe.sh" "$1" "${2:-}" "$WORK/$1.plain" > "$WORK/$1"
+  chmod +x "$WORK/$1" "$WORK/$1.plain"
+}
+printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\n[ ! -e "%s" ]\n' "$CALLS" "$WORK/fail-recipe" > "$WORK/recipe"
+probed incus
+probed pkg-way-back
+probed health
+probed notify
+# the two that change instances ask the library, which believes only the kernel
+probed ct 'HS_INCUS=true bash "$LIB" ict snapshot create "$1" probe || exit 1'
+probed recipe 'for i in pelican-panel pelican-wings; do HS_INCUS=true bash "$LIB" ict restart "$i" || exit 1; done
+if [ -e "'"$WORK"'/block-recipe" ]; then : > "'"$WORK"'/in-recipe"; for _ in {1..300}; do [ -e "'"$WORK"'/block-recipe" ] || break; sleep 0.1; done; fi'
+all_three="instance-all pelican-panel pelican-wings "
+# seen_by <call regex>: the distinct "files|env" of those calls
+seen_by() { grep -E "^($1)" "$FDLOG" | cut -d'|' -f2- | sort -u; }
+
+: > "$FDLOG"
+two_instances automatic automatic recipe
+check_eq "locks: snapshot and restore hold both instances" "$all_three|env" "$(seen_by 'ct ')"
+check_eq "locks: so does the recipe" "$all_three|env" "$(seen_by 'recipe ')"
+for c in snapshot restore; do check "locks: the $c passed the library's check" grep -q "^ct pelican-wings --$c autoupdate-" "$CALLS"; done
+check_eq "locks: the failed run is the recipe's own failure" 1 "$(grep -c 'failed: pelican: its recipe failed' <<<"$OUT")"
+for who in 'pkg-way-back fetch' 'pkg-way-back market' 'pkg-way-back show' 'pkg-way-back update pelican --yes' 'pkg-way-back rollback' 'incus ' 'health' 'notify'; do
+  check_eq "no lock and no word of it for: $who" "|" "$(seen_by "$who")"
+done
+check "afterwards the instances are free" flock -n -x "$HS_ILOCK_DIR/instance-all" true
+
+# holder <script that takes>: another process that holds until `release` (30 s at most)
+HOLDER=""
+holder() {
+  rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
+  timeout 30 bash -c '. "$LIB"; '"$1"' || exit 1; : > "$1/holder.ready"; for _ in {1..280}; do [ -e "$1/holder.keep" ] || break; sleep 0.1; done' \
+    other-job.sh "$WORK" > "$WORK/holder.out" 2>&1 &
+  HOLDER=$!
+  for _ in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done
+  fail "the holder did not start: $(cat "$WORK/holder.out")"
+}
+release() { rm -f "$WORK/holder.keep"; wait "$HOLDER" 2>/dev/null || true; }
+untouched() {   # untouched <what>: nothing was changed and both stay automatic
+  check_eq "$1: nothing changes" "" "$(changes)"
+  check_eq "$1: both stay automatic" "automatic automatic" "$(policy pelican-panel) $(policy pelican-wings)"
+}
+
+# direction 1: another job holds, the auto-update keeps off
+holder 'ilock_hold pelican-wings'
+start=$SECONDS
+two_instances automatic automatic
+check "a person is refused at once" test $((SECONDS - start)) -lt 20
+untouched "one instance held, by a person"
+check_out "... and the line names the job in the way" "busy: pelican: 'pelican-wings' is being changed by other-job.sh" echo "$OUT"
+check_eq "... without a push: the person reads the line" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
+release
+holder 'ilock_all_hold'
+two_instances automatic automatic
+untouched "all instances held"
+check_out "all instances held: names the job" "busy: pelican: all instances are being changed by other-job.sh" echo "$OUT"
+release
+
+# a timer waits as long as the library says. This copy of the scripts says 2 seconds instead of half an hour.
+mkdir -p "$WORK/tree"; cp -r "$SCRIPTS" "$ROOT/config" "$WORK/tree/"
+sed -i 's/^ilock_timer_wait=.*/ilock_timer_wait=2/' "$WORK/tree/scripts/lib/ilock.sh"
+check "the short copy has the short wait" grep -qx 'ilock_timer_wait=2' "$WORK/tree/scripts/lib/ilock.sh"
+short="bash $WORK/tree/scripts/apps-autoupdate.sh"
+night() { OUT=$(HS_CALLER=timer HS_AUTOUPDATE_NOW=04:00 $short 2>&1); }
+two_instances notify notify
+printf 'app = "pelican-panel"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/pelican-panel.toml"
+printf 'app = "pelican-wings"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/pelican-wings.toml"
+holder 'ilock_hold pelican-panel'
+night
+untouched "a timer, the app stays busy"
+check_eq "a timer, the app stays busy: one message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+check_eq "... that names the app, the version and the job" 1 "$(said "pelican 1.1.0 was not updated: 'pelican-panel' is being changed by other-job.sh")"
+check_eq "... and says that automatic updates stay on" 1 "$(said 'automatic updates stay on')"
+night
+check_eq "the next run, still busy: no second message" 1 "$(wc -l < "$NOTES" | tr -d ' ')"
+: > "$HS_LOCK_ADMIN"; rm -f "$HS_STATE_DIR/apps-autoupdate.json"; : > "$NOTES"
+night
+untouched "a pool change is running"
+check_eq "a pool change is running: no message" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
+check_out "a pool change is running: one quiet line" 'skip: pelican: a pool change is running' echo "$OUT"
+rm -f "$HS_LOCK_ADMIN"
+release
+night
+check_eq "a later run, free again: updated" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+
+# what was true before a long wait is asked again under the lock
+# while_waiting <script>: a timer run (with the library's own wait) meets a held app; <script> runs, then the app is free
+while_waiting() {
+  local pid
+  : > "$CALLS"; : > "$NOTES"; rm -f "$HS_STATE_DIR/apps-autoupdate.json"
+  for i in pelican-panel pelican-wings; do printf 'app = "%s"\npolicy = "automatic"\n' "$i" > "$HS_STATE_DIR/apps/$i.toml"; done
+  holder 'ilock_hold pelican-wings'
+  HS_CALLER=timer HS_AUTOUPDATE_NOW=04:00 $A > "$WORK/waiting.out" 2>&1 &
+  pid=$!
+  for _ in {1..150}; do ! grep -q '^pkg update pelican$' "$CALLS" || break; sleep 0.1; done
+  sleep 1.5
+  check "it waits and has changed nothing" bash -c 'kill -0 "$0" && [ -z "$1" ]' "$pid" "$(changes)"
+  eval "$1"
+  release
+  wait "$pid"
+  OUT=$(cat "$WORK/waiting.out")
+}
+while_waiting ':'
+check_eq "after the wait: updated" "${both_snapshots}pkg update pelican --yes,recipe pelican," "$(changes)"
+check_eq "after the wait: one result line" 1 "$(grep -c 'updated: pelican 1.0.0 -> 1.1.0' <<<"$OUT")"
+while_waiting 'printf "app = \"pelican-wings\"\npolicy = \"pinned\"\n" > "$HS_STATE_DIR/apps/pelican-wings.toml"'
+check_eq "pinned while it waited: nothing changes" "" "$(changes)"
+check_out "pinned while it waited: says so" 'skip: pelican: .*no longer.*automatic' echo "$OUT"
+while_waiting 'echo false > "$HS_SETTINGS_DIR/appsAutoupdateEnabled"'
+check_eq "switched off while it waited: nothing changes" "" "$(changes)"
+echo true > "$HS_SETTINGS_DIR/appsAutoupdateEnabled"
+cp "$WORK/pkg-way-back.plain" "$WORK/pkg-way-back.update"
+while_waiting 'sed -i "s/\\\\tupdate\\\\t/\\\\tinstalled\\\\t/" "$WORK/pkg-way-back.plain"; echo 1.1.0 > "$WORK/run-pelican-panel"; echo 1.1.0 > "$WORK/run-pelican-wings"; sed -i "s/^app_version = .*/app_version = \"1.1.0\"/" "$HS_RECIPES_DIR/pelican/package.toml"'
+check_eq "updated by somebody while it waited: nothing changes" "" "$(changes)"
+check_out "updated by somebody while it waited: current" 'current: pelican' echo "$OUT"
+cp "$WORK/pkg-way-back.update" "$WORK/pkg-way-back.plain"
+sed -i 's/^app_version = .*/app_version = "1.0.0"/' "$HS_RECIPES_DIR/pelican/package.toml"
+echo 1.0.0 > "$WORK/run-pelican-panel"; echo 1.0.0 > "$WORK/run-pelican-wings"
+# the second instance appears while it waits: it is not held, so nothing is done now
+sed -i "s/printf 'pelican-panel.npelican-wings.n'/printf 'pelican-panel\\\\n'/" "$WORK/incus.plain"
+: > "$CALLS"; : > "$NOTES"
+printf 'app = "pelican-panel"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/pelican-panel.toml"
+printf 'app = "pelican-wings"\npolicy = "automatic"\n' > "$HS_STATE_DIR/apps/pelican-wings.toml"
+holder 'ilock_hold pelican-panel'
+HS_CALLER=timer HS_AUTOUPDATE_NOW=04:00 $A > "$WORK/waiting.out" 2>&1 &
+pid=$!
+for _ in {1..150}; do ! grep -q '^pkg update pelican$' "$CALLS" || break; sleep 0.1; done
+sleep 1.5
+sed -i "s/printf 'pelican-panel.n'/printf 'pelican-panel\\\\npelican-wings\\\\n'/" "$WORK/incus.plain"
+release
+wait "$pid"
+check_eq "an instance more after the wait: nothing changes" "" "$(changes)"
+check_out "an instance more after the wait: says so" 'skip: pelican: its instances changed' cat "$WORK/waiting.out"
+
+# direction 2: the auto-update holds, others keep off and are told who is in the way
+: > "$CALLS"; : > "$WORK/block-recipe"; rm -f "$WORK/in-recipe" "$HS_STATE_DIR/apps-autoupdate.json"
+HS_AUTOUPDATE_NOW=04:00 $A > "$WORK/holding.out" 2>&1 &
+pid=$!
+for _ in {1..150}; do [ ! -e "$WORK/in-recipe" ] || break; sleep 0.1; done
+check "the run is in its recipe" test -e "$WORK/in-recipe"
+for i in pelican-panel pelican-wings; do
+  check_out "a person's change of $i is refused and names it" "'$i' is being changed by apps-autoupdate.sh" bash "$LIB" run "$i" -- echo ran
+done
+check_out "so is what needs all instances (rebuild, update)" 'is being changed by apps-autoupdate.sh' bash -c '. "$LIB"; ilock_hold_for_switch'
+check "another instance stays free" bash "$LIB" run web -- true
+rm -f "$WORK/block-recipe"
+wait "$pid"
+check_out "and the run ends well" 'updated: pelican' cat "$WORK/holding.out"
+check "then both are free again" bash "$LIB" run pelican-panel pelican-wings -- true
+
+# without the lock the second half does not run, however it is called
+: > "$CALLS"
+OUT=$(bash "$SCRIPTS/apps-autoupdate.sh" --apply pelican pelican-panel pelican-wings 2>&1)
+check_eq "--apply without the lock: nothing changes" "" "$(changes)"
 finish

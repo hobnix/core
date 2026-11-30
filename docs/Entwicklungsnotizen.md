@@ -775,8 +775,18 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
   is never two installs). It runs only when EVERY existing instance is on automatic (owner decision; else none is touched; the weekly summary of offered
   updates is unchanged). Every instance is snapshotted before the first change (one snapshot fails: nothing is updated), the recipe runs once without
   `--name` (also when only one of the two exists), every health check must pass, and a failure restores all of them. Messages are keyed to the first
-  instance. No instance locks yet. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
+  instance. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
   server (without it, and without `--join`, its recipe means `dc1`), at the price that recipe.sh then records no applied version.
+- **Instance locks** (#1339, ADR 0038, 2026-11-30, not tested on hardware): the read-only checks hold nothing. Where the first change would come,
+  app_autoupdate.py starts `lib/ilock.sh hold <the app's existing instances> -- bash apps-autoupdate.sh --apply <app> <instances>` (by that file name,
+  because it is the holder's name in other commands' refusals). The second half asks everything again (switch, same instances, every policy
+  automatic, market, versions, diff) and does snapshot to way back. Only manage-ct.sh and recipe.sh get the descriptors (`sh(..., locked=True)`:
+  `pass_fds` and HS_ILOCK_HELD, which main() takes out of the environment): a child that outlives its call, as an ssh master of a package git
+  call could, would keep the lock. Waiting is the library's (timer 1800 s per app, quiet exit during a pool change, a person refused at once).
+  `instance.busy`: nothing changed, policy kept, for the timer one push per app and version (key `busy:<version>`). A refusal and the child's own
+  failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
+  the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
+  recipe's direct `nixos-rebuild switch` takes no lock; and a switch restarts this oneshot unit when it is running and its unit changed.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.

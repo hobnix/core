@@ -2,6 +2,7 @@
 """Automatic app updates (docs/PLAN-app-lifecycle.md step 13, D12; EXPERIMENTAL, hidden, off, not tested on hardware).
 
   app_autoupdate.py [--dry-run] [--any-time]
+  app_autoupdate.py --apply <app> <instance>...    internal: the second half of one app, started under lib/ilock.sh hold
 
 Runs from a timer (scripts/apps-autoupdate.sh). Does nothing unless the setting appsAutoupdateEnabled is true AND the local time is inside the
 quiet window (setting appsAutoupdateWindow, default 03:00-05:00; --any-time skips only this check, for tests). Then, for every installed app whose
@@ -17,6 +18,11 @@ every one of them, and one instance that step 2 holds back holds back the app:
   5. on a failure: restore the snapshots, put the previous package copy back (`pkg rollback`), set the policy to notify, send ONE message. It says
      "put back" only if each of these commands succeeded and the health check (as in 4, then run again) is not unhealthy; else it names what failed
      or that the app does not answer, with the instance and the snapshot. Without a snapshot nothing was changed, and it says that.
+Instance locks (ADR 0038, scripts/lib/ilock.sh): steps 1 and 2 hold nothing. For steps 3 to 5 this starts itself again as --apply under
+`ilock.sh hold <every existing instance of the app>`, and there asks again whether the switch is on, the instances are the held ones, every one
+is automatic and steps 1 and 2 still want the update: the wait for a busy app can be long. The library decides about waiting: a timer waits (and
+ends quietly during a pool change), a person is refused at once. A busy app: nothing is changed, the policy stays, and for a timer one message per
+app and version names the job. Only manage-ct.sh and recipe.sh get the lock descriptors; no other child gets them or HS_ILOCK_HELD.
 A message is sent once per app and reason and version (/var/lib/hs/apps-autoupdate.json), so the next night is quiet.
 Exit 0 always (a timer unit must not fail because an app did; the push message says so).
 Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR, HS_PKG_CMD, HS_MANAGE_CT, HS_RECIPE_CMD, HS_HEALTH_CMD, HS_NOTIFY_CMD, HS_REPOS_FILE, HS_AUTOUPDATE_NOW (HH:MM),
@@ -70,10 +76,20 @@ def cmd_of(env, default):
     return shlex.split(os.environ[env]) if os.environ.get(env) else default
 
 
-def sh(cmd, timeout=1800):
-    """(returncode, stdout, stderr); a command that cannot start is 127."""
+# HS_ILOCK_HELD, taken out of the environment by main(): a child learns of the locks only with locked=True
+ILOCK_HELD = ""
+
+
+def lock_fds():
+    """The descriptors that HS_ILOCK_HELD names (`all:<fd>:s`, `<instance>:<fd>`). Whether they hold the lock is for lib/ilock.sh to say."""
+    return [int(e.split(":")[1]) for e in ILOCK_HELD.split()]
+
+
+def sh(cmd, timeout=1800, locked=False):
+    """(returncode, stdout, stderr); a command that cannot start is 127. locked: for a command that changes instances, it inherits the locks."""
     try:
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False)
+        more = {"env": dict(os.environ, HS_ILOCK_HELD=ILOCK_HELD), "pass_fds": lock_fds()} if locked else {}
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False, **more)
     except (OSError, subprocess.SubprocessError) as e:
         return 127, "", str(e)
     return r.returncode, r.stdout, r.stderr
@@ -190,8 +206,30 @@ def health_of(inst, wait):
         time.sleep(min(5, max(0.2, end - time.time())))
 
 
-def update_one(rows, market, seen, dry, several):
-    """One app. rows: all of its rows, one per existing instance. several: its recipe sets up more than one (pelican), whether all exist or not."""
+def update_held(name, insts, target, seen):
+    """Starts the second half (--apply) while the app's instances are held; its result line, or what the lock said instead."""
+    again = os.path.join(HERE, "apps-autoupdate.sh")     # by this name: it is what somebody else's refusal calls the holder
+    rc, out, err = sh(["bash", os.path.join(HERE, "lib", "ilock.sh"), "hold"] + insts + ["--", "bash", again, "--apply", name] + insts,
+                      None)     # no limit around it: the wait is the library's, and every step inside has its own
+    said = kv(out)
+    if "result" in said:
+        return said["result"]
+    if said.get("code") == "instance.busy":
+        key = "busy:%s" % target
+        # a push for the timer only: a person reads the line
+        if os.environ.get("HS_CALLER") == "timer" and seen.new(insts[0], key):
+            notify("App update not done", "%s %s was not updated: %s Nothing was changed and automatic updates stay on; a later run tries again."
+                   % (name, target, said.get("reason", "")), "problem")
+            seen.mark(insts[0], key)
+        return "busy: %s: %s" % (name, said.get("reason", ""))
+    if rc == 0:     # the library's quiet end of a timer
+        return "skip: %s: a pool change is running" % name
+    return "error: %s: %s" % (name, said.get("reason") or " ".join((err or out).split()) or "status %d" % rc)
+
+
+def update_one(rows, market, seen, dry, several, held=False):
+    """One app. rows: all of its rows, one per existing instance. several: its recipe sets up more than one (pelican), whether all exist or not.
+    held: their locks are held (--apply); without them it ends in update_held, before the first change."""
     name = rows[0]["name"]
     insts = [r["instance"] for r in rows]
     inst = insts[0]      # the key of the messages
@@ -243,6 +281,8 @@ def update_one(rows, market, seen, dry, several):
             return "manual: %s: %s" % (name, reason)
     if dry:
         return "would update: %s %s -> %s" % (name, old, target)
+    if not held:
+        return update_held(name, sorted(insts), target, seen)
 
     label = "autoupdate-" + datetime.date.today().strftime("%Y%m%d")
     steps = []
@@ -256,7 +296,7 @@ def update_one(rows, market, seen, dry, several):
         broken = []
         if "snapshot" in steps:
             for i in insts:
-                if sh(ct + [i, "--restore", label], 900)[0] != 0:
+                if sh(ct + [i, "--restore", label], 900, locked=True)[0] != 0:
                     broken.append("instance snapshot" if len(insts) == 1 else "instance snapshot of %s" % i)
         if "package" in steps and sh(pkg + ["rollback", name], 120)[0] != 0:
             broken.append("package copy")
@@ -282,7 +322,7 @@ def update_one(rows, market, seen, dry, several):
         return "failed: %s: %s" % (name, what)
 
     for i in insts:      # all of them before the first change
-        if sh(ct + [i, "--snapshot", label], 900)[0] != 0:
+        if sh(ct + [i, "--snapshot", label], 900, locked=True)[0] != 0:
             return fail_update("no snapshot could be made")
     steps.append("snapshot")
     if row and row[5] == "update":
@@ -293,7 +333,7 @@ def update_one(rows, market, seen, dry, several):
     # --name only for the one instance of a recipe, named unlike it: a recipe with several does not take one instance's name
     own_name = ["--name", inst] if not several and inst != name else []
     recipe = cmd_of("HS_RECIPE_CMD", ["bash", os.path.join(HERE, "recipe.sh")]) + [name] + own_name
-    rc, _, _ = sh(recipe, 3600)
+    rc, _, _ = sh(recipe, 3600, locked=True)
     if rc != 0:
         return fail_update("its recipe failed")
     if not healthy():
@@ -302,7 +342,57 @@ def update_one(rows, market, seen, dry, several):
     return "updated: %s %s -> %s" % (name, old, target)
 
 
+def installed_apps():
+    """recipe -> its rows. recipes-list.sh has one line per recipe with the DEFAULT instance names, so a group is never two installs."""
+    apps = {}
+    for r in av.rows():
+        apps.setdefault(r["name"], []).append(r)
+    return apps
+
+
+def all_automatic(rows):
+    return all(stored_policy(r["instance"]) == "automatic" for r in rows)
+
+
+def read_market():
+    rc, out, _ = sh(pkg_cmd() + ["market"], 120)
+    market = {}
+    for ln in out.splitlines() if rc == 0 else []:
+        p = ln.split("\t")
+        if len(p) >= 6 and (p[0] not in market or p[4] != "-"):
+            market[p[0]] = p      # of several rows of a name, the one that carries the installed copy (its own repository, #933)
+    return market
+
+
+def one_app(rows, market, dry, held=False):
+    try:
+        several = {r[0] for r in av.recipes_rows() if "," in r[2]}
+        # Seen is read anew for each app: the second half of an app writes the file too
+        return update_one(rows, market, Seen(), dry, rows[0]["name"] in several, held)
+    except Exception as e:  # noqa: BLE001 - one app never stops the others
+        return "error: %s: %s" % (rows[0]["name"], e)
+
+
+def apply(name, insts):
+    """The second half of one app, under the locks of insts. All of it is asked again: the wait for them can be long."""
+    if not set(insts) <= {e.split(":")[0] for e in ILOCK_HELD.split()}:
+        return "error: %s: its instances are not locked, so nothing is changed" % name
+    if setting("appsAutoupdateEnabled") != "true":
+        return "skip: %s: automatic updates were turned off while it waited" % name
+    rows = installed_apps().get(name, [])
+    if sorted(r["instance"] for r in rows) != sorted(insts):
+        return "skip: %s: its instances changed while it waited; a later run tries again" % name
+    if not all_automatic(rows):
+        return "skip: %s: it is no longer set to automatic" % name
+    return one_app(rows, read_market(), False, held=True)
+
+
 def main(argv):
+    global ILOCK_HELD
+    ILOCK_HELD = os.environ.pop("HS_ILOCK_HELD", "")
+    if argv[:1] == ["--apply"] and len(argv) > 2:
+        print("result\t%s" % " ".join(apply(argv[1], argv[2:]).split()))     # one line, read by update_held
+        return 0
     dry = "--dry-run" in argv
     if setting("appsAutoupdateEnabled") != "true":
         return 0
@@ -316,27 +406,14 @@ def main(argv):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return 0
-    apps = {}      # recipe -> its rows. recipes-list.sh has one line per recipe with the DEFAULT instance names, so a group is never two installs
-    for r in av.rows():
-        apps.setdefault(r["name"], []).append(r)
-    todo = [rs for rs in apps.values() if all(stored_policy(r["instance"]) == "automatic" for r in rs)]
+    todo = [rs for rs in installed_apps().values() if all_automatic(rs)]
     if not todo:
         return 0
     if not dry:
         sh(pkg_cmd() + ["fetch"], 600)
-    rc, out, _ = sh(pkg_cmd() + ["market"], 120)
-    market = {}
-    for ln in out.splitlines() if rc == 0 else []:
-        p = ln.split("\t")
-        if len(p) >= 6 and (p[0] not in market or p[4] != "-"):
-            market[p[0]] = p      # of several rows of a name, the one that carries the installed copy (its own repository, #933)
-    several = {r[0] for r in av.recipes_rows() if "," in r[2]}
-    seen = Seen()
+    market = read_market()
     for rs in todo:
-        try:
-            print(update_one(rs, market, seen, dry, rs[0]["name"] in several))
-        except Exception as e:  # noqa: BLE001 - one app never stops the others
-            print("error: %s: %s" % (rs[0]["name"], e))
+        print(one_app(rs, market, dry), flush=True)
     return 0
 
 
