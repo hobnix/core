@@ -42,7 +42,8 @@ Steps, in order:
 2. **Pause the apps that write (optional).** Apps that write to an affected share can be frozen until the rebuild is done. This is only suggested, never
    done on its own. You see the plan and are asked first; **Resume** (or `hs storage incident resume`) lets them continue. If another command is changing
    one of these apps (an install, an update of the server), the pause waits 10 seconds for it, leaves that app out and names the job; pause it again
-   when the job is done. A pause that paused nothing, because every app was being changed or could not be paused, fails. Resume is refused while one of the paused apps is being changed, and then lets none of them run.
+   when the job is done. A pause that paused nothing, because every app was being changed or could not be paused, fails. If the list of paused apps cannot be written (for example on a full disk), the apps are paused all the same, and the command fails and names the
+   `incus resume <name>` that lets each one run again. Resume is refused while one of the paused apps is being changed, and then lets none of them run.
 
    ```bash
    hs storage incident pause

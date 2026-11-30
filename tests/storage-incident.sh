@@ -72,7 +72,12 @@ printf 'fastone\tshares\t/fast/shares/x\toff\t1\t-\ton\tfast\t-\n'
 X
 cat > "$WORK/m/incus.sh" <<'X'
 #!/usr/bin/env bash
-case "$1" in list) if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) echo "incus $*" >> "$(dirname "$0")/../calls"; [ "$1" != pause ] || ! grep -qx "$2" "$(dirname "$0")/../failpause" 2>/dev/null ;; esac
+case "$1" in list) if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) d=$(dirname "$0")/..; echo "incus $*" >> "$d/calls"
+  if [ "$1" = pause ]; then
+    ! grep -qx "$2" "$d/paused" 2>/dev/null || echo "$2" >> "$d/noted"   # written down before the pause
+    [ ! -e "$d/breaklist" ] || mkdir -p "$d/paused.new"                  # from here on the list cannot be rewritten
+  fi
+  ! grep -qx "$2" "$d/fail$1" 2>/dev/null ;; esac
 X
 cat > "$WORK/m/ctp.sh" <<'X'
 #!/usr/bin/env bash
@@ -257,9 +262,9 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   : > "$WORK/calls"; exec 8>>"$WORK/paused.lock"; flock -x 8
   bash "$S" pause --yes immich >/dev/null 2>&1 8>&- & bg=$!
   sleep 4
-  check_eq "pause, list locked: frozen, not yet written down" "incus pause immich|other" "$(grep '^incus' "$WORK/calls")|$(paste -sd' ' "$WORK/paused")"
+  check_eq "pause, list locked: it waits, nothing is frozen before it is written down" "|other" "$(grep '^incus' "$WORK/calls")|$(paste -sd' ' "$WORK/paused")"
   exec 8>&-; wait "$bg"
-  check_eq "pause: written down once the list is free" "other immich" "$(paste -sd' ' "$WORK/paused")"
+  check_eq "pause: written down and frozen once the list is free" "incus pause immich|other immich" "$(grep '^incus' "$WORK/calls")|$(paste -sd' ' "$WORK/paused")"
   check "the lock of the list is left free" flock -n -x "$WORK/paused.lock" true
   rm -f "$WORK/paused"
 
@@ -291,6 +296,56 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   check_eq "web, one held and one fails: the reason names both" "1" "$(grep '^reason' <<<"$out" | grep 'hs-job-ct-web-101010' | grep -c 'Could not pause jelly\.')"
   release_instance
   rm -f "$WORK/failpause" "$WORK/twowriters" "$WORK/paused"
+
+  echo "-- the name is written down before the pause; a failed pause takes back only what this run wrote"
+  rm -f "$WORK/noted"; bash "$S" pause --yes >/dev/null 2>&1
+  check_eq "listed before incus pauses it" "immich" "$(cat "$WORK/noted" 2>/dev/null)"
+  echo immich > "$WORK/failpause"; printf 'immich\n' > "$WORK/paused"
+  bash "$S" pause --yes immich >/dev/null 2>&1
+  check_eq "a failed pause keeps a name that was listed before" "immich" "$(cat "$WORK/paused" 2>/dev/null)"
+  echo other > "$WORK/paused"; : > "$WORK/breaklist"
+  rc=0; o=$(bash "$S" pause --yes immich 2>&1) || rc=$?
+  check_eq "the name cannot be taken back: the old list is kept whole" "other immich" "$(paste -sd' ' "$WORK/paused")"
+  check_out "and it is said" "immich is still on the list of paused apps" echo "$o"
+  rmdir "$WORK/paused.new"; rm -f "$WORK/breaklist" "$WORK/failpause" "$WORK/paused"
+
+  echo "-- the list cannot be written: the apps are paused anyway, and the command says which are not listed"
+  : > "$WORK/twowriters"
+  for broken in paused.lock paused.new; do   # a folder where the lock file or the new list belongs: not even root can write it
+    rm -rf "$WORK/paused" "$WORK/paused.lock" "$WORK/unlisted"; echo other > "$WORK/paused"; mkdir "$WORK/$broken"; : > "$WORK/calls"
+    rc=0; o=$(HS_INCIDENT_UNLISTED=$WORK/unlisted bash "$S" pause --yes 2>&1) || rc=$?
+    check_eq "$broken: the command fails" "1" "$rc"
+    check_eq "$broken: both are paused all the same" "incus pause immich incus pause jelly" "$(grep '^incus' "$WORK/calls" | paste -sd' ')"
+    check_out "$broken: says how to resume the first by hand" "immich is paused but not on the list.*incus resume immich" echo "$o"
+    check_out "$broken: and the second" "jelly is paused but not on the list.*incus resume jelly" echo "$o"
+    check_eq "$broken: no line says that one was not paused" "0" "$(grep -Eic 'not paused|nothing was paused|could not pause' <<<"$o")"
+    check_eq "$broken: the old list is kept" "other" "$(cat "$WORK/paused")"
+    check_eq "$broken: the caller is told the names" "immich jelly" "$(paste -sd' ' "$WORK/unlisted" 2>/dev/null)"
+    rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?
+    check_eq "$broken, web: refused with its own code" "1 status	refused code	incident.list-unwritten" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+    check_eq "$broken, web: the refusal is the whole answer" "status reason code" "$(cut -f1 <<<"$out" | paste -sd' ')"
+    check_eq "$broken, web: the reason names both ways to resume" "1" "$(grep '^reason' <<<"$out" | grep 'incus resume immich' | grep -c 'incus resume jelly')"
+    check "$broken: no instance lock is left held" instances_free
+    rmdir "$WORK/$broken"
+  done
+  rm -f "$WORK/twowriters" "$WORK/paused" "$WORK/paused.lock"
+
+  echo "-- resume: a listed app that is not paused (a run stopped between the note and the pause) does not stay"
+  echo immich > "$WORK/paused"; echo immich > "$WORK/failresume"
+  rc=0; o=$(bash "$S" resume 2>&1) || rc=$?
+  check_eq "it ends well and the list is gone" "0 gone" "$rc $([ -e "$WORK/paused" ] && echo there || echo gone)"
+  check_out "it says that incus did not resume it" "Could not resume immich\." echo "$o"
+  rm -f "$WORK/failresume"
+
+  echo "-- resume: the list cannot be written"
+  echo immich > "$WORK/paused"; rm -f "$WORK/paused.lock"; mkdir "$WORK/paused.lock"; : > "$WORK/calls"
+  rc=0; o=$(bash "$S" resume 2>&1) || rc=$?
+  check_eq "it thaws, keeps the list and fails" "1|incus resume immich|immich" "$rc|$(grep '^incus' "$WORK/calls")|$(cat "$WORK/paused")"
+  check_out "it says that the list still names them" "still on the list of paused apps.*immich" echo "$o"
+  check_eq "it does not claim success" "0" "$(grep -c 'The paused apps run again\.$' <<<"$o")"
+  rc=0; out=$(bash "$S" start resume 2>/dev/null) || rc=$?
+  check_eq "web: the last status is the refusal with the code" "1 status	refused code	incident.list-unwritten" "$rc $(grep '^status' <<<"$out" | tail -n1) $(grep '^code' <<<"$out")"
+  rmdir "$WORK/paused.lock"; rm -f "$WORK/paused"
 else
   skip "no real flock (Linux only): the pause and resume cases"
 fi

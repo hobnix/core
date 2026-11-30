@@ -174,10 +174,13 @@ case "$1" in
     [ -z "${3:-}" ] || ! grep -qx "$3" "$d/gone" 2>/dev/null || exit 1
     [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
     froze=0; busy=0
+    lost=0
     for n in ${3:-$(cat "$d/writers" 2>/dev/null || echo immich)}; do
-      if grep -qx "$n" "$d/held" 2>/dev/null; then busy=1; [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\tmanage-ct.sh (job hs-job-ct-%s)\n' "$n" "$n" >> "$HS_INCIDENT_SKIPPED"
+      if grep -qx "$n" "$d/unlisted" 2>/dev/null; then lost=1; froze=1; echo "$n" >> "$HS_INCIDENT_UNLISTED"   # paused, not listed
+      elif grep -qx "$n" "$d/held" 2>/dev/null; then busy=1; [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\tmanage-ct.sh (job hs-job-ct-%s)\n' "$n" "$n" >> "$HS_INCIDENT_SKIPPED"
       else froze=1; echo "$n" >> "$HS_INCIDENT_PAUSED"; fi
     done
+    [ "$lost" = 0 ] || exit 1
     [ "$froze" = 1 ] || [ "$busy" = 0 ] || exit 1 ;;
   resume) echo resume >> "$d/calls"; rm -f "$HS_INCIDENT_PAUSED" ;;
   --alert-line) ;;
@@ -275,7 +278,25 @@ bash "$WORK/l/inc.sh" resume; rm -f "$HS_STATE_DIR/mitigation-frozen"
 echo immich > "$WORK/l/held"; echo immich > "$WORK/l/writers"; $HC >/dev/null 2>&1 || true
 HS_AUTO_MITIGATE_FREEZE=false $HC >/dev/null 2>&1 || true
 check_eq "the freeze switched off: gone" "" "$(blocked)"
-rm -f "$WORK/l/writers" "$WORK/l/held"
+
+echo "-- level 2, an app that is paused but could not be listed is reported until it runs again"
+printf '#!/usr/bin/env bash\ncat "$(dirname "$0")/states"\n' > "$WORK/l/incus.sh"; chmod +x "$WORK/l/incus.sh"; export HS_INCUS=$WORK/l/incus.sh
+lost() { $HC --list 2>/dev/null | awk -F'\t' '$1 == "mitigation:unlisted" { print $2 }'; }
+bash "$WORK/l/inc.sh" resume; rm -f "$HS_STATE_DIR/mitigation-frozen" "$HS_STATE_DIR/mitigation-blocked"
+: > "$WORK/l/held"; echo immich > "$WORK/l/writers"; echo immich > "$WORK/l/unlisted"; echo immich,FROZEN > "$WORK/l/states"
+export HS_AUTO_MITIGATE_FREEZE=true
+$HC >/dev/null 2>&1 || true
+check_out "it names the app and how to resume it by hand" "paused.*not on the list.*immich.*incus resume immich" lost
+: > "$WORK/l/writers"   # a paused app is no running writer: nothing reports it again
+out=$($HC 2>&1 || true)
+check_match "still there at the next run, with no new message" "Nothing to send: unchanged" "$out"
+check_eq "and still named" "1" "$(lost | grep -c 'incus resume immich')"
+HS_AUTO_MITIGATE_FREEZE=false $HC >/dev/null 2>&1 || true
+check_eq "also with the freeze switched off since" "1" "$(lost | grep -c 'incus resume immich')"
+echo immich,RUNNING > "$WORK/l/states"; $HC >/dev/null 2>&1 || true
+check_eq "it runs again: gone" "" "$(lost)"
+unset HS_INCUS
+rm -f "$WORK/l/writers" "$WORK/l/held" "$WORK/l/unlisted"
 unset HS_AUTO_MITIGATE_FREEZE
 rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
 

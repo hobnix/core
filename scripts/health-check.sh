@@ -436,8 +436,12 @@ bak_on=${HS_AUTO_MITIGATE_BACKUP-$(setting_get autoMitigateBackup 2>/dev/null ||
 mit_dir=${HS_STATE_DIR:-/var/lib/hs}
 frozen_mark=$mit_dir/mitigation-frozen; backup_mark=$mit_dir/mitigation-backup
 blocked_mark=$mit_dir/mitigation-blocked   # what a held lock kept out at the last run: pools=..., then one name<TAB>holder a line
+# what was frozen but could not be listed. Under /run: a full disk, the likely reason, cannot stop it, and a reboot ends every freeze.
+unlisted_mark=${HS_RUN_DIR:-/run/hs}/incident-unlisted
 if ! $dry && ! $keys_only; then
   blocked=""
+  mkdir -p "$(dirname "$unlisted_mark")" 2>/dev/null || true
+  export HS_INCIDENT_UNLISTED=$unlisted_mark
   if [ "$frz_on" = true ]; then
     for p in $(capacity_imminent 2>/dev/null || true); do full_pools["$p"]=1; done
     if [ ${#full_pools[@]} -gt 0 ]; then
@@ -477,6 +481,14 @@ if ! $dry && ! $keys_only; then
     printf 'pools=%s\n%s\n' "${!full_pools[*]}" "$blocked" > "$blocked_mark" 2>/dev/null || true
   else rm -f "$blocked_mark" 2>/dev/null || true
   fi
+  unset HS_INCIDENT_UNLISTED
+  # one that Incus no longer shows as frozen is done with; when Incus does not answer, all of them stay
+  if [ -s "$unlisted_mark" ] && states=$("${HS_INCUS:-incus}" list -f csv -c ns </dev/null 2>/dev/null); then
+    still=$(sort -u "$unlisted_mark" | while read -r n; do ! grep -qx -- "$n,FROZEN" <<<"$states" || echo "$n"; done)
+    if [ -n "$still" ]; then printf '%s\n' "$still" > "$unlisted_mark" 2>/dev/null || true
+    else rm -f "$unlisted_mark" 2>/dev/null || true
+    fi
+  fi
   [ -s "$incident_paused" ] || rm -f "$frozen_mark" 2>/dev/null || true     # resumed (by hand or by hs storage incident resume)
   if [ "$bak_on" = true ]; then
     bak_key=""
@@ -505,6 +517,14 @@ if [ -r "$blocked_mark" ] && ! { [ -r "$frozen_mark" ] && [ ! -s "$incident_paus
     grep -qxF -- "$n" "$incident_paused" 2>/dev/null || held_by+="${held_by:+, }$n ($by)"
   done < <(sed 1d "$blocked_mark")
   [ -z "$held_by" ] || problem "mitigation:blocked" "pool $(sed -n '1s/^pools=//p' "$blocked_mark") is almost full, but some apps that write to it are not frozen, because another command holds them: $held_by. The next health check tries again."
+fi
+if [ -s "$unlisted_mark" ]; then
+  names=""; by_hand=""
+  while read -r n; do
+    ! grep -qxF -- "$n" "$incident_paused" 2>/dev/null || continue
+    names+="${names:+, }$n"; by_hand+="${by_hand:+; }incus resume $n"
+  done < <(sort -u "$unlisted_mark")
+  [ -z "$names" ] || problem "mitigation:unlisted" "apps are paused for a storage incident but are not on the list of paused apps, which could not be written, so hs storage incident resume does not know them: $names. Free space, then let each run by hand: $by_hand"
 fi
 if [ -r "$backup_mark" ]; then
   problem "mitigation:backup" "$(head -n1 "$backup_mark"): a disk is failing and the newest backup is older than 24 hours, so a backup was started (hs backup now). Nothing was copied from disk to disk; to move the data to a new disk use: hs disk <disk> move"

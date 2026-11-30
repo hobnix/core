@@ -22,14 +22,15 @@
 #   pause             freeze the instances that WRITE to an affected share (incus pause), after a plan and a yes; the default is to only suggest it.
 #                     Each one under its instance lock (ADR 0038 JR25): it waits 10 s for a held one, leaves it out and names the job.
 #                     A pause that paused nothing is a failure (for the web interface instance.busy when only locks kept them out, else
-#                     incident.pause-failed)
+#                     incident.pause-failed). When the paused list cannot be written, the apps are paused all the same and the command fails,
+#                     naming each one that is not on it (incident.list-unwritten)
 #   resume            thaw what `pause` froze; refused as a whole while one of them is held
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
 # Test knobs: HS_MANAGE_POOL, HS_ZPOOL, HS_DISK_HEALTH, HS_MONITOR, HS_SHARE_OVERVIEW, HS_INCUS, HS_CT_POOLS, HS_JOBS, HS_DISK_DETACH, HS_DISK_REPLACE, HS_BULK_TYPE_FILE,
 #   HS_LOCK_ADMIN, HS_INCIDENT_PAUSED, HS_FREE_WAIT (seconds to wait for the new disk, default 600), HS_NOROOT.
 # HS_INCIDENT_SKIPPED=<file>: `pause` writes the instances it left out because of a lock there, as name<TAB>holder (health-check.sh names
-#   them in a problem and tries them again).
+#   them in a problem and tries them again). HS_INCIDENT_UNLISTED=<file>: `pause` adds the names it paused but could not list.
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -438,32 +439,55 @@ pause_list() {   # the instances to freeze: the named ones (must be affected app
 }
 # The paused list is changed under a lock of its own: a pause and a resume hold the locks of different instances, so without it a
 # rewrite could lose a name added meanwhile. Held for one change of the file, in which only short file commands run.
-with_list() {   # <command>...
+with_list() {   # <command>...: fails when the list cannot be locked or the command fails
   local fd rc
   mkdir -p "$(dirname "$paused_file")" 2>/dev/null
-  { exec {fd}>>"$paused_file.lock" && flock -x "$fd"; } || fail "$(t 'The list of paused apps cannot be locked.')"
-  "$@"; rc=$?
+  { exec {fd}>>"$paused_file.lock"; } 2>/dev/null || return 1
+  flock -x "$fd" && "$@"; rc=$?
   exec {fd}>&-
   return "$rc"
 }
-list_add() { printf '%s\n' "$1" >> "$paused_file"; }
+# the list is replaced as a whole or stays as it was: written in place, a full disk would cut it off
+list_write() {   # <names, one per line>
+  if [ -z "$1" ]; then rm -f "$paused_file" 2>/dev/null; return; fi
+  { printf '%s\n' "$1" > "$paused_file.new" && mv -f "$paused_file.new" "$paused_file"; } 2>/dev/null && return 0
+  rm -f "$paused_file.new" 2>/dev/null
+  return 1
+}
+list_add() {   # <instance>: sets added (of the caller) when this call wrote the name
+  local old=""
+  [ ! -e "$paused_file" ] || old=$(cat "$paused_file" 2>/dev/null) || return 1
+  ! grep -qxF -- "$1" <<<"$old" || return 0
+  list_write "${old:+$old$'\n'}$1" && added=true
+}
 list_drop() {   # <instance>...
-  local rest
-  rest=$(grep -vxF -f <(printf '%s\n' "$@") "$paused_file" || true)
-  if [ -n "$rest" ]; then printf '%s\n' "$rest" > "$paused_file"; else rm -f "$paused_file"; fi
+  local rest rc=0
+  [ -e "$paused_file" ] || return 0
+  rest=$(grep -vxF -f <(printf '%s\n' "$@") "$paused_file" 2>/dev/null) || rc=$?
+  [ "$rc" -le 1 ] && list_write "$rest"   # 1 = no other name is left
 }
-freeze() {   # <instance>, under its lock: written down before the lock is free, so a resume cannot miss it
-  ict pause "$1" >/dev/null 2>&1 || return 1
-  with_list list_add "$1"
-  return 0   # it is paused, whatever became of the note
+# Under the instance's lock, so a resume cannot come between. The name is written down first: a run that stops in between leaves a
+# name too many, which a resume clears, never a paused app that no resume knows. Without a list it is paused all the same (the
+# storage stays protected) and named in unlisted. Sets still_listed when a pause failed and its name could not be taken back.
+freeze() {   # <instance>
+  local added=false noted=true
+  with_list list_add "$1" || grep -qxF -- "$1" "$paused_file" 2>/dev/null || noted=false
+  if ! ict pause "$1" >/dev/null 2>&1; then
+    ! $added || with_list list_drop "$1" || still_listed=true
+    return 1
+  fi
+  $noted || unlisted+=("$1")
 }
-# Sets froze (the names paused now), left_out (one sentence for each a lock kept out) and not_paused (those and the ones incus refused).
+unlisted_text() { t '%s is paused but not on the list of paused apps, so resume does not know it. Let it run by hand: incus resume %s' "$1" "$1"; }
+# Sets froze (the names paused now), unlisted (those of them that are not on the list), left_out (one sentence for each a lock kept
+# out) and not_paused (those and the ones incus refused).
 do_pause() {
-  local n rc text
-  froze=(); left_out=(); not_paused=()
+  local n rc text still_listed
+  froze=(); unlisted=(); left_out=(); not_paused=()
   [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
   for n in "$@"; do
     # ADR 0038 JR25: 10 s for a held lock, then on to the next one; never past a lock
+    still_listed=false
     rc=0; ilock --try --wait 10 "$n" -- freeze "$n" || rc=$?
     if [ "$rc" -eq "${ilock_busy_status:?}" ] && [ -n "$ilock_why" ]; then   # of lib/ilock.sh; ilock_why is empty unless a lock was busy
       [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\t%s\n' "$n" "${ilock_by:?}" >> "$HS_INCIDENT_SKIPPED"
@@ -471,8 +495,14 @@ do_pause() {
       left_out+=("$text")
     elif [ "$rc" -ne 0 ]; then
       text=$(t 'Could not pause %s.' "$n")
+      ! $still_listed || text+=" $(t '%s is still on the list of paused apps, which could not be written; hs storage incident resume clears it.' "$n")"
     else
       text=""; froze+=("$n")
+      if [[ " ${unlisted[*]} " == *" $n "* ]]; then
+        # the caller's record (health-check.sh keeps it where a full disk is no obstacle)
+        [ -z "${HS_INCIDENT_UNLISTED:-}" ] || printf '%s\n' "$n" >> "$HS_INCIDENT_UNLISTED" 2>/dev/null || true
+        [ "$mode" = web ] || warn "$(unlisted_text "$n")"
+      fi
     fi
     if [ -n "$text" ]; then
       not_paused+=("$text")
@@ -488,7 +518,16 @@ do_resume() {   # <instance>...: the caller holds their locks
     ict resume "$n" >/dev/null 2>&1 || warn "$(t 'Could not resume %s.' "$n")"
     event_emit storage.incident-resume "$n" "resumed $n after a storage incident" --level info >/dev/null 2>&1 || true
   done
-  with_list list_drop "$@"   # only these leave it: a pause that ran meanwhile may have added another one
+  with_list list_drop "$@"   # only these leave it: a pause that ran meanwhile may have added another one. Fails when it cannot
+}
+undropped_text() { t 'The apps run again, but they are still on the list of paused apps, which could not be written: %s. Run resume again once it can be.' "$*"; }
+unlisted_reason() {   # the whole story of a pause that could not list every app, for the one refusal line of the web interface
+  local n text="" listed=()
+  for n in "${froze[@]}"; do
+    if [[ " ${unlisted[*]} " == *" $n "* ]]; then text+="$(unlisted_text "$n"). "; else listed+=("$n"); fi
+  done
+  [ "${#listed[@]}" -eq 0 ] || text+="$(t 'Paused: %s' "${listed[*]}"). "
+  printf '%s' "$text${not_paused[*]}"
 }
 # a person's resume is refused at once while one of them is held, with nothing thawed (ADR 0038 JR11, JR14): all the locks first
 hold_paused() {   # sets held
@@ -518,10 +557,12 @@ case "$mode" in
       [ "${#left_out[@]}" -lt "${#not_paused[@]}" ] || fail "$(t 'Nothing was paused: another command is changing every app to pause. Try again when it is done.')"
       fail "$(t 'Nothing was paused.')"
     fi
+    [ "${#unlisted[@]}" -eq 0 ] || fail "$(t 'Paused, but the list of paused apps could not be written. Not on it: %s' "${unlisted[*]}")"
     ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
   resume)
     [ -s "$paused_file" ] || { note "$(t 'Nothing was paused by hs storage incident.')"; exit 0; }
-    hold_paused; do_resume "${held[@]}"; ok "$(t 'The paused apps run again.')"; exit 0 ;;
+    hold_paused; do_resume "${held[@]}" || fail "$(undropped_text "${held[@]}")"
+    ok "$(t 'The paused apps run again.')"; exit 0 ;;
   web)
     action=${1:-}; shift || true
     case "$action" in pause|resume) ;; *) wrefuse "unknown action (pause or resume)" ;; esac
@@ -531,7 +572,10 @@ case "$mode" in
       [ -s "$paused_file" ] || wrefuse "nothing was paused by the storage incident workflow"
       [ "$verb" = plan ] || hold_paused   # a refusal is the whole answer
       printf 'status\tok\nheading\tlet the paused apps run again\nstep\t%s\nlong\tno\n' "$(paste -sd, "$paused_file")"
-      [ "$verb" = plan ] || { do_resume "${held[@]}"; printf 'status\tdone\n'; }
+      if [ "$verb" != plan ]; then
+        do_resume "${held[@]}" || refuse_code incident.list-unwritten "$(undropped_text "${held[@]}")"
+        printf 'status\tdone\n'
+      fi
       exit 0
     fi
     grep -q '^ok	' <<<"$REC" && wrefuse "there is no storage incident"
@@ -547,6 +591,7 @@ case "$mode" in
         [ "${#left_out[@]}" -lt "${#not_paused[@]}" ] || refuse_code instance.busy "${not_paused[*]}"
         refuse_code incident.pause-failed "${not_paused[*]}"   # not only locks: trying again later may not help
       fi
+      [ "${#unlisted[@]}" -eq 0 ] || refuse_code incident.list-unwritten "$(unlisted_reason)"
       printf 'status\tdone\n'
       [ "${#not_paused[@]}" -eq 0 ] || printf 'note\t%s\n' "${not_paused[@]}"
     fi
