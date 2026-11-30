@@ -6,6 +6,7 @@
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test
 . "$SCRIPTS/lib/ui.sh"
 . "$SCRIPTS/lib/update-channel.sh"
+flock_standin
 G="git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false"
 export HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/settings HS_ETC_DIR=$WORK/etc
 mkdir -p "$HS_STATE_DIR" "$HS_SETTINGS_DIR"

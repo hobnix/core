@@ -1,0 +1,10 @@
+date  = "2026-11-29"
+type  = "change"
+title = "Update, rebuild and rollback refuse while an instance is being changed"
+body  = """hs update, hs rebuild and hs system rollback (also from the web interface) now lock all instances for the whole run. While another command holds an instance lock, they stop at once, name it and change nothing. An app or package install or gateway setup that ends in a rebuild, and an update, rebuild or rollback from the web interface, are refused the same way before they start.
+
+A package bundle holds the lock from before its first change to its end. A blueprint holds it through its settings, parts, rebuild and Docker step, then frees it before it installs the apps; it is refused while an instance is held, also with nothing to rebuild.
+
+While one holds it, a command that takes an instance lock is refused or, for a scheduled job, waits.
+
+Not every command that changes an instance takes this lock yet. Not tested on hardware yet."""

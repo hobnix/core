@@ -13,6 +13,8 @@ CFG="bash $SCRIPTS/config.sh"
 # lines that differ from the example (diff lines starting with < or >)
 difflines() { diff "$M" "$EX" | grep -c '^[<>]' || true; }
 
+flock_standin   # hs update takes the instance lock
+
 echo "-- the example itself"
 check "the example parses" python3 -c "import tomllib,sys; tomllib.load(open(sys.argv[1],'rb'))" "$EX"
 check_eq "every option paragraph has a key the tool finds" "67" "$(grep -cE '^(# )?[A-Za-z][A-Za-z0-9]* = ' "$EX")"

@@ -151,6 +151,7 @@ printf '#!/usr/bin/env bash\necho "enable $3" >> "%s"\nprintf "status\\tdone\\n"
 printf '#!/usr/bin/env bash\necho rebuild >> "%s"\n' "$LOG" > "$WORK/rebuild.sh"
 export HS_INCUS=$WORK/incus HS_PARTS=$WORK/parts.sh HS_RECIPE=$WORK/recipe.sh HS_ORCHESTRATE=$WORK/orch.sh HS_APPS_LIST=$WORK/alist.sh HS_JOB_LIB=$WORK/jl/job.sh
 export HS_PART_CHANGE=$WORK/part-change.sh HS_REBUILD=$WORK/rebuild.sh HS_CHECK_WAIT=0
+flock_standin   # an install that rebuilds asks for the instance lock first
 C="bash $SCRIPTS/apps-change.sh"
 run() { rc=0; out=$($C "$@" 2>&1 </dev/null) || rc=$?; }
 has() { grep -q -- "$1" <<<"$out"; }
@@ -247,6 +248,31 @@ if [ "$rc" != 0 ] && grep -q "does not answer" <<<"$out"; then pass "an unhealth
 rc=0; out=$(bash "$SCRIPTS/apps-change.sh" run install demo --repo test --tag v1.0.0 --from check 2>&1 </dev/null) || rc=$?
 check_eq "--from check: ok" 0 "$rc"
 if ! grep -q orchestrate "$LOG" && grep -q "Step run: done before" <<<"$out"; then pass "--from check does not run the recipe again"; else fail "from: $out $(cat "$LOG")"; fi
+
+echo "-- an instance is held: an install that rebuilds is refused before the first change"
+if real_flock; then
+  rm -rf "$HS_STATE_DIR/packages/current/needy" "$HS_STATE_DIR/packages/current/docker"
+  hold_instance
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_busy "start: refused, the holder is named"
+  check_eq "start: no job" "" "$(cat "$LOG")"
+  HS_JOB_ID=$(newjob); python3 "$SCRIPTS/job-record.py" run "$HS_JOB_ID"
+  : > "$LOG"; run run install needy --repo test --tag v1.0.0
+  check_busy "the job: refused, the holder is named"
+  check_eq "the job: no recipe, no part, no rebuild" "" "$(cat "$LOG")"
+  check "the job: nothing was fetched" bash -c '[ ! -e "$1/needy" ] && [ ! -e "$1/docker" ]' _ "$HS_STATE_DIR/packages/current"
+  run plan install needy; check_eq "plan: checks no lock" 0 "$rc"
+  run run install needy --repo test --tag v1.0.0 --from check
+  check "a retry past the rebuild is not asked" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
+  APPS_FROM=check run run install needy --repo test --tag v1.0.0
+  check "nor is one whose first step comes from APPS_FROM" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
+  : > "$LOG"; run start install demo --tag v1.0.0 --confirm demo
+  check_eq "an install without a rebuild is not asked" 0 "$rc"
+  release_instance
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_eq "free: the job starts" 0 "$rc"
+  check "and the check keeps no lock" instances_free
+else skip "no real flock (Linux only): the lock check of an install"; fi
 
 echo "-- needs in the job (D5: stop at the first failure, same code as the bundle)"
 rm -rf "$HS_STATE_DIR/packages/current/needy"

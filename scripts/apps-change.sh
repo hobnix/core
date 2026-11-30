@@ -208,13 +208,29 @@ if [ -n "$secret_key" ] && [ "$verb" = start ]; then
   [[ "$secret" != *[[:cntrl:]]* ]] || refuse_code apps.secret-invalid "the secret has a control character"
 fi
 
+# the job rebuilds when it still runs the step rebuild, or the step needs with Tailscale to switch on (--from skips the steps before it)
+job_rebuilds() {
+  local s skipping=false
+  [ -z "$from" ] || skipping=true
+  for s in "${jsteps[@]}"; do
+    if $skipping; then [ "$s" = "$from" ] || continue; skipping=false; fi
+    case "$s" in
+      rebuild) return 0 ;;
+      needs) ! $need_tailscale || return 0 ;;
+    esac
+  done
+  return 1
+}
+
 # ── the job body ──
 if [ "$verb" = run ]; then
   . "$here/lib/ui.sh"
   . "$here/lib/job.sh"
   . "$here/lib/install-steps.sh"
+  from=${APPS_FROM:-$from}   # before the check: it counts only the steps from here on
+  # refused before the first change, and before on_exit is set: nothing failed half way, so nothing is left to retry or clean up
+  if job_rebuilds; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
   total=${#jsteps[@]}
-  from=${APPS_FROM:-$from}
   . "$here/lib/created.sh"
   # a failed run leaves its step and reason on the record (the Retry and Remove buttons read them; docs/PLAN-app-lifecycle.md Q3)
   cur_step=read; last_reason=""
@@ -355,6 +371,7 @@ fi
 # ── plan and start: the checks are done, now the answer ──
 if [ "$verb" = start ]; then
   if [ -n "$red" ]; then [ "$confirm" = "$red" ] || refuse_code confirm.missing "type the name ($red) to confirm"; fi
+  if job_rebuilds; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   env_lines=""
   for i in "${!ak[@]}"; do

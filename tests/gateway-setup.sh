@@ -106,6 +106,7 @@ run plan setup --set reverseProxy=traefik-public; check_eq "a settings key needs
 fresh
 
 echo "-- start"
+flock_standin   # start asks for the instance lock before it writes
 export HS_GATEWAY_NO_JOB=1 HS_GATEWAY_REBUILD=$WORK/rebuild-ok
 printf '#!/usr/bin/env bash\necho rebuilt >> "%s/rebuild.log"\n' "$WORK" > "$WORK/rebuild-ok"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/rebuild-bad"
@@ -166,6 +167,21 @@ coded() {   # coded <what> <code> <output>: the refusal carries the code and the
 }
 fresh; run plan setup --set nosuchkey=1; coded "a key that is no gateway setting" gateway.key-unknown "$out"
 run plan setup --set; coded "--set without a value" gateway.set-invalid "$out"
+echo "-- start: an instance is held: refused before anything is written"
+if real_flock; then
+  fresh; rm -f "$WORK/rebuild.log"; hold_instance
+  before=$(cat "$HS_MACHINE_FILE")
+  run start setup --set gatewayUnknownHostLocal=drop --set proxyDomains=example.org
+  check_busy "start: refused, the holder is named"
+  check_eq "machine.toml is as it was" "$before" "$(cat "$HS_MACHINE_FILE")"
+  check "no setting, no copy, no rebuild" bash -c '[ ! -e "$1/proxyDomains" ] && [ ! -e "$2/gateway-setup.before" ] && [ ! -e "$3/rebuild.log" ]' _ "$HS_SETTINGS_DIR" "$HS_STATE_DIR" "$WORK"
+  run plan setup --set gatewayUnknownHostLocal=drop; check_eq "plan: checks no lock" 0 "$rc"
+  release_instance
+  run start setup --set gatewayUnknownHostLocal=drop
+  check_eq "free: applied" "0 rebuilt" "$rc $(cat "$WORK/rebuild.log")"
+  check "and keeps no lock" instances_free
+else skip "no real flock (Linux only): the lock check of the gateway setup"; fi
+
 echo "-- no reboot"
 check_eq "no reboot in the script" 0 "$(grep -cE '^[^#]*(reboot|shutdown)' "$G")"
 
