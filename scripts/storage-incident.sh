@@ -19,12 +19,14 @@
 #       step     <n> <done|now|todo|optional> <title>
 #       next     <command|-> <text>                                 the next safe step
 #   --alert-line      one sentence for the push message of the health check (nothing when there is no incident)
-#   pause             freeze the instances that WRITE to an affected share (incus pause), after a plan and a yes; the default is to only suggest it
-#   resume            thaw what `pause` froze
+#   pause             freeze the instances that WRITE to an affected share (incus pause), after a plan and a yes; the default is to only suggest it.
+#                     Each one under its instance lock (ADR 0038 JR25): it waits 10 s for a held one, leaves it out and names the job
+#   resume            thaw what `pause` froze; refused as a whole while one of them is held
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
 # Test knobs: HS_MANAGE_POOL, HS_ZPOOL, HS_DISK_HEALTH, HS_MONITOR, HS_SHARE_OVERVIEW, HS_INCUS, HS_CT_POOLS, HS_JOBS, HS_DISK_DETACH, HS_DISK_REPLACE, HS_BULK_TYPE_FILE,
 #   HS_LOCK_ADMIN, HS_INCIDENT_PAUSED, HS_FREE_WAIT (seconds to wait for the new disk, default 600), HS_NOROOT.
+# HS_INCIDENT_SKIPPED=<file>: `pause` writes the instances it left out because of a lock there (health-check.sh tries them again).
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -417,6 +419,7 @@ esac
 
 # ───────────────────────────── actions ─────────────────────────────
 . "$here/lib/event.sh" 2>/dev/null || event_emit() { :; }
+. "$here/lib/ilock.sh"
 
 writers() {   # running instances that write to an affected share (or the ones named)
   awk -F'\t' '$1 == "app" && $6 == "yes" && $4 == "RUNNING" { print $3 }' <<<"$REC"
@@ -430,23 +433,44 @@ pause_list() {   # the instances to freeze: the named ones (must be affected app
     done
   else writers; fi
 }
-do_pause() {
-  local n
+freeze() {   # <instance>, under its lock: written down before the lock is free, so a resume cannot miss it
+  ict pause "$1" >/dev/null 2>&1 || return 1
+  mkdir -p "$(dirname "$paused_file")" 2>/dev/null; printf '%s\n' "$1" >> "$paused_file"
+}
+do_pause() {   # sets froze (every name but those a lock kept out)
+  local n rc text
+  froze=()
+  [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
   for n in "$@"; do
-    "$incus" pause "$n" >/dev/null 2>&1 || { warn "$(t 'Could not pause %s.' "$n")"; continue; }
-    mkdir -p "$(dirname "$paused_file")" 2>/dev/null; printf '%s\n' "$n" >> "$paused_file"
+    # ADR 0038 JR25: 10 s for a held lock, then on to the next one; never past a lock
+    rc=0; ilock --try --wait 10 "$n" -- freeze "$n" || rc=$?
+    if [ "$rc" -eq "${ilock_busy_status:?}" ] && [ -n "$ilock_why" ]; then   # of lib/ilock.sh; ilock_why is empty unless a lock was busy
+      [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\n' "$n" >> "$HS_INCIDENT_SKIPPED"
+      text=$(t '%s was not paused: %s' "$n" "$ilock_why")
+      if [ "$mode" = web ]; then printf 'note\t%s\n' "$text"; else warn "$text"; fi
+      continue
+    fi
+    froze+=("$n")
+    [ "$rc" -eq 0 ] || { warn "$(t 'Could not pause %s.' "$n")"; continue; }
     event_emit storage.incident-pause "$n" "paused $n because of a storage incident" --level info >/dev/null 2>&1 || true
   done
 }
-do_resume() {
-  local n
-  [ -s "$paused_file" ] || return 0
-  while IFS= read -r n; do
-    [ -n "$n" ] || continue
-    "$incus" resume "$n" >/dev/null 2>&1 || warn "$(t 'Could not resume %s.' "$n")"
+do_resume() {   # <instance>...: the caller holds their locks
+  local n rest
+  for n in "$@"; do
+    ict resume "$n" >/dev/null 2>&1 || warn "$(t 'Could not resume %s.' "$n")"
     event_emit storage.incident-resume "$n" "resumed $n after a storage incident" --level info >/dev/null 2>&1 || true
-  done < "$paused_file"
-  rm -f "$paused_file"
+  done
+  # only these leave the list: a pause that ran meanwhile may have added another one
+  rest=$(grep -vxF -f <(printf '%s\n' "$@") "$paused_file" || true)
+  if [ -n "$rest" ]; then printf '%s\n' "$rest" > "$paused_file"; else rm -f "$paused_file"; fi
+}
+# a person's resume is refused at once while one of them is held, with nothing thawed (ADR 0038 JR11, JR14): all the locks first
+hold_paused() {   # sets held
+  mapfile -t held < <(grep . "$paused_file")
+  refuse_terminal() { [ "$mode" = web ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
+  ilock_hold "${held[@]}"
+  unset -f refuse_terminal
 }
 
 wrefuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
@@ -464,10 +488,10 @@ case "$mode" in
     for n in "${list[@]}"; do note "$(t 'Freeze %s (incus pause). It keeps its memory and carries on after: hs storage incident resume' "$n")"; done
     note "$(t 'Nothing is deleted or changed on any disk.')"
     $yes || confirm "$(t 'Pause these apps now?')" || { note "$(t 'Nothing was paused.')"; exit 0; }
-    do_pause "${list[@]}"; ok "$(t 'Paused: %s' "${list[*]}")"; exit 0 ;;
+    do_pause "${list[@]}"; [ "${#froze[@]}" -eq 0 ] || ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
   resume)
     [ -s "$paused_file" ] || { note "$(t 'Nothing was paused by hs storage incident.')"; exit 0; }
-    do_resume; ok "$(t 'The paused apps run again.')"; exit 0 ;;
+    hold_paused; do_resume "${held[@]}"; ok "$(t 'The paused apps run again.')"; exit 0 ;;
   web)
     action=${1:-}; shift || true
     case "$action" in pause|resume) ;; *) wrefuse "unknown action (pause or resume)" ;; esac
@@ -475,8 +499,9 @@ case "$mode" in
     collect
     if [ "$action" = resume ]; then
       [ -s "$paused_file" ] || wrefuse "nothing was paused by the storage incident workflow"
+      [ "$verb" = plan ] || hold_paused   # a refusal is the whole answer
       printf 'status\tok\nheading\tlet the paused apps run again\nstep\t%s\nlong\tno\n' "$(paste -sd, "$paused_file")"
-      [ "$verb" = plan ] || { do_resume; printf 'status\tdone\n'; }
+      [ "$verb" = plan ] || { do_resume "${held[@]}"; printf 'status\tdone\n'; }
       exit 0
     fi
     grep -q '^ok	' <<<"$REC" && wrefuse "there is no storage incident"

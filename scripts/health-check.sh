@@ -438,12 +438,31 @@ frozen_mark=$mit_dir/mitigation-frozen; backup_mark=$mit_dir/mitigation-backup
 if ! $dry && ! $keys_only; then
   if [ "$frz_on" = true ]; then
     for p in $(capacity_imminent 2>/dev/null || true); do full_pools["$p"]=1; done
-    if [ ${#full_pools[@]} -gt 0 ] && [ ! -s "$incident_paused" ]; then
-      HS_INCIDENT_FULL="${!full_pools[*]}" bash "${HS_STORAGE_INCIDENT:-$here/storage-incident.sh}" pause --yes >/dev/null 2>&1 || true
-      if [ -s "$incident_paused" ]; then
-        mkdir -p "$mit_dir" 2>/dev/null || true
-        printf 'pools=%s
-' "${!full_pools[*]}" > "$frozen_mark" 2>/dev/null || true
+    if [ ${#full_pools[@]} -gt 0 ]; then
+      incident_sh=${HS_STORAGE_INCIDENT:-$here/storage-incident.sh}
+      if [ ! -s "$incident_paused" ]; then
+        skip_file=$(mktemp "${TMPDIR:-/tmp}/hs-freeze.XXXXXX" 2>/dev/null || true)
+        HS_INCIDENT_SKIPPED=$skip_file HS_INCIDENT_FULL="${!full_pools[*]}" bash "$incident_sh" pause --yes >/dev/null 2>&1 || true
+        if [ -s "$incident_paused" ]; then
+          mkdir -p "$mit_dir" 2>/dev/null || true
+          { printf 'pools=%s\n' "${!full_pools[*]}"
+            [ ! -s "$skip_file" ] || printf 'skipped=%s\n' "$(paste -sd' ' "$skip_file")"
+          } > "$frozen_mark" 2>/dev/null || true
+        fi
+        [ -z "$skip_file" ] || rm -f "$skip_file"
+      elif [ -r "$frozen_mark" ]; then
+        # ADR 0038 JR25: what a held lock kept out of the freeze is tried again, one by one; nothing else, so an app that a person
+        # let run again by itself stays running. With nothing frozen at all, the branch above tries every writer again.
+        read -r -a skipped <<<"$(sed -n 's/^skipped=//p' "$frozen_mark")"
+        if [ ${#skipped[@]} -gt 0 ]; then
+          left=()
+          for n in "${skipped[@]}"; do
+            HS_INCIDENT_FULL="${!full_pools[*]}" bash "$incident_sh" pause --yes "$n" >/dev/null 2>&1 || true
+            grep -qxF -- "$n" "$incident_paused" 2>/dev/null || left+=("$n")
+          done
+          { sed '/^skipped=/d' "$frozen_mark"; [ ${#left[@]} -eq 0 ] || printf 'skipped=%s\n' "${left[*]}"; } > "$frozen_mark.new" 2>/dev/null &&
+            mv -f "$frozen_mark.new" "$frozen_mark" || true
+        fi
       fi
     fi
   fi

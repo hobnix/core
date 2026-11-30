@@ -63,7 +63,8 @@ if [ "$sc" = snap-missing ] || [ "$sc" = snap-parity ]; then
   printf 'docs\tshares\t/bulk/shares/docs\toff\t1\t-\ton\tdata-01\t-\n'
   printf 'media\tshares\t/bulk/shares/media\toff\t1\t-\ton\tdata-01,data-02\timmich(rw),jelly(ro)\n'
 else
-  printf 'docs\tshares\t/bulk/shares/docs\toff\t1\t-\ton\tbulk\timmich(rw),jelly(ro)\n'
+  w=ro; [ -f "$(dirname "$0")/../twowriters" ] && w=rw
+  printf 'docs\tshares\t/bulk/shares/docs\toff\t1\t-\ton\tbulk\timmich(rw),jelly(%s)\n' "$w"
 fi
 [ -f "$(dirname "$0")/../multi" ] && printf 'cdocs\tshares\t/bulk/shares/cdocs\ton\t1\t-\ton\tbulk\t-\n'
 printf 'tankdocs\tshares\t/tank/shares/docs\toff\t1\t-\ton\ttank\t-\n'
@@ -155,6 +156,7 @@ rc=0; bash "$S" replace --disk x >/dev/null 2>&1 || rc=$?
 check_eq "a running replacement blocks a second one" "1" "$rc"
 
 echo "-- a nearly full pool (HS_INCIDENT_FULL, level 2 of the automatic reaction) is affected on a healthy pool"
+if real_flock; then   # to the end of the pause cases: a change of an instance is made only under its real lock
 scen healthy; : > "$WORK/calls"; rm -f "$WORK/paused"
 check_eq "full pool: incident line" "1" "$(HS_INCIDENT_FULL=bulk bash "$S" --state 2>/dev/null | grep -c '^incident	bulk:full	bulk	pool-full')"
 HS_INCIDENT_FULL=bulk bash "$S" pause --yes >/dev/null 2>&1
@@ -185,6 +187,49 @@ check_eq "unknown action refused" "1" "$rc"
 rm -f "$WORK/paused"
 scen healthy; rc=0; out=$(bash "$S" plan pause 2>/dev/null) || rc=$?
 check_eq "no incident: refused" "1" "$rc"
+
+echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
+  scen zfs-degraded; : > "$WORK/twowriters"; : > "$WORK/calls"; rm -f "$WORK/paused" "$WORK/skipped"
+  hold_instance immich
+  t0=$SECONDS; rc=0; o=$(HS_INCIDENT_SKIPPED=$WORK/skipped bash "$S" pause --yes 2>&1) || rc=$?; took=$((SECONDS - t0))
+  check_eq "one held: the pause still ends well" "0" "$rc"
+  check_eq "one held: it waited about 10 s for that lock" "1" "$([ "$took" -ge 9 ] && [ "$took" -lt 30 ] && echo 1 || echo "0 ($took s)")"
+  check_eq "one held: the other one is paused" "incus pause jelly" "$(grep '^incus' "$WORK/calls")"
+  check_eq "one held: the held one is not listed as paused" "jelly" "$(cat "$WORK/paused" 2>/dev/null)"
+  check_out "one held: it is named with the job that holds it" "immich was not paused: 'immich' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\)" echo "$o"
+  check_eq "one held: the final line names only the paused one" "1" "$(grep -c 'Paused: jelly$' <<<"$o")"
+  check_eq "one held: the caller is told which one was left out" "immich" "$(cat "$WORK/skipped" 2>/dev/null)"
+  rm -f "$WORK/twowriters"; : > "$WORK/calls"
+  out=$(bash "$S" start pause 2>/dev/null)   # immich is the only writer left, and it is held
+  check_eq "web start, held: a note names it and the job" "1" "$(grep -c "^note	immich was not paused: .*hs-job-ct-web-101010" <<<"$out")"
+  check_eq "web start, held: status done is the last line" "status	done" "$(tail -n1 <<<"$out")"
+  check_eq "web start, held: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
+  check_eq "web start, held: nothing was frozen" "0" "$(grep -c '^incus' "$WORK/calls")"
+  release_instance
+  : > "$WORK/calls"; rm -f "$WORK/skipped"
+  HS_INCIDENT_SKIPPED=$WORK/skipped bash "$S" pause --yes immich >/dev/null 2>&1
+  check_eq "once free it is paused" "incus pause immich" "$(grep '^incus' "$WORK/calls")"
+  check_eq "and added to the paused list" "jelly immich" "$(paste -sd' ' "$WORK/paused")"
+  check_eq "nothing left out: the caller's file is empty" "0" "$(wc -c < "$WORK/skipped" | tr -d ' ')"
+
+  echo "-- resume while one of the paused instances is held: refused as a whole"
+  : > "$WORK/calls"; hold_instance immich
+  rc=0; o=$(bash "$S" resume 2>&1) || rc=$?
+  check_eq "resume, held: refused" "1" "$rc"
+  check_out "resume, held: names the job" "'immich' is being changed by .*hs-job-ct-web-101010" echo "$o"
+  rc=0; out=$(bash "$S" start resume 2>/dev/null) || rc=$?
+  check_eq "web start resume, held: refused as a sys command" "1 status	refused code	instance.busy" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+  check_eq "web start resume, held: no ok before the refusal" "0" "$(grep -c '^status	ok' <<<"$out")"
+  check_eq "resume, held: nothing was thawed" "0" "$(grep -c '^incus' "$WORK/calls")"
+  check_eq "resume, held: the list is unchanged" "jelly immich" "$(paste -sd' ' "$WORK/paused")"
+  release_instance
+  bash "$S" resume >/dev/null 2>&1
+  check_eq "once free resume thaws both" "incus resume jelly incus resume immich" "$(grep '^incus' "$WORK/calls" | paste -sd' ')"
+  check_eq "and the list is gone" "0" "$([ -e "$WORK/paused" ] && echo 1 || echo 0)"
+  check "no lock is left held" instances_free
+else
+  skip "no real flock (Linux only): the pause and resume cases"
+fi
 
 echo "-- human report"
 scen zfs-degraded

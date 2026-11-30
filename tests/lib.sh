@@ -89,10 +89,10 @@ STANDIN
 real_flock() { have flock && [ -r /proc/self/fdinfo/0 ] && [ ! -e "$WORK/noflock/flock" ]; }
 # hold_instance: another command, a job, holds the lock of the instance web until release_instance (at most 50 s). A refusal names it:
 HOLDER_BUSY="'web' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\); try again when it is done\."
-hold_instance() {
+hold_instance() {   # hold_instance [name]: web unless named
   rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
-  HS_JOB_UNIT=hs-job-ct-web-101010 timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="manage-ct.sh"; ilock_hold web; : >"$2/holder.ready"
-    for _ in {1..500}; do [ -e "$2/holder.keep" ] || break; sleep 0.1; done' holder.sh "$SCRIPTS" "$WORK" >"$WORK/holder.out" 2>&1 &
+  HS_JOB_UNIT=hs-job-ct-web-101010 timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="manage-ct.sh"; ilock_hold "$3"; : >"$2/holder.ready"
+    for _ in {1..500}; do [ -e "$2/holder.keep" ] || break; sleep 0.1; done' holder.sh "$SCRIPTS" "$WORK" "${1:-web}" >"$WORK/holder.out" 2>&1 &
   HOLDER=$!
   local _i
   for _i in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done

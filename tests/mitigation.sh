@@ -168,7 +168,13 @@ cat > "$WORK/l/inc.sh" <<'X'
 #!/usr/bin/env bash
 d=$(dirname "$0")
 case "$1" in
-  pause) echo "pause full=$HS_INCIDENT_FULL" >> "$d/calls"; echo immich > "$HS_INCIDENT_PAUSED" ;;
+  pause)   # the writers are in $d/writers (immich); one named in $d/held is left out and told to the caller, as the real script does
+    echo "pause full=$HS_INCIDENT_FULL${3:+ $3}" >> "$d/calls"
+    [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
+    for n in ${3:-$(cat "$d/writers" 2>/dev/null || echo immich)}; do
+      if grep -qx "$n" "$d/held" 2>/dev/null; then [ -z "${HS_INCIDENT_SKIPPED:-}" ] || echo "$n" >> "$HS_INCIDENT_SKIPPED"
+      else echo "$n" >> "$HS_INCIDENT_PAUSED"; fi
+    done ;;
   resume) echo resume >> "$d/calls"; rm -f "$HS_INCIDENT_PAUSED" ;;
   --alert-line) ;;
 esac
@@ -204,6 +210,34 @@ check_out "the message names the app and the resume command" "immich.*hs storage
 check_eq "one message for the freeze" "1" "$(keys | grep -c '^mitigation:frozen$')"
 bash "$WORK/l/inc.sh" resume
 check_eq "after resume the notice is gone" "0" "$(keys | grep -c '^mitigation:frozen$')"
+
+echo "-- level 2, an instance whose lock is held is tried again at the next run (ADR 0038 JR25)"
+rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
+echo "immich jelly nextcloud" > "$WORK/l/writers"; printf 'jelly\nnextcloud\n' > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "two held: the free one is frozen" "immich" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "next run: only the left out ones are tried, one by one" "pause full=tank jelly
+pause full=tank nextcloud" "$(cat "$WORK/l/calls")"
+echo nextcloud > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "one is free now: it is frozen" "immich jelly" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "the one still left out is the only one tried" "pause full=tank nextcloud" "$(cat "$WORK/l/calls")"
+check_eq "all are frozen" "immich jelly nextcloud" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "nothing left out: no further pause" "" "$(cat "$WORK/l/calls")"
+check_out "the notice names them" "immich, jelly, nextcloud" $HC --list
+bash "$WORK/l/inc.sh" resume; $HC >/dev/null 2>&1 || true
+rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
+echo immich > "$WORK/l/writers"; echo immich > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "all held: nothing is listed" "0" "$([ -s "$WORK/l/paused" ] && echo 1 || echo 0)"
+: > "$WORK/l/held"; : > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "all held, then free: the next run freezes it" "immich" "$(cat "$WORK/l/paused")"
+bash "$WORK/l/inc.sh" resume; $HC >/dev/null 2>&1 || true
+rm -f "$WORK/l/writers" "$WORK/l/held"
 unset HS_AUTO_MITIGATE_FREEZE
 rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
 
