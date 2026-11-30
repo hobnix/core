@@ -21,7 +21,8 @@
 #   --alert-line      one sentence for the push message of the health check (nothing when there is no incident)
 #   pause             freeze the instances that WRITE to an affected share (incus pause), after a plan and a yes; the default is to only suggest it.
 #                     Each one under its instance lock (ADR 0038 JR25): it waits 10 s for a held one, leaves it out and names the job.
-#                     When every one of them is held, nothing is paused and that is a failure (instance.busy for the web interface)
+#                     A pause that paused nothing is a failure (for the web interface instance.busy when only locks kept them out, else
+#                     incident.pause-failed)
 #   resume            thaw what `pause` froze; refused as a whole while one of them is held
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
@@ -435,13 +436,31 @@ pause_list() {   # the instances to freeze: the named ones (must be affected app
     done
   else writers; fi
 }
+# The paused list is changed under a lock of its own: a pause and a resume hold the locks of different instances, so without it a
+# rewrite could lose a name added meanwhile. Held for one change of the file, in which only short file commands run.
+with_list() {   # <command>...
+  local fd rc
+  mkdir -p "$(dirname "$paused_file")" 2>/dev/null
+  { exec {fd}>>"$paused_file.lock" && flock -x "$fd"; } || fail "$(t 'The list of paused apps cannot be locked.')"
+  "$@"; rc=$?
+  exec {fd}>&-
+  return "$rc"
+}
+list_add() { printf '%s\n' "$1" >> "$paused_file"; }
+list_drop() {   # <instance>...
+  local rest
+  rest=$(grep -vxF -f <(printf '%s\n' "$@") "$paused_file" || true)
+  if [ -n "$rest" ]; then printf '%s\n' "$rest" > "$paused_file"; else rm -f "$paused_file"; fi
+}
 freeze() {   # <instance>, under its lock: written down before the lock is free, so a resume cannot miss it
   ict pause "$1" >/dev/null 2>&1 || return 1
-  mkdir -p "$(dirname "$paused_file")" 2>/dev/null; printf '%s\n' "$1" >> "$paused_file"
+  with_list list_add "$1"
+  return 0   # it is paused, whatever became of the note
 }
-do_pause() {   # sets froze (every name but those a lock kept out) and left_out (one sentence for each of those)
+# Sets froze (the names paused now), left_out (one sentence for each a lock kept out) and not_paused (those and the ones incus refused).
+do_pause() {
   local n rc text
-  froze=(); left_out=()
+  froze=(); left_out=(); not_paused=()
   [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
   for n in "$@"; do
     # ADR 0038 JR25: 10 s for a held lock, then on to the next one; never past a lock
@@ -450,23 +469,26 @@ do_pause() {   # sets froze (every name but those a lock kept out) and left_out 
       [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\t%s\n' "$n" "${ilock_by:?}" >> "$HS_INCIDENT_SKIPPED"
       text=$(t '%s was not paused: %s' "$n" "$ilock_why")
       left_out+=("$text")
-      [ "$mode" = web ] || warn "$text"   # the web answer is written after the last one: notes, or a refusal alone
+    elif [ "$rc" -ne 0 ]; then
+      text=$(t 'Could not pause %s.' "$n")
+    else
+      text=""; froze+=("$n")
+    fi
+    if [ -n "$text" ]; then
+      not_paused+=("$text")
+      [ "$mode" = web ] || warn "$text"   # the web answer is written after the last one: status and notes, or a refusal alone
       continue
     fi
-    froze+=("$n")
-    [ "$rc" -eq 0 ] || { warn "$(t 'Could not pause %s.' "$n")"; continue; }
     event_emit storage.incident-pause "$n" "paused $n because of a storage incident" --level info >/dev/null 2>&1 || true
   done
 }
 do_resume() {   # <instance>...: the caller holds their locks
-  local n rest
+  local n
   for n in "$@"; do
     ict resume "$n" >/dev/null 2>&1 || warn "$(t 'Could not resume %s.' "$n")"
     event_emit storage.incident-resume "$n" "resumed $n after a storage incident" --level info >/dev/null 2>&1 || true
   done
-  # only these leave the list: a pause that ran meanwhile may have added another one
-  rest=$(grep -vxF -f <(printf '%s\n' "$@") "$paused_file" || true)
-  if [ -n "$rest" ]; then printf '%s\n' "$rest" > "$paused_file"; else rm -f "$paused_file"; fi
+  with_list list_drop "$@"   # only these leave it: a pause that ran meanwhile may have added another one
 }
 # a person's resume is refused at once while one of them is held, with nothing thawed (ADR 0038 JR11, JR14): all the locks first
 hold_paused() {   # sets held
@@ -492,7 +514,10 @@ case "$mode" in
     note "$(t 'Nothing is deleted or changed on any disk.')"
     $yes || confirm "$(t 'Pause these apps now?')" || { note "$(t 'Nothing was paused.')"; exit 0; }
     do_pause "${list[@]}"
-    [ "${#froze[@]}" -gt 0 ] || fail "$(t 'Nothing was paused: another command is changing every app to pause. Try again when it is done.')"
+    if [ "${#froze[@]}" -eq 0 ]; then   # each one was named above, with the job that holds it or as failed
+      [ "${#left_out[@]}" -lt "${#not_paused[@]}" ] || fail "$(t 'Nothing was paused: another command is changing every app to pause. Try again when it is done.')"
+      fail "$(t 'Nothing was paused.')"
+    fi
     ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
   resume)
     [ -s "$paused_file" ] || { note "$(t 'Nothing was paused by hs storage incident.')"; exit 0; }
@@ -518,9 +543,12 @@ case "$mode" in
       printf 'note\tNothing is deleted or changed on any disk. Undo it with Resume.\nlong\tno\n'
     else
       do_pause "${list[@]}"
-      [ "${#froze[@]}" -gt 0 ] || refuse_code instance.busy "${left_out[*]}"
-      [ "${#left_out[@]}" -eq 0 ] || printf 'note\t%s\n' "${left_out[@]}"
+      if [ "${#froze[@]}" -eq 0 ]; then
+        [ "${#left_out[@]}" -lt "${#not_paused[@]}" ] || refuse_code instance.busy "${not_paused[*]}"
+        refuse_code incident.pause-failed "${not_paused[*]}"   # not only locks: trying again later may not help
+      fi
       printf 'status\tdone\n'
+      [ "${#not_paused[@]}" -eq 0 ] || printf 'note\t%s\n' "${not_paused[@]}"
     fi
     exit 0 ;;
   replace)

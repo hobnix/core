@@ -72,7 +72,7 @@ printf 'fastone\tshares\t/fast/shares/x\toff\t1\t-\ton\tfast\t-\n'
 X
 cat > "$WORK/m/incus.sh" <<'X'
 #!/usr/bin/env bash
-case "$1" in list) if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) echo "incus $*" >> "$(dirname "$0")/../calls" ;; esac
+case "$1" in list) if [ -f "$(dirname "$0")/../multi" ]; then printf 'immich,RUNNING,default\njelly,RUNNING,second\nplain,STOPPED,default\n'; else printf 'immich,RUNNING\njelly,RUNNING\n'; fi ;; *) echo "incus $*" >> "$(dirname "$0")/../calls"; [ "$1" != pause ] || ! grep -qx "$2" "$(dirname "$0")/../failpause" 2>/dev/null ;; esac
 X
 cat > "$WORK/m/ctp.sh" <<'X'
 #!/usr/bin/env bash
@@ -203,7 +203,7 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?   # two writers (the stand-in lists both as running), one of them held
   check_eq "web start, one held: success" "0" "$rc"
   check_eq "web start, one held: a note names it and the job" "1" "$(grep -c "^note	immich was not paused: .*hs-job-ct-web-101010" <<<"$out")"
-  check_eq "web start, one held: status done is the last line" "status	done" "$(tail -n1 <<<"$out")"
+  check_eq "web start, one held: status done is the first line" "status	done" "$(head -n1 <<<"$out")"
   check_eq "web start, one held: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
   check_eq "web start, one held: the other one is frozen" "incus pause jelly" "$(grep '^incus' "$WORK/calls")"
   release_instance
@@ -243,6 +243,54 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   check_eq "once free resume thaws both" "incus resume jelly incus resume immich" "$(grep '^incus' "$WORK/calls" | paste -sd' ')"
   check_eq "and the list is gone" "0" "$([ -e "$WORK/paused" ] && echo 1 || echo 0)"
   check "no lock is left held" instances_free
+
+  echo "-- the paused list is changed under a lock of its own: a pause and a resume hold different instance locks"
+  # the test holds that lock; what a command does to the list must wait for it
+  printf 'jelly\n' > "$WORK/paused"; : > "$WORK/calls"
+  exec 8>>"$WORK/paused.lock"; flock -x 8
+  bash "$S" resume >/dev/null 2>&1 8>&- & bg=$!
+  sleep 4
+  check_eq "resume, list locked: it thawed but has not rewritten the list" "incus resume jelly|jelly" "$(grep '^incus' "$WORK/calls")|$(cat "$WORK/paused" 2>/dev/null)"
+  echo other >> "$WORK/paused"   # what another command adds before the rewrite stays
+  exec 8>&-; wait "$bg"
+  check_eq "resume: the name added meanwhile stays listed" "other" "$(cat "$WORK/paused" 2>/dev/null)"
+  : > "$WORK/calls"; exec 8>>"$WORK/paused.lock"; flock -x 8
+  bash "$S" pause --yes immich >/dev/null 2>&1 8>&- & bg=$!
+  sleep 4
+  check_eq "pause, list locked: frozen, not yet written down" "incus pause immich|other" "$(grep '^incus' "$WORK/calls")|$(paste -sd' ' "$WORK/paused")"
+  exec 8>&-; wait "$bg"
+  check_eq "pause: written down once the list is free" "other immich" "$(paste -sd' ' "$WORK/paused")"
+  check "the lock of the list is left free" flock -n -x "$WORK/paused.lock" true
+  rm -f "$WORK/paused"
+
+  echo "-- incus refuses a pause: only what was paused counts"
+  : > "$WORK/twowriters"; echo immich > "$WORK/failpause"; : > "$WORK/calls"
+  rc=0; o=$(bash "$S" pause --yes 2>&1) || rc=$?
+  check_eq "one fails: success" "0" "$rc"
+  check_out "one fails: it is named" "Could not pause immich\." echo "$o"
+  check_eq "one fails: the final line names only the paused one" "1" "$(grep -c 'Paused: jelly$' <<<"$o")"
+  check_eq "one fails: only the paused one is listed" "jelly" "$(paste -sd' ' "$WORK/paused")"
+  rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?
+  check_eq "web, one fails: success, status first" "0 status	done" "$rc $(head -n1 <<<"$out")"
+  check_eq "web, one fails: a note names it" "1" "$(grep -c '^note	Could not pause immich\.' <<<"$out")"
+  check_eq "web, one fails: every line is key<TAB>value" "0" "$(grep -vc '	' <<<"$out")"
+  rm -f "$WORK/paused"; printf 'immich\njelly\n' > "$WORK/failpause"
+  rc=0; o=$(bash "$S" pause --yes 2>&1) || rc=$?
+  check_eq "all fail: the terminal pause fails" "1" "$rc"
+  check_out "all fail: names what failed" "Could not pause jelly\." echo "$o"
+  check_out "all fail: says that nothing was paused" "Nothing was paused" echo "$o"
+  check_eq "all fail: no line claims a pause or a busy app" "0" "$(grep -Ec 'Paused:|another command' <<<"$o")"
+  rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?
+  check_eq "web, all fail: refused with its own code" "1 status	refused code	incident.pause-failed" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+  check_eq "web, all fail: the refusal is the whole answer" "status reason code" "$(cut -f1 <<<"$out" | paste -sd' ')"
+  check_eq "web, all fail: the reason names both" "reason	Could not pause immich. Could not pause jelly." "$(grep '^reason' <<<"$out")"
+  check_eq "all fail: nothing is listed" "0" "$([ -e "$WORK/paused" ] && echo 1 || echo 0)"
+  echo jelly > "$WORK/failpause"; hold_instance immich
+  rc=0; out=$(bash "$S" start pause 2>/dev/null) || rc=$?
+  check_eq "web, one held and one fails: not called busy" "1 status	refused code	incident.pause-failed" "$rc $(grep -E '^(status|code)	' <<<"$out" | paste -sd' ')"
+  check_eq "web, one held and one fails: the reason names both" "1" "$(grep '^reason' <<<"$out" | grep 'hs-job-ct-web-101010' | grep -c 'Could not pause jelly\.')"
+  release_instance
+  rm -f "$WORK/failpause" "$WORK/twowriters" "$WORK/paused"
 else
   skip "no real flock (Linux only): the pause and resume cases"
 fi

@@ -3928,6 +3928,14 @@ Two locations show the same files.
 - Text: Both sides show the same files.
 - Fix: none
 
+### incident.pause-failed
+
+A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app.
+
+- Layer: script
+- Text: The apps could not be paused.
+- Fix: none
+
 ### instance.busy
 
 An instance, or all of them, is being changed by another command.
