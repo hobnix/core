@@ -1,0 +1,4 @@
+date  = "2026-11-30"
+type  = "fix"
+title = "An automatic update of an app with several instances protects all of them"
+body  = """An app such as Pelican has two instances that one recipe run changes. It was updated once per instance, with a snapshot of only one of them each time. Now every instance gets a snapshot first, the update runs once, and a failure restores all of them. If one snapshot fails, nothing is updated. Setting one instance to automatic updates the whole app. Automatic updates are experimental and off by default. Not tested on hardware yet."""
