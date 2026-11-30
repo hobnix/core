@@ -24,7 +24,8 @@
 #                     A pause that paused nothing is a failure (for the web interface instance.busy when only locks kept them out, else
 #                     incident.pause-failed). When the paused list cannot be written, the apps are paused all the same and the command fails,
 #                     naming each one that is not on it (incident.list-unwritten)
-#   resume            thaw what `pause` froze; refused as a whole while one of them is held
+#   resume            thaw what `pause` froze; refused as a whole while one of them is held. One that Incus does not resume stays listed
+#                     and the command fails (incident.resume-failed), unless Incus says that it is running, stopped or gone
 #   replace           the guided replace: names the disk to pull, waits for the new one, then hands over to hs disk replace (plan, typed disk name, job)
 #   plan|start pause|resume   the same for the web interface (key<TAB>value lines like jobs-change.sh; start needs no confirmation: nothing is lost by a pause)
 # Test knobs: HS_MANAGE_POOL, HS_ZPOOL, HS_DISK_HEALTH, HS_MONITOR, HS_SHARE_OVERVIEW, HS_INCUS, HS_CT_POOLS, HS_JOBS, HS_DISK_DETACH, HS_DISK_REPLACE, HS_BULK_TYPE_FILE,
@@ -512,15 +513,40 @@ do_pause() {
     event_emit storage.incident-pause "$n" "paused $n because of a storage incident" --level info >/dev/null 2>&1 || true
   done
 }
-do_resume() {   # <instance>...: the caller holds their locks
-  local n
-  for n in "$@"; do
-    ict resume "$n" >/dev/null 2>&1 || warn "$(t 'Could not resume %s.' "$n")"
-    event_emit storage.incident-resume "$n" "resumed $n after a storage incident" --level info >/dev/null 2>&1 || true
-  done
-  with_list list_drop "$@"   # only these leave it: a pause that ran meanwhile may have added another one. Fails when it cannot
+no_longer_frozen() {   # <instance>: only an answer that says so counts: running, stopped or no such instance. Anything else keeps the name
+  local rows
+  rows=$("$incus" list -f csv -c ns 2>/dev/null </dev/null) || return 1
+  case "$(awk -F, -v n="$1" '$1 == n { s = $2; found = 1; exit } END { print found ? s : "GONE" }' <<<"$rows")" in
+    RUNNING|STOPPED|GONE) return 0 ;;
+  esac
+  return 1
 }
-undropped_text() { t 'The apps run again, but they are still on the list of paused apps, which could not be written: %s. Run resume again once it can be.' "$*"; }
+# <instance>...: the caller holds their locks. Sets cleared (the names that leave the list), stuck (those that stay: not resumed, and
+# still frozen as far as anyone can tell) and refused (a sentence for each one Incus did not resume). Fails when the list cannot be written.
+do_resume() {
+  local n text
+  cleared=(); stuck=(); refused=()
+  for n in "$@"; do
+    if ict resume "$n" >/dev/null 2>&1; then
+      cleared+=("$n")
+      event_emit storage.incident-resume "$n" "resumed $n after a storage incident" --level info >/dev/null 2>&1 || true
+      continue
+    fi
+    text=$(t 'Could not resume %s.' "$n"); refused+=("$text")
+    [ "$mode" = web ] || warn "$text"
+    if no_longer_frozen "$n"; then cleared+=("$n"); else stuck+=("$n"); fi
+  done
+  [ "${#cleared[@]}" -eq 0 ] || with_list list_drop "${cleared[@]}"   # only these: a pause that ran meanwhile may have added another one
+}
+undropped_text() { t 'These apps are no longer paused, but they are still on the list of paused apps, which could not be written: %s. Run resume again once it can be.' "$*"; }
+stuck_text() { t 'Not resumed, because Incus did not resume them and they are still frozen or their state cannot be read: %s. They stay on the list of paused apps: run resume again.' "$*"; }
+resume_all() {   # <instance>...: do_resume, then sets problem (empty: all of them are done with)
+  local unwritten=false
+  do_resume "$@" || unwritten=true
+  problem=""
+  [ "${#stuck[@]}" -eq 0 ] || problem=$(stuck_text "${stuck[*]}")
+  ! $unwritten || problem+="${problem:+ }$(undropped_text "${cleared[*]}")"
+}
 unlisted_reason() {   # the whole story of a pause that could not list every app, for the one refusal line of the web interface
   local n text="" listed=()
   for n in "${froze[@]}"; do
@@ -561,7 +587,8 @@ case "$mode" in
     ok "$(t 'Paused: %s' "${froze[*]}")"; exit 0 ;;
   resume)
     [ -s "$paused_file" ] || { note "$(t 'Nothing was paused by hs storage incident.')"; exit 0; }
-    hold_paused; do_resume "${held[@]}" || fail "$(undropped_text "${held[@]}")"
+    hold_paused; resume_all "${held[@]}"
+    [ -z "$problem" ] || fail "$problem"
     ok "$(t 'The paused apps run again.')"; exit 0 ;;
   web)
     action=${1:-}; shift || true
@@ -570,11 +597,16 @@ case "$mode" in
     collect
     if [ "$action" = resume ]; then
       [ -s "$paused_file" ] || wrefuse "nothing was paused by the storage incident workflow"
-      [ "$verb" = plan ] || hold_paused   # a refusal is the whole answer
-      printf 'status\tok\nheading\tlet the paused apps run again\nstep\t%s\nlong\tno\n' "$(paste -sd, "$paused_file")"
+      listed_before=$(paste -sd, "$paused_file")
+      if [ "$verb" != plan ]; then   # a refusal is the whole answer: nothing is written before the work is done
+        hold_paused; resume_all "${held[@]}"
+        [ "${#stuck[@]}" -eq 0 ] || refuse_code incident.resume-failed "$problem"
+        [ -z "$problem" ] || refuse_code incident.list-unwritten "$problem"
+      fi
+      printf 'status\tok\nheading\tlet the paused apps run again\nstep\t%s\nlong\tno\n' "$listed_before"
       if [ "$verb" != plan ]; then
-        do_resume "${held[@]}" || refuse_code incident.list-unwritten "$(undropped_text "${held[@]}")"
         printf 'status\tdone\n'
+        [ "${#refused[@]}" -eq 0 ] || printf 'note\t%s\n' "${refused[@]}"
       fi
       exit 0
     fi
