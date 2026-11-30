@@ -56,6 +56,7 @@ FAKE
 # the backup: it records HS_JOB_ID, and takes docker and another instance itself, as a stage of it could (nested under the hold of disable)
 cat > "$BIN/backup" <<'FAKE'
 #!/usr/bin/env bash
+[ "$1" != --covers ] || { printf 'covers\tall\n'; exit 0; }   # a question, it changes nothing
 changed docker "backup $*"
 echo "job=${HS_JOB_ID:-}" >> "$CHANGES.job"
 for i in docker web; do bash "$SCRIPTS/lib/ilock.sh" run "$i" -- true || exit 1; done
@@ -168,7 +169,8 @@ let_go
 echo "-- disable with the real hs backup now under the hold"
 on; mkdir -p "$WORK/mnt-backup/restic"; echo x > "$WORK/mnt-backup/restic/config"; echo pw > "$HS_STATE_DIR/restic-password"
 printf '#!/usr/bin/env bash\nchanged docker "restic $*"\n' > "$BIN/restic"; chmod +x "$BIN/restic"
-rc=0; out=$(env -u HS_DOCKER_BACKUP HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT="$WORK/mnt-backup" HS_BACKUP_CACHE="$WORK/cache" HS_RUN_DIR="$WORK/run" \
+echo docker > "$HS_STATE_DIR/backup-instances"; mkdir -p "$WORK/incus-root/docker/rootfs"   # all of docker is in the backup
+rc=0; out=$(env -u HS_DOCKER_BACKUP HS_INCUS_ROOT="$WORK/incus-root" HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT="$WORK/mnt-backup" HS_BACKUP_CACHE="$WORK/cache" HS_RUN_DIR="$WORK/run" \
   HS_STATE_DB="$WORK/ev.db" HS_EVENT_NOROOT=1 HS_BACKUP_NOTIFY=true $D disable --yes --confirm docker 2>&1 </dev/null) || rc=$?
 check_eq "the real backup is not refused" 0 "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -20
@@ -197,7 +199,7 @@ check_eq "the job backs up itself" "disable --yes --confirm docker" "$(job_args 
 mapfile -t jargs < <(job_args)
 rc=0; out=$(HS_CALLER=job HS_JOB_ID=job-1 HS_JOBS_DIR="$WORK/jobs" $D "${jargs[@]}" 2>&1 </dev/null) || rc=$?
 check_eq "the job ends well" 0 "$rc"
-check_eq "backup, then delete, both under the lock" "held backup now,held manage-ct docker --delete --yes" "$(paste -sd, "$CHANGES")"
+check_eq "backup, then delete, both under the lock" "held backup now --required --whole docker,held manage-ct docker --delete --yes" "$(paste -sd, "$CHANGES")"
 check_eq "the backup does not report into the record of this job" "job=" "$(cat "$CHANGES.job")"
 on; rm -f "$JOBARGS"
 starter --no-backup >/dev/null
