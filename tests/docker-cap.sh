@@ -99,6 +99,7 @@ FAKE
 cat > "$BIN/backup" <<'FAKE'
 #!/usr/bin/env bash
 echo "backup $* OWNER=${HS_OWNER:-}" >> "$BLOG"
+[ "$1" != --covers ] || printf 'covers\tall\n'
 exit 0
 FAKE
 cat > "$BIN/mkshare" <<'FAKE'

@@ -13,6 +13,7 @@
 #                          The exact old value (or - for unset) is kept in docker-manager-undo; --undo puts it back, removes docker, the legacy file
 #                          and that record, and does nothing when there is no record (so a second --undo is a no-op).
 #   hs docker disable      plan, a backup offer, the typed name docker, then delete the container and unset docker, dockerManager and the legacy file
+#                          (a wanted backup must hold all of docker and run now, else nothing is deleted)
 #   hs sys docker mount    the only route that gives the locked container a folder (the lock refuses create-share, hs remote attach): plan, then
 #                          <share> <path> --as <uid:gid> (a local share; the idmap change restarts the container and so every app in it) or
 #                          remote:<peer> <path> (/mnt/remote/<peer>, recursive, rslave, as hs remote attach does); needs --yes without a terminal
@@ -612,8 +613,29 @@ cmd_migrate() {   # quiet; nothing is stopped, removed or restarted: only settin
   return 0
 }
 
+need_all_in_backup() {   # stops unless a backup holds all of the container docker; backup.sh decides, and any other answer than "all" stops
+  local out state kind val
+  out=$(HS_JOB_ID='' backup_cmd --covers "$CT" </dev/null) || out=
+  state=${out%%$'\n'*}
+  case "$state" in
+    $'covers\tall') return 0 ;;
+    $'covers\tnone') warn "$(t 'The container docker is not in the backup: a backup now would hold nothing of it.')" ;;
+    $'covers\tpart') warn "$(t 'The backup would hold only parts of docker. Everything outside the included paths is left out.')" ;;
+    *) fail "$(t 'Could not find out whether the backup holds all of docker. Nothing was deleted.')" ;;
+  esac
+  while IFS=$'\t' read -r kind val; do
+    case "$kind" in
+      include) note "$(t 'Included by a rule: %s' "$val")" ;;
+      exclude) note "$(t 'Left out by a rule: %s' "$val")" ;;
+      fix) note "$(t 'To back up all of it: %s' "$val")" ;;
+    esac
+  done <<<"$out"
+  note "$(t 'Or turn Docker off without a backup: %s' "hs docker disable --no-backup")"
+  fail "$(t 'Nothing was deleted.')"
+}
+
 cmd_disable() {
-  local yes=0 confirm_arg= nobackup=0 job=0 dry=0 snap n
+  local yes=0 confirm_arg= nobackup=0 job=0 dry=0 check=0 snap n args
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=1; shift ;;
@@ -621,6 +643,7 @@ cmd_disable() {
       --no-backup) nobackup=1; shift ;;
       --job) job=1; shift ;;
       --dry-run) dry=1; shift ;;
+      --check-backup) check=1; shift ;;   # internal, for the job: a backup was asked for, so check again before the delete
       *) usage ;;
     esac
   done
@@ -640,14 +663,20 @@ cmd_disable() {
   elif [ "$confirm_arg" != "$CT" ]; then fail "$(t 'This needs --confirm docker.')"; fi   # before the backup: a refusal costs nothing
   if [ "$nobackup" = 0 ]; then
     if [ "$yes" = 1 ] || confirm "$(t 'Back it up first (hs backup now)?')"; then
-      backup_cmd now --required || fail "$(t 'The backup failed. Nothing was deleted.')"
+      need_all_in_backup   # before the backup: a refusal costs nothing
+      # an empty HS_JOB_ID: the backup's steps must not overwrite the progress of the job disable runs in
+      HS_JOB_ID='' backup_cmd now --required || fail "$(t 'The backup failed. Nothing was deleted.')"
+      check=1
     fi
   fi
   if [ "$yes" = 0 ]; then
     confirm_name "$CT" "$(t 'the instance')" || fail "$(t 'The name did not match. Nothing was deleted.')"
   fi
+  if [ "$check" = 1 ]; then need_all_in_backup; fi   # again: the selection can change during the backup, the question or before the job runs
   if [ "$job" = 1 ]; then
-    if as_job docker-disable "hs docker disable" disable --yes --confirm "$CT" --no-backup; then return 0; fi
+    args=(disable --yes --confirm "$CT" --no-backup)
+    if [ "$check" = 1 ]; then args+=(--check-backup); fi
+    if as_job docker-disable "hs docker disable" "${args[@]}"; then return 0; fi
   fi
   step "$(t 'Delete the container')"
   ct_cmd "$CT" --delete --yes || fail "$(t 'Deleting the container failed.')"

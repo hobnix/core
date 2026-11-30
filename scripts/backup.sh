@@ -372,6 +372,29 @@ cmd_rules_kv() {   # --rules <ct>: partial<TAB>yes|no, include<TAB>path<TAB>byte
   while IFS= read -r p; do if [ -n "$p" ]; then printf 'exclude\t%s\t-\n' "$p"; fi; done < <(rules_list "$ct" exclude)
   if rules_has "$ct" && [ -n "$(dump_cmds "$DUMPS/$ct")" ]; then printf 'dump\t/var/backups/hs\t%s\n' "$(rules_size "$ct" /var/backups/hs)"; fi
 }
+instance_list() {   # the instances in the backup, one per line: what cmd_now goes through
+  local n
+  [ -f "$CTS" ] || return 0
+  while read -r n; do [ -z "$n" ] || printf '%s\n' "$n"; done < "$CTS"
+}
+# --covers <instance>: would `hs backup now` take all of it? For a caller that deletes the instance afterwards (hs docker disable).
+# First line covers<TAB>all|part|none; then, when it is not all: include<TAB>path and exclude<TAB>glob (the rules that leave parts
+# out) and fix<TAB>command (what makes it all). What the backup never takes of any instance (ct_excludes) does not count. Any include
+# rule is "part": whether the includes add up to the whole instance cannot be told. Attached storage is not part of this answer.
+# It has to follow cmd_now: only the instances of instance_list; a virtual machine is exported whole; rules count only with an include.
+cmd_covers_kv() {
+  local ct=${1:-} p state=all partial=false
+  [[ "$ct" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "usage: backup.sh --covers <instance>" >&2; exit 1; }
+  if rules_has "$ct" && [ "$(ct_kind "$ct")" != virtual-machine ]; then partial=true; state=part; fi
+  grep -qxF -- "$ct" <<<"$(instance_list)" || state=none
+  printf 'covers\t%s\n' "$state"
+  if $partial; then
+    while IFS= read -r p; do if [ -n "$p" ]; then printf 'include\t%s\n' "$p"; fi; done < <(rules_list "$ct" include)
+    while IFS= read -r p; do if [ -n "$p" ]; then printf 'exclude\t%s\n' "$p"; fi; done < <(rules_list "$ct" exclude)
+  fi
+  if [ "$state" = none ]; then printf 'fix\ths backup ct %s on\n' "$ct"; fi
+  if $partial; then printf 'fix\ths backup ct %s reset\n' "$ct"; fi
+}
 cmd_ct_paths() {   # hs backup ct <ct> paths
   local ct=$1 p b kind sz
   if ! rules_has "$ct"; then
@@ -613,7 +636,7 @@ cmd_now() {
     [ -n "$name" ] || continue
     if is_off "$name"; then offn+=("$name"); else on+=("$name"); paths+=("$spath"); fi
   done < <(share_names)
-  [ -f "$CTS" ] && while read -r name; do [ -n "$name" ] && cts+=("$name"); done < "$CTS"
+  while IFS= read -r name; do cts+=("$name"); done < <(instance_list)
 
   if $dry; then
     echo "Shares in the backup:   ${on[*]:-(none)}"
@@ -2145,6 +2168,7 @@ case "$cmd" in
   --snapshots) cmd_snapshots_kv "$@" ;;
   --overview)  cmd_overview_kv ;;
   --rules)  cmd_rules_kv "$@" ;;
+  --covers) cmd_covers_kv "$@" ;;
   --state)  cmd_state_kv ;;
   --shares) cmd_shares_kv ;;
   status)  cmd_status ;;
