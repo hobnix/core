@@ -227,6 +227,12 @@ case "$action" in repair|restore|purge|undelete) long=yes ;; esac
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != "$cname" ]; then refuse_code confirm.missing "type the name to confirm: $cname"; fi
+  # An add that mounts into an instance is refused when that instance is being changed now (ADR 0038 N3, JR38). Nothing is kept: the job
+  # takes the lock itself.
+  if [ "$action" = add ] && [ -n "$ct" ]; then
+    . "$here/lib/ilock.sh"
+    ilock --wait 0 "$ct" -- true
+  fi
   . "$here/lib/job.sh"
   unit=$(hs_job "share-$action-$share" "hs share $share $action" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"

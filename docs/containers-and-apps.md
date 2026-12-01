@@ -308,6 +308,12 @@ the command or job in the way. From the web, no job is started then. Other insta
 - `hs ct update-all` locks one container at a time. It starts also when one of them is busy, from the web and as a background job from a
   terminal: that one fails and names the job, the others are updated. The result says that this run made no snapshot of the busy one.
 - Lists, plans and `--dry-run` take no lock. `shell`, `exec`, `logs` and `console` take none either.
+- `hs share add <share> --ct <instance> <path>`, which also mounts the new or an existing share, locks that instance before it creates
+  anything. For a busy one nothing is created. From the web, no job is started then. Without `--ct` it locks no instance.
+- `hs mac` and "Pin MACs" in the web interface lock only an instance whose MAC address is not pinned yet, one at a time. A busy one does
+  not stop the others: they are pinned, then the command fails and names each busy instance and what holds it.
+- The nightly MAC pinning (03:30) waits for busy instances, at most 30 minutes for the whole run. If one is still busy then, it fails with
+  its name and you get the failure message. During a pool change it leaves a busy instance to the next night without a failure.
 
 When a change is refused, wait until the job it names is done (`hs job running`) or end it, then run your change again.
 
