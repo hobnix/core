@@ -3,6 +3,7 @@
 # Fake incus on PATH. Needs jq, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # create-share --ct locks the instance before it looks at it
 export HS_LANG=en HS_PLAIN=1
 BIN=$WORK/bin; mkdir -p "$BIN"
 export LOG=$WORK/incus.log; : > "$LOG"

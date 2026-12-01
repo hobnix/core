@@ -29,6 +29,15 @@ grep -qx "health test" "$CALLS" && pass "health.sh test ran" || fail "$(cat "$CA
 echo "-- pin MACs"
 : > "$CALLS"; run start pin-macs; check_eq "start: exit 0" 0 "$rc"
 grep -qx "mac " "$CALLS" && pass "mac.sh ran for all instances" || fail "$(cat "$CALLS")"
+# a busy instance (tests/share-mac-instance-lock.sh runs the real mac.sh): the reason mac.sh gives is the one of the answer
+printf '#!/usr/bin/env bash\nprintf "status\\trefused\\nreason\\t%%s\\ncode\\tinstance.busy\\n" "web is busy by a job"\nexit 1\n' > "$WORK/mac-busy.sh"
+HS_MAC=$WORK/mac-busy.sh run start pin-macs; check_eq "busy: exit 1" 1 "$rc"
+check_eq "busy: one refusal, with the reason of mac.sh" "status${T}refused
+reason${T}web is busy by a job
+code${T}admin.pin-failed" "$out"
+printf '#!/usr/bin/env bash\necho boom >&2\nexit 1\n' > "$WORK/mac-broken.sh"
+HS_MAC=$WORK/mac-broken.sh run start pin-macs
+check_match "any other failure keeps its text" "^reason${T}the MAC addresses could not be pinned\$" "$out"
 
 echo "-- upload cache"
 export HS_BULK_TYPE_FILE=$WORK/bulk-type HS_CACHE_DIR=$WORK/cache; mkdir -p "$HS_CACHE_DIR"
