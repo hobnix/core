@@ -11,14 +11,18 @@ set -euo pipefail
 #
 # Used by the interfaces:
 #   --state <share>      on | off | emptying | unsupported, then the bytes waiting (tab separated)
+# Test knobs: HS_BULK_MOUNT, HS_CACHE_MOVER (stand-ins for bulk-mount.sh and cache-mover.sh), HS_CACHE_ROOT (the cache folder), HS_BULK, HS_BULK_TYPE_FILE, HS_INCUS, HS_ILOCK_DIR.
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$(dirname "$0")/lib/live.sh"
 . "$here/lib/pools.sh"
 . "$here/lib/bulkpath.sh"
+. "$here/lib/ilock.sh"
 root=$(snap_root)
+bulkmount=${HS_BULK_MOUNT:-$here/bulk-mount.sh}
+cachemover=${HS_CACHE_MOVER:-$here/cache-mover.sh}
 live_refresh_shares() { live_refresh event:share.changed; }
-cache=/mnt/bulk/cache      # ZFS dataset fast/hs-cache; its quota is the size of the cache
+cache=${HS_CACHE_ROOT:-/mnt/bulk/cache}      # ZFS dataset fast/hs-cache; its quota is the size of the cache
 dataset=fast/hs-cache
 default_size=200G
 
@@ -82,8 +86,18 @@ restart_users() {
   local u
   for u in $users; do
     note "$(t 'restarting %s ...' "$u")"
-    incus restart "$u" </dev/null || warn "$(t 'could not restart %s, do it by hand' "$u")"
+    ict restart "$u" </dev/null || warn "$(t 'could not restart %s, do it by hand' "$u")"
   done
+}
+
+# With --restart, the running users are locked before the first change (ADR 0038 JR10, JR42): one that is busy refuses the switch
+# while nothing has changed. The list is read again under the lock; a name that appeared is a late take, refused when busy.
+hold_users() {   # hold_users <rel>
+  local -a names=()
+  $restart || return 0
+  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold "${names[@]}"; }
+  users=$(users_of "$1" | tr '\n' ' ' || true)
+  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold "${names[@]}"; }
 }
 
 human() { numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1"; }
@@ -157,6 +171,7 @@ if [ "$want" = on ]; then
     else warn "$(t 'restart needed, or they will not see files that are still in the cache: %s' "$users")"; fi
   fi
   $dry && exit 0
+  hold_users "$rel"
 
   if ! mountpoint -q "$cache"; then
     if zfs list -H "$dataset" >/dev/null 2>&1; then zfs mount "$dataset"
@@ -164,7 +179,7 @@ if [ "$want" = on ]; then
   fi
   rm -f "$cache/$rel.off"
   mkdir -p "$cache/$rel"
-  bash "$here/bulk-mount.sh" >/dev/null
+  ilock_detach -- bash "$bulkmount" >/dev/null   # a mergerfs it starts must not keep a lock
   mountpoint -q "$root/$rel" || { rmdir "$cache/$rel" 2>/dev/null || true; fail "$(t 'The cache could not be mounted over /bulk/%s.' "$rel")"; }
   smbcontrol smbd close-share "${rel##*/}" 2>/dev/null || true
   if $restart; then restart_users; fi
@@ -181,10 +196,11 @@ note "new files go straight to the data disks from now on"
 note "$(t 'what is still in the cache (%s) is moved to the disks now; files in use follow later' "$(human "$(waiting_bytes "$rel")")")"
 if $restart && [ -n "$users" ]; then note "$(t 'restart: %s' "$users")"; fi
 $dry && exit 0
+hold_users "$rel"
 
 touch "$cache/$rel.off"                  # survives a reboot: stays "emptying" until the cache folder is empty
-bash "$here/bulk-mount.sh" >/dev/null    # the cache layer takes no new files from here on
-bash "$here/cache-mover.sh" "${rel##*/}" --now --no-sync || true
+ilock_detach -- bash "$bulkmount" >/dev/null    # the cache layer takes no new files from here on; no lock for the mergerfs
+ilock_detach -- bash "$cachemover" "${rel##*/}" --now --no-sync || true   # takes the storage lock itself, without waiting
 if $restart; then restart_users; fi
 live_refresh_shares
 if [ "$(state_of "$rel")" = off ]; then

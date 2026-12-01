@@ -69,12 +69,13 @@ check_eq "--rename --dry-run: the plan" "Rename 'docs' to 'newdocs':
 (dry run, nothing changed)" "$($MS docs --rename newdocs --dry-run)"
 : > "$LOG"
 $MS docs --rename newdocs >/dev/null
-check_eq "a rename makes the same calls as before" "net conf showshare docs
+check_eq "a rename makes the same calls as before (the users are read again under the lock)" "net conf showshare docs
 net conf listshares
 zfs list -H -o name bulk/shares/docs
 zfs list -H -o name bulk/shares/newdocs
 incus list -c n -f csv
 flock -w 600 9
+incus list -c n -f csv
 smbcontrol smbd close-share docs
 zfs rename bulk/shares/docs bulk/shares/newdocs
 sharesec docs --view

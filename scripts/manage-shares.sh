@@ -250,14 +250,23 @@ rename_share() {   # rename_share <old> <new>
     ! zfs list -H -o name "$tier/$kind/$new" >/dev/null 2>&1 || fail "$(t '%s/%s/%s exists already.' "$tier" "$kind" "$new")"
   fi
 
-  # containers that have this folder mounted: "<instance> <device>"
-  while read -r ct dev; do
-    [ -n "$ct" ] && users+=("$ct $dev")
-  done < <(incus list -c n -f csv 2>/dev/null </dev/null | while read -r n; do
-             incus query "/1.0/instances/$n" </dev/null 2>/dev/null |
-               jq -r --arg n "$n" --arg p "$path" '.devices // {} | to_entries[] | select(.value.type == "disk" and .value.source == $p) | "\($n) \(.key)"'
-           done)
-  for line in "${users[@]}"; do refuse_if_locked "${line%% *}" "$(t 'moving a mount')"; done
+  # containers that have this folder mounted: "<instance> <device>"; read again under the lock
+  read_users() {
+    users=()
+    while read -r ct dev; do
+      [ -n "$ct" ] && users+=("$ct $dev")
+    done < <(incus list -c n -f csv 2>/dev/null </dev/null | while read -r n; do
+               incus query "/1.0/instances/$n" </dev/null 2>/dev/null |
+                 jq -r --arg n "$n" --arg p "$path" '.devices // {} | to_entries[] | select(.value.type == "disk" and .value.source == $p) | "\($n) \(.key)"'
+             done)
+    for line in "${users[@]}"; do refuse_if_locked "${line%% *}" "$(t 'moving a mount')"; done
+  }
+  hold_users() {
+    local -a names=()
+    for line in "${users[@]}"; do names+=("${line%% *}"); done
+    [ ${#names[@]} -eq 0 ] || ilock_hold "${names[@]}"
+  }
+  read_users
 
   echo "Rename '$old' to '$new':"
   if [ "$layout" = snapraid ]; then
@@ -274,6 +283,12 @@ rename_share() {   # rename_share <old> <new>
   if [ "$(share_pool_role "$tier")" = data ]; then
     bulk_lock_wait 600 || fail "Parity sync or cache mover is running, try again later."
   fi
+  # then the instances that mount it, all before the first change (ADR 0038 JR10, JR42): one that is busy refuses the rename while
+  # nothing has moved. The list is read again under the lock; a name that appeared is a late take, refused when busy.
+  . "$here/lib/ilock.sh"
+  hold_users
+  read_users
+  hold_users
   smbcontrol smbd close-share "$old" >/dev/null 2>&1 || true     # disconnect people who have it open
 
   if [ "$layout" = snapraid ]; then
@@ -309,9 +324,9 @@ rename_share() {   # rename_share <old> <new>
 
   for line in "${users[@]}"; do
     ct=${line%% *}; dev=${line#* }
-    incus config device set "$ct" "$dev" source="$newpath" </dev/null
+    ict config device set "$ct" "$dev" source="$newpath" </dev/null
     note "$(t '%s: mount now points at %s' "$ct" "$newpath")"
-    spin "$(t 'Restarting %s' "$ct")" incus restart "$ct" || warn "$(t 'could not restart %s, do it by hand' "$ct")"
+    spin "$(t 'Restarting %s' "$ct")" ict restart "$ct" || warn "$(t 'could not restart %s, do it by hand' "$ct")"
   done
   live_refresh_shares
   ok "$(t "Done: '%s' is now '%s'. Share paths and shortcuts that used the old name must be updated on the PCs." "$old" "$new")"
