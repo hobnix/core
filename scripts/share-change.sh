@@ -233,6 +233,15 @@ if [ "$verb" = start ]; then
     . "$here/lib/ilock.sh"
     ilock --wait 0 "$ct" -- true
   fi
+  # A delete detaches the share from the instances that mount it: refused when one of them is being changed now (N3, JR41). The plan above
+  # (the dry run of the delete) lists them; nothing is kept, and the job takes the locks itself.
+  if [ "$action" = delete ]; then
+    mapfile -t held < <(awk '$1 == "incus" && $2 == "config" && $3 == "device" && $4 == "remove" { print $5 }' <<<"$dry" | LC_ALL=C sort -u)
+    if [ ${#held[@]} -gt 0 ]; then
+      . "$here/lib/ilock.sh"
+      ilock --wait 0 "${held[@]}" -- true
+    fi
+  fi
   . "$here/lib/job.sh"
   unit=$(hs_job "share-$action-$share" "hs share $share $action" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"

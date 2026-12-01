@@ -722,6 +722,29 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     (Tests: `tests/share-lock.sh` (a script started by a holder does not wait, also share-delete into manage-shares; on its own each
     takes the lock; a busy lock gives the same wait, text and exit code; nothing that stays running keeps the lock) and `tests/ilock.sh`
     (instance then storage is refused, storage then instance is allowed).)
+41. **JR41. How `hs sys shares delete` takes its locks** (#1339, step W16).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873): the storage lock first, then
+    the locks of every instance the command changes, all before its first change; a busy instance refuses and nothing is changed; a busy
+    storage lock is waited for as before (up to 10 minutes); only busy instances are refused before a job starts.
+    - `scripts/share-delete.sh` takes the storage lock (`bulk_lock_wait 600`, same text) for a share on `/bulk`, in the normal path and in
+      the path of a folder that is gone, then holds all instances that mount the share or a folder in it (sorted, inherited when a parent
+      such as app remove holds them), then removes the devices through `ict`. `--dry-run` takes nothing and prints the same bytes.
+    - The request from the web (`share-change.sh start delete`) checks those instances before the job starts (N3, as in JR37): take and
+      release, nothing is kept, the job takes the locks itself.
+    - Written for this amendment and not asked: the mounts are read again under the lock (read, take, read again). A name that appeared
+      meanwhile is a late take (JR31): refused when busy, nothing changed yet. Owner-approved in the decisions comment above.
+    - Written for this amendment and not asked: a share on `/fast` takes no storage lock, as before; the instance locks are taken for it.
+    - Written for this amendment and not asked: the "is the folder back" check of the gone path now sits under the storage lock only
+      for a share on `/bulk`, as it did.
+    - Written for this amendment and not asked: the start check reads the instances from the dry run of the delete (the lines `incus config
+      device remove <instance> <device>`), so that the web and the job read one list. A share that mounts no instance checks none.
+    - Not changed: `manage-shares.sh --rename`, called under these locks, takes the storage lock again through the library (JR39) and holds
+      no instance lock of its own in this step.
+
+    (Tests: `tests/share-delete.sh`: a held mount refuses before the first detach, rename or Samba change and keeps nothing; free, every
+    change comes through `ict` with the instance locked and the locks are free afterwards; a mount that appears under the lock and is held
+    refuses; a held storage lock delays everything until it is free; the dry run takes no lock; a start from the web with a held mount
+    starts no job and its plan still works.)
 
 ## What changes in older records on acceptance
 
