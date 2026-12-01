@@ -6,13 +6,14 @@
 # (a dataset on ZFS) under the new name, which `hs share repair` never publishes again. Order: (1) the rename is checked with its own
 # dry run (refused while the upload cache is on, a taken name ...), so a refusal changes nothing; (2) the instances that mount the share
 # or a folder in it lose that device; (3) manage-shares.sh --rename (the folder on every disk, under the bulk lock); (4) the Samba share
-# of the new name is removed. --dry-run prints these steps as indented commands and takes no lock. If the folder is already gone (deleted by hand), only the instance mounts and the Samba share are removed. Locks (ADR 0038 JR41): the storage lock first (a share on /bulk), then those instances, read again under the lock, all before the first device is removed; a busy one refuses and nothing is detached. Test knobs: HS_MANAGE_SHARES, HS_INCUS, HS_NET, HS_DELETE_STAMP, HS_BULK, HS_LOCK, HS_ILOCK_DIR, HS_LOCKED_FLAG.
+# of the new name is removed. --dry-run prints these steps as indented commands and takes no lock. If the folder is already gone (deleted by hand), only the instance mounts and the Samba share are removed. Locks (ADR 0038 JR41): the storage lock first (a share on a data pool, as manage-shares.sh decides), then those instances, read again under the lock, all before the first device is removed; a busy one refuses and nothing is detached. Test knobs: HS_MANAGE_SHARES, HS_INCUS, HS_NET, HS_DELETE_STAMP, HS_BULK, HS_LOCK, HS_ILOCK_DIR, HS_LOCKED_FLAG.
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/instance.sh"
 . "$here/lib/live.sh"
 . "$here/lib/bulklock.sh"
 . "$here/lib/ilock.sh"
+. "$here/lib/sharepath.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 manage=${HS_MANAGE_SHARES:-$here/manage-shares.sh}
 incus=${HS_INCUS:-incus}
@@ -28,8 +29,7 @@ BULK=${HS_BULK:-/bulk}
 FAST=${HS_FAST:-/fast}
 path=$("$net" conf getparm "$share" path 2>/dev/null || true)
 case "$path" in
-  "$BULK"/shares/*|"$BULK"/sensitive/*) root=$BULK ;;
-  "$FAST"/shares/*|"$FAST"/sensitive/*) root=$FAST ;;
+  "$BULK"/shares/*|"$BULK"/sensitive/*|"$FAST"/shares/*|"$FAST"/sensitive/*) ;;
   *) echo "'$share' is not a folder under /bulk or /fast (shares, sensitive): it can't be deleted here." >&2; exit 1 ;;
 esac
 
@@ -59,7 +59,8 @@ hold_mounts() {
   local m
   mount_names=()
   for m in "${mounts[@]}"; do if [ -n "$m" ]; then mount_names+=("${m%%$'\t'*}"); fi; done
-  if [ ${#mount_names[@]} -gt 0 ]; then ilock_hold "${mount_names[@]}"; fi
+  # --try: a busy instance is the plain refusal (instance.busy) also for a mount that appeared under the lock, not the order refusal
+  if [ ${#mount_names[@]} -gt 0 ]; then ilock_hold --try "${mount_names[@]}" || refuse_code instance.busy "$ilock_why"; fi
 }
 read_mounts
 
@@ -76,7 +77,7 @@ fi
 
 # The locks, all before the first change (ADR 0038 JR10, JR41): the storage lock first, then the instances of the mounts. A busy one
 # refuses here, with nothing detached.
-if [ "$root" = "$BULK" ]; then
+if [ "$(share_pool_role "$(share_tier_of_path "$path" 2>/dev/null || true)" 2>/dev/null || true)" = data ]; then
   bulk_lock_wait 600 || { echo "Parity sync, cache mover or a rename is running, try again later." >&2; exit 1; }
   if $gone && [ -e "$path" ]; then echo "The folder of '$share' is back; run the delete again." >&2; exit 1; fi
 fi

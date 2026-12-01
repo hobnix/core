@@ -10,7 +10,7 @@ if ! have flock || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc
 unset HS_ILOCK_HELD HS_BULK_HELD HS_ILOCK_VIA
 LOG=$WORK/calls
 VIA=$WORK/via
-export HS_LOCK=$WORK/lock HS_ILOCK_DIR=$WORK/ilock VIA
+export HS_LOCK=$WORK/lock HS_ILOCK_DIR=$WORK/ilock HS_MACHINE_FILE=$WORK/no-machine.toml VIA
 
 cat > "$WORK/net" <<'FAKE'
 #!/usr/bin/env bash
@@ -18,6 +18,7 @@ echo "net $*" >> "$LOG"
 case "$*" in
   "conf getparm docs path") echo /bulk/shares/docs ;;
   "conf getparm cached path") echo /bulk/shares/cached ;;
+  "conf getparm fastdocs path") echo /fast/shares/fastdocs ;;
   "conf getparm other path") echo /srv/other ;;
   *"delshare"*) ;;
   *) exit 1 ;;
@@ -57,6 +58,7 @@ cat > "$WORK/list.json" <<'JSON'
 [
  {"name":"jellyfin","devices":{"media":{"type":"disk","source":"/bulk/shares/docs","path":"/media"}}},
  {"name":"sonarr","devices":{"tv":{"type":"disk","source":"/bulk/shares/docs/tv","path":"/data"},"other":{"type":"disk","source":"/bulk/shares/docs-more","path":"/x"}}},
+ {"name":"fastmount","devices":{"f":{"type":"disk","source":"/fast/shares/fastdocs","path":"/f"}}},
  {"name":"immich","devices":{"photos":{"type":"disk","source":"/bulk/sensitive/immich","path":"/mnt/immich"}}}
 ]
 JSON
@@ -153,6 +155,27 @@ wait "$pid" && pass "it ran when the lock was free" || fail "the delete failed a
 check_eq "afterwards both detached" 2 "$(grep -c '^incus config device remove' "$LOG")"
 check "it did wait for the lock" test $((SECONDS - start)) -ge 3
 check "and the lock is free again" flock -n "$HS_LOCK" true
+rm -f "$WORK/listcount"
+
+echo "-- the storage lock follows the pool's role, not the folder: an apps pool takes none, a data pool called fast takes it"
+: > "$LOG"; : > "$VIA"; rm -f "$WORK/listcount"
+flock -x "$HS_LOCK" sleep 4 &
+sleep 1
+start=$SECONDS
+check_eq "apps pool (the default fast): exit 0" 0 "$($D fastdocs >/dev/null 2>&1; echo $?)"
+check "apps pool: it did not wait for the storage lock" test $((SECONDS - start)) -le 2
+check_eq "apps pool: detached under the instance lock" "fastmount via=1 locked" "$(cat "$VIA")"
+wait
+printf '[pools.fast]\nrole = "data"\nkind = "zfs"\n' > "$WORK/data-fast.toml"
+: > "$LOG"; : > "$VIA"; rm -f "$WORK/listcount"
+flock -x "$HS_LOCK" sleep 4 &
+sleep 1
+HS_MACHINE_FILE=$WORK/data-fast.toml $D fastdocs >/dev/null 2>&1 &
+pid=$!
+sleep 1.5
+check_eq "data pool called fast: after 2 seconds nothing was removed" "" "$(grep -v 'dry-run\|getparm' "$LOG")"
+wait "$pid" && pass "data pool called fast: it ran when the lock was free" || fail "the delete failed after the wait"
+check_eq "data pool called fast: detached afterwards" "fastmount via=1 locked" "$(cat "$VIA")"
 rm -f "$WORK/listcount"
 
 echo "-- the rename fails after the mounts went"
