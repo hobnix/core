@@ -11,6 +11,7 @@ set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/instance.sh"
 . "$here/lib/live.sh"
+. "$here/lib/bulklock.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 manage=${HS_MANAGE_SHARES:-$here/manage-shares.sh}
 incus=${HS_INCUS:-incus}
@@ -63,8 +64,7 @@ if $dry; then
 fi
 
 if $gone && [ "$root" = "$BULK" ]; then
-  exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-  flock -w 600 9 || { echo "Parity sync, cache mover or a rename is running, try again later." >&2; exit 1; }
+  bulk_lock_wait 600 || { echo "Parity sync, cache mover or a rename is running, try again later." >&2; exit 1; }
   if [ -e "$path" ]; then echo "The folder of '$share' is back; run the delete again." >&2; exit 1; fi
 fi
 

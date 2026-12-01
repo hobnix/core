@@ -10,6 +10,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/live.sh"
+. "$(dirname "$0")/lib/bulklock.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 
 net=${HS_NET:-net}
@@ -36,8 +37,7 @@ for parent in shares sensitive; do
   fi
 done
 
-exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-flock -w 600 9 || fail "Parity sync, cache mover or a rename is running, try again later."
+bulk_lock_wait 600 || fail "Parity sync, cache mover or a rename is running, try again later."
 
 gone=(); paths=()
 while IFS= read -r name; do
