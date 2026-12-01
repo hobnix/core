@@ -33,7 +33,8 @@ case "$*" in
   "init "*|"start "*|"stop "*|"restart "*|"delete "*|"snapshot create "*|"snapshot delete "*|"snapshot restore "*|"config set "*| \
   "config unset "*|"config device add "*|"config device remove "*|"config device set "*|"config device override "*| \
   "storage volume create "*|"storage volume attach "*|"exec $t -- update")
-    echo "$t $(state-of "$t") :: $*" >> "$LOCKS" ;;
+    echo "$t $(state-of "$t") :: $*" >> "$LOCKS"
+    [ "${HS_ILOCK_VIA:-}" != 1 ] || echo "$*" >> "$WORK/via-ict.log" ;;
 esac
 case "$*" in
   "info new"|"info Bad_Name") exit 1 ;;
@@ -312,16 +313,19 @@ printf 'pools = { tank = { role = "data", kind = "zfs" }, ssd = { role = "apps",
 export HS_POOLS_ROOT=$WORK/pools HS_LIVE_LOG=$WORK/live.log
 mv "$BIN/incus.fake" "$BIN/incus"
 export TARGET=web
+: > "$WORK/via-ict.log"
 ct web --add-storage shares media /media --as 1000:1000
 check_eq "storage add of a share: exit 0" 0 "$rc"
 check "create-share.sh maps the user under the lock" grep -qx 'web locked :: config set web raw.idmap -' "$LOCKS"
 check "and adds the device under it" grep -q '^web locked :: config device add web media disk ' "$LOCKS"
+check "both through ict" test "$(grep -cE '^config (set web raw\.idmap -$|device add web media disk )' "$WORK/via-ict.log")" = 2
 check "all under the lock" all_under_lock
 check "free afterwards" instances_free
 export TARGET=new
 ct --create new --vm --disk 30
 check_eq "create of a VM: exit 0" 0 "$rc"
 check "mac.sh pins under the lock" grep -qx 'new locked :: config device override new eth0 hwaddr=00:16:3e:00:00:09' "$LOCKS"
+check "through ict" grep -qx 'config device override new eth0 hwaddr=00:16:3e:00:00:09' "$WORK/via-ict.log"
 check "all under the lock" all_under_lock
 check "free afterwards" instances_free
 
