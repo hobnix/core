@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # scripts/dev/instance_lock_scan.py (#1339): fixtures for the ways of naming the program or hiding a change that it reads or refuses.
 # No root, no Incus.
-# shellcheck disable=SC2016  # the fixtures are shell text and must stay unexpanded
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! command -v python3 >/dev/null 2>&1; then skip "python3 is not installed: instance-lock-scan-self not run"; finish; exit $?; fi

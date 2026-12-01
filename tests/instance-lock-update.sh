@@ -2,7 +2,6 @@
 # hs update, hs rebuild and hs system rollback hold the lock over all instances (#1339, ADR 0038 JR26 and JR30): while an instance is
 # held they refuse at once, name the job and change nothing; else they hold it for the whole run and it is free afterwards, also after a
 # failure and a rollback. Real flock (Linux only); stand-ins for git, sudo, nixos-rebuild and the system. Nothing is built or switched.
-# shellcheck disable=SC2016  # the fake programs are text and must stay unexpanded here
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): instance-lock-update not run"; finish; exit $?; fi
