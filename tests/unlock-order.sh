@@ -230,6 +230,14 @@ if real_flock; then
   check_out "when Samba starts the lock is free again" '^samba-smbd\.service :: 0' cat "$WORK/during"
   check "nobody holds an instance lock afterwards" instances_free
 
+  hold_recipe web
+  rc=0; HS_UNLOCK_WAIT=2 run || rc=$?
+  check_eq "a recipe holds an instance: unlock ends with 0" "0" "$rc"
+  check_eq "a recipe holds: nothing of Incus is started" "0" "$(incus_starts)"
+  check_out "a recipe holds: a line names the install" \
+    "^  ! Incus and the instances were not started: $HOLDER_BUSY\$" cat "$WORK/out"
+  release_instance
+
   hold_instance
   : > "$HS_RUN_DIR/incus-off"   # left by a failed start
   t0=$SECONDS; rc=0

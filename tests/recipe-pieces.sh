@@ -3,6 +3,7 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+flock_standin   # recipe_runtime takes the lock of the container docker (Git Bash has no flock)
 run() {   # run <args...> -- <snippet>: the snippet runs with the helpers loaded
   local args=() ; while [ "$1" != -- ]; do args+=("$1"); shift; done; shift
   bash -c 'state=$1; ct=t; scripts=$2; shift 2; set -- "$@"; . "$2/recipes/_lib.sh" 2>/dev/null; '"$1" _ "$WORK" "$SCRIPTS" "${args[@]}"

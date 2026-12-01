@@ -189,6 +189,14 @@ rc=0; out=$(asjob $D --yes --confirm docker --job) || rc=$?
 check_eq "free: --job ends well" 0 "$rc"
 check_eq "free: the job is started" "started" "$(cat "$JOBLOG")"
 
+echo "-- a recipe holds docker, also while it waits at a question: nothing is moved, the install is named"
+mkapps; before=$(snap); : > "$CLOG"; hold_recipe docker
+rc=0; out=$($D --yes --confirm docker 2>&1) || rc=$?
+check_eq "a recipe holds: refused" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: no snapshot, tree unchanged" "|$before" "$(cat "$CLOG")|$(snap)"
+release_instance
+
 cat > "$WORK/switch.sh" <<'X'
 . "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
 ilock_hold_for_switch

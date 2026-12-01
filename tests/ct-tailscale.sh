@@ -5,6 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state
 mkdir -p "$WORK/bin" "$HS_STATE_DIR"
+flock_standin   # the change helpers take instance locks (Git Bash has no flock); a change itself needs real_flock
 cat > "$WORK/bin/incus" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
@@ -35,6 +36,8 @@ check "it neither adds the tun device nor installs anything" bash -c '! grep -qE
 : > "$FAKE_LOG"; out=$(SIGNED_OUT=1 bash "$WORK/stub.sh" 2>&1 </dev/null)
 check_out "signed out, no terminal: it names the command to sign in" "Sign it in with: incus exec demo -- tailscale up --hostname=demo --accept-dns=false" echo "$out"
 check_out "and ts_ip is empty" "ts_ip=\[\]" echo "$out"
-: > "$FAKE_LOG"; out=$(NO_TUN=1 bash "$WORK/stub.sh" 2>&1 </dev/null)
-check "without /dev/net/tun the device is added" grep -q 'config device add demo tun unix-char' "$FAKE_LOG"
+if real_flock; then
+  : > "$FAKE_LOG"; out=$(NO_TUN=1 bash "$WORK/stub.sh" 2>&1 </dev/null)
+  check "without /dev/net/tun the device is added" grep -q 'config device add demo tun unix-char' "$FAKE_LOG"
+else skip "no real flock (Linux only): a change of an instance"; fi
 finish

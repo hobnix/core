@@ -219,6 +219,20 @@ echo "-- pause and resume take the instance locks (ADR 0038 JR25)"
   check_eq "web start, one held: the other one is frozen" "incus pause jelly" "$(grep '^incus' "$WORK/calls")"
   release_instance
 
+  echo "-- a recipe holds one, also while it waits at a question: the pause skips it after 10 s and names the install; resume refuses"
+  rm -f "$WORK/paused"; : > "$WORK/calls"; hold_recipe immich
+  t0=$SECONDS; rc=0; o=$(bash "$S" pause --yes 2>&1) || rc=$?; took=$((SECONDS - t0))
+  check_eq "recipe holds: the pause ends well" "0" "$rc"
+  check_eq "recipe holds: it waited about 10 s" "1" "$([ "$took" -ge 9 ] && [ "$took" -lt 30 ] && echo 1 || echo "0 ($took s)")"
+  check_eq "recipe holds: only the other one is paused" "incus pause jelly" "$(grep '^incus' "$WORK/calls")"
+  check_out "recipe holds: the install is named" "immich was not paused: 'immich' is being changed by install of demo \(job hs-job-recipe-demo-101010\)" echo "$o"
+  printf 'immich\njelly\n' > "$WORK/paused"; : > "$WORK/calls"
+  rc=0; o=$(bash "$S" resume 2>&1) || rc=$?
+  check_eq "recipe holds: resume is refused with nothing thawed" "1 0" "$rc $(grep -c '^incus' "$WORK/calls")"
+  check_out "recipe holds: resume names the install" "'immich' is being changed by install of demo" echo "$o"
+  release_instance
+  rm -f "$WORK/paused"
+
   echo "-- every instance to pause is held: nothing is paused, and that is a failure"
   rm -f "$WORK/twowriters" "$WORK/paused"; : > "$WORK/calls"; hold_instance immich
   rc=0; o=$(bash "$S" pause --yes 2>&1) || rc=$?

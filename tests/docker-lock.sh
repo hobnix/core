@@ -140,6 +140,31 @@ excluded "gpu off" on_gpu docker "incus config device remove docker gpu" $D gpu 
 excluded "remote attach" plain web "incus config device add web remote-nas" $R attach nas web
 excluded "remote detach" attached web "incus config device remove web remote-nas" $R detach nas web
 
+# excluded_by_recipe <title> <state> <instance> <command...>: the holder is a recipe that waits at a question
+excluded_by_recipe() {
+  local title=$1 state=$2 inst=$3 out rc
+  shift 3
+  echo "-- a recipe holds $inst: $title"
+  $state; hold_recipe "$inst"
+  rc=0; out=$("$@" 2>&1 </dev/null) || rc=$?
+  check_eq "$title, a recipe holds: refused" 1 "$rc"
+  check_match "$title, a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+  check_eq "$title, a recipe holds: nothing changed" "" "$(cat "$CHANGES")"
+  release_instance
+}
+excluded_by_recipe "enable" off docker $D enable --yes
+excluded_by_recipe "enable, Docker on already" on docker $D enable --yes
+excluded_by_recipe "disable" on docker $D disable --yes --confirm docker --no-backup
+excluded_by_recipe "disable with its backup" on docker $D disable --yes --confirm docker
+excluded_by_recipe "mount a share" on docker $D mount media /media --as 1001:1001 --yes
+excluded_by_recipe "mount a remote share" on docker $D mount remote:nas /media --yes
+excluded_by_recipe "gpu on" on docker $D gpu on --yes
+excluded_by_recipe "gpu off" on_gpu docker $D gpu off --yes
+excluded_by_recipe "enable as a job" off docker env -u HS_DOCKER_NO_JOB HS_JOBS_DIR="$WORK/jobs" $D enable --yes --job
+excluded_by_recipe "mount as a job" on docker env -u HS_DOCKER_NO_JOB HS_JOBS_DIR="$WORK/jobs" $D mount media /media --as 1001:1001 --yes --job
+excluded_by_recipe "remote attach" plain web $R attach nas web
+excluded_by_recipe "remote detach" attached web $R detach nas web
+
 echo "-- remote attach makes no folder when it is refused"
 off; rm -rf "$HS_REMOTE_ROOT"; hold web
 $R attach nas web >/dev/null 2>&1

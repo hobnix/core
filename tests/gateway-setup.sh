@@ -169,6 +169,11 @@ fresh; run plan setup --set nosuchkey=1; coded "a key that is no gateway setting
 run plan setup --set; coded "--set without a value" gateway.set-invalid "$out"
 echo "-- start: an instance is held: refused before anything is written"
 if real_flock; then
+  fresh; rm -f "$WORK/rebuild.log"; hold_recipe web
+  run start setup --set gatewayUnknownHostLocal=drop
+  check_busy "start, a recipe holds: refused, the install is named"
+  check "start, a recipe holds: no rebuild" test ! -e "$WORK/rebuild.log"
+  release_instance
   fresh; rm -f "$WORK/rebuild.log"; hold_instance
   before=$(cat "$HS_MACHINE_FILE")
   run start setup --set gatewayUnknownHostLocal=drop --set proxyDomains=example.org

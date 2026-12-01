@@ -131,7 +131,7 @@ tests/power.sh	2
 tests/profile-core-only.sh	1
 tests/profile-vps.sh	1
 tests/rebuild-vm.sh	1
-tests/recipe-pieces.sh	4
+tests/recipe-pieces.sh	3
 tests/remote-pair.sh	1
 tests/services-zoraxy-api.sh	1
 tests/services.sh	7

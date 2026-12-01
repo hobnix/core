@@ -14,6 +14,8 @@
 . "${BASH_SOURCE[0]%/*}/../lib/ask.sh"   # ask_q: one question for the terminal and for the web (ADR 0018)
 . "${BASH_SOURCE[0]%/*}/../lib/created.sh"   # created <kind> <id>: the ledger of what this run made (lib/created.sh)
 . "${BASH_SOURCE[0]%/*}/../lib/internal-link.sh"   # link_get, link_overlaps: the internal link of Incus (internal_link)
+# shellcheck source=scripts/lib/ilock.sh
+. "${BASH_SOURCE[0]%/*}/../lib/ilock.sh"   # ilock_hold, ict: every change to an instance is made under its lock (ADR 0038)
 
 # ── Preferences ──
 # A recipe asks a few things the first time it sets a container up: which
@@ -119,10 +121,40 @@ wait_address='for _ in $(seq 1 "$3"); do
 done
 exit 1'
 
+# ── The instance locks (ADR 0038 JR25 and JR31, scripts/lib/ilock.sh) ──
+# A recipe holds the lock of every instance it changes, from its first change to its end. Every change helper takes the lock of its
+# instance at its entry, also when it then changes nothing; a --dry-run or --check run takes nothing. A busy instance is refused at once.
+# Never call one of these in $( ), a pipe, spin or the background: the lock would be gone when that ends.
+#   recipe_instances <name>...        take these now, all or none (a recipe that changes more than one instance)
+#   recipe_rebuild [rebuild options]  hs rebuild from a recipe: frees the locks this run took itself (never inherited ones), because a
+#                                     rebuild needs all instances; the next change helper takes its lock again
+recipe_looks=false
+for a in "$@"; do case $a in --dry-run|--check) recipe_looks=true ;; esac; done
+recipe_taken=()        # the lock entries this process took and still holds
+recipe_took=false      # it took one before: a later refusal comes after changes that stay
+recipe_take() {   # recipe_take <name>...
+  ! $recipe_looks || return 0
+  local rc=0 stays=""
+  ilock_hold --try "$@" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if $ilock_late || $recipe_took; then stays=" The recipe stops here; what was done so far stays."; fi
+    refuse_code instance.busy "$ilock_why$stays"
+  fi
+  [ ${#ilock_new[@]} -eq 0 ] || { recipe_taken+=("${ilock_new[@]}"); recipe_took=true; }
+}
+recipe_instances() { recipe_take "$@"; }
+recipe_rebuild() {
+  ilock_refuse_subshell
+  ilock_release ${recipe_taken[@]+"${recipe_taken[@]}"}
+  recipe_taken=()
+  bash "$scripts/rebuild.sh" "$@"
+}
+
 # Create the container unless it exists, start it, wait for an address.
 # Sets $ip.
 ensure_container() {   # ensure_container <name> <ram-MB> [more options of manage-ct.sh --create, e.g. --docker, --vm]
   local networks create=() cur
+  recipe_take "$1"
   if ! $existed; then
     # more than one network: which one? ("default" is the one marked default in machine.toml)
     networks=$(incus profile list -f csv -c n | grep -vx default | tr '\n' ' ')
@@ -137,14 +169,14 @@ ensure_container() {   # ensure_container <name> <ram-MB> [more options of manag
   step "$([[ " $* " == *" --vm "* ]] && _tr "Virtual machine" || _tr "Container")"
   if incus info "$1" >/dev/null 2>&1; then
     ok "$(t "'%s' exists already, keeping it" "$1")"
-    [ "$(incus query "/1.0/instances/$1" | jq -r .status)" = Running ] || spin "$(t "Starting '%s'" "$1")" incus start "$1"
+    [ "$(incus query "/1.0/instances/$1" | jq -r .status)" = Running ] || spin "$(t "Starting '%s'" "$1")" ict start "$1"
     if $ASK; then
       # --ask offers the memory limit again; a change is applied to the instance at once (a virtual machine takes it at its next start)
       cur=$(incus config get "$1" limits.memory 2>/dev/null || true)
       if [[ "$cur" =~ ^[0-9]+GiB$ ]]; then cur=$(( ${cur%GiB} * 1024 )); elif [[ "$cur" =~ ^[0-9]+MiB$ ]]; then cur=${cur%MiB}; else cur=""; fi
       setting RAM "Memory limit in MB" "${cur:-$2}" "${cur:-$2}" "$a_number"
       if [ "$RAM" != "$cur" ]; then
-        incus config set "$1" "limits.memory=${RAM}MiB"
+        ict config set "$1" "limits.memory=${RAM}MiB"
         ok "$(t "Memory limit of '%s' is %s MB now" "$1" "$RAM")"
         [ "$(incus query "/1.0/instances/$1" | jq -r .type)" != virtual-machine ] || note "A virtual machine takes the new memory limit at its next start."
       fi
@@ -165,6 +197,7 @@ ensure_container() {   # ensure_container <name> <ram-MB> [more options of manag
 # out the old one. Without UniFi it only says so. Updates $ip.
 fixed_address() {   # fixed_address <name> [first] [last]
   local first=${2:-40} last=${3:-99}
+  recipe_take "$1"
   step "Fixed address"
   # a closed vault is not "UniFi is not connected": say so and stop (nothing was changed yet)
   local np rc=0
@@ -223,7 +256,7 @@ fixed_address() {   # fixed_address <name> [first] [last]
 
   if [ "$ip" != "$want" ]; then
     for try in 1 2 3 4 5; do
-      spin "$(t "Restarting '%s' so it takes %s" "$1" "$want")$([ $try -eq 1 ] || t ' (try %s of 5)' "$try")" incus restart "$1"
+      spin "$(t "Restarting '%s' so it takes %s" "$1" "$want")$([ $try -eq 1 ] || t ' (try %s of 5)' "$try")" ict restart "$1"
       if bash -c "$wait_address" _ "$1" "$want" 15; then break; fi
       sleep 5      # give the router a moment before the next try
     done
@@ -237,6 +270,7 @@ fixed_address() {   # fixed_address <name> [first] [last]
 # the new address; installing before that looks like a hang. If nothing gets
 # through, one restart of the container usually settles it.
 wait_internet() {   # wait_internet <name>
+  recipe_take "$1"
   step "$(t "Internet connection of '%s'" "$1")"
   local probe='for _ in $(seq 1 "$2"); do
     if incus exec "$1" -- sh -c "getent hosts deb.debian.org >/dev/null && timeout 5 bash -c \"exec 3<>/dev/tcp/deb.debian.org/80\"" </dev/null 2>/dev/null; then exit 0; fi
@@ -244,7 +278,7 @@ wait_internet() {   # wait_internet <name>
   done
   exit 1'
   if SPIN_SOFT=1 spin "Waiting for the connection" bash -c "$probe" _ "$1" 15; then return; fi
-  spin "$(t "Restarting '%s'" "$1")" incus restart "$1"
+  spin "$(t "Restarting '%s'" "$1")" ict restart "$1"
   spin "Waiting for the connection" bash -c "$probe" _ "$1" 45 ||
     fail "$(t "'%s' has no internet connection. Check its address and the UniFi firewall, then run the recipe again." "$1")"
 }
@@ -258,10 +292,11 @@ wait_internet() {   # wait_internet <name>
 # here with "Failed to detect requested GPU device".)
 nvidia_gpu() {   # nvidia_gpu <name>
   local pci
+  recipe_take "$1"
   pci=$(incus query /1.0/resources | jq -r '[.gpu.cards[] | select(.driver == "nvidia")][0].pci_address // empty')
   [ -n "$pci" ] || return 1
-  incus config set "$1" nvidia.runtime=true nvidia.driver.capabilities=all
-  incus config device add "$1" gpu gpu "pci=$pci" >/dev/null
+  ict config set "$1" nvidia.runtime=true nvidia.driver.capabilities=all
+  ict config device add "$1" gpu gpu "pci=$pci" >/dev/null
   incus exec "$1" -- sh -c 'cat > /etc/systemd/system/hs-nvidia-libs.service <<UNIT
 [Unit]
 Description=Make the NVIDIA libraries of the server known (hs recipe)
@@ -277,16 +312,16 @@ ExecStart=/sbin/ldconfig
 WantedBy=sysinit.target
 UNIT
 systemctl enable -q hs-nvidia-libs.service' </dev/null
-  spin "$(t "Restarting '%s' with the NVIDIA card" "$1")" incus restart "$1"
+  spin "$(t "Restarting '%s' with the NVIDIA card" "$1")" ict restart "$1"
   spin "Waiting for the container" bash -c "$wait_address" _ "$1" "" 30
   if incus exec "$1" -- sh -c 'test -e /dev/nvidia0 && ldconfig -p | grep -q libnvidia-encode' </dev/null 2>/dev/null; then
     return 0
   fi
-  incus config device remove "$1" gpu >/dev/null 2>&1 || true
-  incus config unset "$1" nvidia.runtime
-  incus config unset "$1" nvidia.driver.capabilities
+  ict config device remove "$1" gpu >/dev/null 2>&1 || true
+  ict config unset "$1" nvidia.runtime
+  ict config unset "$1" nvidia.driver.capabilities
   incus exec "$1" -- sh -c 'systemctl disable -q hs-nvidia-libs.service; rm -f /etc/systemd/system/hs-nvidia-libs.service' </dev/null 2>/dev/null || true
-  spin "$(t "Restarting '%s' without it" "$1")" incus restart "$1"
+  spin "$(t "Restarting '%s' without it" "$1")" ict restart "$1"
   spin "Waiting for the container" bash -c "$wait_address" _ "$1" "" 30
   return 1
 }
@@ -424,6 +459,7 @@ recipe_runtime() {   # recipe_runtime <declared words, e.g. lxc docker>: sets RU
   setting RUNS "$(t 'Where it runs (lxc: its own container, docker: inside the Docker container)')" "$def" lxc "$pattern"
   RUNS_DOCKER=false
   [ "$RUNS" = docker ] || return 0
+  recipe_take docker   # a child holds the lock of its parent from here to its end
   rows=$(docker_rows)
   if ! printf '%s\n' "$rows" | grep -q '^state'$'\t''on$' || ! printf '%s\n' "$rows" | grep -q '^running'$'\t''yes$'; then
     fail_fix "$(t 'Docker is not on or not running.')" "hs docker enable"
@@ -604,9 +640,10 @@ declare_service() {
 # ct_tailscale: Tailscale inside the container ($ct): the tun device (Incus gives containers /dev/net/tun itself; adding it on top fails),
 # the package, and the sign-in (a link when a person is at a terminal, else the command to run). Sets $ts_ip (empty until signed in).
 ct_tailscale() {
+  recipe_take "$ct"
   step "Tailscale"
   if ! incus exec "$ct" -- test -c /dev/net/tun </dev/null 2>/dev/null; then
-    spin "Adding the network device /dev/net/tun and restarting" bash -c 'incus config device add "$1" tun unix-char path=/dev/net/tun </dev/null && incus restart "$1" </dev/null' _ "$ct"
+    spin "Adding the network device /dev/net/tun and restarting" bash -c 'bash "$2/lib/ilock.sh" ict config device add "$1" tun unix-char path=/dev/net/tun </dev/null && bash "$2/lib/ilock.sh" ict restart "$1" </dev/null' _ "$ct" "$scripts"
     wait_internet "$ct"
   fi
   if incus exec "$ct" -- sh -c 'command -v tailscale >/dev/null' </dev/null 2>/dev/null; then
@@ -633,6 +670,7 @@ ct_tailscale() {
 # off) and $link_host/$link_peer. Returns 1 (and says why) when the server has no internal link (incus off, or hs rebuild not run yet).
 internal_link() {
   local name subnet tun from etc=${HS_ETC_DIR:-/etc/hs} hits line
+  recipe_take "$ct"
   link_url=""; link_host=$(link_get host); link_peer=$(link_get peer); name=$(link_get name); subnet=$(link_get subnet)
   step "Internal link"
   if [ -z "$name" ] || [ -z "$link_peer" ]; then warn "This server has no internal link yet: run sudo hs rebuild, then this recipe again."; return 1; fi
@@ -642,7 +680,7 @@ internal_link() {
     fail "$(t 'The internal link (%s) overlaps a network of this server; set incusInternalSubnet in machine.toml and rebuild.' "$subnet")"
   fi
   if [ "$(incus config device get "$ct" "$HS_LINK_DEVICE" network 2>/dev/null </dev/null || true)" != "$name" ]; then
-    spin "Adding a network card on the internal link" incus config device add "$ct" "$HS_LINK_DEVICE" nic network="$name" name="$HS_LINK_NIC"
+    spin "Adding a network card on the internal link" ict config device add "$ct" "$HS_LINK_DEVICE" nic network="$name" name="$HS_LINK_NIC"
   fi
   if incus exec "$ct" -- systemctl is-enabled -q systemd-networkd </dev/null 2>/dev/null; then
     ensure_file /etc/systemd/network/10-$HS_LINK_DEVICE.network "the network file of the internal link" <<NET

@@ -128,6 +128,13 @@ grep -q 'gc 14 --yes' "$WORK/jobcalls" && pass "the job passes --yes (it cannot 
 
 echo "-- start of update, rebuild and rollback while an instance is held: the person is refused at once, no job (ADR 0038 N3)"
 if real_flock; then
+  hold_recipe web
+  for a in update rebuild "rollback --confirm rollback"; do
+    : > "$WORK/jobcalls"; run start $a
+    check_busy "start ${a%% *}, a recipe holds: refused, the install is named"
+    check "start ${a%% *}, a recipe holds: no job" test ! -s "$WORK/jobcalls"
+  done
+  release_instance
   hold_instance
   for a in update rebuild "rollback --confirm rollback"; do
     : > "$WORK/jobcalls"; rm -f "$WORK/previewed"
