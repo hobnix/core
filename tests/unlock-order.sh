@@ -26,6 +26,8 @@ echo "systemctl $*" >> "$LOG"
 case "$1" in start|stop|reset-failed) echo "$* :: $([ -e "$HS_RUN_DIR/incus-off" ] && echo blocked || echo free)" >> "$WORK/block" ;; esac
 # MARKER_UNWRITABLE=1: from the start of Incus on, nobody can write the block (a folder is in its place)
 if [ "${MARKER_UNWRITABLE:-}" = 1 ] && [ "$*" = "start incus.service incus-startup.service" ]; then mkdir -p "$HS_RUN_DIR/incus-off"; fi
+# what spin was told about Ctrl-C, as the call finds it
+case "$1" in start|stop) echo "$* :: ${SPIN_INT_IGNORED:-unset}" >> "$WORK/spin.told" ;; esac
 # GATE="<arguments>": this call does not end until $WORK/gate.go is there (a start that takes long)
 if [ "${GATE:-}" = "$*" ]; then
   : > "$WORK/gate.at"
@@ -128,7 +130,13 @@ check "unlock says before the start that Ctrl-C and a lost connection do not sto
   test "$(grep -n 'do not stop hs unlock' "$WORK/out" | head -n1 | cut -d: -f1)" -lt "$(grep -n 'Start Incus and the instances' "$WORK/out" | head -n1 | cut -d: -f1)"
 
 echo "-- the start of Incus fails: the socket may listen, so nothing may ask Incus any more"
+: > "$WORK/spin.told"
 rc=0; FAIL_INCUS=1 run || rc=$?
+# On a terminal spin traps Ctrl-C itself, over the ignore, unless it is told not to (checked below). The real signals further down go
+# to runs that write into a pipe, where spin never traps, so they cannot see this
+check_eq "the start and both stops tell spin to leave Ctrl-C ignored" "start 1,stop 1,stop 1" \
+  "$(grep 'incus' "$WORK/spin.told" | sed 's/ .* :: / /' | paste -sd, -)"
+check_eq "and no other start does" "0" "$(grep -v 'incus' "$WORK/spin.told" | grep -vc ':: unset$' || true)"
 check_eq "unlock ends with 0, as before" "0" "$rc"
 check_eq "the start was tried once" "1" "$(grep -c "$INCUS_START" "$LOG")"
 check_eq "no call of incus" "0" "$(grep -c '^incus ' "$LOG" || true)"
@@ -208,7 +216,9 @@ check "and nix-matrix evaluates it" grep -qF 'systemd.sockets.incus.unitConfig.C
 
 echo "-- spin with an ignored Ctrl-C (SPIN_INT_IGNORED, ui.sh live_spin): it leaves that alone, and installs its trap for everybody else"
 spun() {   # spun <environment...>: the traps for INT after a live_spin in a shell that ignores INT
-  env "$@" bash -c '. "$1/lib/ui.sh"; trap "" INT; live_spin title "$2" true >/dev/null; trap -p INT' spun.sh "$SCRIPTS" "$WORK/spin.log"
+  # INT at its default when the shell starts, whatever the runner's is (CI runs the tests with it ignored): bash can neither trap nor
+  # reset a signal that was ignored on entry, so both checks would only see what the runner left
+  env --default-signal=INT "$@" bash -c '. "$1/lib/ui.sh"; trap "" INT; live_spin title "$2" true >/dev/null; trap -p INT' spun.sh "$SCRIPTS" "$WORK/spin.log"
 }
 check_match "with it INT stays ignored" "trap -- '' (SIG)?INT" "$(spun SPIN_INT_IGNORED=1)"
 check_eq "without it, as before: its own trap, taken away at the end" "" "$(spun SPIN_INT_IGNORED=)"
