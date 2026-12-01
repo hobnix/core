@@ -501,6 +501,6 @@ incident.list-unwritten	script	The list of apps paused for a storage incident co
 incident.resume-failed	script	Incus did not resume an app paused for a storage incident, and it is still frozen or its state cannot be read: it stays on the list of paused apps	Not every paused app runs again.	-
 incident.pause-failed	script	A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app	The apps could not be paused.	-
 instance.busy	script	An instance, or all of them, is being changed by another command	The instance is being changed; try again when it is done.	-
-instance.lock-order	script	A command asked for an instance lock in a way that could deadlock: all instances while holding one, or a busy one while holding another	The command stopped before it could block another one.	-
+instance.lock-order	script	A command asked for an instance lock in a way that could deadlock: all instances while holding one, a busy one while holding another, or the storage lock while holding an instance lock	The command stopped before it could block another one.	-
 instance.lock-missing	script	A change of an instance was about to run without the lock of that instance	The command did not run: its instance was not locked.	-
 instance.lock-subshell	script	An instance lock was to be taken where it would be lost at once (a subshell, a pipe or a background step)	The command stopped: its lock would not have lasted.	-

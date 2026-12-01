@@ -658,6 +658,30 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     plan still works. Update all with one held instance starts, from the web and as a background job from a terminal, fails for that one and
     updates the others; also with a snapshot that appears meanwhile, it lists none for that one and names the holder. At a terminal,
     `hs ct <instance> update` as a background job starts none for a held instance. The job of a create holds the new name between its runs.)
+39. **JR39. The storage lock in one library, and the order checked** (#1339, step W15a; JR38 is taken by a step built at the same time).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873):
+    - Every command takes the storage lock first, then all the instance locks it changes, all before its first change (JR10). Four pull
+      requests build this; this is the first, and it adds no instance lock.
+    - The share commands that took `/run/hs-bulk.lock` themselves now take it through `bulk_lock_wait` of `scripts/lib/bulklock.sh`, with
+      the same waits, texts and exit codes: `share-delete.sh`, `manage-shares.sh` (rename), `share-cleanup.sh`, `share-purge.sh`,
+      `share-undelete.sh` and the subshell of `share-parity.sh` (120 seconds, its warning, exit 3). A script started by a holder of the
+      storage lock then does not wait for it ([source](../../scripts/lib/bulklock.sh)).
+    - The lock library refuses a take in the wrong order: the storage lock asked for while the process holds an instance lock, the lock
+      over all instances included, and not the storage lock. The refusal is `instance.lock-order`
+      ([source](../../scripts/lib/ilock.sh), `ilock_check_storage_order`).
+    - Written for this amendment and not asked: all three takes (`bulk_lock_wait`, `bulk_lock_job`, `bulk_lock_admin`) make the check. A
+      process counts as holding the storage lock when any of its descriptors, its own or inherited, holds that lock exclusively, whatever
+      call or script took it; so a nested pool change or job under a holder is not refused for its order and meets the lock as before.
+      This was the author's choice, not the owner's.
+    - Written for this amendment and not asked: no existing path was found that holds an instance lock and then takes the storage lock
+      (a search of the scripts and of hobnix/official, not a proof). The raw takes of `cache-mover.sh` (no waiting) and of `fm.sh` are
+      not library calls and are not checked. The JR13 note is not part of this step.
+    - Written for this amendment and not asked: the descriptor of the storage lock is the same as before (fd 9); the only new thing a
+      child gets is `HS_BULK_HELD`. `share-parity.sh` still starts `bulk-mount.sh` with that descriptor closed.
+
+    (Tests: `tests/share-lock.sh` (a script started by a holder does not wait, also share-delete into manage-shares; on its own each
+    takes the lock; a busy lock gives the same wait, text and exit code; nothing that stays running keeps the lock) and `tests/ilock.sh`
+    (instance then storage is refused, storage then instance is allowed).)
 
 ## What changes in older records on acceptance
 

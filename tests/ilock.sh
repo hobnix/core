@@ -469,4 +469,35 @@ check_eq "a pool change is refused with the same text as before" \
 wait "$raw"
 check "a refused pool change leaves no marker" test ! -e "$HS_LOCK_ADMIN"
 
+echo "-- one order: the storage lock first, then the instances (JR39)"
+printf '. "$BULK"\nbulk_lock_wait 1\necho RAN\n' >"$WORK/child-wait.sh"
+printf '. "$BULK"\nbulk_lock_admin 1\necho RAN\n' >"$WORK/child-admin.sh"
+sh_ 'ilock_hold web; bulk_lock_wait 1; echo RAN'
+refused "bulk_lock_wait while an instance is held" instance.lock-order "asks for the storage lock while it already holds 'web': the storage lock comes first"
+check "and the storage lock stays free" free "$HS_LOCK"
+sh_ 'ilock_hold web; bulk_lock_job 1; echo RAN'
+refused "bulk_lock_job too" instance.lock-order "already holds 'web'"
+sh_ 'ilock_hold web; bulk_lock_admin 1; echo RAN'
+refused "bulk_lock_admin too" instance.lock-order "already holds 'web'"
+check "a refused pool change leaves no marker (order)" test ! -e "$HS_LOCK_ADMIN"
+sh_ 'ilock_all_hold; bulk_lock_wait 1; echo RAN'
+refused "also while all instances are held" instance.lock-order "the lock over all instances"
+sh_ 'ilock_hold web; bash "$WORK/child-wait.sh"'
+refused "also in a child that inherited the instance lock" instance.lock-order "already holds 'web'"
+check_eq "and ran nothing" "0" "$(grep -c RAN <<<"$out")"
+sh_ 'bulk_lock_wait 1; ilock_hold web; bulk_lock_wait 1; bash "$WORK/child-wait.sh"; echo done'
+went "the storage lock first, then an instance: allowed, also in a child" "RAN
+done"
+sh_ 'bulk_lock_wait 1; ilock_all_hold; bulk_lock_wait 1; echo done'
+went "the same with all instances" "done"
+sh_ 'bulk_lock_admin 1; ilock_hold web; bash "$WORK/child-admin.sh"'
+check_eq "a nested pool change under a holder of both meets its parent as before" "1:A parity sync or the cache mover is running. Try again in a few minutes." "$rc:$(grep -v '^$' <<<"$out" | tail -1)"
+sh_ 'ilock_hold web; ilock_detach -- bash "$WORK/child-wait.sh"'
+went "a detached process holds no instance lock: no refusal" "RAN"
+sh_ 'export HS_ILOCK_HELD="web:77 all:78:s"; bulk_lock_wait 1; echo took; ilock_hold db; echo and-ilock-works'
+went "a stale variable refuses nothing and leaves the library usable" "took
+and-ilock-works"
+sh_ 'ilock web -- true; bulk_lock_wait 1; echo took'
+went "after the instance is released" "took"
+
 finish

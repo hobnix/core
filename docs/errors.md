@@ -3962,7 +3962,7 @@ An instance, or all of them, is being changed by another command.
 
 ### instance.lock-order
 
-A command asked for an instance lock in a way that could deadlock: all instances while holding one, or a busy one while holding another.
+A command asked for an instance lock in a way that could deadlock: all instances while holding one, a busy one while holding another, or the storage lock while holding an instance lock.
 
 - Layer: script
 - Text: The command stopped before it could block another one.
