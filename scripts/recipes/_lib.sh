@@ -439,7 +439,7 @@ backup_with_dump() {   # backup_with_dump <name> <command inside the container, 
   if ! backup_new_instances_on; then
     note "$(t "'%s' is not put into the backup (backupNewInstances is false). Later: hs backup ct %s on" "$ct" "$ct")"; return 0
   fi
-  seed_backup_rules || true
+  seed_backup_rules "${RECIPE_PKG:-}" || true
   bash "$scripts/backup.sh" ct "$ct" on >/dev/null 2>&1 || warn "$(t "Could not add '%s' to the backup. Later: hs backup ct %s on" "$ct" "$ct")"
 }
 

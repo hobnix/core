@@ -60,7 +60,7 @@ scripts/preset-change.sh	1
 scripts/preset.sh	1
 scripts/rebuild.sh	2
 scripts/recipe-change.sh	1
-scripts/recipes/_lib.sh	5
+scripts/recipes/_lib.sh	4
 scripts/recipes/_media.sh	8
 scripts/release-change.sh	1
 scripts/release-channel.sh	1
