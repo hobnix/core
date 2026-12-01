@@ -14,7 +14,7 @@ export HS_MACHINE_FILE=$WORK/no-machine.toml HS_LOCK=$WORK/bulk.lock HS_LOCK_ADM
 export HS_SERVICES_DIR=$WORK/services.d HS_JOB_RECORD=python
 unset HS_CALLER HS_GUIDED_TTY HS_ILOCK_HELD HS_BULK_HELD HS_JOB_ID HS_JOB_UNIT HS_JOB_PID HS_OWNER
 BIN=$WORK/bin
-export CHANGES=$WORK/changes.log JOBLOG=$WORK/job.log WORK
+export CHANGES=$WORK/changes.log JOBLOG=$WORK/job.log WORK PHOTOS=$HS_BULK/shares/photos   # PHOTOS: the folder of the share photos
 mkdir -p "$BIN" "$HS_STATE_DIR" "$HS_JOBS_DIR" "$HS_SERVICES_DIR" "$HS_BULK/shares" "$HS_FAST" "$WORK/jl" "$WORK/mounts" "$WORK/ct"
 
 # the state of an instance lock, and of the storage lock, as an outsider sees them
@@ -42,7 +42,7 @@ FAKE
 # Samba knows the share photos
 cat > "$BIN/net" <<'FAKE'
 #!/usr/bin/env bash
-[ "$*" = "conf getparm photos path" ] && echo "$HS_BULK/shares/photos"
+[ "$*" = "conf getparm photos path" ] && echo "$PHOTOS"
 exit 0
 FAKE
 # share-delete.sh: the storage lock and the lock of every instance that mounts the share, as they are while it runs
@@ -51,7 +51,7 @@ cat > "$WORK/share-delete.sh" <<'FAKE'
 line="share $1 storage=$(storage-of)"
 for m in $(cat "$WORK/mounts/$1" 2>/dev/null); do line+=" $m=$(state-of "$m")"; done
 echo "$line" >> "$CHANGES"
-mv "$HS_BULK/shares/$1" "$HS_BULK/shares/$1.deleted"
+mv "$PHOTOS" "$PHOTOS.deleted"
 FAKE
 printf '#!/usr/bin/env bash\necho "service $2" >> "$CHANGES"\nrm -f "$HS_SERVICES_DIR/$2.toml"\n' > "$WORK/services.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$WORK/unifi.sh"
@@ -66,17 +66,17 @@ export HS_ORCHESTRATE=/bin/true
 # the app "app": its instance, its service, a share on the data pool; "other" mounts the share (or "late", after the second look)
 ledger() { echo "$HS_STATE_DIR/apps/app.toml"; }
 fresh() {   # fresh [mounted by]
-  : > "$CHANGES"; : > "$JOBLOG"; rm -rf "$HS_STATE_DIR/apps" "$WORK/ct" "$HS_BULK/shares" "$WORK/listed" "$WORK/mounts"
-  mkdir -p "$WORK/ct" "$WORK/mounts" "$HS_BULK/shares/photos"
-  touch "$WORK/ct/app" "$WORK/ct/other" "$WORK/ct/late"; : > "$HS_SERVICES_DIR/app.toml"; echo photo > "$HS_BULK/shares/photos/photo.jpg"
-  CREATED_APP=app bash -c ". $SCRIPTS/lib/created.sh; created container app container; created service app; created share photos $HS_BULK/shares/photos"
+  : > "$CHANGES"; : > "$JOBLOG"; rm -rf "$HS_STATE_DIR/apps" "$WORK/ct" "$HS_BULK/shares" "$HS_FAST/shares" "$WORK/listed" "$WORK/mounts"
+  mkdir -p "$WORK/ct" "$WORK/mounts" "$PHOTOS"
+  touch "$WORK/ct/app" "$WORK/ct/other" "$WORK/ct/late"; : > "$HS_SERVICES_DIR/app.toml"; echo photo > "$PHOTOS/photo.jpg"
+  CREATED_APP=app bash -c ". $SCRIPTS/lib/created.sh; created container app container; created service app; created share photos $PHOTOS"
   printf '%s\n' "${1:-other}" > "$WORK/mounts/photos"
-  jq -n --arg p "$HS_BULK/shares/photos" '[{name:"app",devices:{}},{name:"late",devices:{}},{name:"other",devices:{photos:{type:"disk",source:$p,path:"/photos"}}}]' > "$WORK/list-first.json"
+  jq -n --arg p "$PHOTOS" '[{name:"app",devices:{}},{name:"late",devices:{}},{name:"other",devices:{photos:{type:"disk",source:$p,path:"/photos"}}}]' > "$WORK/list-first.json"
   cp "$WORK/list-first.json" "$WORK/list-late.json"
   [ "${1:-other}" != late ] || mounted_by late
 }
 mounted_by() {   # the second look finds the share mounted by <instance> as well
-  jq -n --arg p "$HS_BULK/shares/photos" --arg n "$1" '[{name:"app",devices:{}},{name:"other",devices:{}},{name:$n,devices:{photos:{type:"disk",source:$p,path:"/photos"}}}]' > "$WORK/list-late.json"
+  jq -n --arg p "$PHOTOS" --arg n "$1" '[{name:"app",devices:{}},{name:"other",devices:{}},{name:$n,devices:{photos:{type:"disk",source:$p,path:"/photos"}}}]' > "$WORK/list-late.json"
   jq -n '[{name:"app",devices:{}},{name:"other",devices:{}},{name:"late",devices:{}}]' > "$WORK/list-first.json"
 }
 failed_job() {   # a failed install of "app": sets FJ
@@ -188,6 +188,24 @@ check_eq "a lock that stays taken: exit 1" 1 "$rc"
 check_match "the text is the one of before" "Parity sync, cache mover or a rename is running, try again later\." "$out"
 check "nothing was changed" no_changes
 check "no instance lock file was made" test ! -e "$HS_ILOCK_DIR/instance"
+
+echo "-- a share is on the data pool by the role of its pool, not by the name of the folder"
+# a data pool that is called fast, and an apps pool that is called tank
+printf 'pools = { fast = { role = "data", kind = "zfs" }, tank = { role = "apps", kind = "zfs" } }\n' > "$WORK/pools-machine.toml"
+export HS_MACHINE_FILE=$WORK/pools-machine.toml HS_POOLS_ROOT=$WORK/poolroot
+PHOTOS=$HS_FAST/shares/photos
+fresh
+rm_app run remove app --delete-data
+check_eq "a share on a data pool named fast: exit 0" 0 "$rc"
+check_eq "it ran under the storage lock and the lock of its mount" "share photos storage=held other=locked" "$(grep '^share ' "$CHANGES")"
+PHOTOS=$WORK/poolroot/tank/shares/photos
+fresh
+rm_app run remove app --delete-data
+check_eq "a share on an apps pool: exit 0" 0 "$rc"
+check_eq "it ran without the storage lock, under the lock of its mount" "share photos storage=free other=locked" "$(grep '^share ' "$CHANGES")"
+check "the locks are free afterwards" locks_free
+export HS_MACHINE_FILE=$WORK/no-machine.toml; unset HS_POOLS_ROOT
+PHOTOS=$HS_BULK/shares/photos
 
 echo "-- an app without a ledger: its instance is locked"
 fresh; rm -rf "$HS_STATE_DIR/apps"; rm -f "$HS_SERVICES_DIR/app.toml"
