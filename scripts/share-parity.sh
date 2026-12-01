@@ -96,6 +96,7 @@ supported || fail "Parity settings exist only on the snapraid layout. With the p
 rel=$(rel_of "$share") || fail "$(t "No share called '%s' under the shares or sensitive folders of the pool." "$share")"
 # the SnapRAID config is written again with the pool lock held: never while a sync reads it
 write_conf() {
+  bulk_check_order   # here and not in the subshell: a refusal of the order ends the command, it is no "a sync is running"
   (
     bulk_lock_wait 120 || exit 3
     bash "${HS_BULK_MOUNT:-$here/bulk-mount.sh}" >/dev/null 9>&-   # a mergerfs it starts must not keep the lock (fd 9)

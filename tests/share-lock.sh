@@ -147,6 +147,15 @@ busy restore "share-undelete.sh kept.deleted-20261001" 600 1 '^Parity sync or ca
 busy parity "share-parity.sh media parity skip downloads --yes" 120 0 'The SnapRAID config could not be written now \(a sync is running\?\)'
 check "parity: the mount script was not run" test ! -e "$WORK/daemons"
 
+echo "-- the order: an instance lock held, the storage lock not (a refusal, not the busy warning)"
+prepare "share-parity.sh"
+rc=0
+out=$(timeout 30 bash -c '. "$SCRIPTS/lib/ilock.sh"; ilock_hold web; bash "$SCRIPTS/share-parity.sh" media parity skip downloads --yes' </dev/null 2>&1) || rc=$?
+check_eq "parity under an instance lock: refused, exit 1" 1 "$rc"
+check_match "parity under an instance lock: the order is named" "asks for the storage lock while it already holds 'web'" "$out"
+check_eq "parity under an instance lock: it is not the warning of a busy lock" 0 "$(grep -c 'a sync is running' <<<"$out")"
+check "parity under an instance lock: the mount script was not run" test ! -e "$WORK/daemons"
+
 echo "-- no share command takes the lock past the library"
 check_eq "no raw take in them" "" "$(grep -lE 'hs-bulk\.lock|flock ' "$SCRIPTS"/share-{cleanup,delete,parity,purge,undelete}.sh "$SCRIPTS/manage-shares.sh" || true)"
 

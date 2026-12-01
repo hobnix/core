@@ -273,10 +273,14 @@ ilock_refuse_upgrade() {
 }
 
 # The other half of the order (JR10, JR39), asked by lib/bulklock.sh before a process without the storage lock takes it
+ilock_holds_any() {   # after nothing: does this process hold an instance lock, or the lock over all?
+  ilock_load_held
+  [ -n "$ilock_held_all" ] || [ "$ilock_held_names" != " " ]
+}
+
 ilock_check_storage_order() {
   local held
-  ilock_load_held
-  [ -n "$ilock_held_all" ] || [ "$ilock_held_names" != " " ] || return 0
+  ilock_holds_any || return 0
   held=${ilock_held_names# }
   held=${held%% *}
   [ -z "$held" ] || held="'$held'"

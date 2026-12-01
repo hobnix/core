@@ -54,14 +54,18 @@ bulk_in_hand() {
   return 1
 }
 
-# before every take. In a subshell, so that loading ilock.sh from here leaves nothing behind in a script that goes on
+bulk_lib=$(cd "${BASH_SOURCE[0]%/*}" && pwd)   # absolute: a script may have changed its folder by the time it takes the lock
+
+# before every take, in the shell of the caller (a refusal writes the code of a job there). ilock.sh is loaded only when an instance
+# lock is held, and a subshell finds that out first, so that a script that goes on keeps nothing of the load.
 bulk_check_order() {
   [ -n "${HS_ILOCK_HELD:-}" ] || return 0
   ! bulk_in_hand || return 0
-  (
-    declare -F ilock_check_storage_order >/dev/null || . "${BASH_SOURCE[0]%/*}/ilock.sh"
-    ilock_check_storage_order
-  ) || exit $?
+  if ! declare -F ilock_check_storage_order >/dev/null; then
+    ( . "$bulk_lib/ilock.sh" && ilock_holds_any ) || return 0
+    . "$bulk_lib/ilock.sh"
+  fi
+  ilock_check_storage_order
 }
 
 bulk_paused() { [ -e "$bulk_pause" ] && [ -z "${HS_IGNORE_PAUSE:-}" ]; }

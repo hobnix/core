@@ -499,5 +499,16 @@ went "a stale variable refuses nothing and leaves the library usable" "took
 and-ilock-works"
 sh_ 'ilock web -- true; bulk_lock_wait 1; echo took'
 went "after the instance is released" "took"
+# a job's record gets the code of a refusal made by the job's own script, not one made in a subshell
+mkdir -p "$WORK/jobs"
+printf 'set -euo pipefail\n. "$LIB"\nilock_hold web\nbulk_lock_wait 1\n' >"$WORK/job-order.sh"
+jid=20261201-101010-order-abcd
+out=$(HS_JOBS_DIR=$WORK/jobs HS_JOB_ID=$jid timeout 30 bash -c 'export HS_JOB_PID=$$; bash "$WORK/job-order.sh"; echo ended' 2>&1)
+check_eq "the refusal of the order is written as the code of the job" "instance.lock-order" "$(cat "$WORK/jobs/$jid.code" 2>/dev/null)"
+# a script that changed its folder after it sourced the library by a relative path
+export SCRIPTS
+printf 'set -euo pipefail\ncd "$SCRIPTS/lib"\n. ./bulklock.sh\ncd /\nbulk_lock_wait 1\necho RAN\n' >"$WORK/child-relative.sh"
+sh_ 'ilock_hold web; bash "$WORK/child-relative.sh"'
+refused "a relative path and a cd: the refusal, not a silent exit 127" instance.lock-order "already holds 'web'"
 
 finish
