@@ -19,6 +19,7 @@ here=$(dirname "$0")
 . "$here/lib/bulkpath.sh"
 . "$here/lib/setting.sh"
 . "$here/lib/parity.sh"
+. "$here/lib/bulklock.sh"
 root=$(snap_root)
 
 usage() {
@@ -96,8 +97,7 @@ rel=$(rel_of "$share") || fail "$(t "No share called '%s' under the shares or se
 # the SnapRAID config is written again with the pool lock held: never while a sync reads it
 write_conf() {
   (
-    exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-    flock -w 120 9 || exit 3
+    bulk_lock_wait 120 || exit 3
     bash "${HS_BULK_MOUNT:-$here/bulk-mount.sh}" >/dev/null 9>&-   # a mergerfs it starts must not keep the lock (fd 9)
   ) || warn "The SnapRAID config could not be written now (a sync is running?). bulk-mount.sh writes it at the next start; the sync leaves the folders out in any case."
 }

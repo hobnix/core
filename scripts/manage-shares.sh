@@ -24,6 +24,7 @@ here=$(dirname "$0")
 . "$here/lib/bulkpath.sh"
 . "$here/lib/sharepath.sh"
 . "$here/lib/instance.sh"
+. "$here/lib/bulklock.sh"
 . "$(dirname "$0")/lib/live.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 
@@ -271,8 +272,7 @@ rename_share() {   # rename_share <old> <new>
 
   # nothing may write while the folders move: same lock as parity sync and cache mover
   if [ "$(share_pool_role "$tier")" = data ]; then
-    exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-    flock -w 600 9 || fail "Parity sync or cache mover is running, try again later."
+    bulk_lock_wait 600 || fail "Parity sync or cache mover is running, try again later."
   fi
   smbcontrol smbd close-share "$old" >/dev/null 2>&1 || true     # disconnect people who have it open
 

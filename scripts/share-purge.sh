@@ -17,6 +17,7 @@ if ! [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.deleted-[0-9]{8}$ ]]; then
 fi
 . "$(dirname "$0")/lib/bulkpath.sh"
 . "$(dirname "$0")/lib/live.sh"
+. "$(dirname "$0")/lib/bulklock.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 mnt=${HS_MNT_BULK:-$(disks_root)}
 net=${HS_NET:-net}
@@ -57,8 +58,7 @@ if $dry; then
 fi
 
 # nothing may write while the folders go: the same lock as parity sync, the cache mover and a rename
-exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-flock -w 600 9 || { echo "Parity sync or cache mover is running, try again later." >&2; exit 1; }
+bulk_lock_wait 600 || { echo "Parity sync or cache mover is running, try again later." >&2; exit 1; }
 for t in "${targets[@]}"; do
   if [ "$bulk_type" = snapraid ] && [ "${t#fast/}" = "$t" ]; then rm -rf -- "$t"; else "$zfs" destroy -r "$t"; fi
   echo "removed $t"
