@@ -3,6 +3,7 @@
 # --fast makes the dataset fast/<kind>/<name>. Fake zfs, incus, chown, chmod on PATH, a stub sync-shares: no root, no ZFS.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # --ct takes the lock of the instance (tests/share-mac-instance-lock.sh has the cases)
 export HS_LANG=en HS_PLAIN=1 HS_BULK=$WORK/bulk HS_FAST=$WORK/fast HS_STATE_DIR=$WORK/state
 unset HS_CALLER HS_GUIDED_TTY
 BIN=$WORK/bin; mkdir -p "$BIN" "$HS_BULK/shares/media" "$HS_FAST/shares/notes" "$WORK/s/lib"

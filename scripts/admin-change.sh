@@ -6,6 +6,7 @@
 # The work is health.sh's, mac.sh's, cache-mover.sh's and fans.sh's (no logic is repeated here).
 #   test-push    send a test message to the push address (health.sh test); refused while no address is set (hs config set notifyUrl ...). Answers done.
 #   pin-macs     pin the current MAC address of every instance (mac.sh; harmless, it only writes what is there already). Answers done.
+#                A busy instance does not stop the others; the answer is then a failure that names it and the command that holds it.
 #   cache-mover  (snapraid layout) move the uploaded files from the SSD cache to the data disks now (cache-mover.sh --now), as a background job;
 #                refused where there is no cache
 #   fans-clean   run the fans at full speed for N seconds (3 to 30, default 8) to blow dust out of the case, then back as they were
@@ -59,7 +60,11 @@ case "$action" in
     printf 'command\ths health test\nlong\tno\n' ;;
   pin-macs)
     if [ "$verb" = start ]; then
-      bash "${HS_MAC:-$here/mac.sh}" </dev/null >/dev/null 2>&1 || refuse_code admin.pin-failed "the MAC addresses could not be pinned"
+      if ! pinned=$(bash "${HS_MAC:-$here/mac.sh}" </dev/null 2>/dev/null); then
+        # the reason line of mac.sh names the busy instances and who holds them; any other failure has none
+        why=$(awk -F'\t' '$1 == "reason" { r = $2 } END { print r }' <<<"$pinned")
+        refuse_code admin.pin-failed "${why:-the MAC addresses could not be pinned}"
+      fi
       printf 'status\tdone\n'
       exit 0
     fi

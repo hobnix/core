@@ -153,6 +153,7 @@ in
     after = [ "incus.service" ];
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
+    restartIfChanged = false;   # it can wait 30 minutes for a busy instance: a switch leaves a running one alone (ADR 0038 JR38)
     script = "bash ${scripts}/mac.sh";
     startAt = "03:30";
     onFailure = notifyFailure;

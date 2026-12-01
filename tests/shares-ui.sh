@@ -126,6 +126,8 @@ check_eq "and exits 1" "1" "$(bash "$SCRIPTS/recipe.sh" nope >/dev/null 2>&1; ec
 check_out "a helper is not a recipe" "! No recipe called '_lib'\." bash "$SCRIPTS/recipe.sh" _lib
 
 echo "-- mac"
+# hs mac changes through ict, which asks the kernel whether the lock is held: the stand-in flock above takes none
+rm -f "$BIN/flock"; hash -r; flock_standin
 cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in

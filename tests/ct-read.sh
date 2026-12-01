@@ -4,6 +4,7 @@
 # (manage-ct.sh, shown with --dry-run). Fake incus on PATH. Needs jq (always there in CI), no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # hs mac locks an instance whose MAC it pins
 export HS_LANG=en HS_PLAIN=1
 BIN=$WORK/bin; mkdir -p "$BIN"
 export LOG=$WORK/incus.log; : > "$LOG"

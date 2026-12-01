@@ -35,9 +35,9 @@ sys.exit(not (len(texts) == 1 and re.search(r"(?m)^\s*restartIfChanged\s*=\s*fal
 ' "$SCRIPTS" "$ROOT" "$1"
 }
 check "and a switch neither stops nor restarts it while it runs" left_alone hs-apps-autoupdate
-# The same for two timer jobs that can wait for an instance lock (the container drill up to 30 minutes, the health check 10 s for each
-# busy instance when it pauses apps): a restarted one would hold up the switch that holds that lock.
-for unit in hs-backup-drill-ct hs-health-check; do
+# The same for three timer jobs that can wait for an instance lock (the container drill and the MAC pinning up to 30 minutes, the health
+# check 10 s for each busy instance when it pauses apps): a restarted one would hold up the switch that holds that lock.
+for unit in hs-backup-drill-ct hs-health-check hs-mac; do
   check "$unit is not a unit a switch starts" bash -c "! grep -qx $unit <<<'$names'"
   check "a switch neither stops nor restarts a running $unit" left_alone "$unit"
 done
