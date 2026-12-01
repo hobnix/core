@@ -1,0 +1,11 @@
+date  = "2026-12-01"
+type  = "change"
+title = "hs mac and mounting a share into an instance respect a container or VM that is being changed"
+docs  = "containers-and-apps#one-change-of-an-instance-at-a-time"
+body  = """hs share add with --ct now locks that container or VM before it creates anything. When another command is changing it, nothing is created and the message names that command. From the web, no job is started then.
+
+hs mac and Pin MACs in the web interface lock only an instance whose MAC address is not pinned yet. A busy one does not stop the others: they are pinned, then the command fails and names each busy instance.
+
+The nightly pinning waits for busy instances, at most 30 minutes for the whole run, then fails with their names. During a pool change it leaves a busy one to the next night. A rebuild or update does not restart a running one.
+
+Not tested on hardware yet."""
