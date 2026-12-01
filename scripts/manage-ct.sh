@@ -57,9 +57,9 @@ set -- "${args[@]}"
 # run a command, or only print it with --dry-run
 run() {
   if $dry; then
-    local shown=$1
-    [ "$shown" != ict ] || shown=incus   # the plan names the command itself (ct-change.sh reads these lines)
-    printf '  %s' "$shown"; printf ' %q' "${@:2}"; echo
+    # the plan names the command itself, not the helper (ct-change.sh reads these lines)
+    if [ "$1" = ict ]; then printf '  incus'; else printf '  %s' "$1"; fi
+    printf ' %q' "${@:2}"; echo
   else
     "$@"
   fi

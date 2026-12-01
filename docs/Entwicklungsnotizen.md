@@ -1088,9 +1088,11 @@ instance, before the first `incus info` (a delete is therefore locked while it a
 is not locked before `incus info`, so an instance that does not exist is answered as before, and is refused after it. `refuse_terminal` as
 in docker.sh: without `HS_CALLER` a person gets one failure line. ct-change.sh: `start` runs `ilock --wait 0 <name> -- true` before
 `hs_job` for every action but update-all; `apply-create` holds the new name itself, because `--create` and each `--add-storage` are runs
-of their own. ct-update-all.sh is unchanged: each of its manage-ct.sh runs takes one container. Its snapshot column compares the list
-before and after a run, so for a container that was refused it can name a snapshot that the holder made meanwhile. The long offer of the
-dispatcher for `hs ct <ct> update` checks nothing before it starts the job. create-share.sh and mac.sh, which manage-ct.sh starts, inherit
+of their own. ct-update-all.sh takes each container itself (`ilock --try`) around `update_one`, which manage-ct.sh inherits: its snapshot
+column compares the list before and after a run, so outside the lock it could name a snapshot that the holder of a busy container made
+meanwhile. `update_one` runs inside `ilock`, so it must not use the names of that function's locals (`rc`, `mine`, `argv`). In `long_guard`
+(lib/hs.sh) a row of manage-ct.sh (only `ct <ct> update` is long) is checked after the yes, before `hs_job`. `run` prints the word incus
+itself: in a variable, instance_lock_scan.py takes that variable for a program name. create-share.sh and mac.sh, which manage-ct.sh starts, inherit
 the lock and do not take or check it yet; manage-ct.sh takes no storage lock, and create-share.sh none either. If one of them ever takes
 the storage lock, it would come after an instance lock, against the order of JR10. A change through `ict` needs /proc/self/fdinfo, so on
 Git Bash the tests that make one run only with the real flock; tests/ct-instance-lock.sh is Linux only.

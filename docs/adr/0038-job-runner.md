@@ -643,16 +643,18 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
       lock before it starts the job, keeps nothing, and the job takes the lock itself. The job of a create that also attaches storage holds
       the new name from before the create until the last attachment, because these are separate runs of `manage-ct.sh`.
     - Written for this amendment and not asked: update all holds one instance at a time, for the time of its update, also when it is started
-      in a terminal.
-    - Not covered by this step: a `hs ct <instance> update` that a person starts at a terminal as a background job is not checked before the
-      job starts; the job takes the lock and ends refused.
+      in a terminal. It takes that lock itself, around its two looks at the snapshots too. For a busy instance it runs nothing, and its result
+      says that this run made no snapshot of it and names the holder, so a snapshot that the holder makes is not shown as one of this run.
+    - Written for this amendment and not asked: N3 also holds for `hs ct <instance> update` that a person starts at a terminal as a
+      background job. The command asks for the lock after the person has said yes, keeps nothing and starts no job when it is refused.
 
     (Written for this amendment and not asked. Per changing subcommand: with the instance held by another job, and by an install that waits at
     a question, it is refused before it asks Incus anything and changes nothing; its dry run then prints the same bytes as with a free
     instance; with the instance free every change it makes, and every script it starts that changes one, runs under the lock, which is free
     afterwards. A delete is locked while it waits for the name. A request from the web for a held instance is refused and starts no job; its
-    plan still works. Update all with one held instance starts, fails for that one and updates the others. The job of a create holds the new
-    name between its runs.)
+    plan still works. Update all with one held instance starts, fails for that one and updates the others; also with a snapshot that appears
+    meanwhile, it lists none for that one and names the holder. At a terminal, a background update of a held instance starts no job. The job
+    of a create holds the new name between its runs.)
 
 ## What changes in older records on acceptance
 

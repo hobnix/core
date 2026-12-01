@@ -214,7 +214,40 @@ for row in "${WEB[@]}" "create"; do
   check "start $row: the request keeps no lock" instances_free
 done
 export TARGET=web
+echo "-- hs ct <ct> update as a background job from a terminal: the request is refused like one from the web (ADR 0038 N3)"
+job_from_terminal() {   # a person answers yes to "run it as a job?"
+  fresh
+  out=$(echo y | env -u HS_CALLER HS_FORCE_TTY=1 timeout 60 bash "$S/lib/hs.sh" ct web update 2>&1) || rc=$?
+}
 hold hold_instance web
+job_from_terminal
+check_eq "held: refused" 1 "$rc"
+check_match "one failure line that names the job in the way" "✗ $HOLDER_BUSY" "$out"
+check "no job" no_job
+release_instance
+job_from_terminal
+check_eq "free: the request is taken" 0 "$rc"
+check "the job starts" grep -q '^systemd-run .*hs ct web update' "$LOG"
+check "the request keeps no lock" instances_free
+
+hold hold_instance web
+# while it is held, its holder makes a snapshot: the list of web is longer from the second look on
+mv "$BIN/incus" "$BIN/incus.plain"
+cat > "$BIN/incus" <<'FAKE'
+#!/usr/bin/env bash
+if [ "$1 $2 $3" = "snapshot list web" ]; then
+  echo "$*" >> "$LOG"
+  [ ! -e "$WORK/looked" ] || echo web/made-by-the-holder
+  : > "$WORK/looked"; exit 0
+fi
+if [ "$1 $2 $3" = "snapshot list db" ]; then
+  echo "$*" >> "$LOG"
+  ! grep -q '^snapshot create db ' "$LOG" || echo db/made-by-this-run
+  exit 0
+fi
+exec "${0%/*}/incus.plain" "$@"
+FAKE
+chmod +x "$BIN/incus"
 change start all update-all
 check_match "update-all starts also when one of its instances is busy" '^status	started' "$out"
 fresh
@@ -224,7 +257,12 @@ check_match "the busy one names the job in the way" "$HOLDER_BUSY_JOB" "$out"
 check "and is not touched" test -z "$(grep -E '^(snapshot create web|exec web -- (update|sh -c apt))' "$LOG")"
 check "the other one is updated" grep -qx 'exec db -- update' "$LOG"
 check_match "one of two failed" '1 of 2' "$out"
+check_match "the result says that this run made no snapshot of the busy one, and names the holder" \
+  "web: this run made no snapshot and changed nothing\. $HOLDER_BUSY_JOB" "$out"
+check "a snapshot of the holder is not listed as one of this run" test -z "$(grep -E 'made-by-the-holder|restore' <<<"$(grep -w web <<<"$out")")"
+check_match "the updated one still shows its own" 'db +ok +made-by-this-run' "$out"
 release_instance
+mv "$BIN/incus.plain" "$BIN/incus"
 
 echo "-- apply-create holds the new name from before the create to the last bind"
 export TARGET=new GAPS=$WORK/gaps
