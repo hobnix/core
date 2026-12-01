@@ -1027,9 +1027,15 @@ which an automatic restart is, and the explicit stop replaces that restart. A sk
 triggers again, throttled by its poll limit, until it is stopped; a socket that failed by itself does not pull incus-startup down
 (`Requires=` has no retroactive stop, unit-dependency-atom.c). Every start under the lock removes the block first, then `reset-failed`
 (now only there), then the start: with the block systemd would skip the start and report success. Only `hs unlock` starts the Incus
-units by `systemctl`; a boot has a new /run; a switch (`hs rebuild`, `hs update`) skips the three units and keeps the file, and
-incus-preseed is bound to incus.service (`bindsTo` in the nixpkgs module), so it does not run either; `post_check` of rebuild.sh then
-finds that Incus does not answer, so `hs update` goes back (this follows from the code; not run). Before writing the block,
+units by `systemctl`; a boot has a new /run. What switches takes the block away with `incus_unblock_for_switch` (lib/locked.sh), after
+`ilock_hold_for_switch` and right before `nixos-rebuild switch`: rebuild.sh (after its checks, and in the --verbose path unless the
+options say --dry-run or --help; hs update, the package bundle and a blueprint rebuild through it) and `hs system rollback` (after the
+question). Nothing puts it back. That a switch starts the three units also when none of them changed: switch-to-configuration-ng at the
+pin (pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs) puts every active target on its start list; systemd v260.5
+(transaction.c) adds start jobs for what a target wants whatever the target's state and drops only redundant ones; the target's own job
+is ordered after what it wants (`unit_add_default_target_dependency`), and the switch waits for its jobs, so the starts end while the
+lock is held. The three are wanted by multi-user.target and sockets.target (nix-matrix incus-block). Read, not seen on a server.
+Before writing the block,
 `incus_knows_block` reads `systemctl cat` of the three units: with a unit that lacks the line (a build from before it), or when the file
 cannot be written, nothing is stopped. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
 that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
@@ -1046,7 +1052,9 @@ daemon active. Instances left running have no daemon, and at a shutdown incus-st
 `hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
 run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
 (`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running; with a
-configured vault that is not open it is refused. A server without encryption ends as before. While the start and the switch-off run, `unstoppable` in unlock.sh
+configured vault that is not open it is refused. It also needs /run/hs/storage-locked to be absent: with recorded LUKS disks unplugged
+the boot marks the storage locked although nothing LUKS is found, and that run behaves as before. A server without encryption ends as
+before. While the start and the switch-off run, `unstoppable` in unlock.sh
 ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
 cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
 when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real

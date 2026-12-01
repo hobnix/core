@@ -113,8 +113,10 @@ When that command is done, log in to the server and run `hs unlock` again. It st
 and then starts winbind. With a vault or other encrypted disks (LUKS) it asks for the passphrase again. On a server with encrypted ZFS
 pools only, where nothing is left to unlock once they are all open, it asks for none and starts what waits. The web interface cannot do
 this second run: it unlocks only a locked server. When Incus runs already, `hs unlock` does not wait. If the server has a vault and it is
-not open then (for example because its disk is missing), `hs unlock` says that the vault is closed and starts nothing. On a server
-without any encryption `hs unlock` starts nothing: it says that it found no encrypted disk or pool. Not tested on hardware yet.
+not open then (for example because its disk is missing), `hs unlock` says that the vault is closed and starts nothing. While the server
+still counts as locked, for example after a boot with a LUKS disk of this server unplugged, this second run does not happen either:
+`hs unlock` says that it found no encrypted disk or pool, starts nothing and leaves the server locked. On a server without any
+encryption it says the same and starts nothing. Not tested on hardware yet.
 
 ### While Incus is starting, and when the start fails
 
@@ -131,9 +133,12 @@ that the start failed. On a server joined to a domain, `samba-winbindd` is not s
   there, systemd skips every start of the Incus service, its socket and its startup unit. Without it, a request that waits during the
   first stop (the web interface makes some by itself) would wake Incus, which would start the apps, and the second stop would then stop
   all of them. The next `hs unlock` removes the file right before it starts Incus. A reboot clears it too.
-- **Do not update before that `hs unlock`.** `hs rebuild` and `hs update` keep the file, so Incus stays off through them. `hs update`
-  checks after the switch that Incus answers (not with `--no-rollback`); it does not then, so the update goes back to the previous
-  generation, or asks you whether to. This also applies after Incus was left off because another command was busy.
+- **A rebuild, an update and a system rollback remove the file too.** `hs rebuild` (also `--verbose`), `hs update`, `hs system rollback`
+  and what rebuilds through them let no other command change an app while they run. Right before the switch they remove the file, and
+  the switch starts Incus and the apps. A run that is refused, a dry run and an update with nothing to rebuild keep the file. If the run
+  fails, the file is not put back; `hs update` checks and goes back as usual. If the build fails, nothing was switched: Incus stays off,
+  run `hs unlock`. If the switch ran and Incus did not start properly, Incus may start later, by its own restart or with the next
+  request, while another command is changing an app; this is so after every switch.
 - If a stop fails, the message says that Incus may still start. When the first stop fails, the socket is not stopped either: stopping it
   while the service runs would stop every app.
 - If `hs unlock` cannot block the starts, it stops nothing and says that Incus may still start, with the reason: the file cannot be

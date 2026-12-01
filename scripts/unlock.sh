@@ -23,6 +23,7 @@ here=$(dirname "$0")
 . "$here/lib/vault.sh"
 . "$here/lib/event.sh"
 . "$here/lib/ilock.sh"
+. "$here/lib/locked.sh"
 
 usage() {
   say "usage: hs unlock                 ask for the passphrase, open every encrypted disk, start the services"
@@ -58,9 +59,9 @@ unstoppable() {
   return "$rc"
 }
 
-# While this file is there, systemd skips every start of the three Incus units (ConditionPathExists, capabilities/incus/module.nix); a
-# reboot clears it. Not the marker of the locked storage: the disks are open.
-incus_block=$crypt_run/incus-off
+# While the block ($incus_block, lib/locked.sh) is there, systemd skips every start of the three Incus units (ConditionPathExists,
+# capabilities/incus/module.nix). A reboot clears it, and so do a rebuild, an update and a system rollback. Not the marker of the locked
+# storage: the disks are open.
 incus_not_stopped=""   # why no stop was tried
 incus_knows_block() {   # the units systemd has carry the condition: a build from before it would ignore the file
   local guarded   # a name of its own: u is the loop over what waits for the disks, which starts no unit of Incus
@@ -83,7 +84,7 @@ incus_switch_off() {
     incus_not_stopped="The Incus units of this system do not know the block yet (an older build), so nothing was stopped. Run hs rebuild."
     return 1
   fi
-  if ! { : > "$incus_block"; } 2>/dev/null; then
+  if ! { : > "${incus_block:?}"; } 2>/dev/null; then
     incus_not_stopped="The block $incus_block could not be written, so nothing was stopped."
     return 1
   fi
@@ -150,7 +151,7 @@ start_incus() {
     note "journalctl -u incus shows why."
     note "Apps that had already started keep running."
     note "While Incus is off, shutting the server down does not stop them cleanly: run hs unlock again before a shutdown."
-    note "Until the next hs unlock or a reboot, systemd skips every start of Incus, also during hs rebuild and hs update."
+    note "systemd skips every start of Incus until the next hs unlock, an update, rebuild or system rollback, or a reboot."
   else
     incus_off="The start of Incus failed. Switching Incus off failed too: it may still start."
     incus_last=$incus_off
@@ -334,8 +335,9 @@ cmd_unlock() {
     open_encrypted
   else
     # With encrypted ZFS pools only, nothing is left here once they are open: a second run is then for Incus, and no passphrase is needed.
-    # Without any encryption there never was something to unlock
-    { zfs_encrypted && incus_waits; } || { note "No encrypted disk or pool found."; exit 0; }
+    # Without any encryption there never was something to unlock. While the storage is marked locked (a boot with a recorded disk that is
+    # not plugged in, for one) not everything is open, so this run is not that one and the marker stays
+    { [ ! -e "$crypt_locked" ] && zfs_encrypted && incus_waits; } || { note "No encrypted disk or pool found."; exit 0; }
     # a configured vault that is not open has no device here (nothing LUKS was found): what needs it must not start
     if vault_configured && ! vault_is_open; then fail "$(vault_locked_note)"; fi
     note "Nothing is left to unlock, but Incus is not running."

@@ -146,7 +146,8 @@ check_out "a line says that the start failed and Incus is off" '^  ! The start o
 check_out "that started apps keep running" 'Apps that had already started keep running' cat "$WORK/out"
 check_out "that a shutdown does not stop them cleanly now, so hs unlock again first" \
   'server down does not stop them cleanly.*hs unlock again before a shutdown' cat "$WORK/out"
-check_out "that nothing can start it until the next unlock or a reboot" 'Until the next hs unlock or a reboot.*also during .*hs rebuild' cat "$WORK/out"
+check_out "that nothing can start it until an unlock, an update or rebuild, or a reboot" \
+  'systemd skips every start of Incus until .*hs unlock.*update, rebuild or system rollback.*reboot' cat "$WORK/out"
 check_eq "and not that a request can wake it" "0" "$(grep -ci 'woken\|wake' "$WORK/out" || true)"
 check_out "and to run hs unlock again" 'Next: hs unlock' cat "$WORK/out"
 check_out "and why winbind waits" 'samba-winbindd is not started.*hs unlock' cat "$WORK/out"
@@ -197,7 +198,7 @@ for unit in incus.service incus.socket incus-startup.service; do
   check_eq "$unit is of an older build, without the block: nothing is stopped" "" "$(stops)"
   check_out "Incus may still start" 'it may still start\.$' cat "$WORK/out"
   check_out "the reason and the way out" 'do not know the block yet.*so nothing was stopped.*hs rebuild' cat "$WORK/out"
-  check_eq "and nothing claims that it is off or blocked" "0" "$(grep -c 'switched off\|Until the next hs unlock' "$WORK/out" || true)"
+  check_eq "and nothing claims that it is off or blocked" "0" "$(grep -c 'switched off\|systemd skips every start' "$WORK/out" || true)"
   check "no block is left" test ! -e "$marker"
 done
 module=$ROOT/capabilities/incus/module.nix
@@ -328,14 +329,22 @@ FAKE
     check_eq "and nothing about Incus" "0" "$(grep -c 'Incus' "$WORK/out" || true)"
   done
   echo "-- a second hs unlock with a vault that is not open (its device is missing): refused"
-  echo 0000-vault > "$HS_STATE_DIR/vault-uuid"; : > "$HS_RUN_DIR/storage-locked"
+  echo 0000-vault > "$HS_STATE_DIR/vault-uuid"
   rc=0; HS_VAULT_DIR=$WORK/vault second || rc=$?
   check_eq "it ends with an error and starts nothing" "1 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
   check_out "it says that the vault is closed" 'vault is closed' cat "$WORK/out"
-  check "the storage stays marked as locked" test -e "$HS_RUN_DIR/storage-locked"
   rc=0; HS_VAULT_OPEN=1 second || rc=$?
   check_eq "with the vault open it goes on" "0 1" "$rc $(grep -c "$INCUS_START" "$LOG")"
-  rm -f "$HS_STATE_DIR/vault-uuid" "$HS_RUN_DIR/storage-locked"
+  rm -f "$HS_STATE_DIR/vault-uuid"
+  echo "-- a boot with a recorded LUKS disk unplugged and no vault: the storage is marked locked, so not everything is open"
+  echo 0000-luks > "$HS_STATE_DIR/luks-uuids"; rm -f "$HS_RUN_DIR/storage-locked"
+  : > "$WORK/zfs-open"
+  : > "$HS_RUN_DIR/storage-locked"   # as the boot step leaves it
+  rc=0; second || rc=$?
+  check_eq "as on develop: ends with 0 and starts nothing" "0 0" "$rc $(grep -c '^systemctl ' "$LOG" || true)"
+  check_out "with the same message" 'No encrypted disk or pool found' cat "$WORK/out"
+  check "and the marker of the locked storage stays" test -e "$HS_RUN_DIR/storage-locked"
+  rm -f "$HS_STATE_DIR/luks-uuids" "$HS_RUN_DIR/storage-locked"
 
   echo "-- real signals to the process group, as a terminal sends them"
   # signals.py <how>: hs unlock in a process group of its own, its output into a pipe. It waits until a call is at the gate.

@@ -8,6 +8,7 @@ here=$(dirname "$0")
 . "$here/lib/setting.sh"
 . "$here/lib/version.sh"
 . "$here/lib/ilock.sh"
+. "$here/lib/locked.sh"
 
 usage() {
   say "usage: hs system info"
@@ -50,9 +51,11 @@ case "$cmd" in
     warn "This switches the running system back to the previous generation (services restart)."
     if [ "${1:-}" = --yes ]; then
       # the web interface's job (system-change.sh): nothing is asked, and its log keeps everything nixos-rebuild prints
+      incus_unblock_for_switch
       nixos-rebuild switch --rollback || exit 1
     else
       confirm "Go back to the previous generation?" || fail "cancelled"
+      incus_unblock_for_switch
       SPIN_TAIL=60 spin "Switching to the previous generation" nixos-rebuild switch --rollback || exit 1
     fi
     ok "Rolled back. The newer generation is still there."

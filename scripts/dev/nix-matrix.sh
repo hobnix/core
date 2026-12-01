@@ -144,8 +144,12 @@ for dir in "$repo"/capabilities/*/; do
 done
 # the three Incus units start neither with locked storage nor after hs unlock switched Incus off (scripts/unlock.sh): systemd needs both
 # conditions, read here from the rendered unit files (a list becomes one line each)
+# What a switch needs to start them again once hs update or hs rebuild has taken the block away, changed or not: each is wanted by a
+# target, and a switch starts every active target.
 MAY='[ "!/run/hs/storage-locked" "!/run/hs/incus-off" ]'
-variant incus-block  "systemd.services.incus.unitConfig.ConditionPathExists=$MAY|systemd.sockets.incus.unitConfig.ConditionPathExists=$MAY|systemd.services.incus-startup.unitConfig.ConditionPathExists=$MAY" 'capabilities = ["incus"]'
+MULTI='[ "multi-user.target" ]'
+WANTED="systemd.services.incus.wantedBy=$MULTI|systemd.services.incus-startup.wantedBy=$MULTI|systemd.sockets.incus.wantedBy=[ \"sockets.target\" ]"
+variant incus-block  "systemd.services.incus.unitConfig.ConditionPathExists=$MAY|systemd.sockets.incus.unitConfig.ConditionPathExists=$MAY|systemd.services.incus-startup.unitConfig.ConditionPathExists=$MAY|$WANTED" 'capabilities = ["incus"]'
 for u in incus.service incus.socket incus-startup.service; do
   [ -z "$only" ] || [ "$only" = incus-block ] || break
   got=$(facts "systemd.units.\"$u\".text" | jq -r '.[0] | split("\n") | map(select(startswith("ConditionPathExists="))) | join(" ")' 2>&1)
