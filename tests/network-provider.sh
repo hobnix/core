@@ -6,6 +6,7 @@
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_PYTHON=python3
 export HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/state/settings HS_ETC_DIR=$WORK/etc HS_CAPABILITIES_FILE=$WORK/etc/capabilities
 mkdir -p "$HS_SETTINGS_DIR" "$HS_ETC_DIR"
+flock_standin   # fixed_address takes the instance lock (Git Bash has no flock)
 . "$SCRIPTS/lib/network.sh"
 . "$SCRIPTS/lib/capability.sh"
 

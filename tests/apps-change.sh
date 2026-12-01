@@ -252,6 +252,14 @@ if ! grep -q orchestrate "$LOG" && grep -q "Step run: done before" <<<"$out"; th
 echo "-- an instance is held: an install that rebuilds is refused before the first change"
 if real_flock; then
   rm -rf "$HS_STATE_DIR/packages/current/needy" "$HS_STATE_DIR/packages/current/docker"
+  hold_recipe web
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_busy "start, a recipe holds: refused, the install is named"
+  HS_JOB_ID=$(newjob); python3 "$SCRIPTS/job-record.py" run "$HS_JOB_ID"
+  run run install needy --repo test --tag v1.0.0
+  check_busy "the job, a recipe holds: refused, the install is named"
+  check_eq "a recipe holds: no job, no recipe, no part, no rebuild" "" "$(cat "$LOG")"
+  release_instance
   hold_instance
   : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
   check_busy "start: refused, the holder is named"

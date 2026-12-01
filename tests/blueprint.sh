@@ -213,6 +213,13 @@ if has "edge-ports opens public"; then pass "the job warns when it switches edge
 
 echo "-- an instance is held: apply is refused before the first change"
 if real_flock; then
+  reset; hold_recipe web
+  for how in "start apply media" "run apply media --tag v1.0.0"; do
+    : > "$LOG"; HS_JOB_ID=job-record-of-this-test run $how
+    check_busy "${how%% *}, a recipe holds: refused, the install is named"
+    check_eq "${how%% *}, a recipe holds: no job, no part, no app" "" "$(grep -v '^docker-setup ' "$LOG" | grep -v '^apps plan ' || true)"
+  done
+  release_instance
   reset; hold_instance
   before_toml=$(cat "$HS_MACHINE_FILE")
   for how in "start apply media" "run apply media --tag v1.0.0"; do

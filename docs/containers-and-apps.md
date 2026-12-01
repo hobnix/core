@@ -362,6 +362,23 @@ there while its package is installed.
 The web interface runs recipes too: **Apps & VMs > App catalog** shows the list with a form for the questions. A recipe that needs a person at a
 terminal (one that asks you to type a password into a setup) says so and runs only from the command line.
 
+### While a recipe is running
+
+A recipe locks each container or VM it changes, from its first change to its end, also while it waits for your answer. For an app that
+runs inside Docker this is the container `docker`, so two such apps cannot be installed at the same time. Meanwhile these refuse and name
+the install: `hs update`, `hs rebuild`, `hs system rollback`, applying a package bundle or a blueprint, changes by `hs docker` to the
+container `docker`, `hs remote attach` and `detach`, and `hs backup restore ct`. The pause of a storage incident leaves a locked instance
+out and says so. `hs unlock` does not start Incus while an instance stays locked. `hs ct` does not check this lock yet.
+
+Finish the install (answer its question, or end it), then run the other command again.
+
+A recipe that reaches an instance another command is changing stops there and names that command. In a recipe with two containers, what it
+did to the first one stays. Run the recipe again when the other command is done. `--dry-run` and `--check` take no lock.
+
+An older version of the domain controller app is refused at its own rebuild step. Run `hs rebuild`, then the recipe again.
+
+Not tested on hardware yet.
+
 A recipe that has a web page registers it as a service. While a reverse proxy is set (`reverseProxy`), it asks two more questions for
 a service that may be public: "Make '<title>' public?" (default no) and, on yes, "Public name?" (default `<service>.<first entry of
 proxyDomains>`). The answers are stored in `/var/lib/hs/recipe-<container>.conf`. Preset them with `RECIPE_PUBLIC_<NAME>=yes` and

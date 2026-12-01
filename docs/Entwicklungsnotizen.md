@@ -1064,3 +1064,19 @@ failed. ...` (switched off, or may still start) for the answer of POST /api/unlo
 scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
 unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
 starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.
+
+**Steps W11 and W12** (2026-12-01, recipes; ADR 0038 JR25, JR31, JR34 and JR36; not run on a server). The tables and counts above are of
+their date. The 14 plain changes in scripts/recipes/_lib.sh run through `ict` (the two in the `bash -c` text of ct_tailscale through
+`bash lib/ilock.sh ict`). `recipe_take` is called at the entry of ensure_container, fixed_address, wait_internet, nvidia_gpu, ct_tailscale,
+internal_link, media_storage (`$ct`), media_storage_docker and recipe_runtime for `RUNS=docker` (`docker`), with the name of that call:
+a recipe may switch `$ct` (media_notify_conf takes none: it only queries, runs inside and pushes files). It uses `ilock_hold --try` and
+words the refusal itself (`instance.busy`; the library's late take would say `instance.lock-order`). It takes nothing with `--dry-run` or
+`--check` among the arguments the recipe had when it sourced _lib.sh. `recipe_instances` is the same call for a recipe that wants a set at
+once; there is no separate record of a set. `recipe_rebuild` releases only the entries this process took (`recipe_taken`), because
+rebuild.sh refuses a caller that holds one instance. apps-change.sh takes no instance lock: each recipe phase is a job of its own, which
+a lock of the parent job would refuse. The blueprint's Docker step runs `docker.sh enable` as a child and no recipe, so it works under the
+blueprint's hold. Open as before: a refusal of a recipe at a terminal prints the lines of refuse_code (as `hs backup restore ct` does;
+docker.sh and the switch commands show a person one failure line), and the record of a job gets no code from it, because only the job's own
+top script records one (refuse-code.sh). Not converted: manage-ct.sh and the other writers; raw changes inside a recipe are covered only
+after a helper took that instance. Tests: tests/recipe-lock.sh (helpers) and, with `hold_recipe` of tests/lib.sh, a case in the test of
+each command that takes a lock; all of those need the real flock.

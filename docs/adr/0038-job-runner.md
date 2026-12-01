@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, and JR35 of 2026-11-30); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, JR35 of 2026-11-30 and JR36 of 2026-12-01); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -422,6 +422,9 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
 - **K3:** the decision on how a blueprint locks, which corrects K2 for blueprints
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7263283427)).
 - **L:** the decisions of 2026-11-30 on `hs unlock`, given while that step was built; no comment on #1339 is linked here.
+- **M:** the three decisions of 2026-12-01 on recipes, made before that step was built
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306767819)), and the correction that the apps live in
+  hobnix/official ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306893952)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -534,6 +537,7 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     install's own lock would block its rebuild step. Considered and not chosen: an install that will rebuild locks all instances from its start,
     also while it waits for an answer.
     - Not built now: it belongs to the later step that gives app installs their lock.
+      *Built for recipes 2026-12-01: how, in JR36.*
     (Written for this amendment and not asked: the install holds no instance lock when its rebuild starts; with an instance that another job
     holds then, the rebuild step fails, and a retry of that step runs it.)
 35. **JR35. What unlock leaves off when an instance stays busy** (L). Starting the Incus daemon also starts the instances, so the skip of JR25
@@ -592,6 +596,31 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     condition, nothing is stopped. An evaluation of the configuration shows both conditions in all three unit files, and each unit wanted by
     a target. With stand-ins for the switch, update, rebuild and rollback find no block at it, and a refused or dry run keeps it. With
     the marker of the locked storage, a second unlock starts nothing and keeps the marker.)
+36. **JR36. How a recipe takes its instance locks.** The helpers of the core that recipes use (`scripts/recipes/_lib.sh` and
+    `_media.sh`) take the lock, and the changes they make go through the helper of JR28.
+    - A change helper takes the lock at its entry, also when it then changes nothing (M).
+    - An install of an app that runs inside Docker holds the instance `docker` from its first change to its end (M).
+    - The domain controller recipe in hobnix/official calls the core's `recipe_rebuild` when there is one, else `rebuild.sh` as before (M).
+    - Written for this amendment and not asked: `recipe_rebuild`, which any recipe that rebuilds the server itself calls, frees the
+      instance locks that this recipe process took, never inherited ones, and then rebuilds. The next change helper takes its lock again.
+      A version of the domain controller recipe that does not call it is refused at its rebuild.
+    - Written for this amendment and not asked: `recipe_instances` takes a named set of instances at once, for a recipe that wants that.
+      No recipe has to (JR31).
+    - Written for this amendment and not asked: a busy instance is refused with the code `instance.busy` and the name of the holder. After
+      an earlier take, or while a lock is inherited, the refusal also says that what was done so far stays (JR31). A run with `--dry-run`
+      or `--check` takes nothing.
+    - When that refusal comes is as for other takes (N7). A person is refused at once, and so is every take while the recipe already
+      holds an instance lock. A caller marked as a timer (`HS_CALLER=timer`) that holds none yet waits first, up to 1800 seconds; during
+      a pool change it is refused without waiting. The app auto-update does not come to that wait: it holds the app's existing instances
+      while the recipe runs.
+    - **JR34 for recipes:** an install from the web holds no instance lock while its job rebuilds. The lock belongs to the recipe's own
+      process, and the job's only rebuild for a recipe (the step that meets its needs) runs before the recipe. So the install job itself
+      takes no instance lock; one that it held would refuse its own recipe, which runs as a separate job. Each phase of a recipe with
+      phases is a job of its own, so the lock is free between two phases.
+    - Not covered by this step: commands that do not take the lock yet, and changes that a recipe makes itself without the helpers.
+
+    (Per helper: with the instance held by another job, a person's run is refused and has changed nothing; with the instance free it holds
+    it until the recipe ends. For each command that takes the lock, a recipe that waits at a question makes that command refuse or skip the instance.)
 
 ## What changes in older records on acceptance
 

@@ -7,6 +7,7 @@
 have jq || { skip "the mount check needs jq"; finish; exit 0; }
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/state/settings HS_ETC_DIR=$WORK/etc
 mkdir -p "$WORK/bin" "$HS_SETTINGS_DIR" "$HS_ETC_DIR"
+flock_standin   # media_storage takes the instance lock (Git Bash has no flock)
 cat > "$WORK/bin/incus" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in

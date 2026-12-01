@@ -305,6 +305,14 @@ echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is ta
 rc=0; out=$($D start web1 delete --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete without the typed name refused" 1 "$rc"
 
+echo "-- a recipe holds docker, also while it waits at a question: the delete is refused and names the install"
+: > "$LOG"; : > "$STATE.snaps"; hold_recipe docker
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a recipe holds: the delete fails" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: nothing changed" "0" "$(grep -cE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" || true)"
+release_instance
+
 echo "-- a legacy app in /opt/apps is deleted there, no share snapshot"
 : > "$STATE.legacy"; : > "$LOG"
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true

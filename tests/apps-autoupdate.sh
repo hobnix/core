@@ -381,6 +381,11 @@ untouched "one instance held, by a person"
 check_out "... and the line names the job in the way" "busy: pelican: 'pelican-wings' is being changed by other-job.sh" echo "$OUT"
 check_eq "... without a push: the person reads the line" 0 "$(wc -l < "$NOTES" | tr -d ' ')"
 release
+hold_recipe pelican-wings
+two_instances automatic automatic
+untouched "one instance held by a recipe at a question"
+check_out "... and the line names the install" "busy: pelican: 'pelican-wings' is being changed by install of demo \(job hs-job-recipe-demo-101010\)" echo "$OUT"
+release_instance
 holder 'ilock_all_hold'
 two_instances automatic automatic
 untouched "all instances held"

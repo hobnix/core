@@ -120,6 +120,17 @@ check_eq "nothing was run" "" "$(cat "$LOG")"
 rm -f "$HS_LOCK_ADMIN"
 release_instance
 
+echo "-- a recipe holds an instance, also while it waits at a question: refused the same way, and the install is named"
+hold_recipe web
+for what in "$UPDATE" "$REBUILD" "$VERBOSE" "$ROLLBACK"; do
+  name=${what#bash "$SCRIPTS"/}
+  reset; run $what
+  check_eq "recipe, $name: exit 1" 1 "$rc"
+  check_match "recipe, $name: names the install" "$HOLDER_BUSY" "$out"
+  check_eq "recipe, $name: no git and no nixos-rebuild was run" "" "$(cat "$LOG")"
+done
+release_instance
+
 echo "-- free: held for the whole run, released after it"
 reset; run $UPDATE
 check_eq "update: ok" 0 "$rc"

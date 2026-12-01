@@ -86,6 +86,13 @@ check_eq "job order" "install b|install a|enable corepart|enable b|enable a|rebu
 : > "$LOG"
 echo "-- an instance is held: refused before the first change, by start and by the job"
 if real_flock; then
+  hold_recipe web
+  : > "$LOG"; run start a
+  check_busy "start, a recipe holds: refused, the install is named"
+  rc=0; out=$(HS_JOB_ID=job-record-of-this-test $C run b,a corepart,b,a 2>&1 </dev/null) || rc=$?
+  check_busy "the job, a recipe holds: refused, the install is named"
+  check_eq "a recipe holds: nothing installed or switched on" "" "$(cat "$LOG")"
+  release_instance
   hold_instance
   : > "$LOG"; run start a
   check_busy "start: refused, the holder is named"
