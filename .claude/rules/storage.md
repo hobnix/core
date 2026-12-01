@@ -9,6 +9,7 @@ paths:
   - "scripts/backup*.sh"
   - "scripts/crypt*.sh"
   - "scripts/unlock.sh"
+  - "scripts/unlock-boot.sh"
   - "scripts/vault*.sh"
   - "scripts/sync-shares.sh"
   - "scripts/lib/bulkpath.sh"
