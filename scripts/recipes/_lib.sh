@@ -123,7 +123,8 @@ exit 1'
 
 # ── The instance locks (ADR 0038 JR25 and JR31, scripts/lib/ilock.sh) ──
 # A recipe holds the lock of every instance it changes, from its first change to its end. Every change helper takes the lock of its
-# instance at its entry, also when it then changes nothing; a --dry-run or --check run takes nothing. A busy instance is refused at once.
+# instance at its entry, also when it then changes nothing; a --dry-run or --check run takes nothing. A busy instance is refused: at once,
+# except that a run with HS_CALLER=timer that holds no instance lock yet waits first, as the take of any timer does (lib/ilock.sh).
 # Never call one of these in $( ), a pipe, spin or the background: the lock would be gone when that ends.
 #   recipe_instances <name>...        take these now, all or none (a recipe that changes more than one instance)
 #   recipe_rebuild [rebuild options]  hs rebuild from a recipe: frees the locks this run took itself (never inherited ones), because a
