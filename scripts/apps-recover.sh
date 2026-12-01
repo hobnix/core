@@ -82,6 +82,7 @@ cleanup)
   led=$(created_file "$inst")
   [ -f "$led" ] || refuse_code apps.no-created-record "There is no record of what the run created for $inst (an app from before the record, or nothing was made): nothing is removed by guesswork."
   if [ "$verb" = run ]; then
+    created_lock "$inst" "$delete_data"   # storage lock, then the instances it changes, before the first line (ADR 0038 JR40)
     HS_PLAIN=1 step "Remove what was created for $inst"
     rc=0; created_remove_all "$inst" "$delete_data" || rc=$?
     if [ "$rc" -eq 0 ]; then ok "Done: nothing the record lists is left."; else fail "Some of it could not be removed: run the clean-up again (it checks each line first)."; fi
@@ -91,6 +92,7 @@ cleanup)
   [ -n "$lines" ] || refuse_code apps.no-created-record "The record of $inst lists nothing."
   if [ "$verb" = start ]; then
     [ "$confirm" = "$inst" ] || refuse_code confirm.missing "type the name ($inst) to confirm"
+    created_lock_check "$inst" "$delete_data" "$lines"   # an instance that is being changed now: refused, no job (ADR 0038 N3)
     . "${HS_JOB_LIB:-$here/lib/job.sh}"
     export HS_JOB_ENV=${HS_JOB_ENV:-} HS_JOB_KIND=orchestration HS_JOB_INITIATOR=${by:-${SUDO_USER:-${USER:-}}}
     dargs=(); [ "$delete_data" = no ] || dargs=(--delete-data)
