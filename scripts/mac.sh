@@ -43,6 +43,8 @@ to_pin() {   # to_pin <instance>
 pin_one() {   # pin_one <instance>
   to_pin "$1" || return 0
   # eth0 from a profile needs `override`, a local eth0 needs `set`
+  # asked first, outside the redirect below: only what Incus says is thrown away, a refusal (the lock is not held) keeps its text
+  ilock_require config device set "$1" eth0 hwaddr="$mac"
   if ! ict config device override "$1" eth0 hwaddr="$mac" >/dev/null 2>&1 &&
      ! ict config device set "$1" eth0 hwaddr="$mac" >/dev/null 2>&1; then
     # the network card of a running VM can't be changed
@@ -65,6 +67,15 @@ pin_or_keep() {   # pin_or_keep <instance>
   why[$1]=$ilock_why
 }
 
+# what keeps the busy ones busy, each sentence once: while all instances are held, every instance has the same one
+busy_reasons() {
+  local c reasons=""
+  for c in "${busy[@]}"; do
+    [[ $reasons == *"${why[$c]}"* ]] || reasons+="${reasons:+ }${why[$c]}"
+  done
+  printf '%s' "$reasons"
+}
+
 for c in "${targets[@]}"; do
   to_pin "$c" || continue
   pin_or_keep "$c"
@@ -72,7 +83,7 @@ done
 
 # one limit for the whole run, not one for each busy instance. A run that holds an instance lock of its caller waits for no other (JR31)
 if [ "${HS_CALLER:-}" = timer ] && [ ${#busy[@]} -gt 0 ] && $may_wait; then
-  for c in "${busy[@]}"; do note "$(t 'Waiting: %s' "${why[$c]}")"; done
+  note "$(t 'Waiting: %s' "$(busy_reasons)")"
   deadline=$((SECONDS + ilock_timer_wait))
   while [ ${#busy[@]} -gt 0 ] && [ "$SECONDS" -lt "$deadline" ]; do
     sleep 1
@@ -87,7 +98,5 @@ if [ "$new" -gt 0 ]; then
 fi
 
 if [ ${#busy[@]} -gt 0 ]; then
-  reason=""
-  for c in "${busy[@]}"; do reason+="${reason:+ }${why[$c]}"; done
-  refuse_code instance.busy "$reason"
+  refuse_code instance.busy "$(busy_reasons)"
 fi

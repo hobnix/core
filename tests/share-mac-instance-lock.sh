@@ -154,6 +154,23 @@ check "the free one is pinned" pinned db
 release_second
 release_instance
 
+echo "-- all instances held (hs update, hs rebuild): the reason is said once, not once for each instance"
+fresh
+: > "$WORK/all.keep"; rm -f "$WORK/all.ready"
+timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="update.sh"; ilock_all_hold; : >"$2/all.ready"
+  for _ in {1..500}; do [ -e "$2/all.keep" ] || break; sleep 0.1; done' holder.sh "$S" "$WORK" >/dev/null 2>&1 &
+ALLHOLDER=$!
+for _i in {1..100}; do [ ! -e "$WORK/all.ready" ] || break; sleep 0.1; done
+mac
+check_eq "a person: exit 1" 1 "$rc"
+check_eq "the line names the holder once" 1 "$(grep -o 'all instances are being changed by' <<<"$out" | grep -c .)"
+check_match "and who it is" 'all instances are being changed by update\.sh' "$out"
+check "nothing is changed" no_changes
+fresh
+HS_CALLER=ui mac
+check_eq "the reason of the web too: once" 1 "$(grep -o 'all instances are being changed by' <<<"$out" | grep -c .)"
+rm -f "$WORK/all.keep"; wait "$ALLHOLDER" 2>/dev/null || true
+
 echo "-- a caller that holds the instance: nothing is taken again"
 fresh
 run_ bash "$S/lib/ilock.sh" hold web -- bash "$S/mac.sh" web db

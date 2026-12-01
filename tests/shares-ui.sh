@@ -126,8 +126,8 @@ check_eq "and exits 1" "1" "$(bash "$SCRIPTS/recipe.sh" nope >/dev/null 2>&1; ec
 check_out "a helper is not a recipe" "! No recipe called '_lib'\." bash "$SCRIPTS/recipe.sh" _lib
 
 echo "-- mac"
-# hs mac changes through ict, which asks the kernel whether the lock is held: the stand-in flock above takes none
-rm -f "$BIN/flock"; hash -r; flock_standin
+# hs mac changes through ict, which asks the kernel whether the lock is held: the stand-in flock above takes none, so the real one is used
+rm -f "$BIN/flock"; hash -r
 cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in
@@ -140,11 +140,15 @@ case "$*" in
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 FAKE
-out=$(bash "$SCRIPTS/mac.sh" 2>&1)
-check_eq "mac: one line per container, then the hint" "    one: 00:16:3e:00:00:01 (already pinned)
+if real_flock; then
+  out=$(bash "$SCRIPTS/mac.sh" 2>&1)
+  check_eq "mac: one line per container, then the hint" "    one: 00:16:3e:00:00:01 (already pinned)
   ✓ two: 00:16:3e:00:00:02 pinned
   ! three: no MAC yet (never started?), skipped
     Give each new one a fixed IP: hs net ip <name> set, or in UniFi under Client Devices." "$out"
+else
+  skip "no flock or no /proc/self/fdinfo (Linux only): hs mac not run"
+fi
 
 echo "-- hs job follow"
 # systemctl: ActiveState is 'active' for the first two asks, then 'inactive'; journalctl prints three lines and waits
