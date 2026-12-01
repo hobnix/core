@@ -84,6 +84,7 @@ fi
 if [ -z "${HS_CALLER:-}" ] && [ "$bg" != no ]; then
   if [ "$bg" = ask ] && interactive && confirm "Run it as a background job (you can close the terminal)?"; then bg=yes; fi
   if [ "$bg" = yes ]; then
+    # No lock is asked for here: as from the web, the job starts also when one instance is held, and that one fails alone (ADR 0038 JR37).
     . "$here/lib/job.sh"
     args=(--yes)
     $vms && args+=(--include-vms)

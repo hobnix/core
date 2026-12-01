@@ -305,8 +305,8 @@ the command or job in the way. From the web, no job is started then. Other insta
   while the question is open.
 - `hs ct <name> update` locks it from the snapshot until the software update inside has ended. This can take minutes. When you say yes
   to running it as a background job and the instance is busy, no job is started.
-- `hs ct update-all` locks one container at a time. It starts also when one of them is busy: that one fails and names the job, the others
-  are updated. The result says that this run made no snapshot of the busy one.
+- `hs ct update-all` locks one container at a time. It starts also when one of them is busy, from the web and as a background job from a
+  terminal: that one fails and names the job, the others are updated. The result says that this run made no snapshot of the busy one.
 - Lists, plans and `--dry-run` take no lock. `shell`, `exec`, `logs` and `console` take none either.
 
 When a change is refused, wait until the job it names is done (`hs job running`) or end it, then run your change again.

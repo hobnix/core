@@ -231,6 +231,13 @@ check "the job starts" grep -q '^systemd-run .*hs ct web update' "$LOG"
 check "the request keeps no lock" instances_free
 
 hold hold_instance web
+# update all as a background job from a terminal starts like the one from the web (JR37): yes to the update, yes to the job
+fresh
+out=$(printf 'y\ny\n' | env -u HS_CALLER HS_GUIDED_TTY=1 timeout 60 bash "$S/ct-update-all.sh" db web 2>&1) || rc=$?
+check_eq "update all as a job from a terminal, one instance held: taken" 0 "$rc"
+check "its job starts" grep -q '^systemd-run .*--unit=hs-job-ct-update-all-' "$LOG"
+check "with the held one in its list" grep -q 'ct-update-all\.sh --yes db web$' "$LOG"   # the end of the command, lines below the call
+check "the request changes nothing" no_changes
 # while it is held, its holder makes a snapshot: the list of web is longer from the second look on
 mv "$BIN/incus" "$BIN/incus.plain"
 cat > "$BIN/incus" <<'FAKE'

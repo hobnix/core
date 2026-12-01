@@ -165,8 +165,8 @@ Each rule names how it is checked. A test named here is written by the change th
       that ends refused and has changed nothing.*
       *Narrowed by the owner 2026-11-29 (JR32): a test-lab run waits for the lock of each of its changes, so it is not refused when a lock is held
       as it starts, and it can fail after it has changed things.*
-      *Narrowed by the owner 2026-12-01 (JR37): update all, started from the web, is not refused when one of its instances is held; that one
-      fails and the others are updated.*
+      *Narrowed by the owner 2026-12-01 (JR37): update all, started from the web or as a background job from a terminal, is not refused when
+      one of its instances is held; that one fails and the others are updated.*
 12. **JR12. No gap** (B6). A core change for one kind of item ships only after every old command that changes that kind uses the same lock. (The
     change that ships the first core change of a kind names every old command that changes the kind, and for each a test shows that it and the core
     exclude each other; review that none is missing.)
@@ -342,7 +342,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 |---|---|---|
 | N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30). Widened the same day: also for applying a package bundle, and for a blueprint through its Docker step (JR33)* | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
-| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed. *Narrowed by the owner 2026-12-01: not update all from the web (JR37)* | JR11 |
+| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed. *Narrowed by the owner 2026-12-01: not update all from the web or as a background job from a terminal (JR37)* | JR11 |
 | N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
 | N5 | The names that file may have in the jobs directory | JR4 |
 | N6 | "As today" means each command keeps its own behaviour, the cache mover included | JR14 |
@@ -429,6 +429,8 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
   hobnix/official ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306893952)).
 - **O:** the three decisions of 2026-12-01 on `hs ct`, made before that step was built
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7314797792)). There is no source N: N1 to N8 name other things here.
+- **P:** the decision of 2026-12-01 that extends the second one of O to update all as a background job from a terminal
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7316599163)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -630,6 +632,7 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - `hs ct <instance> remove` takes the lock before it asks for the typed name (O).
     - Update all, started from the web, starts also when one instance is held by another job: that one fails and names the job, the others are
       updated. This narrows N3 for update all (O).
+    - Update all started from a terminal as a background job behaves like update all from the web (P).
     - `hs ct <instance> update` holds the lock until it is done, through the software update inside the instance, not only around the
       snapshot (O).
     - Written for this amendment and not asked: every change takes the lock before its first question to Incus, a create the lock of the new
@@ -652,9 +655,9 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     a question, it is refused before it asks Incus anything and changes nothing; its dry run then prints the same bytes as with a free
     instance; with the instance free every change it makes, and every script it starts that changes one, runs under the lock, which is free
     afterwards. A delete is locked while it waits for the name. A request from the web for a held instance is refused and starts no job; its
-    plan still works. Update all with one held instance starts, fails for that one and updates the others; also with a snapshot that appears
-    meanwhile, it lists none for that one and names the holder. At a terminal, a background update of a held instance starts no job. The job
-    of a create holds the new name between its runs.)
+    plan still works. Update all with one held instance starts, from the web and as a background job from a terminal, fails for that one and
+    updates the others; also with a snapshot that appears meanwhile, it lists none for that one and names the holder. At a terminal,
+    `hs ct <instance> update` as a background job starts none for a held instance. The job of a create holds the new name between its runs.)
 
 ## What changes in older records on acceptance
 

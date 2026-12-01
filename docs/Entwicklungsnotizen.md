@@ -1087,7 +1087,8 @@ both `ilock_hold` in the main shell and never with --dry-run: in `--create` afte
 instance, before the first `incus info` (a delete is therefore locked while it asks for the name). A word that `ilock_valid_name` rejects
 is not locked before `incus info`, so an instance that does not exist is answered as before, and is refused after it. `refuse_terminal` as
 in docker.sh: without `HS_CALLER` a person gets one failure line. ct-change.sh: `start` runs `ilock --wait 0 <name> -- true` before
-`hs_job` for every action but update-all; `apply-create` holds the new name itself, because `--create` and each `--add-storage` are runs
+`hs_job` for every action but update-all (the background offer of ct-update-all.sh at a terminal checks nothing either: owner decision
+of 2026-12-01, ADR 0038 JR37); `apply-create` holds the new name itself, because `--create` and each `--add-storage` are runs
 of their own. ct-update-all.sh takes each container itself (`ilock --try`) around `update_one`, which manage-ct.sh inherits: its snapshot
 column compares the list before and after a run, so outside the lock it could name a snapshot that the holder of a busy container made
 meanwhile. `update_one` runs inside `ilock`, so it must not use the names of that function's locals (`rc`, `mine`, `argv`). In `long_guard`
