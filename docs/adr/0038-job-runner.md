@@ -596,14 +596,16 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     condition, nothing is stopped. An evaluation of the configuration shows both conditions in all three unit files, and each unit wanted by
     a target. With stand-ins for the switch, update, rebuild and rollback find no block at it, and a refused or dry run keeps it. With
     the marker of the locked storage, a second unlock starts nothing and keeps the marker.)
-36. **JR36. How a recipe takes its instance locks** (M). The helpers of the core that recipes use (`scripts/recipes/_lib.sh` and
+36. **JR36. How a recipe takes its instance locks.** The helpers of the core that recipes use (`scripts/recipes/_lib.sh` and
     `_media.sh`) take the lock, and the changes they make go through the helper of JR28.
     - A change helper takes the lock at its entry, also when it then changes nothing (M).
     - An install of an app that runs inside Docker holds the instance `docker` from its first change to its end (M).
-    - A recipe that rebuilds the server itself calls `recipe_rebuild`. It frees the instance locks that this recipe process took, never
-      inherited ones, and then rebuilds. The next change helper takes its lock again (M). The domain controller recipe in hobnix/official
-      calls it when the core has it. A version that does not is refused at its rebuild.
-    - `recipe_instances` takes a named set of instances at once, for a recipe that wants that. No recipe has to (JR31).
+    - The domain controller recipe in hobnix/official calls the core's `recipe_rebuild` when there is one, else `rebuild.sh` as before (M).
+    - Written for this amendment and not asked: `recipe_rebuild`, which any recipe that rebuilds the server itself calls, frees the
+      instance locks that this recipe process took, never inherited ones, and then rebuilds. The next change helper takes its lock again.
+      A version of the domain controller recipe that does not call it is refused at its rebuild.
+    - Written for this amendment and not asked: `recipe_instances` takes a named set of instances at once, for a recipe that wants that.
+      No recipe has to (JR31).
     - Written for this amendment and not asked: a busy instance is refused with the code `instance.busy` and the name of the holder. After
       an earlier take, or while a lock is inherited, the refusal also says that what was done so far stays (JR31). A run with `--dry-run`
       or `--check` takes nothing.
