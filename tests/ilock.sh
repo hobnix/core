@@ -2,7 +2,6 @@
 # scripts/lib/ilock.sh, the lock of one instance and over all instances, and the re-entrance of scripts/lib/bulklock.sh (#1339).
 # Real processes and real flock: needs Linux. No root, no Incus (a fake one). Which instances a command changes:
 # tests/incus-targets.sh.
-# shellcheck disable=SC2016  # the child scripts are text and must stay unexpanded here
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): ilock not run"; finish; exit $?; fi

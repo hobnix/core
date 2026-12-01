@@ -85,7 +85,6 @@ standin_on() {   # standin_on <file> <flock arguments>: the stand-in with <file>
 check "the stand-in grants the lock over all instances" standin_on "$HS_ILOCK_DIR/instance-all" -n -x 9
 check "and the lock of one instance" standin_on "$HS_ILOCK_DIR/instance/web" -n -x 9
 for a in "-n 9" "-w 5 9" "-n -x 9"; do
-  # shellcheck disable=SC2086
   check "it does not grant a storage lock (flock $a)" bash -c '! "$0" "$@" 9>>"$HS_ILOCK_DIR/../bulk.lock" 2>/dev/null' "$S" $a
 done
 check "nor a lock around a command" bash -c '! "$1" -n -x "$HS_ILOCK_DIR/instance-all" true 2>/dev/null' _ "$S"
