@@ -340,7 +340,7 @@ sudo hs share movies cache off
 ```
 
 Turning the cache on or off restarts containers that have the share mounted (otherwise they would not see files still in the cache);
-`--restart` does it directly. The first `on` creates the cache (200 GB by default). A full cache
+`--restart` does it directly; it first locks those containers, so a container that another command is changing refuses the switch and nothing is changed (the same for `hs share <share> rename <new>`). The first `on` creates the cache (200 GB by default). A full cache
 is not a problem: new files go straight to the disks, and the server clears it at 80 %. Only files unchanged for ten minutes and not open
 move. `hs cache-mover` moves them now. The cache shares the SSD pool with your containers: leave them enough room.
 
