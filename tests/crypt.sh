@@ -57,11 +57,11 @@ unset HS_DISK_PASSPHRASE
 
 echo "-- the boot"
 for d in "$d1" "$d2"; do cryptsetup close "$(basename "$(mapper_of "$d")")"; done
-check "boot without a key file leaves the storage locked" bash -c "bash $SCRIPTS/unlock.sh --boot >/dev/null 2>&1; test -e $WORK/run/storage-locked"
+check "boot without a key file leaves the storage locked" bash -c "bash $SCRIPTS/unlock-boot.sh --boot >/dev/null 2>&1; test -e $WORK/run/storage-locked"
 check_out "the health check reports it" "locked" bash -c "HS_BACKUP_STATE=/nonexistent HS_HEALTH_STATE=$WORK/h bash $SCRIPTS/health-check.sh --dry-run"
 printf '%s\n' "$PW" | unlock --setup-key >/dev/null 2>&1
 check "the key file is root-only" test "$(stat -c %a "$WORK/state/disk-key" 2>/dev/null)" = 400
-check "boot with the key file unlocks by itself" bash -c "bash $SCRIPTS/unlock.sh --boot >/dev/null 2>&1; test ! -e $WORK/run/storage-locked && test -e $(mapper_of "$d1")"
+check "boot with the key file unlocks by itself" bash -c "bash $SCRIPTS/unlock-boot.sh --boot >/dev/null 2>&1; test ! -e $WORK/run/storage-locked && test -e $(mapper_of "$d1")"
 unlock --remove-key >/dev/null 2>&1
 
 echo "-- adopting the encrypted disks"

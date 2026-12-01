@@ -17177,7 +17177,7 @@
       "unlock",
       "alarm"
      ],
-     "script": "unlock.sh",
+     "script": "unlock-boot.sh",
      "args": "--alarm",
      "class": "change",
      "rest": false
@@ -17211,7 +17211,7 @@
       "unlock",
       "boot"
      ],
-     "script": "unlock.sh",
+     "script": "unlock-boot.sh",
      "args": "--boot",
      "class": "change",
      "rest": false

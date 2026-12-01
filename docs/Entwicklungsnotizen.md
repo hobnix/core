@@ -245,7 +245,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   LUKS disks are listed in /var/lib/hs/luks-uuids (other people's LUKS disks are never opened);
   /var/lib/hs/disk-key (optional, `hs unlock --setup-key`) makes the boot unlock itself.
   hs-unlock.service (DefaultDependencies off, before zfs-mount/bulk-mount/incus/samba) runs
-  `unlock.sh --boot`: nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
+  `unlock-boot.sh --boot` (`unlock.sh` until step W7 of #1339, below): nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
   message, and incus, zfs-mount, samba-*, bulk-mount and the bulk timers (ConditionPathExists
   "!/run/hs/storage-locked") stay down until `hs unlock` starts the units in
   /etc/hs/unlock-units. Fails open: without the marker everything starts as before. candidates() (lib/crypt.sh crypt_disk_class: own = this server's, ambiguous = same UUID on two closed devices: both never offered; foreign / copy of our vault: offered)
@@ -1006,3 +1006,61 @@ directly (the permission text in lib/pkg_protocol.py says it is not blocked), an
 manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
 in a dry run, which ct-change.sh turns into the plan, so `run ilock ... -- incus ...` would change that output and `ilock ... -- run ...` would
 lock during a plan.
+
+**Step W7** (2026-11-30, `hs unlock`; ADR 0038 JR25 and JR35; not run on a server). The tables and counts above are of their date and keep
+their line numbers. This corrects them for unlock: no unit of Incus is started by the loop over /etc/hs/unlock-units any more (the loop
+skips incus.service, incus.socket and incus-startup.service), and the former finding `systemctl start incus-startup.service` is gone. One
+call, `systemctl start incus.service incus-startup.service`, written out, runs under `ilock_all --wait 60 --try`, and the scanner reads it
+as locked. With both units active unlock takes no lock. The order of the two units in that one call rests on `After=incus.service` of
+incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
+not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
+nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
+`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: it writes the
+block `/run/hs/incus-off`, then `systemctl stop incus.service`, then (only if that worked) `systemctl stop incus.socket`, then
+`reset-failed` of the three units. `incusMayStart` in capabilities/incus/module.nix gives the three units two `ConditionPathExists` (a
+list: one line each, both must hold; scripts/dev/nix-matrix.sh variant incus-block evaluates the unit files). Without the block a request
+queued during the first stop (up to 30 s; live-collect asks by itself) wakes the daemon after it, which starts the instances, and the
+socket's stop then runs `incusd shutdown` on them. Why the block closes it, read in systemd v260.5 (the version of the pin), src/core: the
+socket does not watch for connections while a job of the service is queued (`socket_trigger_notify` in socket.c); `unit_start` (unit.c)
+puts a start off while a unit is deactivating and tests the conditions when it runs; it does not test them for a unit that is activating,
+which an automatic restart is, and the explicit stop replaces that restart. A skipped start leaves the connection waiting, so the socket
+triggers again, throttled by its poll limit, until it is stopped; a socket that failed by itself does not pull incus-startup down
+(`Requires=` has no retroactive stop, unit-dependency-atom.c). Every start under the lock removes the block first, then `reset-failed`
+(now only there), then the start: with the block systemd would skip the start and report success. Only `hs unlock` starts the Incus
+units by `systemctl`; a boot has a new /run. What switches takes the block away with `incus_unblock_for_switch` (lib/locked.sh), after
+`ilock_hold_for_switch` and right before `nixos-rebuild switch`: rebuild.sh (after its checks, and in the --verbose path unless the
+options say --dry-run or --help; hs update, the package bundle and a blueprint rebuild through it) and `hs system rollback` (after the
+question). Nothing puts it back. That a switch starts the three units also when none of them changed: switch-to-configuration-ng at the
+pin (pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs) puts every active target on its start list; systemd v260.5
+(transaction.c) adds start jobs for what a target wants whatever the target's state and drops only redundant ones; the target's own job
+is ordered after what it wants (`unit_add_default_target_dependency`), and the switch waits for its jobs, so the starts end while the
+lock is held. The three are wanted by multi-user.target and sockets.target (nix-matrix incus-block). Read, not seen on a server.
+Before writing the block,
+`incus_knows_block` reads `systemctl cat` of the three units: with a unit that lacks the line (a build from before it), or when the file
+cannot be written, nothing is stopped. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
+that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
+(5b31ff946309736077f0c4ee23bb85d0a0a1c181), nixos/modules/virtualisation/incus.nix and pkgs/by-name/in/incus/lts.nix, and Incus tag
+v7.0.2, which that package builds (the stable-6.0 read in the inventory above is not the version of the pin), cmd/incusd/daemon.go,
+main_daemon.go, main_activateifneeded.go and instances.go; the patches nixpkgs applies were not read, and a server follows the channel, so
+it can run another version. From these: incus.service and incus-startup.service require incus.socket; incus.service has
+`Restart=on-failure`, `KillMode=process`, no `ExecStop` (soft restart, the default) and `TimeoutStopSec=30s`; on SIGTERM the daemon
+stops no instance (only SIGPWR does, which `incusd shutdown` of incus-startup asks for, and its stop script calls it only while
+incus.service is active); the start script of incus-startup runs `incusd activateifneeded` when the service is not active, which can wake
+the daemon through the socket. That systemd stops the units that require the socket when it is stopped, and orders the stops against
+`After=`, is its documented behaviour and was not read in its source. One call stopping both units would run `incusd shutdown` with the
+daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
+`hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
+run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
+(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running; with a
+configured vault that is not open it is refused. It also needs /run/hs/storage-locked to be absent: with recorded LUKS disks unplugged
+the boot marks the storage locked although nothing LUKS is found, and that run behaves as before. A server without encryption ends as
+before. While the start and the switch-off run, `unstoppable` in unlock.sh
+ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
+cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
+when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real
+`systemctl` keeps INT ignored, and what `sudo` (with its own pseudo terminal) does to the command when the SSH connection drops. TERM and KILL
+are not covered. web-serve.py (`parse_unlock`) reads the warn lines `Incus and the instances were not started: <who>` and `The start of Incus
+failed. ...` (switched off, or may still start) for the answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
+scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
+unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
+starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.

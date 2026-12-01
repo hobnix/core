@@ -151,6 +151,7 @@ write_stamp() {
 # --verbose (or any other option of nixos-rebuild): show everything it prints
 if [ $# -gt 0 ]; then
   [ "$1" != --verbose ] || shift
+  case " $* " in *" --dry-run "*|*" --help "*|*" -h "*) ;; *) incus_unblock_for_switch ;; esac   # those switch nothing
   nixos-rebuild switch "$@"   # no exec: the EXIT trap above must still run
   move_bulk_disks
   write_stamp
@@ -291,6 +292,7 @@ health_before=""
 if rollback_enabled; then failed_before=$(failed_units); health_before=$(health_keys); fi
 # the build prints hundreds of lines; they matter only when it fails
 t_build=$(date +%s)
+incus_unblock_for_switch   # after every check that can refuse; the switch starts Incus under this run's lock
 SPIN_TAIL=60 spin "Building the system and switching to it (after big changes: many minutes)" nixos-rebuild switch || {
   if rollback_enabled; then
     # a failed build changes nothing; a switch that broke half way has already moved the running system

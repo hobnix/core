@@ -97,6 +97,55 @@ from the vault if there is one, otherwise the typed passphrase); then it starts 
 pool mounts and timers). It also unlocks only disks that belong to this server: LUKS disks that are not listed in
 `/var/lib/hs/luks-uuids` are other people's and are never opened (`--all` opens and adopts unknown ones on purpose).
 
+### When another command is changing an app
+
+Starting Incus also starts the apps (instances), so `hs unlock` does it only while no other command is changing one of them. It waits up
+to 60 seconds. If a command, for example an update or an install, still holds one then:
+
+- The disks are open and the other waiting services start. The command ends as a successful unlock.
+- Incus stays off: no app starts, and the Incus commands (`hs ct`, `incus`) do not reach it.
+- The terminal, the web interface and the push message name the command, with its background job when it has one.
+- On a server joined to a domain (`adDomain` in machine.toml), `samba-winbindd` is not started either, also when the domain controller is
+  on another machine: winbind without a controller that answers makes every user lookup wait. Logins that need the domain do not work
+  until then.
+
+When that command is done, log in to the server and run `hs unlock` again. It starts Incus and the apps, waits for the domain controller
+and then starts winbind. With a vault or other encrypted disks (LUKS) it asks for the passphrase again. On a server with encrypted ZFS
+pools only, where nothing is left to unlock once they are all open, it asks for none and starts what waits. The web interface cannot do
+this second run: it unlocks only a locked server. When Incus runs already, `hs unlock` does not wait. If the server has a vault and it is
+not open then (for example because its disk is missing), `hs unlock` says that the vault is closed and starts nothing. While the server
+still counts as locked, for example after a boot with a LUKS disk of this server unplugged, this second run does not happen either:
+`hs unlock` says that it found no encrypted disk or pool, starts nothing and leaves the server locked. On a server without any
+encryption it says the same and starts nothing. Not tested on hardware yet.
+
+### While Incus is starting, and when the start fails
+
+While Incus is starting, and while it is switched off after a failed start, Ctrl-C and a dropped SSH connection do not stop `hs unlock`;
+it says so before the start. So no other command changes an app meanwhile. Before and after that, Ctrl-C stops it as usual.
+
+If the start fails, `hs unlock` switches Incus off, so that no later request starts it by itself: first the Incus service, then its
+socket. The disks stay open and the command still ends as a successful unlock. The terminal, the web interface and the push message say
+that the start failed. On a server joined to a domain, `samba-winbindd` is not started.
+
+- **Apps that had already started keep running.** While Incus is off you cannot manage them.
+- **While Incus is off, shutting the server down does not stop those apps cleanly.** Run `hs unlock` again before a shutdown or reboot.
+- **Nothing starts Incus while it is switched off.** Before the stops, `hs unlock` creates the file `/run/hs/incus-off`. While it is
+  there, systemd skips every start of the Incus service, its socket and its startup unit. Without it, a request that waits during the
+  first stop (the web interface makes some by itself) would wake Incus, which would start the apps, and the second stop would then stop
+  all of them. The next `hs unlock` removes the file right before it starts Incus. A reboot clears it too.
+- **A rebuild, an update and a system rollback remove the file too.** `hs rebuild` (also `--verbose`), `hs update`, `hs system rollback`
+  and what rebuilds through them let no other command change an app while they run. Right before the switch they remove the file, and
+  the switch starts Incus and the apps. A run that is refused, a dry run and an update with nothing to rebuild keep the file. If the run
+  fails, the file is not put back; `hs update` checks and goes back as usual. If the build fails, nothing was switched: Incus stays off,
+  run `hs unlock`. If the switch ran and Incus did not start properly, Incus may start later, by its own restart or with the next
+  request, while another command is changing an app; this is so after every switch.
+- If a stop fails, the message says that Incus may still start. When the first stop fails, the socket is not stopped either: stopping it
+  while the service runs would stop every app.
+- If `hs unlock` cannot block the starts, it stops nothing and says that Incus may still start, with the reason: the file cannot be
+  written, or the running system was built before the block existed (then run `hs rebuild`).
+
+`journalctl -u incus` shows why the start failed. Log in to the server and run `hs unlock` again. Not tested on hardware yet.
+
 | Command | Does |
 | --- | --- |
 | `hs unlock` | asks for the passphrase and opens everything |

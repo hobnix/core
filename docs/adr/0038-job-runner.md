@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, and JR35 of 2026-11-30); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -314,6 +314,8 @@ Each rule names how it is checked. A test named here is written by the change th
       again once anything is in the list.
     - **Unlock and start-up:** unlock waits up to 60 seconds before it starts the instances. If a job still holds one, unlock finishes the disks,
       skips the automatic instance start and names the job; you start the instances afterwards.
+      *Made precise by the owner 2026-11-30 (JR35): unlock then starts nothing of Incus, and no winbind on a server joined to a domain; you run
+      `hs unlock` again.*
     - **App installs:** an install holds its instance's lock for the whole install, from its first change to the end, also while a terminal install
       waits for an answer. Other changes of that instance are refused and name the install job.
       *Added by the owner 2026-11-29 (JR26): while an install holds the lock, also while it waits for an answer, update, rebuild and system
@@ -419,6 +421,7 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
   blueprints and package bundles.
 - **K3:** the decision on how a blueprint locks, which corrects K2 for blueprints
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7263283427)).
+- **L:** the decisions of 2026-11-30 on `hs unlock`, given while that step was built; no comment on #1339 is linked here.
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -533,6 +536,62 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - Not built now: it belongs to the later step that gives app installs their lock.
     (Written for this amendment and not asked: the install holds no instance lock when its rebuild starts; with an instance that another job
     holds then, the rebuild step fails, and a retry of that step runs it.)
+35. **JR35. What unlock leaves off when an instance stays busy** (L). Starting the Incus daemon also starts the instances, so the skip of JR25
+    ("skips the automatic instance start") means that unlock starts nothing of Incus: not the daemon, not its socket and not the startup unit.
+    It opens the disks, starts the other waiting services, names the job in the terminal and in the answer to the web, and ends as a successful
+    unlock (exit 0). To start Incus and the instances, a person runs `hs unlock` again. This says what "you start the instances afterwards" in
+    JR25 means.
+    - **Samba on a server that is joined to a domain** (`adDomain` is set, so winbind is in the list of units that wait for the unlock): unlock
+      then starts no `samba-winbindd`, also when the domain controller runs somewhere else, and says so. The next `hs unlock` starts it after
+      Incus and after its wait for the controller. The reason: winbind without a controller that answers makes every user lookup wait, and with
+      Incus off unlock cannot ask whether the controller is one of its instances. The other Samba service starts as before. Until then, logins
+      that need the domain do not work, also with a controller elsewhere.
+    - Considered and not chosen for the skip: starting Incus after the wait (it would pass the lock) and waiting until the job ends.
+    - **While Incus is starting, Ctrl-C and a dropped SSH connection do not stop unlock.** From the moment it holds the lock until the start has
+      ended (done, failed or timed out), unlock ignores INT and HUP, and a line it cannot write to a terminal that is gone does not end it. It
+      says so before the start. So it keeps the lock as long as it waits for that start. Before and after, signals act as before. The reason:
+      systemd goes on with a start it was asked for, so the instances would start without the lock if unlock ended. This covers INT, HUP and
+      such writes only: a killed process (`kill`) frees the lock while systemd goes on.
+    - **A start of Incus that fails** (after the review of this step): still holding the lock, unlock switches Incus off. First it blocks
+      every start: it creates `/run/hs/incus-off`, and `incus.service`, `incus.socket` and `incus-startup.service` start only without that
+      file (a second condition beside the one on the locked storage). The reason: the first stop can take 30 s while the socket takes
+      requests, also ones the web interface makes by itself; systemd would wake the daemon after that stop, it would start the instances
+      without the lock, and the socket's stop would then stop every one of them. With the block that start is skipped, because systemd
+      checks the conditions when a start runs. The next unlock removes the file under the lock, before it clears the failed states and
+      starts; a reboot clears it. Update, rebuild (also with `--verbose`) and system rollback remove it too (owner decision), when they
+      hold the lock over all instances and right before they switch, so the switch starts Incus under their lock; what rebuilds through
+      rebuild.sh does the same. A refused run, a dry run and an update with nothing to rebuild keep it. A run that fails puts nothing
+      back; the usual check and rollback of an update apply. After a failed build the units stay stopped. After a switch in which Incus
+      did not start properly, its socket or its own restart can start it once the lock is free, as after any switch. When the file cannot be written, or the loaded units do not have the condition
+      (a build from before it), unlock stops nothing and says that Incus may still start, with the reason. Then it stops
+      `incus.service` alone, then `incus.socket`, then clears the failed states, never with one call for both stops, and does not make the
+      second stop when the first failed. The signals stay ignored during this. The reason: after the failed start the socket can be listening,
+      and any later request, also one the web interface makes by itself, would start the daemon, and with it the instances, without the lock.
+      The reason for the order: systemd stops `incus-startup.service` together with the socket, and that unit's stop stops every instance
+      while the service is active. Unlock then asks Incus nothing, does not wait for the domain controller, starts no winbind on a server
+      joined to a domain, and ends with 0. What it says: the start failed and Incus is off until `hs unlock` runs again (terminal, answer to
+      the web, push message); instances that had already started keep running; while Incus is off, shutting the server down does not stop them
+      cleanly, so run `hs unlock` again before a shutdown. The terminal also says that until then systemd skips every start of Incus. When a
+      stop fails, all three places say that Incus may still start.
+    - **A second `hs unlock` with nothing left to unlock.** With encrypted ZFS pools only, nothing shows as left to unlock once they are
+      open. When there is no LUKS device, there are encrypted ZFS roots and all of them are open, Incus is one of the units that wait for the
+      unlock and it does not run, unlock goes on to start the waiting units and asks no passphrase. With Incus running it ends as before, and
+      with a LUKS device it asks for the passphrase as before. With a configured vault that is not open (its device is missing) this second
+      run is refused and starts nothing. This run also needs that the storage is not marked as locked: while it is (a boot with a recorded
+      LUKS disk that is not plugged in), not everything is open, so unlock behaves as before and the marker stays. A server without any
+      encryption behaves as before: unlock says that it found no encrypted disk or
+      pool and starts nothing. The web interface still unlocks only a locked server.
+    (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
+    says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
+    done, the next unlock starts Incus under the lock, then winbind after the controller. With Ctrl-C and a hangup sent to the process group
+    during the start or the switch-off, and its output closed, the lock stays held until that ends, and unlock finishes. With a start that
+    fails, unlock stops the service, then the socket, under the lock, and calls no Incus client; with a first stop that fails it makes no
+    second one. With encrypted ZFS only, a second unlock with the pools open starts Incus without a passphrase; with ZFS without encryption
+    or with no pool, and Incus down, it starts nothing; with a vault that is not open it is refused. The block is there at both stops and
+    gone at the next clearing and start, and stays while an instance is held; when it cannot be written, or one of the three units lacks the
+    condition, nothing is stopped. An evaluation of the configuration shows both conditions in all three unit files, and each unit wanted by
+    a target. With stand-ins for the switch, update, rebuild and rollback find no block at it, and a refused or dry run keeps it. With
+    the marker of the locked storage, a second unlock starts nothing and keeps the marker.)
 
 ## What changes in older records on acceptance
 

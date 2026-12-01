@@ -43,6 +43,9 @@ let
       type = "disk";
     };
   };
+  # What the three Incus units start with; systemd wants both: the storage is not locked, and hs unlock has not switched Incus off after a
+  # failed start (it writes /run/hs/incus-off before it stops them, takes it away before its next start; a reboot clears /run).
+  incusMayStart = { ConditionPathExists = [ whenUnlocked.ConditionPathExists "!/run/hs/incus-off" ]; };
 in
 {
   # ──────────────────────── Incus ────────────────────────
@@ -101,11 +104,12 @@ in
     };
   };
 
-  systemd.services.incus.unitConfig = whenUnlocked;
+  systemd.services.incus.unitConfig = incusMayStart;
   # The socket and the autostart service wait too: otherwise the socket keeps triggering the skipped incus.service, hits the trigger limit
-  # and both end up failed on every boot with a closed vault. hs unlock resets them and starts the service (scripts/unlock.sh).
-  systemd.sockets.incus.unitConfig = whenUnlocked;
-  systemd.services.incus-startup.unitConfig = whenUnlocked;
+  # and both end up failed on every boot with a closed vault. hs unlock resets them and starts the service and incus-startup under the lock
+  # over all instances; while another command holds an instance it leaves them off until the next hs unlock (scripts/unlock.sh).
+  systemd.sockets.incus.unitConfig = incusMayStart;
+  systemd.services.incus-startup.unitConfig = incusMayStart;
 
   # The internal link takes nothing but what hs.internalLinkAccept lists (the gateway's tunnel port); the host never forwards to or from it.
   # A table of its own at priority -10: a drop here is final, so the global allowedTCPPorts of nixos-fw (22, 8443, Samba) are closed on it too.
