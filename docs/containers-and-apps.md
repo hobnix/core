@@ -294,6 +294,25 @@ an instance with its snapshots (the mounted folders stay) you type its name to c
 hs ct <name> remove
 ```
 
+### One change of an instance at a time
+
+Every change of a container or VM by `hs ct` or the instance pages of the web interface locks it until the change is done: create, start,
+stop, restart, settings, storage, snapshots, update and remove. Meanwhile another change of the same instance is refused at once and names
+the command or job in the way. From the web, no job is started then. Other instances are not affected. While any instance is locked,
+`hs update`, `hs rebuild` and `hs system rollback` are refused too.
+
+- `hs ct <name> remove` locks the instance before it asks for the name. A busy instance is refused before you type, and the lock stays
+  while the question is open.
+- `hs ct <name> update` locks it from the snapshot until the software update inside has ended. This can take minutes. When you say yes
+  to running it as a background job and the instance is busy, no job is started.
+- `hs ct update-all` locks one container at a time. It starts also when one of them is busy, from the web and as a background job from a
+  terminal: that one fails and names the job, the others are updated. The result says that this run made no snapshot of the busy one.
+- Lists, plans and `--dry-run` take no lock. `shell`, `exec`, `logs` and `console` take none either.
+
+When a change is refused, wait until the job it names is done (`hs job running`) or end it, then run your change again.
+
+Not tested on hardware yet.
+
 ## Install an app with a recipe
 
 A recipe is a package that sets up one app in its own container or VM and connects it to the server. List them:
@@ -367,8 +386,9 @@ terminal (one that asks you to type a password into a setup) says so and runs on
 A recipe locks each container or VM it changes, from its first change to its end, also while it waits for your answer. For an app that
 runs inside Docker this is the container `docker`, so two such apps cannot be installed at the same time. Meanwhile these refuse and name
 the install: `hs update`, `hs rebuild`, `hs system rollback`, applying a package bundle or a blueprint, changes by `hs docker` to the
-container `docker`, `hs remote attach` and `detach`, and `hs backup restore ct`. The pause of a storage incident leaves a locked instance
-out and says so. `hs unlock` does not start Incus while an instance stays locked. `hs ct` does not check this lock yet.
+container `docker`, `hs remote attach` and `detach`, `hs backup restore ct`, and every change of that instance by `hs ct` or the
+instance pages of the web interface. The pause of a storage incident leaves a locked instance out and says so. `hs unlock` does not start
+Incus while an instance stays locked.
 
 Finish the install (answer its question, or end it), then run the other command again.
 

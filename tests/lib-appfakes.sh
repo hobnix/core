@@ -265,6 +265,7 @@ _unit_command() {   # _unit_command <unit>: sets UNIT_DIR, UNIT_ENV and UNIT_ARG
   # what the test itself needs to stay inside its sandbox, then what the program handed to the unit
   UNIT_ENV=("HOME=$HOME" "FAKE=$FAKE" "HS_EVENT_NOROOT=1" "PYTHONDONTWRITEBYTECODE=1" "HS_STATE_DIR=$HS_STATE_DIR" "HS_STATE_DB=$HS_STATE_DB"
     "HS_SETTINGS_DIR=$HS_SETTINGS_DIR" "HS_CAPABILITIES_FILE=$HS_CAPABILITIES_FILE" "HS_PACKAGES_DIR=$HS_PACKAGES_DIR" "HS_ETC_DIR=$HS_ETC_DIR"
+    "HS_ILOCK_DIR=$HS_ILOCK_DIR"   # the instance locks of the test, never those under /run/hs
     ${given[@]+"${given[@]}"})
 }
 _unit_ended() {   # _unit_ended <dir> <exit>: a unit that ended well is gone, a failed one stays loaded

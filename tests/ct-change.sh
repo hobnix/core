@@ -3,6 +3,7 @@
 # Fake manage-ct.sh (dry run only), fake ct-bindings and fake systemd-run: no root, no Incus.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # start and apply-create take the instance lock (Git Bash has no flock); tests/ct-instance-lock.sh has the exclusion
 export HS_PLAIN=1 HS_LANG=en
 unset HS_CALLER HS_GUIDED_TTY
 BIN=$WORK/bin; mkdir -p "$BIN"

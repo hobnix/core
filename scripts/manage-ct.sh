@@ -24,11 +24,14 @@ set -euo pipefail
 #                                            ip (fixed address, reserved in UniFi: hs net setup)
 #   <name> --start | --stop [--keep-off] | --restart | --delete     --keep-off: also unset boot.autostart so it stays off after a reboot
 # Add --dry-run to any change to print the commands instead of running them; --yes skips the typed name of --delete (jobs).
+# A change holds the lock of its instance to the end of the run (lib/ilock.sh, ADR 0038 JR24); a list, a read and a dry run take none.
 
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/instance.sh"
 . "$here/lib/sharepath.sh"
+. "$here/lib/ilock.sh"
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 usage() {
   say "usage: hs ct list [--plain]"
   say "       (the options used by the interface are listed at the top of scripts/manage-ct.sh)"
@@ -54,7 +57,9 @@ set -- "${args[@]}"
 # run a command, or only print it with --dry-run
 run() {
   if $dry; then
-    printf '  %s' "$1"; printf ' %q' "${@:2}"; echo
+    # the plan names the command itself, not the helper (ct-change.sh reads these lines)
+    if [ "$1" = ict ]; then printf '  incus'; else printf '  %s' "$1"; fi
+    printf ' %q' "${@:2}"; echo
   else
     "$@"
   fi
@@ -98,7 +103,7 @@ fix_ip() {   # fix_ip <instance> <ip>
   fi
   [ -n "$mac" ] || fail_fix "$(t "'%s' has no pinned MAC yet, can't reserve an address." "$1")" "hs mac $1"
   bash "$here/unifi.sh" set-ip "$mac" "$2" "$1"
-  incus restart "$1"
+  ict restart "$1"
 }
 
 valid_name() { [[ "$1" =~ ^[a-z][a-z0-9-]*$ ]] || fail "$(t "invalid name '%s' (lowercase letters, digits, -)" "$1")"; }
@@ -204,6 +209,7 @@ if [ "$1" = --create ]; then
       *) usage ;;
     esac
   done
+  $dry || ilock_hold "$name"   # before the question whether it exists: that and the create are one step
   if incus info "$name" >/dev/null 2>&1; then fail "$(t "'%s' already exists." "$name")"; fi
   [ -z "$iso" ] || $vm || fail "An installer image (ISO) is for a virtual machine only."
   [ -z "$iso" ] || [ -f "$iso" ] || $dry || fail "$(t "The image '%s' does not exist." "$iso")"
@@ -237,16 +243,16 @@ if [ "$1" = --create ]; then
   # pinned while it is stopped.
   [ -z "$pool" ] || opts+=(-s "$pool")
   if [ -n "$iso" ]; then
-    run incus init --empty "$name" "${opts[@]}"
+    run ict init --empty "$name" "${opts[@]}"
   else
-    run incus init images:debian/13 "$name" "${opts[@]}"
+    run ict init images:debian/13 "$name" "${opts[@]}"
   fi
   if [ -z "$disk" ]; then :
-  elif [ -n "$pool" ]; then run incus config device set "$name" root "size=${disk}GiB"   # with -s the root disk is the instance's own device already
-  else run incus config device override "$name" root "size=${disk}GiB"; fi
-  [ -z "$iso" ] || run incus config device add "$name" install disk "source=$iso" boot.priority=10 readonly=true
+  elif [ -n "$pool" ]; then run ict config device set "$name" root "size=${disk}GiB"   # with -s the root disk is the instance's own device already
+  else run ict config device override "$name" root "size=${disk}GiB"; fi
+  [ -z "$iso" ] || run ict config device add "$name" install disk "source=$iso" boot.priority=10 readonly=true
   run bash "$here/mac.sh" "$name"
-  run incus start "$name"
+  run ict start "$name"
   if [ -n "$ip" ]; then
     fix_ip "$name" "$ip"
   else
@@ -263,7 +269,16 @@ if $words; then
   check_words "$ct" "$@"
   [ "$1" != --autostart ] || set -- --set "autostart=$2"
 fi
+# Every change takes the lock before the first question about the instance, a delete also before it asks for the typed name.
+changes=false
+case "$1" in
+  --snapshot|--restore|--delete-snapshot|--update|--add-storage|--remove-storage|--set|--start|--stop|--restart|--delete) $dry || changes=true ;;
+esac
+# a word that cannot name an instance is not locked here, so that one that does not exist is still answered as such
+if $changes && ilock_valid_name "$ct"; then ilock_hold "$ct"; fi
 incus info "$ct" >/dev/null 2>&1 || fail_fix "$(t "'%s' does not exist." "$ct")" "hs ct list"
+# what Incus knows under such a word (remote:name) has no lock, so it is not changed
+if $changes; then ilock_check_name "$ct"; fi
 is_vm=false
 [ "$(incus query "/1.0/instances/$ct" | jq -r .type)" = virtual-machine ] && is_vm=true
 
@@ -280,7 +295,7 @@ case "$1" in
 
   --snapshot)
     label="${2:-manual-$(date +%Y%m%d-%H%M)}"
-    run incus snapshot create "$ct" "$label" ;;
+    run ict snapshot create "$ct" "$label" ;;
 
   --restore)
     [ $# -ge 2 ] || usage
@@ -292,12 +307,12 @@ case "$1" in
     owner=$(instance_owner "$ct")
     for n in $newer; do
       $dry && echo "  (newer snapshot, must be deleted to go back further:)"
-      run incus snapshot delete "$ct" "$n"
+      run ict snapshot delete "$ct" "$n"
     done
-    run incus snapshot restore "$ct" "$2"
+    run ict snapshot restore "$ct" "$2"
     if ! $dry; then
       if [ -n "$owner" ] && [ -z "$(instance_owner "$ct")" ]; then
-        incus config set "$ct" "user.hs.managed_by=$owner"
+        ict config set "$ct" "user.hs.managed_by=$owner"
         note "$(t "The snapshot was older than the lock: '%s' belongs to %s again." "$ct" "$owner")"
       fi
       ok "$(t "'%s' is back at '%s'. Attached storage (shares, volumes) is not part of a snapshot." "$ct" "$2")"
@@ -305,16 +320,16 @@ case "$1" in
 
   --delete-snapshot)
     [ $# -ge 2 ] || usage
-    run incus snapshot delete "$ct" "$2" ;;
+    run ict snapshot delete "$ct" "$2" ;;
 
   --update)
     label="before-update-$(date +%Y%m%d-%H%M)"
-    run incus snapshot create "$ct" "$label"
+    run ict snapshot create "$ct" "$label"
     # a container with its own `update` command uses it; otherwise update the system packages
     if incus exec "$ct" -- sh -c 'command -v update' >/dev/null 2>&1; then
-      run incus exec "$ct" -- update
+      run ict exec "$ct" -- update
     else
-      run incus exec "$ct" -- sh -c 'apt-get update && apt-get -y full-upgrade'
+      run ict exec "$ct" -- sh -c 'apt-get update && apt-get -y full-upgrade'
     fi
     $dry || note "$(t "If something broke: restore the snapshot '%s'." "$label")" ;;
 
@@ -349,8 +364,8 @@ case "$1" in
         if [ -z "$apool" ]; then apool=$(pool_default apps) || fail "$(t 'There is no apps pool to put a volume on.')"; fi
         ipool=$(pool_incus "$apool") || fail "$(t "'%s' is not an apps pool. Known: %s" "$apool" "$(pool_names apps | tr '
 ' ' ')")"
-        incus storage volume show "$ipool" "$sname" >/dev/null 2>&1 || run incus storage volume create "$ipool" "$sname"
-        run incus storage volume attach "$ipool" "$sname" "$ct" "$sname" "$path"
+        incus storage volume show "$ipool" "$sname" >/dev/null 2>&1 || run ict storage volume create "$ipool" "$sname"
+        run ict storage volume attach "$ipool" "$sname" "$ct" "$sname" "$path"
         ;;
       shares|sensitive)
         if $is_vm; then
@@ -368,18 +383,18 @@ case "$1" in
         if $dry; then
           [ -z "$as" ] || echo "  incus restart $ct        (if the user mapping changed)"
         elif [ "$before" != "$(incus config get "$ct" raw.idmap)" ]; then
-          incus restart "$ct"
+          ict restart "$ct"
         fi
         ;;
       *) fail "$(t "unknown kind '%s' (fast, shares, sensitive)" "$kind")" ;;
     esac
-    $readonly && run incus config device set "$ct" "$sname" readonly=true
+    $readonly && run ict config device set "$ct" "$sname" readonly=true
     exit 0 ;;
 
   --remove-storage)
     [ $# -ge 2 ] || usage
     refuse_if_locked "$ct" "$(t 'removing a device')"
-    run incus config device remove "$ct" "$2"
+    run ict config device remove "$ct" "$2"
     $dry || ok "Detached. The data itself was not deleted."
     ;;
 
@@ -404,42 +419,42 @@ case "$1" in
       key=${kv%%=*}; val=${kv#*=}
       case "$key" in
         ram)
-          if [ "$val" = none ]; then run incus config unset "$ct" limits.memory
-          else number RAM "$val"; run incus config set "$ct" "limits.memory=${val}MiB"; fi ;;
+          if [ "$val" = none ]; then run ict config unset "$ct" limits.memory
+          else number RAM "$val"; run ict config set "$ct" "limits.memory=${val}MiB"; fi ;;
         cpu)
-          if [ "$val" = none ]; then run incus config unset "$ct" limits.cpu
-          else number CPU "$val"; run incus config set "$ct" "limits.cpu=$val"; fi ;;
+          if [ "$val" = none ]; then run ict config unset "$ct" limits.cpu
+          else number CPU "$val"; run ict config set "$ct" "limits.cpu=$val"; fi ;;
         disk)
           number Disk "$val"
           if incus config device get "$ct" root size >/dev/null 2>&1 && [ -n "$(incus config device show "$ct" | grep -A0 '^root:' || true)" ]; then
-            run incus config device set "$ct" root "size=${val}GiB"
+            run ict config device set "$ct" root "size=${val}GiB"
           else
-            run incus config device override "$ct" root "size=${val}GiB"
+            run ict config device override "$ct" root "size=${val}GiB"
           fi ;;
         ip)
           fix_ip "$ct" "$val" ;;
         autostart)
           # on = the key is true; off = the key is UNSET (Incus then restores the last state), never "false"
           case "$val" in
-            on|yes)  run incus config set "$ct" boot.autostart=true ;;
-            off|no)  run incus config unset "$ct" boot.autostart ;;
+            on|yes)  run ict config set "$ct" boot.autostart=true ;;
+            off|no)  run ict config unset "$ct" boot.autostart ;;
           esac ;;
         docker)
           if $is_vm; then note "A VM needs no Docker setting."; continue; fi
           for k in security.nesting security.syscalls.intercept.mknod security.syscalls.intercept.setxattr; do
-            if [ "$val" = yes ]; then run incus config set "$ct" "$k=true"; else run incus config unset "$ct" "$k"; fi
+            if [ "$val" = yes ]; then run ict config set "$ct" "$k=true"; else run ict config unset "$ct" "$k"; fi
           done
           $dry || note "$(t "Restart '%s' for the Docker setting to take effect." "$ct")" ;;
         *) fail "$(t "unknown setting '%s'" "$key")" ;;
       esac
     done ;;
 
-  --start)   run incus start "$ct" ;;
+  --start)   run ict start "$ct" ;;
   --stop)
-    run incus stop "$ct"
+    run ict stop "$ct"
     # --keep-off: also take the instance out of the boot start (the key is unset, see --set autostart)
-    if [ "${2:-}" = --keep-off ]; then run incus config unset "$ct" boot.autostart; fi ;;
-  --restart) run incus restart "$ct" ;;
+    if [ "${2:-}" = --keep-off ]; then run ict config unset "$ct" boot.autostart; fi ;;
+  --restart) run ict restart "$ct" ;;
 
   --delete)
     refuse_if_locked "$ct" "$(t 'deleting it')"
@@ -456,7 +471,7 @@ case "$1" in
       confirm_name "$ct" "the instance" || fail "cancelled"
     fi
     mac=$(incus query "/1.0/instances/$ct" | jq -r '.expanded_devices.eth0.hwaddr // empty')
-    incus delete -f "$ct"
+    ict delete -f "$ct"
     # give its address back, if UniFi is connected
     unifi_left=false
     if [ -n "$mac" ] && [ -r /var/lib/hs/unifi ]; then

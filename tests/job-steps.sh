@@ -36,6 +36,9 @@ exit 0
 FAKE
 printf '#!/usr/bin/env bash\nexit 0\n' > "$B/manage-ct.sh"
 chmod +x "$B/incus" "$B/manage-ct.sh"
+# each update takes the lock of its container: in a folder of this test, and with the stand-in of tests/lib.sh where flock is missing
+export HS_ILOCK_DIR=$T/run/lock
+command -v flock >/dev/null || { bash -c '. "$1/tests/lib.sh"; flock_standin_write "$2/flock"' _ "$here" "$T/noflock"; PATH=$T/noflock:$PATH; }
 HS_JOB_ID=j2 HS_CALLER=job HS_INCUS=$B/incus HS_MANAGE_CT=$B/manage-ct.sh bash "$here/scripts/ct-update-all.sh" >/dev/null 2>&1
 check "ct update-all: a step per container" "step j2 1 2 Updating container web|step j2 2 2 Updating container db" "$(grep ' Updating container ' "$T/steps.log" | paste -sd'|')"
 

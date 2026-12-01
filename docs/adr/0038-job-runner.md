@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, JR35 of 2026-11-30 and JR36 of 2026-12-01); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, JR35 of 2026-11-30, JR36 and JR37 of 2026-12-01); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -165,6 +165,8 @@ Each rule names how it is checked. A test named here is written by the change th
       that ends refused and has changed nothing.*
       *Narrowed by the owner 2026-11-29 (JR32): a test-lab run waits for the lock of each of its changes, so it is not refused when a lock is held
       as it starts, and it can fail after it has changed things.*
+      *Narrowed by the owner 2026-12-01 (JR37): update all, started from the web or as a background job from a terminal, is not refused when
+      one of its instances is held; that one fails and the others are updated.*
 12. **JR12. No gap** (B6). A core change for one kind of item ships only after every old command that changes that kind uses the same lock. (The
     change that ships the first core change of a kind names every old command that changes the kind, and for each a test shows that it and the core
     exclude each other; review that none is missing.)
@@ -340,7 +342,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 |---|---|---|
 | N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30). Widened the same day: also for applying a package bundle, and for a blueprint through its Docker step (JR33)* | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
-| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed | JR11 |
+| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed. *Narrowed by the owner 2026-12-01: not update all from the web or as a background job from a terminal (JR37)* | JR11 |
 | N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
 | N5 | The names that file may have in the jobs directory | JR4 |
 | N6 | "As today" means each command keeps its own behaviour, the cache mover included | JR14 |
@@ -425,6 +427,10 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
 - **M:** the three decisions of 2026-12-01 on recipes, made before that step was built
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306767819)), and the correction that the apps live in
   hobnix/official ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306893952)).
+- **O:** the three decisions of 2026-12-01 on `hs ct`, made before that step was built
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7314797792)). There is no source N: N1 to N8 name other things here.
+- **P:** the decision of 2026-12-01 that extends the second one of O to update all as a background job from a terminal
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7316599163)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -621,6 +627,37 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
 
     (Per helper: with the instance held by another job, a person's run is refused and has changed nothing; with the instance free it holds
     it until the recipe ends. For each command that takes the lock, a recipe that waits at a question makes that command refuse or skip the instance.)
+37. **JR37. How `hs ct` takes its instance locks.** `scripts/manage-ct.sh` takes the lock of the instance it changes, and its changes go
+    through the helper of JR28.
+    - `hs ct <instance> remove` takes the lock before it asks for the typed name (O).
+    - Update all, started from the web, starts also when one instance is held by another job: that one fails and names the job, the others are
+      updated. This narrows N3 for update all (O).
+    - Update all started from a terminal as a background job behaves like update all from the web (P).
+    - `hs ct <instance> update` holds the lock until it is done, through the software update inside the instance, not only around the
+      snapshot (O).
+    - Written for this amendment and not asked: every change takes the lock before its first question to Incus, a create the lock of the new
+      name. A list, a read and a run with `--dry-run` take nothing. The changes that `mac.sh` and `create-share.sh` make run under this lock
+      when `manage-ct.sh` starts them; those two do not check it yet.
+    - Written for this amendment and not asked: a word that cannot be the name of an instance is not locked. When there is no such instance
+      the answer is the one from before; when Incus answers for it anyway, the change is refused.
+    - Written for this amendment and not asked: a caller that set `HS_CALLER` (a job, the web) gets the refusal lines with the code
+      `instance.busy`; without it a person reads one failure line that names the holder.
+    - Written for this amendment and not asked: for every other change from the web, N3 is built like this. `ct-change.sh start` asks for the
+      lock before it starts the job, keeps nothing, and the job takes the lock itself. The job of a create that also attaches storage holds
+      the new name from before the create until the last attachment, because these are separate runs of `manage-ct.sh`.
+    - Written for this amendment and not asked: update all holds one instance at a time, for the time of its update, also when it is started
+      in a terminal. It takes that lock itself, around its two looks at the snapshots too. For a busy instance it runs nothing, and its result
+      says that this run made no snapshot of it and names the holder, so a snapshot that the holder makes is not shown as one of this run.
+    - Written for this amendment and not asked: N3 also holds for `hs ct <instance> update` that a person starts at a terminal as a
+      background job. The command asks for the lock after the person has said yes, keeps nothing and starts no job when it is refused.
+
+    (Written for this amendment and not asked. Per changing subcommand: with the instance held by another job, and by an install that waits at
+    a question, it is refused before it asks Incus anything and changes nothing; its dry run then prints the same bytes as with a free
+    instance; with the instance free every change it makes, and every script it starts that changes one, runs under the lock, which is free
+    afterwards. A delete is locked while it waits for the name. A request from the web for a held instance is refused and starts no job; its
+    plan still works. Update all with one held instance starts, from the web and as a background job from a terminal, fails for that one and
+    updates the others; also with a snapshot that appears meanwhile, it lists none for that one and names the holder. At a terminal,
+    `hs ct <instance> update` as a background job starts none for a held instance. The job of a create holds the new name between its runs.)
 
 ## What changes in older records on acceptance
 
