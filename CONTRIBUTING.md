@@ -75,10 +75,10 @@ Signed-off-by: Your Name <you@example.org>
   CI (`.github/workflows/attribution.yml`, `scripts/dev/ai-attribution-check.sh`) fails a pull request that has one in a commit or the
   description, and so does the commit-msg hook from `bash scripts/dev/install-guards.sh`. Claude Code is kept from adding them by
   `attribution` in `.claude/settings.json`.
-  An AI tool never adds a sign-off. A pull request opened by an AI session carries the label `agent-pr`. The label is only a marker: the
-  DCO check runs for it like for every pull request. A person signs off the commits of an AI session before the merge, with the steps
-  below.
-- **Sign off several commits** of a branch, also those of an AI session. Run this yourself, in a checkout that is on the branch, with your
+  The DCO applies to commits by people. A pull request from an AI session carries the label `agent-pr` and has no sign-off, and the DCO
+  check does not run on it. An AI tool never adds a sign-off. This scope holds while the owner is the only contributor, and is reviewed
+  before outside contributions open (planned around 0.17).
+- **Sign off several commits** of a branch. Run this yourself, in a checkout that is on the branch, with your
   own `user.name` and `user.email` configured. Set `base` to the base branch of the pull request first
   (`gh pr view --json baseRefName --jq .baseRefName`).
 

@@ -174,8 +174,9 @@ The same model in hobnix/core, hobnix/recipes and hobnix/extensions.
    branch (now `0.2`; `develop` is merged into it after every change). After the release tag, `main` is merged back into `develop` and the
    milestone branch is merged into `develop`, after its first beta if one is ready; the branch is kept for the later betas
    (docs/RELEASE-PROCESS.md).
-9. A pull request opened by an AI session carries the label `agent-pr` from the start (`gh pr create --label agent-pr`). It is a marker
-   only: the DCO check runs, and a person signs off the session's commits before the merge (CONTRIBUTING.md "Sign your commits (DCO)").
+9. A pull request opened by an AI session carries the label `agent-pr` from the start (`gh pr create --label agent-pr`). It has no
+   sign-off, and the DCO check does not run on it; the DCO applies to commits by people. This scope holds while the owner is the only
+   contributor and is reviewed before outside contributions open, planned around 0.17 (CONTRIBUTING.md "Sign your commits (DCO)").
 
 ### Release rhythm
 
