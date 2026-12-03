@@ -12,6 +12,7 @@ here=$(dirname "$0")
 . "$here/lib/instance.sh"
 . "$here/lib/live.sh"
 . "$here/lib/bulklock.sh"
+# shellcheck source=scripts/lib/ilock.sh
 . "$here/lib/ilock.sh"
 . "$here/lib/sharepath.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
