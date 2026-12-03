@@ -1,0 +1,9 @@
+date  = "2026-12-01"
+type  = "change"
+title = "Renaming a share and switching its upload cache respect a container or VM that is being changed"
+docs  = "containers-and-apps#one-change-of-an-instance-at-a-time"
+body  = """hs share rename and hs share cache on|off with --restart now lock every container or VM that has the share mounted before they change anything. When another command is changing one of them, nothing is renamed or switched and the message names that command. From the web, no job is started then.
+
+The list of instances is read again after the lock is taken. One that started to use the share in the meantime is refused when it is busy, with nothing changed.
+
+Not tested on hardware yet."""
