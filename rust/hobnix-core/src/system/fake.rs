@@ -205,7 +205,7 @@ mod tests {
             .emit_event("a.b", "-", "info", "{}")
             .expect("written");
         host.scripts().remote(&["grant"], None);
-        let name = crate::system::UnitName::for_job("20261203-120000-test-abcd").expect("an id");
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
         let unit = JobUnit::new(&name, "test", &["job", "run", "x"]).expect("a unit");
         host.systemd().start_job_unit(&unit).expect("started");
         host.systemd().stop_unit(&name).expect("stopped");
@@ -230,7 +230,7 @@ mod tests {
             start_failure: Some(SystemErrorKind::Exited(Some(1))),
             ..FakeSystemd::default()
         };
-        let name = crate::system::UnitName::for_job("20261203-120000-test-abcd").expect("an id");
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
         let unit = JobUnit::new(&name, "test", &[]).expect("a unit");
         let error = systemd.start_job_unit(&unit).expect_err("refused");
         assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
