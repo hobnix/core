@@ -2,7 +2,8 @@
 # ADR 0038 JR4, N5: the details file of a core job, <id>.details (mode 0600) beside its record, is left alone by the writers of the jobs
 # directory, those of tag v0.14.1 and those of this tree: every word of job-record (Python and the Rust binary), the listing
 # (job-records.py), a stop (jobs-change.sh), hs_job_record finish with a .code file (scripts/lib/job.sh), and retention, which removes it
-# with an old finished record and keeps it with a waiting one. The binaries: HOBNIX_BIN (this tree; else rust/target/debug|release/hobnix)
+# with an old finished record and keeps it with a waiting one. The record key a core job adds, `cancel` inside `step` (JR18), is kept
+# by every word of job-record but `step` (which writes a new one) and `new`. The binaries: HOBNIX_BIN (this tree; else rust/target/debug|release/hobnix)
 # and HOBNIX_OLD_BIN (built from tag v0.14.1; CI does it). A writer without its binary says skip; off Linux the test is skipped (77).
 set -Eeuo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -151,6 +152,50 @@ the_finish_with_a_code() {   # hs_job_record finish of v0.14.1 removes <id>.code
   kept_all "$writer: old hs_job_record finish"
 }
 
+classed_job() {   # classed_job <writer> <unit>: prints the id of a running job at step 1 of 3 whose step has the class `now`
+  local id
+  id=$(new_job "$1" "$2")
+  rec "$1" run "$id" >/dev/null
+  rec "$1" step "$id" 1 3 first >/dev/null
+  python3 - "$jobs/$id.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    record = json.load(f)
+record["step"]["cancel"] = "now"
+with open(sys.argv[1], "w") as f:
+    json.dump(record, f, indent=2)
+PY
+  echo "$id"
+}
+
+class_kept() {   # class_kept <writer> <id> <label> args...: the word works and the class of the step stays
+  local writer=$1 id=$2 label=$3 rc=0; shift 3
+  rec "$writer" "$@" > "$WORK/out" 2> "$WORK/err" || rc=$?
+  [ "$rc" -eq 0 ] || fail "$writer: $label exits $rc: $(tail -n 1 "$WORK/err")"
+  if grep -q '"cancel": "now"' "$jobs/$id.json"; then pass "$writer: $label keeps the class of the step"
+  else fail "$writer: $label lost the class of the step"; fi
+}
+
+the_step_class() {   # ADR 0038 JR18: a core job keeps the cancel class of its step as `cancel` inside `step`; every word but step keeps it
+  local writer=$1 id skipped
+  id=$(classed_job "$writer" hs-job-class-1)
+  class_kept "$writer" "$id" run run "$id"
+  class_kept "$writer" "$id" progress progress "$id" 5 10 files
+  class_kept "$writer" "$id" wait wait "$id" --seq 1 --key K --label L --kind text
+  class_kept "$writer" "$id" resume resume "$id"
+  class_kept "$writer" "$id" find-unit find-unit hs-job-class-1
+  class_kept "$writer" "$id" key key "$id" "apps remove x"
+  class_kept "$writer" "$id" result result "$id" --json '{"a": "1"}'
+  class_kept "$writer" "$id" cancel cancel "$id" --by bob --safe yes
+  class_kept "$writer" "$id" uncancel uncancel "$id"
+  class_kept "$writer" "$id" "finish 0" finish "$id" 0
+  class_kept "$writer" "$id" error error "$id" --category input_timeout --message "no answer"
+  class_kept "$writer" "$id" get get "$id"
+  class_kept "$writer" "$id" reconcile reconcile
+  skipped=$(classed_job "$writer" hs-job-class-2)
+  class_kept "$writer" "$skipped" skip skip "$skipped" "Already running"
+}
+
 the_retention() {   # an old finished record goes with its details file, an old waiting one keeps it
   local writer=$1 ended waiting number want
   jobs=$WORK/$writer/retention; mkdir -p "$jobs"
@@ -178,6 +223,7 @@ check_writer() {
   the_listing "$writer"
   the_stop "$writer"
   the_finish_with_a_code "$writer"
+  the_step_class "$writer"
   the_retention "$writer"
 }
 

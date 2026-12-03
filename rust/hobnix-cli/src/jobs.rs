@@ -45,7 +45,7 @@ fn write_out(bytes: &[u8]) -> Result<()> {
         .map_err(|e| Error::failed(e.to_string()).because(e))
 }
 
-fn open_store() -> Result<Store> {
+pub(crate) fn open_store() -> Result<Store> {
     let dir = std::env::var("HS_JOBS_DIR")
         .ok()
         .filter(|d| !d.is_empty())
