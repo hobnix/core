@@ -1,0 +1,34 @@
+name: attribution
+# No AI attribution in commits or the pull request description (CLAUDE.md "Git"): no Co-Authored-By trailer or "generated with" footer naming
+# an AI tool, no Claude session link. Runs for `agent-pr` pull requests too: those are the ones that need it. The check itself is
+# scripts/dev/ai-attribution-check.sh, so it can be run locally; `edited` runs it again after the description is fixed.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check commit messages and the pull request description
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/pr-body.txt"
+          status=0
+          bash scripts/dev/ai-attribution-check.sh "$BASE" "$HEAD" || status=1
+          bash scripts/dev/ai-attribution-check.sh --body "$RUNNER_TEMP/pr-body.txt" || status=1
+          exit "$status"
