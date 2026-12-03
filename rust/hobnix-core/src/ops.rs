@@ -12,7 +12,8 @@ mod instance;
 mod requester;
 
 pub use change::{
-    AfterInterrupt, CancelClass, Change, ChangeDeclaration, Danger, JobContext, Plan, TimeRule,
+    AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
+    Plan, TimeRule,
 };
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
@@ -68,6 +69,9 @@ pub struct Operation {
     targets: fn(&Value) -> Result<Vec<Target>>,
     /// The change half of the declaration; None for a read.
     change: Option<ChangeDeclaration>,
+    /// The passwords of a change, which the test of OP3 checks; none for a read.
+    #[cfg(test)]
+    credentials: &'static [CredentialName],
     /// The input read and written again, which the test of the fields compares with them (OP4).
     #[cfg(test)]
     round_trip: fn(&Value) -> Result<Value>,
@@ -114,6 +118,8 @@ impl Operation {
             call: run_read::<R>,
             targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
             change: None,
+            #[cfg(test)]
+            credentials: &[],
             #[cfg(test)]
             round_trip: |input| {
                 serde_json::to_value(read_input::<R>(input)?)
@@ -258,7 +264,8 @@ mod tests {
     fn every_change_follows_op3() {
         for operation in all() {
             if let Some(change) = operation.change() {
-                let problems = change::tests::problems(operation.declaration(), change);
+                let problems =
+                    change::tests::problems(operation.declaration(), change, operation.credentials);
                 assert_eq!(problems, Vec::<String>::new());
             }
         }

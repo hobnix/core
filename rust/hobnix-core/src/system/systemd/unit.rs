@@ -1,6 +1,7 @@
 //! The transient unit of a core job (ADR 0038 JR2, JR3): its name and what `systemd-run` is asked to run.
 
-use crate::{Error, Result, jobs};
+use crate::{Error, Result, Secret, jobs};
+use std::fmt;
 
 const PREFIX: &str = "hs-job-";
 /// systemd takes unit names of up to 255 bytes, `.service` included.
@@ -34,12 +35,43 @@ impl UnitName {
     }
 }
 
-/// What systemd is asked to run. Never a secret: step 6 adds the credentials.
+/// The longest name of a credential.
+const CREDENTIAL_NAME_LIMIT: usize = 32;
+
+/// Whether `name` can name a credential: lower-case letters, digits and `-`, 1 to 32 characters. Such a name is safe in a file name
+/// and in `LoadCredential=<name>:<path>`.
+pub(crate) fn is_credential_name(name: &str) -> bool {
+    (1..=CREDENTIAL_NAME_LIMIT).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// A password the unit gets through `LoadCredential=` (ADR 0038 JR16), under `name`. Its `Debug` shows the name only.
+#[derive(Clone, Copy)]
+pub struct UnitCredential<'a> {
+    /// The name the unit finds it under in `$CREDENTIALS_DIRECTORY`.
+    pub name: &'a str,
+    /// The password.
+    pub secret: &'a Secret,
+}
+
+impl fmt::Debug for UnitCredential<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UnitCredential")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What systemd is asked to run. Its arguments are never a secret; a password goes in `credentials`, which reach systemd as the
+/// path of a file.
 #[derive(Debug, Clone, Copy)]
 pub struct JobUnit<'a> {
     name: &'a UnitName,
     description: &'a str,
     args: &'a [&'a str],
+    credentials: &'a [UnitCredential<'a>],
 }
 
 impl<'a> JobUnit<'a> {
@@ -59,6 +91,27 @@ impl<'a> JobUnit<'a> {
             name,
             description,
             args,
+            credentials: &[],
+        })
+    }
+
+    /// The same unit, which gets these passwords.
+    ///
+    /// # Errors
+    /// `Refused` for a name that cannot name a credential or comes twice; the name is not repeated.
+    pub fn with_credentials(self, credentials: &'a [UnitCredential<'a>]) -> Result<JobUnit<'a>> {
+        for (index, credential) in credentials.iter().enumerate() {
+            let twice = credentials
+                .iter()
+                .take(index)
+                .any(|earlier| earlier.name == credential.name);
+            if twice || !is_credential_name(credential.name) {
+                return Err(Error::refused("bad credential name"));
+            }
+        }
+        Ok(JobUnit {
+            credentials,
+            ..self
         })
     }
 
@@ -71,12 +124,27 @@ impl<'a> JobUnit<'a> {
     pub fn args(&self) -> &'a [&'a str] {
         self.args
     }
+
+    /// The passwords the unit gets.
+    pub fn credentials(&self) -> &'a [UnitCredential<'a>] {
+        self.credentials
+    }
 }
 
-/// The arguments of `systemd-run` after those of its setting: the unit, `environment` for it (names that are never a secret, each
-/// with its value), then `hobnix` (an absolute path) with the arguments of the unit.
+/// The file a password of `unit` is staged in, in the folder `folder`: `<folder>/<unit>.<credential>`.
+pub(super) fn staged_path(folder: &str, unit: &UnitName, credential: &str) -> String {
+    format!("{folder}/{}.{credential}", unit.as_str())
+}
+
+/// The arguments of `systemd-run` after those of its setting: the unit, `LoadCredential=` for each of `staged` (a name and the path
+/// of its file, never a value), `environment` for the unit (names that are never a secret, each with its value), then `hobnix` (an
+/// absolute path) with the arguments of the unit.
+///
+/// A unit with credentials is started without `--no-block`: systemd copies the files when the unit starts, and the staged files are
+/// removed once `systemd-run` returns, which is then after the start (the root test tests/root/credential-handover.sh).
 pub(super) fn systemd_run_arguments(
     unit: &JobUnit<'_>,
+    staged: &[(&str, String)],
     hobnix: &str,
     environment: &[(&str, String)],
 ) -> Vec<String> {
@@ -84,14 +152,22 @@ pub(super) fn systemd_run_arguments(
     let mut words = vec![
         format!("--unit={name}"),
         format!("--description={}", unit.description),
-        "--no-block".to_string(),
-        "--collect".to_string(),
-        "--property=Type=exec".to_string(),
+    ];
+    if staged.is_empty() {
+        words.push("--no-block".to_string());
+    }
+    words.extend(["--collect".to_string(), "--property=Type=exec".to_string()]);
+    words.extend(
+        staged
+            .iter()
+            .map(|(credential, path)| format!("--property=LoadCredential={credential}:{path}")),
+    );
+    words.extend([
         format!("--setenv=HS_JOB_ID={}", unit.name.job()),
         format!("--setenv=HS_JOB_UNIT={name}"),
         // a script started from the job is treated as one (lib/ilock.sh, lib/secret.sh)
         "--setenv=HS_CALLER=job".to_string(),
-    ];
+    ]);
     words.extend(
         environment
             .iter()
@@ -127,5 +203,44 @@ mod tests {
             assert_eq!(error.message(), "bad unit description");
         }
         assert!(JobUnit::new(&name, "Start the instance web (ü)", &[]).is_ok());
+    }
+
+    #[test]
+    fn a_credential_needs_a_plain_name_once() {
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("a job id");
+        let unit = JobUnit::new(&name, "test", &[]).expect("a unit");
+        let secret = Secret::new("hunter2");
+        let credential = |called| UnitCredential {
+            name: called,
+            secret: &secret,
+        };
+        let good = [credential("pw"), credential("disk-passphrase")];
+        let given = unit.with_credentials(&good).expect("good names");
+        assert_eq!(given.credentials().len(), 2);
+        for bad in [
+            vec![credential("../pw")],
+            vec![credential("a:b")],
+            vec![credential("pw"), credential("pw")],
+        ] {
+            let error = unit.with_credentials(&bad).expect_err("refused");
+            assert_eq!(error.message(), "bad credential name");
+        }
+    }
+
+    #[test]
+    fn debug_shows_no_value() {
+        let secret = Secret::new("hunter2");
+        let credential = UnitCredential {
+            name: "pw",
+            secret: &secret,
+        };
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("a job id");
+        let credentials = [credential];
+        let unit = JobUnit::new(&name, "test", &[])
+            .and_then(|unit| unit.with_credentials(&credentials))
+            .expect("a unit");
+        for text in [format!("{credential:?}"), format!("{unit:?}")] {
+            assert!(text.contains("pw") && !text.contains("hunter2"), "{text}");
+        }
     }
 }

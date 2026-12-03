@@ -1,8 +1,8 @@
 //! What a change is (ADR 0036 OP1, OP3, OP7, OP11): a plan that only reads, and an apply that runs inside a job.
 
 use super::{Declaration, Field, Target};
-use crate::Result;
 use crate::system::Host;
+use crate::{Result, Secret};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -111,6 +111,29 @@ pub struct Plan<F> {
     pub facts: F,
 }
 
+/// The name of a password a change needs, such as `disk-passphrase` (ADR 0038 JR16): lower-case letters, digits and `-`, 1 to 32
+/// characters, which a test checks for every change of [`all`](super::all). It names the password, never holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CredentialName(pub &'static str);
+
+impl CredentialName {
+    /// The name.
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
+
+    /// Whether the name keeps the rule above.
+    pub fn is_valid(self) -> bool {
+        crate::system::is_credential_name(self.0)
+    }
+}
+
+impl fmt::Display for CredentialName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
 /// What `apply` sees of its job (OP11).
 pub trait JobContext {
     /// Begins the next step; `cancel` is its class, None = the declared one.
@@ -126,6 +149,14 @@ pub trait JobContext {
     ///
     /// When a cancel request ends the job here (class `now` or `at-safe-point`).
     fn safe_point(&mut self) -> Result<()>;
+
+    /// The password `name`, which systemd handed to the unit of the job (JR16); read again on each call.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` for a name the change did not declare in [`Change::CREDENTIALS`]; `Failed` when the job has no such password, such
+    /// as after a restart of the server (JR17).
+    fn credential(&mut self, name: CredentialName) -> Result<Secret>;
 }
 
 /// An operation that changes something: always a job (OP1).
@@ -140,6 +171,8 @@ pub trait Change {
     const CHANGE: ChangeDeclaration;
     /// The fields of [`Change::Input`], by the same names.
     const FIELDS: &'static [Field];
+    /// The passwords a job of the change is given (JR16); none by default. A start must hand over exactly these.
+    const CREDENTIALS: &'static [CredentialName] = &[];
 
     /// The resources a call with `input` touches (OP5); locks and refresh signals come from the `changes` ones.
     fn targets(input: &Self::Input) -> Vec<Target>;

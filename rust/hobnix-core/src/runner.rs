@@ -7,6 +7,7 @@
 
 mod cancel;
 mod context;
+mod credentials;
 #[cfg(test)]
 mod fake;
 mod interrupt;
@@ -19,9 +20,12 @@ mod table;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_credentials;
+#[cfg(test)]
 mod tests_start;
 
 pub use cancel::{CancelVerdict, verdict};
+pub use credentials::Credentials;
 pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
 pub use run::{Ended, run_change};

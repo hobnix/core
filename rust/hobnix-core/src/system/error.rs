@@ -112,6 +112,20 @@ impl SystemError {
         self
     }
 
+    /// The same error, whose detail first names the files in `paths` that could not be removed (paths only), then the detail it had.
+    #[must_use]
+    pub(crate) fn with_leftover(self, paths: &[std::path::PathBuf]) -> SystemError {
+        let names: Vec<String> = paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        let mut text = format!("{} not removed", names.join(", "));
+        if let Some(detail) = &self.detail {
+            text = format!("{text}; {detail}");
+        }
+        self.with_detail(&text)
+    }
+
     /// The same error with `cause` as its source.
     #[must_use]
     pub(crate) fn because(mut self, cause: impl Into<Cause>) -> SystemError {
@@ -220,6 +234,18 @@ mod tests {
         );
         let blank = of_kind(SystemErrorKind::TimedOut).with_detail(" \n\n");
         assert_eq!(blank.to_string(), "scripts run vault.sh: timed out");
+    }
+
+    #[test]
+    fn a_leftover_comes_first_in_the_detail() {
+        let left = [std::path::PathBuf::from("/run/hs/credentials/u.pw")];
+        let error = of_kind(SystemErrorKind::Exited(Some(1)))
+            .with_detail("unit exists")
+            .with_leftover(&left);
+        assert_eq!(
+            error.to_string(),
+            "scripts run vault.sh: exited with 1: /run/hs/credentials/u.pw not removed; unit exists"
+        );
     }
 
     #[test]

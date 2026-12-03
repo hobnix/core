@@ -2,7 +2,7 @@
 //! calls in order, never the reads (SA4).
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::{Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, Systemd, UnitName};
+use super::{Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, StartReport, Systemd, UnitName};
 use crate::{Error, Result, Secret};
 use std::sync::{Arc, Mutex};
 
@@ -37,13 +37,26 @@ impl Systemd for FakeSystemd {
         self.active.contains(&unit)
     }
 
-    fn start_job_unit(&self, unit: &JobUnit<'_>) -> std::result::Result<(), SystemError> {
+    /// A credential is recorded as `LoadCredential=<name>:<file name>`, as systemd is asked for it, never with its value.
+    fn start_job_unit(&self, unit: &JobUnit<'_>) -> std::result::Result<StartReport, SystemError> {
         let name = unit.name().as_str();
-        self.changes
-            .record(format!("start_job_unit {name} {}", unit.args().join(" ")));
-        self.start_failure.map_or(Ok(()), |kind| {
-            Err(SystemError::new(SystemName::Systemd, "start", name, kind))
-        })
+        let loads: Vec<String> = unit
+            .credentials()
+            .iter()
+            .map(|credential| {
+                let file = credential.name;
+                format!(" LoadCredential={file}:{name}.{file}")
+            })
+            .collect();
+        self.changes.record(format!(
+            "start_job_unit {name} {}{}",
+            unit.args().join(" "),
+            loads.concat()
+        ));
+        self.start_failure
+            .map_or(Ok(StartReport::default()), |kind| {
+                Err(SystemError::new(SystemName::Systemd, "start", name, kind))
+            })
     }
 
     fn stop_unit(&self, unit: &UnitName) -> std::result::Result<(), SystemError> {
@@ -235,6 +248,36 @@ mod tests {
         let error = systemd.start_job_unit(&unit).expect_err("refused");
         assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
         assert_eq!(systemd.changes.calls().len(), 1);
+    }
+
+    #[test]
+    fn the_fake_sees_load_credential_and_never_the_value() {
+        let systemd = FakeSystemd::default();
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
+        let secret = Secret::new("hunter2");
+        let credentials = [crate::system::UnitCredential {
+            name: "pw",
+            secret: &secret,
+        }];
+        let unit = JobUnit::new(&name, "test", &["job", "run", "x"])
+            .and_then(|unit| unit.with_credentials(&credentials))
+            .expect("a unit");
+        let report = systemd.start_job_unit(&unit).expect("started");
+        assert!(report.leftover.is_empty());
+        let called = "hs-job-20261203-120000-test-abcd";
+        assert_eq!(
+            systemd.changes.calls(),
+            [format!(
+                "start_job_unit {called} job run x LoadCredential=pw:{called}.pw"
+            )]
+        );
+        assert!(
+            systemd
+                .changes
+                .calls()
+                .iter()
+                .all(|call| !call.contains("hunter2"))
+        );
     }
 
     #[test]
