@@ -314,6 +314,9 @@ the command or job in the way. From the web, no job is started then. Other insta
   not stop the others: they are pinned, then the command fails and names each busy instance and what holds it.
 - The nightly MAC pinning (03:30) waits for busy instances, at most 30 minutes for the whole run. If one is still busy then, it fails with
   its name and you get the failure message. During a pool change it leaves a busy instance to the next night without a failure.
+- Deleting a share (`hs sys shares delete`, the web interface) locks every instance that mounts the share or a folder in it, after it has
+  taken the storage lock (a share on a data pool) and before it detaches the first one. If one of them is busy, nothing is detached or renamed. From the web, no job
+  is started then. The plan and `--dry-run` take no lock.
 
 When a change is refused, wait until the job it names is done (`hs job running`) or end it, then run your change again.
 

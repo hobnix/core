@@ -6,12 +6,15 @@
 # (a dataset on ZFS) under the new name, which `hs share repair` never publishes again. Order: (1) the rename is checked with its own
 # dry run (refused while the upload cache is on, a taken name ...), so a refusal changes nothing; (2) the instances that mount the share
 # or a folder in it lose that device; (3) manage-shares.sh --rename (the folder on every disk, under the bulk lock); (4) the Samba share
-# of the new name is removed. --dry-run prints these steps as indented commands. If the folder is already gone (deleted by hand), only the instance mounts and the Samba share are removed. Test knobs: HS_MANAGE_SHARES, HS_INCUS, HS_NET, HS_DELETE_STAMP, HS_BULK, HS_LOCK, HS_LOCKED_FLAG.
+# of the new name is removed. --dry-run prints these steps as indented commands and takes no lock. If the folder is already gone (deleted by hand), only the instance mounts and the Samba share are removed. Locks (ADR 0038 JR41): the storage lock first (a share on a data pool, as manage-shares.sh decides), then those instances, read again under the lock, all before the first device is removed; a busy one refuses and nothing is detached. Test knobs: HS_MANAGE_SHARES, HS_INCUS, HS_NET, HS_DELETE_STAMP, HS_BULK, HS_LOCK, HS_ILOCK_DIR, HS_LOCKED_FLAG.
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/instance.sh"
 . "$here/lib/live.sh"
 . "$here/lib/bulklock.sh"
+# shellcheck source=scripts/lib/ilock.sh
+. "$here/lib/ilock.sh"
+. "$here/lib/sharepath.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 manage=${HS_MANAGE_SHARES:-$here/manage-shares.sh}
 incus=${HS_INCUS:-incus}
@@ -27,8 +30,7 @@ BULK=${HS_BULK:-/bulk}
 FAST=${HS_FAST:-/fast}
 path=$("$net" conf getparm "$share" path 2>/dev/null || true)
 case "$path" in
-  "$BULK"/shares/*|"$BULK"/sensitive/*) root=$BULK ;;
-  "$FAST"/shares/*|"$FAST"/sensitive/*) root=$FAST ;;
+  "$BULK"/shares/*|"$BULK"/sensitive/*|"$FAST"/shares/*|"$FAST"/sensitive/*) ;;
   *) echo "'$share' is not a folder under /bulk or /fast (shares, sensitive): it can't be deleted here." >&2; exit 1 ;;
 esac
 
@@ -47,10 +49,21 @@ if ! $gone; then
 fi
 
 # (2) the devices of instances that mount the share or a folder inside it: instance<TAB>device
-mapfile -t mounts < <("$incus" list -f json 2>/dev/null | jq -r --arg p "$path" '.[] | .name as $n | .devices // {} | to_entries[]
-  | select(.value.type == "disk" and ((.value.source // "") == $p or ((.value.source // "") | startswith($p + "/"))))
-  | [ $n, .key ] | @tsv' || true)
-for m in "${mounts[@]}"; do [ -n "$m" ] || continue; refuse_if_locked "${m%%$'\t'*}" "$(t 'removing a device')"; done
+read_mounts() {
+  mapfile -t mounts < <("$incus" list -f json 2>/dev/null | jq -r --arg p "$path" '.[] | .name as $n | .devices // {} | to_entries[]
+    | select(.value.type == "disk" and ((.value.source // "") == $p or ((.value.source // "") | startswith($p + "/"))))
+    | [ $n, .key ] | @tsv' || true)
+  for m in "${mounts[@]}"; do [ -n "$m" ] || continue; refuse_if_locked "${m%%$'\t'*}" "$(t 'removing a device')"; done
+}
+# the instances of `mounts` are held to the end of the run (a parent that holds them already makes this a no-op)
+hold_mounts() {
+  local m
+  mount_names=()
+  for m in "${mounts[@]}"; do if [ -n "$m" ]; then mount_names+=("${m%%$'\t'*}"); fi; done
+  # --try: a busy instance is the plain refusal (instance.busy) also for a mount that appeared under the lock, not the order refusal
+  if [ ${#mount_names[@]} -gt 0 ]; then ilock_hold --try "${mount_names[@]}" || refuse_code instance.busy "$ilock_why"; fi
+}
+read_mounts
 
 if $dry; then
   for m in "${mounts[@]}"; do
@@ -63,16 +76,21 @@ if $dry; then
   exit 0
 fi
 
-if $gone && [ "$root" = "$BULK" ]; then
+# The locks, all before the first change (ADR 0038 JR10, JR41): the storage lock first, then the instances of the mounts. A busy one
+# refuses here, with nothing detached.
+if [ "$(share_pool_role "$(share_tier_of_path "$path" 2>/dev/null || true)" 2>/dev/null || true)" = data ]; then
   bulk_lock_wait 600 || { echo "Parity sync, cache mover or a rename is running, try again later." >&2; exit 1; }
-  if [ -e "$path" ]; then echo "The folder of '$share' is back; run the delete again." >&2; exit 1; fi
+  if $gone && [ -e "$path" ]; then echo "The folder of '$share' is back; run the delete again." >&2; exit 1; fi
 fi
+hold_mounts
+read_mounts   # read again under the lock: a mount that appeared meanwhile is a late take (refused when busy, nothing changed yet)
+hold_mounts
 
 removed=()
 for m in "${mounts[@]}"; do
   [ -n "$m" ] || continue
   ct=${m%%$'\t'*}; dev=${m#*$'\t'}
-  "$incus" config device remove "$ct" "$dev"
+  ict config device remove "$ct" "$dev"
   removed+=("$ct:$dev")
   echo "detached $dev from $ct"
 done

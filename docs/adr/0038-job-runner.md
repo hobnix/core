@@ -759,6 +759,33 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     that only the second read finds ends the run before its first line; an instance that is back after the second read is left alone;
     the `run` form at a terminal gives one failure line; a data pool that is called fast takes the storage
     lock and an apps pool does not; a request from the web for a held instance starts no job.)
+41. **JR41. How `hs sys shares delete` takes its locks** (#1339, step W16).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873): the storage lock first, then
+    the locks of every instance the command changes, all before its first change; a busy instance refuses and nothing is changed; a busy
+    storage lock is waited for as before (up to 10 minutes); only busy instances are refused before a job starts.
+    - `scripts/share-delete.sh` takes the storage lock (`bulk_lock_wait 600`, same text) for a share on a data pool (the test of
+      `manage-shares.sh --rename`: `share_pool_role` of the share's pool is `data`), in the normal path and in
+      the path of a folder that is gone, then holds all instances that mount the share or a folder in it (sorted, inherited when a parent
+      such as app remove holds them), then removes the devices through `ict`. `--dry-run` takes nothing and prints the same bytes.
+    - The request from the web (`share-change.sh start delete`) checks those instances before the job starts (N3, as in JR37): take and
+      release, nothing is kept, the job takes the locks itself.
+    - Written for this amendment and not asked: the mounts are read again under the lock (read, take, read again). A name that appeared
+      meanwhile is taken without waiting and refused when busy, nothing changed yet. This was the author's choice, not the owner's.
+    - Written for this amendment and not asked: that refusal is `instance.busy`, as for the first take (the instances are asked for with
+      `--try`), not the order refusal `instance.lock-order` that a late take would give.
+    - Written for this amendment and not asked: a share that is not on a data pool takes no storage lock, as before; the instance locks
+      are taken for it. The pool of a share is not told by its folder name but by its pool, so a data pool called `fast` takes the lock.
+    - Written for this amendment and not asked: the "is the folder back" check of the gone path sits under the storage lock, so it runs
+      only for a share on a data pool, as it did.
+    - Written for this amendment and not asked: the start check reads the instances from the dry run of the delete (the lines `incus config
+      device remove <instance> <device>`), so that the web and the job read one list. A share that mounts no instance checks none.
+    - Not changed: `manage-shares.sh --rename`, called under these locks, takes the storage lock again through the library (JR39) and holds
+      no instance lock of its own in this step.
+
+    (Tests: `tests/share-delete.sh`: a held mount refuses before the first detach, rename or Samba change and keeps nothing; free, every
+    change comes through `ict` with the instance locked and the locks are free afterwards; a mount that appears under the lock and is held
+    refuses; a held storage lock delays everything until it is free; the dry run takes no lock; a start from the web with a held mount
+    starts no job and its plan still works.)
 42. **JR42. How a share rename and the upload cache take their instance locks** (#1339, step W17).
     Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873), as for JR39: the storage lock
     first, then the locks of all instances the command changes, all before its first change.
