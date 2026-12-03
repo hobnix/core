@@ -31,7 +31,8 @@ pub use incus::{Incus, Instance, InstanceType};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
 pub use scripts::{JobSpec, Scripts};
-pub use systemd::{JobUnit, Systemd, UnitName};
+pub(crate) use systemd::is_credential_name;
+pub use systemd::{JobUnit, StartReport, Systemd, UnitCredential, UnitName};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]

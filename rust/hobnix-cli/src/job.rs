@@ -22,7 +22,9 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let job = job_of(args)?;
     let store = jobs::open_store()?;
     let host = Host::from_config(config);
-    let ended = run_job(job, StoreBook { store: &store }, &host)?;
+    // the passwords systemd handed to the unit, by the path of their folder; a line never holds one (JR16)
+    let credentials = config.credentials_directory();
+    let ended = run_job(job, StoreBook { store: &store }, &host, credentials)?;
     let mut written = Ok(());
     for problem in &ended.problems {
         // the first line that could not be written decides the exit code; the others are still tried

@@ -3,8 +3,8 @@
 
 use super::{JobBook, Outcome, Signals};
 use crate::ops::{
-    Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, Danger, Declaration,
-    Field, JobContext, NoInput, Plan, Resource, Role, Target, TimeRule,
+    Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, CredentialName, Danger,
+    Declaration, Field, JobContext, NoInput, Plan, Resource, Role, Target, TimeRule,
 };
 use crate::system::Host;
 use crate::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
@@ -282,6 +282,70 @@ impl Change for ReadingChange {
     fn apply(_input: &NoInput, _job: &mut dyn JobContext, _host: &Host) -> Result<()> {
         Ok(())
     }
+}
+
+/// The password of [`PasswordChange`].
+pub(super) const PASSWORD: CredentialName = CredentialName("pw");
+/// The value the tests give it.
+pub(super) const PASSWORD_VALUE: &str = "hunter2-test-password";
+
+/// A change that needs the password `pw`: it asks for it before its first step, then for one it did not declare, and writes an
+/// event that says whether each answer was right (never the value).
+pub(super) struct PasswordChange;
+
+impl Change for PasswordChange {
+    type Input = NoInput;
+    type Facts = bool;
+    const DECLARATION: Declaration = declaration("test password change");
+    const CHANGE: ChangeDeclaration = CHANGE;
+    const FIELDS: &'static [Field] = &[];
+    const CREDENTIALS: &'static [CredentialName] = &[PASSWORD];
+
+    fn targets(_input: &NoInput) -> Vec<Target> {
+        vec![instances(Access::Changes)]
+    }
+
+    fn plan(_input: &NoInput, _host: &Host) -> Result<Plan<bool>> {
+        Ok(Plan {
+            steps: vec!["Use the password".to_string()],
+            confirm: None,
+            facts: true,
+        })
+    }
+
+    fn apply(_input: &NoInput, job: &mut dyn JobContext, host: &Host) -> Result<()> {
+        let password = job.credential(PASSWORD)?;
+        job.step("Use the password", None)?;
+        let other = job.credential(CredentialName("other"));
+        emit(
+            host,
+            if matches!(other, Err(Error::Refused(_))) {
+                "other-refused"
+            } else {
+                "other-given"
+            },
+        )?;
+        emit(
+            host,
+            if password.expose() == PASSWORD_VALUE {
+                "password-right"
+            } else {
+                "password-wrong"
+            },
+        )
+    }
+}
+
+/// Runs the job `job-1` of `C`, which gets no password.
+pub(super) fn run<C: Change>(
+    input: &C::Input,
+    plan: &Plan<C::Facts>,
+    host: &Host,
+    book: &dyn JobBook,
+    signals: &dyn Signals,
+) -> Result<super::Ended> {
+    let none = super::Credentials::none();
+    super::run_change::<C>("job-1", input, plan, host, book, signals, &none)
 }
 
 /// A fake host whose systemd has `hs-test` active or not, and its recorded change calls.
