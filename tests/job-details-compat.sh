@@ -2,7 +2,8 @@
 # ADR 0038 JR4, N5: the details file of a core job, <id>.details (mode 0600) beside its record, is left alone by the writers of the jobs
 # directory, those of tag v0.14.1 and those of this tree: every word of job-record (Python and the Rust binary), the listing
 # (job-records.py), a stop (jobs-change.sh), hs_job_record finish with a .code file (scripts/lib/job.sh), and retention, which removes it
-# with an old finished record and keeps it with a waiting one. The binaries: HOBNIX_BIN (this tree; else rust/target/debug|release/hobnix)
+# with an old finished record and keeps it with a waiting one. The record key a core job adds, `cancel` inside `step` (JR18), is kept
+# by every word that does not write a new step. The binaries: HOBNIX_BIN (this tree; else rust/target/debug|release/hobnix)
 # and HOBNIX_OLD_BIN (built from tag v0.14.1; CI does it). A writer without its binary says skip; off Linux the test is skipped (77).
 set -Eeuo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -151,6 +152,25 @@ the_finish_with_a_code() {   # hs_job_record finish of v0.14.1 removes <id>.code
   kept_all "$writer: old hs_job_record finish"
 }
 
+the_step_class() {   # ADR 0038 JR18: a core job keeps the cancel class of its step as `cancel` inside `step`; the other words keep it
+  local writer=$1 id
+  id=$(new_job "$writer" hs-job-class-1)
+  rec "$writer" run "$id" >/dev/null
+  rec "$writer" step "$id" 1 3 first >/dev/null
+  python3 - "$jobs/$id.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    record = json.load(f)
+record["step"]["cancel"] = "now"
+with open(sys.argv[1], "w") as f:
+    json.dump(record, f, indent=2)
+PY
+  rec "$writer" progress "$id" 5 10 files >/dev/null
+  rec "$writer" key "$id" "apps remove x" >/dev/null
+  rec "$writer" finish "$id" 0 >/dev/null
+  if grep -q '"cancel": "now"' "$jobs/$id.json"; then pass "$writer: the class of the step stays"; else fail "$writer: the class of the step was lost"; fi
+}
+
 the_retention() {   # an old finished record goes with its details file, an old waiting one keeps it
   local writer=$1 ended waiting number want
   jobs=$WORK/$writer/retention; mkdir -p "$jobs"
@@ -178,6 +198,7 @@ check_writer() {
   the_listing "$writer"
   the_stop "$writer"
   the_finish_with_a_code "$writer"
+  the_step_class "$writer"
   the_retention "$writer"
 }
 

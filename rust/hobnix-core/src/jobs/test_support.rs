@@ -10,10 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// A directory of its own for one test, removed at the end. It is not made yet: the store does that.
-pub(super) struct TemporaryDirectory(pub(super) PathBuf);
+pub(crate) struct TemporaryDirectory(pub(super) PathBuf);
 
 impl TemporaryDirectory {
-    pub(super) fn new() -> TemporaryDirectory {
+    pub(crate) fn new() -> TemporaryDirectory {
         let number = COUNTER.fetch_add(1, Ordering::SeqCst);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -25,7 +25,7 @@ impl TemporaryDirectory {
         TemporaryDirectory(path)
     }
 
-    pub(super) fn store(&self) -> Store {
+    pub(crate) fn store(&self) -> Store {
         Store::new(&self.0)
     }
 }
