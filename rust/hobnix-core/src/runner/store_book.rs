@@ -1,0 +1,78 @@
+//! The real job book and desk: today's record files (`jobs::Store`).
+
+use super::{JobBook, JobDesk, Outcome};
+use crate::jobs::{Claimed, Details, NewJob, Store};
+use crate::ops::CancelClass;
+use crate::system::UnitName;
+use crate::{Error, Result};
+
+/// The record files as the runner's [`JobBook`] and [`JobDesk`].
+#[derive(Debug, Clone, Copy)]
+pub struct StoreBook<'a> {
+    /// Where the records are.
+    pub store: &'a Store,
+}
+
+impl JobBook for StoreBook<'_> {
+    /// Reading the state and setting it are two steps: a second `hobnix job run` of the same job in between is not stopped here. Two
+    /// units of one job cannot run, as the unit is named after the job.
+    fn begin(&self, job: &str) -> Result<()> {
+        let record = self.store.load(job)?;
+        if record.state.as_deref() != Some("queued") {
+            return Err(Error::refused(format!("job {job} is not queued")));
+        }
+        self.store.run(job)
+    }
+
+    fn step(&self, job: &str, number: u32, of: u32, cancel: CancelClass, text: &str) -> Result<()> {
+        self.store
+            .step_of_class(job, i64::from(number), i64::from(of), text, cancel.word())
+    }
+
+    /// The request is the record's `cancel` key (N4).
+    fn cancel_requested(&self, job: &str) -> Result<bool> {
+        Ok(self.store.load(job)?.cancel.is_some())
+    }
+
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<()> {
+        match outcome {
+            Outcome::Done => self.store.finish(job, 0),
+            Outcome::Failed(error) => self.end_with_error(job, "failed", error),
+            Outcome::Refused(error) => self.end_with_error(job, "refused", error),
+            Outcome::Cancelled => {
+                let request = self.store.load(job)?.cancel;
+                let by = request
+                    .as_ref()
+                    .and_then(|cancel| cancel.requested_by.clone())
+                    .unwrap_or_else(|| "-".to_string());
+                let safe = request.is_some_and(|cancel| cancel.safe);
+                self.store.cancel(job, &by, safe)
+            }
+        }
+    }
+}
+
+impl StoreBook<'_> {
+    /// Exit 1, then the error: `finish` writes the error of the exit status, which this one replaces.
+    fn end_with_error(self, job: &str, category: &str, error: &Error) -> Result<()> {
+        self.store.finish(job, 1)?;
+        self.store
+            .set_error(job, category, &error.to_string(), None)
+    }
+}
+
+impl JobDesk for StoreBook<'_> {
+    fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
+        self.store.claim_core_job(job, details)
+    }
+
+    fn set_unit(&self, job: &str, unit: &UnitName) -> Result<()> {
+        self.store.set_unit(job, unit.as_str())
+    }
+
+    /// The record says only that the job could not be started; the caller has the error itself.
+    fn end_unstarted(&self, job: &str, _error: &Error) -> Result<()> {
+        self.store
+            .end_unstarted(job, "the job could not be started")
+    }
+}

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 mod ct;
 mod events;
+mod job;
 mod jobs;
 mod output;
 mod pair;
@@ -21,6 +22,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         }
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
+        Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),

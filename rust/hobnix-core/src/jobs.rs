@@ -20,9 +20,10 @@ mod stamp;
 mod store;
 mod system;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod timestamp;
 mod transitions;
+mod unit;
 
 pub use create::{KINDS, NewJob, SOURCES};
 pub use details::{
