@@ -52,7 +52,7 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// property); `time-out`.
     fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<(), SystemError>;
 
-    /// Change. Stops the unit and waits until systemd has stopped it (`systemctl stop`), up to [`STOP_TIME_LIMIT`].
+    /// Change. Stops the unit and waits until systemd has stopped it (`systemctl stop`), up to 15 minutes.
     ///
     /// # Errors
     /// As [`Systemd::start_job_unit`]; a unit that is not loaded is not an error.
