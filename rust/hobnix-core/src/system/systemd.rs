@@ -56,7 +56,7 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     ///
     /// # Errors
     /// As [`Systemd::start_job_unit`]; a unit that is not loaded is not an error.
-    fn stop_unit(&self, unit: &str) -> Result<(), SystemError>;
+    fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError>;
 }
 
 /// The [`Systemd`] of this machine.
@@ -210,11 +210,11 @@ impl Systemd for SystemctlTool {
         ended(&finished, &[0], named)
     }
 
-    fn stop_unit(&self, unit: &str) -> Result<(), SystemError> {
-        let named = ("stop", unit);
+    fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError> {
+        let named = ("stop", unit.as_str());
         let finished = self.run_change(
             self.command.as_ref(),
-            &["stop", unit],
+            &["stop", "--", unit.as_str()],
             named,
             STOP_TIME_LIMIT,
         )?;
@@ -320,10 +320,12 @@ mod tests {
 
     #[test]
     fn stop_waits_and_not_loaded_is_done() {
-        let tool = played_by("test \"$0 $1\" = \"stop u\" || exit 9");
-        assert!(tool.stop_unit("u").is_ok());
-        assert!(played_by("exit 5").stop_unit("u").is_ok());
-        let error = played_by("exit 1").stop_unit("u").expect_err("failed");
+        let unit = UnitName::for_job(JOB).expect("a job id");
+        let expected = format!("stop -- hs-job-{JOB}");
+        let tool = played_by(&format!("test \"$0 $1 $2\" = \"{expected}\" || exit 9"));
+        assert!(tool.stop_unit(&unit).is_ok());
+        assert!(played_by("exit 5").stop_unit(&unit).is_ok());
+        let error = played_by("exit 1").stop_unit(&unit).expect_err("failed");
         assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
     }
 }

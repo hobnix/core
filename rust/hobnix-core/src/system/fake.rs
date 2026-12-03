@@ -2,7 +2,7 @@
 //! calls in order, never the reads (SA4).
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::{Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, Systemd};
+use super::{Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, Systemd, UnitName};
 use crate::{Error, Result, Secret};
 use std::sync::{Arc, Mutex};
 
@@ -46,8 +46,8 @@ impl Systemd for FakeSystemd {
         })
     }
 
-    fn stop_unit(&self, unit: &str) -> std::result::Result<(), SystemError> {
-        self.changes.record(format!("stop_unit {unit}"));
+    fn stop_unit(&self, unit: &UnitName) -> std::result::Result<(), SystemError> {
+        self.changes.record(format!("stop_unit {}", unit.as_str()));
         Ok(())
     }
 }
@@ -208,7 +208,7 @@ mod tests {
         let name = crate::system::UnitName::for_job("20261203-120000-test-abcd").expect("an id");
         let unit = JobUnit::new(&name, "test", &["job", "run", "x"]).expect("a unit");
         host.systemd().start_job_unit(&unit).expect("started");
-        host.systemd().stop_unit("u").expect("stopped");
+        host.systemd().stop_unit(&name).expect("stopped");
         host.scripts()
             .refresh_live(&["a".to_string(), "b".to_string()])
             .expect("refreshed");
@@ -218,7 +218,7 @@ mod tests {
                 "emit_event a.b - info {}",
                 "remote grant",
                 "start_job_unit hs-job-20261203-120000-test-abcd job run x",
-                "stop_unit u",
+                "stop_unit hs-job-20261203-120000-test-abcd",
                 "refresh_live a b",
             ]
         );
