@@ -17,7 +17,7 @@ pub use interrupt::after_interrupt_line;
 pub use run::{Ended, run_change};
 pub use signals::refresh_resources;
 
-use crate::ops::Resource;
+use crate::ops::{CancelClass, Resource};
 use crate::{Error, Result};
 
 /// How a job ended.
@@ -42,12 +42,13 @@ pub trait JobBook {
     /// When the job is not queued, or the record cannot be written.
     fn begin(&self, job: &str) -> Result<()>;
 
-    /// Change: the job is at step `number` of `of`.
+    /// Change: the job is at step `number` of `of`, of class `cancel`. The class is kept so that a stop request (JR18) and an update
+    /// (JR19) know whether the running step may be cut off.
     ///
     /// # Errors
     ///
     /// When the record cannot be written.
-    fn step(&self, job: &str, number: u32, of: u32, text: &str) -> Result<()>;
+    fn step(&self, job: &str, number: u32, of: u32, cancel: CancelClass, text: &str) -> Result<()>;
 
     /// Read: whether somebody asked the job to stop (JR18: a request, the state stays).
     ///

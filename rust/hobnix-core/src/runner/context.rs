@@ -14,9 +14,10 @@ pub(super) struct Context<'a> {
     number: u32,
     of: u32,
     cancelled: bool,
-    // Only the first failure of each kind is kept, so that a long loop does not grow memory.
-    step_failure: Option<Error>,
-    cancel_read_failure: Option<Error>,
+    // Only the first failure of each kind is kept, so that a long loop does not grow memory; `problems` keeps the order they came in.
+    problems: Vec<Error>,
+    step_failed: bool,
+    cancel_read_failed: bool,
 }
 
 impl<'a> Context<'a> {
@@ -35,8 +36,9 @@ impl<'a> Context<'a> {
             number: 0,
             of: u32::try_from(steps).unwrap_or(u32::MAX),
             cancelled: false,
-            step_failure: None,
-            cancel_read_failure: None,
+            problems: Vec::new(),
+            step_failed: false,
+            cancel_read_failed: false,
         }
     }
 
@@ -45,12 +47,9 @@ impl<'a> Context<'a> {
         self.cancelled
     }
 
-    /// The writes and reads that failed: the first of each kind.
+    /// The writes and reads that failed, the first of each kind, in the order they failed.
     pub(super) fn into_problems(self) -> Vec<Error> {
-        [self.step_failure, self.cancel_read_failure]
-            .into_iter()
-            .flatten()
-            .collect()
+        self.problems
     }
 
     /// Whether somebody asked the job to stop. A read that fails answers no, as `hs_job_cancelled` does.
@@ -58,9 +57,25 @@ impl<'a> Context<'a> {
         match self.book.cancel_requested(self.job) {
             Ok(requested) => requested,
             Err(error) => {
-                self.cancel_read_failure.get_or_insert(error);
+                if !self.cancel_read_failed {
+                    self.cancel_read_failed = true;
+                    self.problems.push(error);
+                }
                 false
             }
+        }
+    }
+
+    /// Writes the step into the record; a record that cannot be written stops no job (JR20).
+    fn write_step(&mut self, text: &str) {
+        let written = self
+            .book
+            .step(self.job, self.number, self.of, self.current, text);
+        if let Err(error) = written
+            && !self.step_failed
+        {
+            self.step_failed = true;
+            self.problems.push(error);
         }
     }
 
@@ -73,16 +88,17 @@ impl<'a> Context<'a> {
 
 impl JobContext for Context<'_> {
     fn step(&mut self, text: &str, cancel: Option<CancelClass>) -> Result<()> {
+        // OP11: a request during a `now` step ends the job at once, so the running step's class counts at its end, not only the
+        // next one's; else a `never` step after it would carry the job to its end.
+        let running = self.current;
         self.current = cancel.unwrap_or(self.declared);
-        if self.current == CancelClass::Now && self.requested() {
+        let may_stop = running == CancelClass::Now || self.current == CancelClass::Now;
+        if may_stop && self.requested() {
             return self.stop();
         }
         self.number = self.number.saturating_add(1);
         self.of = self.of.max(self.number);
-        // A record that cannot be written stops no job (JR20).
-        if let Err(error) = self.book.step(self.job, self.number, self.of, text) {
-            self.step_failure.get_or_insert(error);
-        }
+        self.write_step(text);
         Ok(())
     }
 

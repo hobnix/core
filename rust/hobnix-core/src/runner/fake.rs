@@ -64,11 +64,19 @@ impl JobBook for FakeBook {
         Ok(())
     }
 
-    fn step(&self, _job: &str, number: u32, of: u32, text: &str) -> Result<()> {
+    fn step(
+        &self,
+        _job: &str,
+        number: u32,
+        of: u32,
+        cancel: CancelClass,
+        text: &str,
+    ) -> Result<()> {
         if self.failing_writes {
             return Err(Error::failed(format!("step {number} not written")));
         }
-        write(&self.log, format!("step {number}/{of} {text}"));
+        let class = cancel.word();
+        write(&self.log, format!("step {number}/{of} {class} {text}"));
         Ok(())
     }
 
@@ -117,12 +125,30 @@ impl Signals for FakeSignals {
 /// What the scripted change does, in order.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) enum Action {
-    /// The class is not written: `CancelClass` has no serde form, and the tests never write an input.
-    Step(String, #[serde(skip)] Option<CancelClass>),
+    /// A step of the declared class, `at-safe-point`.
+    Step(String),
+    /// A step of class `now`.
+    StepNow(String),
+    /// A step of class `never`.
+    StepNever(String),
     SafePoint,
+    /// A safe point whose stop the change does not pass on: then only the runner's flag knows of the cancel.
+    SafePointIgnored,
     /// Writes an event of this kind: a recorded change call.
     Emit(String),
     Fail,
+}
+
+impl Action {
+    /// The text and class of a step; None for every other action.
+    fn as_step(&self) -> Option<(&str, Option<CancelClass>)> {
+        match self {
+            Action::Step(text) => Some((text, None)),
+            Action::StepNow(text) => Some((text, Some(CancelClass::Now))),
+            Action::StepNever(text) => Some((text, Some(CancelClass::Never))),
+            Action::SafePoint | Action::SafePointIgnored | Action::Emit(_) | Action::Fail => None,
+        }
+    }
 }
 
 const fn declaration(name: &'static str) -> Declaration {
@@ -180,13 +206,8 @@ impl Change for ScriptedChange {
     fn plan(input: &Vec<Action>, host: &Host) -> Result<Plan<bool>> {
         let steps = input
             .iter()
-            .filter_map(|action| {
-                if let Action::Step(text, _) = action {
-                    Some(text.clone())
-                } else {
-                    None
-                }
-            })
+            .filter_map(Action::as_step)
+            .map(|(text, _)| text.to_string())
             .collect();
         Ok(Plan {
             steps,
@@ -197,9 +218,14 @@ impl Change for ScriptedChange {
 
     fn apply(input: &Vec<Action>, job: &mut dyn JobContext, host: &Host) -> Result<()> {
         for action in input {
+            if let Some((text, cancel)) = action.as_step() {
+                job.step(text, cancel)?;
+                continue;
+            }
             match action {
-                Action::Step(text, cancel) => job.step(text, *cancel)?,
+                Action::Step(_) | Action::StepNow(_) | Action::StepNever(_) => {}
                 Action::SafePoint => job.safe_point()?,
+                Action::SafePointIgnored => job.safe_point().unwrap_or_default(),
                 Action::Emit(kind) => emit(host, kind)?,
                 Action::Fail => return Err(Error::failed("told to fail")),
             }

@@ -6,8 +6,16 @@ use super::*;
 use crate::ops::{Access, AfterInterrupt, CancelClass, Change, NoInput, Plan, Target};
 use std::sync::Arc;
 
-fn step(text: &str, cancel: Option<CancelClass>) -> Action {
-    Action::Step(text.to_string(), cancel)
+fn step(text: &str) -> Action {
+    Action::Step(text.to_string())
+}
+
+fn step_now(text: &str) -> Action {
+    Action::StepNow(text.to_string())
+}
+
+fn step_never(text: &str) -> Action {
+    Action::StepNever(text.to_string())
 }
 
 fn emit(kind: &str) -> Action {
@@ -41,10 +49,34 @@ fn run_scripted(
     (ended, changes.calls(), lines(&log))
 }
 
+/// Runs the scripted change with a book whose writes and cancel reads fail; returns the run and the change calls.
+fn run_failing(actions: &[Action], failing_signal: bool) -> (Ended, Vec<String>) {
+    let actions = actions.to_vec();
+    let log = Log::default();
+    let book = FakeBook {
+        failing_writes: true,
+        failing_cancel_read: true,
+        ..FakeBook::queued(&log)
+    };
+    let signals = FakeSignals {
+        log: Arc::clone(&log),
+        failing: failing_signal,
+    };
+    let (host, changes) = host(true);
+    let plan = stored(&actions, true);
+    let ended = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals)
+        .expect("begun");
+    (ended, changes.calls())
+}
+
+fn messages(problems: &[Error]) -> Vec<&str> {
+    problems.iter().map(Error::message).collect()
+}
+
 #[test]
 fn the_facts_are_read_again_and_a_difference_changes_nothing() {
     // OP10
-    let actions = vec![step("a", None), emit("x")];
+    let actions = vec![step("a"), emit("x")];
     let plan = stored(&actions, true);
     let log = Log::default();
     let book = FakeBook::queued(&log);
@@ -69,7 +101,7 @@ fn the_facts_are_read_again_and_a_difference_changes_nothing() {
 
 #[test]
 fn same_facts_apply_and_end_done() {
-    let actions = vec![step("a", None), emit("x"), step("b", None)];
+    let actions = vec![step("a"), emit("x"), step("b")];
     let (ended, calls, log) = run_scripted(&actions, None);
     assert!(
         matches!(ended.outcome, Outcome::Done),
@@ -81,8 +113,8 @@ fn same_facts_apply_and_end_done() {
         log,
         [
             "begin",
-            "step 1/2 a",
-            "step 2/2 b",
+            "step 1/2 at-safe-point a",
+            "step 2/2 at-safe-point b",
             "end done",
             "refresh instance:*"
         ]
@@ -116,8 +148,7 @@ fn a_plan_that_fails_ends_failed_and_signals() {
 #[test]
 fn cancel_now_stops_at_the_next_step() {
     // OP11
-    let now = Some(CancelClass::Now);
-    let actions = vec![step("a", now), emit("x"), step("b", now), emit("y")];
+    let actions = vec![step_now("a"), emit("x"), step_now("b"), emit("y")];
     let (ended, calls, log) = run_scripted(&actions, Some(1));
     assert!(
         matches!(ended.outcome, Outcome::Cancelled),
@@ -127,16 +158,43 @@ fn cancel_now_stops_at_the_next_step() {
     assert_eq!(calls, ["emit_event x - info {}"]);
     assert_eq!(
         log,
-        ["begin", "step 1/2 a", "end cancelled", "refresh instance:*"]
+        [
+            "begin",
+            "step 1/2 now a",
+            "end cancelled",
+            "refresh instance:*"
+        ]
+    );
+}
+
+#[test]
+fn the_running_now_step_decides_and_not_the_next_one() {
+    // OP11: a request during a `now` step ends the job at its end, also when a `never` step follows.
+    let actions = vec![step_now("a"), emit("x"), step_never("b"), emit("y")];
+    let (ended, calls, log) = run_scripted(&actions, Some(1));
+    assert!(
+        matches!(ended.outcome, Outcome::Cancelled),
+        "{:?}",
+        ended.outcome
+    );
+    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(
+        log,
+        [
+            "begin",
+            "step 1/2 now a",
+            "end cancelled",
+            "refresh instance:*"
+        ]
     );
 }
 
 #[test]
 fn cancel_at_safe_point_waits_for_it() {
     let actions = vec![
-        step("a", None),
+        step("a"),
         emit("x"),
-        step("b", None),
+        step("b"),
         emit("y"),
         Action::SafePoint,
         emit("z"),
@@ -152,8 +210,8 @@ fn cancel_at_safe_point_waits_for_it() {
         log,
         [
             "begin",
-            "step 1/2 a",
-            "step 2/2 b",
+            "step 1/2 at-safe-point a",
+            "step 2/2 at-safe-point b",
             "end cancelled",
             "refresh instance:*"
         ]
@@ -162,12 +220,11 @@ fn cancel_at_safe_point_waits_for_it() {
 
 #[test]
 fn never_runs_to_the_end() {
-    let never = Some(CancelClass::Never);
     let actions = vec![
-        step("a", never),
+        step_never("a"),
         Action::SafePoint,
         emit("x"),
-        step("b", never),
+        step_never("b"),
         Action::SafePoint,
     ];
     let (ended, calls, _) = run_scripted(&actions, Some(0));
@@ -186,19 +243,28 @@ fn an_error_after_a_cancel_is_cancelled_and_one_without_is_failed() {
         panic!("failed, not {:?}", ended.outcome);
     };
     assert_eq!(error.message(), "told to fail");
-    let actions = vec![step("a", Some(CancelClass::Now)), Action::Fail];
+    let actions = vec![step_now("a"), Action::Fail];
     let (cancelled, _, _) = run_scripted(&actions, Some(0));
     assert!(
         matches!(cancelled.outcome, Outcome::Cancelled),
         "{:?}",
         cancelled.outcome
     );
+    // The change drops the stop and fails on its own: the flag decides, not the error it returns.
+    let ignoring = vec![step("a"), Action::SafePointIgnored, emit("x"), Action::Fail];
+    let (flagged, calls, _) = run_scripted(&ignoring, Some(1));
+    assert!(
+        matches!(flagged.outcome, Outcome::Cancelled),
+        "{:?}",
+        flagged.outcome
+    );
+    assert_eq!(calls, ["emit_event x - info {}"]);
 }
 
 #[test]
 fn a_job_runs_once() {
     // OP12
-    let actions = vec![step("a", None), emit("x")];
+    let actions = vec![step("a"), emit("x")];
     let plan = stored(&actions, true);
     let log = Log::default();
     let book = FakeBook::queued(&log);
@@ -223,33 +289,20 @@ fn a_job_runs_once() {
 fn failed_writes_stop_no_job() {
     // JR20
     let actions = vec![
-        step("a", None),
+        step("a"),
         Action::SafePoint,
-        step("b", None),
+        step("b"),
         Action::SafePoint,
         emit("x"),
     ];
-    let plan = stored(&actions, true);
     for failing_signal in [false, true] {
-        let log = Log::default();
-        let book = FakeBook {
-            failing_writes: true,
-            failing_cancel_read: true,
-            ..FakeBook::queued(&log)
-        };
-        let signals = FakeSignals {
-            log: Arc::clone(&log),
-            failing: failing_signal,
-        };
-        let (host, changes) = host(true);
-        let ended = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals)
-            .expect("begun");
+        let (ended, calls) = run_failing(&actions, failing_signal);
         assert!(
             matches!(ended.outcome, Outcome::Done),
             "{:?}",
             ended.outcome
         );
-        assert_eq!(changes.calls(), ["emit_event x - info {}"]);
+        assert_eq!(calls, ["emit_event x - info {}"]);
         let mut expected = vec![
             "step 1 not written",
             "the cancel request could not be read",
@@ -258,9 +311,22 @@ fn failed_writes_stop_no_job() {
         if failing_signal {
             expected.push("the signal was not sent");
         }
-        let problems: Vec<&str> = ended.problems.iter().map(Error::message).collect();
-        assert_eq!(problems, expected);
+        assert_eq!(messages(&ended.problems), expected);
     }
+}
+
+#[test]
+fn problems_keep_the_order_they_came_in() {
+    // A `now` step reads the cancel request before its step is written.
+    let (ended, _) = run_failing(&[step_now("a")], false);
+    assert_eq!(
+        messages(&ended.problems),
+        [
+            "the cancel request could not be read",
+            "step 1 not written",
+            "the end not written"
+        ]
+    );
 }
 
 #[test]
