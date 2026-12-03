@@ -18,8 +18,7 @@ cat > "$WORK/backup" <<'FAKE'
 #!/usr/bin/env bash
 printf 'share\tmedia\toff\nshare\timmich\ton\nalways\tx\ton\n'
 FAKE
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 cat <<'JSON'
 [
  {"name":"jellyfin","expanded_devices":{"root":{"type":"disk","path":"/","pool":"default"},

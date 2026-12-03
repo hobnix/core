@@ -14,8 +14,7 @@ L=$HS_ILOCK_DIR
 export LIB BULK L WORK
 
 mkdir -p "$WORK/bin"
-cat >"$WORK/bin/incus" <<'EOF'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<'EOF'
 echo "via=${HS_ILOCK_VIA:-} $*" >>"$WORK/incus.log"
 [ "$*" != "config set web raw.idmap -" ] || cat >>"$WORK/incus.stdin"
 EOF

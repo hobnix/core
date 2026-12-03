@@ -8,8 +8,7 @@ export HS_LANG=en HS_PLAIN=1
 BIN=$WORK/bin; ST=$WORK/state; mkdir -p "$WORK/incus/ct1/rootfs/etc" "$BIN" "$ST/backup-dump" "$WORK/mnt/restic" "$WORK/vmx" "$WORK/bulk"
 : > "$WORK/mnt/restic/config"; echo pw > "$ST/restic-password"
 
-cat > "$BIN/incus" <<'F'
-#!/bin/sh
+fake_incus "$BIN/incus" <<'F'
 echo "incus $*" >> "$FAKE_LOG"
 case "$1" in
   info) exit 0 ;;

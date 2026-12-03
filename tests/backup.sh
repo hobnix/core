@@ -86,8 +86,7 @@ check_out "status shows the size of what is included" "about 4.8M" hsb status
 
 echo "-- inventory and database dumps (fake incus)"
 mkdir -p "$WORK/fakebin" "$WORK/incus/web/rootfs/etc" "$WORK/state/backup-dump"
-cat > "$WORK/fakebin/incus" <<'FAKE'
-#!/bin/sh
+fake_incus "$WORK/fakebin/incus" <<'FAKE'
 case "$1 $2" in
   "info web") exit 0 ;;
   "info "*) exit 1 ;;

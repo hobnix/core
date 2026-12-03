@@ -28,8 +28,7 @@ export HS_LANG=en HS_PLAIN=1
 
 # The program clears the environment of what it starts, so the fake takes what to answer from files.
 mkdir -p "$WORK/bin"
-cat > "$WORK/bin/incus" <<FAKE
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<FAKE
 if [ "\$*" != "list -f json" ]; then echo "\$*" >> "$WORK/other-calls"; exit 3; fi
 cat "$WORK/fixture.json"
 cat "$WORK/incus-stderr" >&2

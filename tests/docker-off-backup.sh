@@ -19,8 +19,7 @@ export BLOG=$WORK/backup.log SLOG=$WORK/systemd-run.log CTKIND=$WORK/ct-kind DES
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-rules" "$HS_VAULT_DIR/secrets" "$HS_BACKUP_MOUNT/restic" "$HS_JOBS_DIR" "$HS_INCUS_ROOT/docker/rootfs/opt/apps"
 : > "$HS_CAPABILITIES_FILE"; : > "$HS_BACKUP_MOUNT/restic/config"; : > "$WORK/host.nix"
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) [ "$2" = docker ] && [ -e "$STATE" ]; exit $? ;;
   query) printf '{"type":"%s","status":"Stopped","config":{"user.hs.managed_by":"docker"},"expanded_devices":{}}\n' "$(cat "$CTKIND" 2>/dev/null || echo container)" ;;

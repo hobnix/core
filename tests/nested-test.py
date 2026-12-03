@@ -435,6 +435,11 @@ def get(k, d=""):
 def put(k, v): open(os.path.join(st, k), "w").write(v)
 with open(os.path.join(st, "calls"), "a") as f: f.write(" ".join(sys.argv[1:]) + "\n")
 a = sys.argv[1:]
+# tests/lib-incus-guard.sh, as every fake incus: a change that did not come through ict is refused (tearDown fails on it)
+import subprocess
+if subprocess.run(["bash", "-c", 'incus_guard_log=$1; shift; . "$0" "$@"', os.environ["FAKE_GUARD"],
+                   os.path.join(st, "incus-refused")] + a).returncode:
+    sys.exit(1)
 def held():   # the instance locks somebody holds while this command runs
     import fcntl
     folder = os.path.join(os.environ["HS_ILOCK_DIR"], "instance")
@@ -518,11 +523,14 @@ class RunTests(unittest.TestCase):
                 os.killpg(int(f.read()), signal.SIGKILL)
         except (OSError, ValueError):
             pass
+        refused = os.path.join(self.state, "incus-refused")
+        refused = open(refused).read() if os.path.exists(refused) else ""
         self.tmp.cleanup()
+        self.assertEqual("", refused, "a fake incus refused a change of an instance that did not come through ict")
 
     def env(self, **extra):
         e = dict(os.environ, HS_NESTED_ROOT=os.path.join(self.d, "root"), HS_NESTED_INCUS=self.fake,
-                 FAKE_STATE=self.state, HS_ILOCK_DIR=self.lockdir, HS_PLAIN="1",
+                 FAKE_STATE=self.state, FAKE_GUARD=os.path.join(ROOT, "tests", "lib-incus-guard.sh"), HS_ILOCK_DIR=self.lockdir, HS_PLAIN="1",
                  PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"])
         for k in ("HS_NESTED_ISO", "HS_ILOCK_HELD", "HS_CALLER", "HS_TESTLAB_LOCK_WAIT"):
             e.pop(k, None)

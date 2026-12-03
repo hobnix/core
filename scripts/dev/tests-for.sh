@@ -19,7 +19,7 @@ if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then echo all; exit 
 files=$(git diff --name-only "$base" "$head")
 # the whole suite rests on these
 if grep -qE '^(scripts/lib/|tests/lib[^/]*\.sh$|tests/run-all\.sh$|config/|\.github/workflows/|scripts/dev/tests-for\.sh$|scripts/dev/t$)' <<<"$files"; then echo all; exit 0; fi
-HELPERS=" lib lib-poolfakes lib-standins run run-all "
+HELPERS=" lib lib-incus-guard lib-poolfakes lib-standins run run-all "
 # names too generic to tell tests apart
 GENERIC=" module default index main README lib test tests "
 stems=""

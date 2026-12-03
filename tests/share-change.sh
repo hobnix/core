@@ -37,8 +37,7 @@ FAKE
 chmod +x "$WORK/manage-shares" "$WORK/overview"
 export HS_MANAGE_SHARES=$WORK/manage-shares HS_SHARE_OVERVIEW=$WORK/overview HS_BACKUP=$WORK/backup HS_SHARE_SNAP=$WORK/snap HS_SNAPSHOTS_AUTO=$WORK/auto HS_SYNC_SHARES=$WORK/sync
 
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 [ "$1 $2" = "info jellyfin" ]
 FAKE
 chmod +x "$WORK/incus"; export HS_INCUS=$WORK/incus HS_CREATE_SHARE=$WORK/create

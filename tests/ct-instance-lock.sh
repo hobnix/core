@@ -25,8 +25,7 @@ cat > "$BIN/state-of" <<'FAKE'
 if [ -e "$HS_ILOCK_DIR/instance/$1" ] && ! flock -n -x "$HS_ILOCK_DIR/instance/$1" true; then echo locked; else echo free; fi
 FAKE
 # every call is written down; for a change also whether the instance under test ($TARGET) is locked at that moment
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "$*" >> "$LOG"
 t=${TARGET:-web}
 case "$*" in
@@ -243,8 +242,7 @@ check "with the held one in its list" grep -q 'ct-update-all\.sh --yes db web$' 
 check "the request changes nothing" no_changes
 # while it is held, its holder makes a snapshot: the list of web is longer from the second look on
 mv "$BIN/incus" "$BIN/incus.plain"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 if [ "$1 $2 $3" = "snapshot list web" ]; then
   echo "$*" >> "$LOG"
   [ ! -e "$WORK/looked" ] || echo web/made-by-the-holder
@@ -284,8 +282,7 @@ WRAP
 chmod +x "$WORK/manage-between"
 # the runs after the create ask Incus about the instance, which exists by then
 mv "$BIN/incus" "$BIN/incus.fake"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 [ "$1" != init ] || : > "$WORK/created"
 if [ "$*" = "info new" ] && [ -e "$WORK/created" ]; then echo "$*" >> "$LOG"; exit 0; fi
 exec "${0%/*}/incus.fake" "$@"

@@ -34,8 +34,7 @@ cat > "$S/notify.sh" <<'STUB'
 STUB
 
 # the instances immich (container) and win (virtual machine) exist. $FAKE/fail-<word> holds the exit code of `incus <word> ...`
-cat > "$WORK/bin/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 word=$1
 [ "$1" != config ] || word=config-$2

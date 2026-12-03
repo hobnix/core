@@ -7,16 +7,26 @@ paths:
   - "scripts/unifi.sh"
   - "scripts/dns*.sh"
   - "scripts/recipes/_lib.sh"
+  - "scripts/lib/ilock.sh"
+  - "scripts/lib/incus-targets.sh"
+  - "scripts/dev/instance_lock_scan.py"
   - "capabilities/incus/**"
   - "capabilities/ad/**"
   - "tests/ct*.sh"
   - "tests/net.sh"
   - "tests/dns.sh"
+  - "tests/instance-lock-scan*.sh"
 ---
 
 # Containers, VMs, network, directory
 
 Loaded when you touch the files above (path-scoped rule). The root CLAUDE.md has the rules that always apply.
+
+- **Instance lock (ADR 0038 JR27-JR29, #1339):** every change to an instance from outside goes through `ict` (scripts/lib/ilock.sh)
+  under that instance's lock (`ilock_hold`, or held by the caller); reads (`list`, `info`, `query` GET, `exec` without a stop) need none.
+  What counts as a change is the definition in scripts/dev/instance_lock_scan.py, the one list; scripts/lib/incus-targets.sh follows it.
+  tests/instance-lock-scan.sh fails on any finding of the scanner in the code that runs on a server. A finding is fixed in the code
+  (`ict` under the lock, or a form the scanner can read), never by an exception (ADR 0035).
 
 - "fast" storage for an instance = an Incus custom volume on an apps pool (`pool_incus`: `default` for the first apps pool, the pool name for further ones; `-s <apps pool>` chooses).
   Shares are mounted with a 1:1 user mapping when an app user is chosen (`--as uid:gid`,

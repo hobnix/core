@@ -43,8 +43,7 @@ if [ "${PROBE_LOCK:-}" = 1 ] && { [ "$1" = start ] || [ "$1" = stop ]; }; then
   echo "${*:2} :: $said" >> "$WORK/during"
 fi
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ "${NO_DC:-}" != 1 ] ;;

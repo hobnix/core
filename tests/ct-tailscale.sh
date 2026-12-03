@@ -6,8 +6,7 @@
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state
 mkdir -p "$WORK/bin" "$HS_STATE_DIR"
 flock_standin   # the change helpers take instance locks (Git Bash has no flock); a change itself needs real_flock
-cat > "$WORK/bin/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<'FAKE'
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   *"test -c /dev/net/tun"*) [ -z "${NO_TUN:-}" ] ;;

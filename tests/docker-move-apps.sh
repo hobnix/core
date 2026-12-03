@@ -18,8 +18,7 @@ REALMV=$(command -v mv); export REALMV REALCP=$(command -v cp)
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-dump" "$HS_FAST/shares/apps" "$OPT" "$SHR/stacks" "$SHR/recipes" "$ST"
 : > "$HS_CAPABILITIES_FILE"; : > "$DLOG"; : > "$CLOG"
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) exit 0 ;;
   query) echo '{"type":"container","config":{"user.hs.managed_by":"docker"},"expanded_devices":{}}' ;;
