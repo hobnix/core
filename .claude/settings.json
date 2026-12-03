@@ -1,6 +1,7 @@
 {
   "model": "sonnet",
   "effortLevel": "medium",
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "permissions": {
     "deny": [
       "Read(./pkgs/hs-pool/target/**)",
