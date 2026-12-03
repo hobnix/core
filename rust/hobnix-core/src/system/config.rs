@@ -2,6 +2,7 @@
 
 use super::program::Program;
 use super::shlex::shlex_split;
+use crate::locks::LockPaths;
 use crate::log::Level;
 use crate::{Error, Result};
 use std::collections::BTreeMap;
@@ -14,6 +15,10 @@ const DEFAULT_SEARCH_PATH: &str = "/bin:/usr/bin";
 const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
 /// Under `/run`, so that a restart ends every pairing code.
 const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
+/// The lock files of scripts/lib/bulklock.sh and scripts/lib/ilock.sh.
+const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
+const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
+const DEFAULT_LOCK_DIR: &str = "/run/hs/lock";
 
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
@@ -139,6 +144,16 @@ impl Config {
         PathBuf::from(self.filled("HS_UPTIME_FILE").unwrap_or(DEFAULT_UPTIME_FILE))
     }
 
+    /// Where the lock files are: `HS_LOCK`, `HS_LOCK_ADMIN` and `HS_ILOCK_DIR` if set and not empty, else those of the scripts.
+    pub fn lock_paths(&self) -> LockPaths {
+        let path = |name, default| PathBuf::from(self.filled(name).unwrap_or(default));
+        LockPaths {
+            storage: path("HS_LOCK", DEFAULT_STORAGE_LOCK),
+            storage_admin: path("HS_LOCK_ADMIN", DEFAULT_STORAGE_ADMIN),
+            dir: path("HS_ILOCK_DIR", DEFAULT_LOCK_DIR),
+        }
+    }
+
     /// Those of `names` that are set, with their values, empty ones too.
     pub(crate) fn named<'a>(
         &'a self,
@@ -192,6 +207,23 @@ mod tests {
             config(&[("HS_REMOTE_CODES", "/tmp/c")]).remote_codes_path(),
             PathBuf::from("/tmp/c")
         );
+    }
+
+    #[test]
+    fn the_locks_are_those_of_the_scripts_unless_others_are_named() {
+        let standard = config(&[("HS_LOCK", "")]).lock_paths();
+        assert_eq!(standard.storage, PathBuf::from("/run/hs-bulk.lock"));
+        assert_eq!(standard.storage_admin, PathBuf::from("/run/hs-bulk.admin"));
+        assert_eq!(standard.dir, PathBuf::from("/run/hs/lock"));
+        let named = config(&[
+            ("HS_LOCK", "/t/l"),
+            ("HS_LOCK_ADMIN", "/t/a"),
+            ("HS_ILOCK_DIR", "/t/d"),
+        ])
+        .lock_paths();
+        assert_eq!(named.storage, PathBuf::from("/t/l"));
+        assert_eq!(named.storage_admin, PathBuf::from("/t/a"));
+        assert_eq!(named.dir, PathBuf::from("/t/d"));
     }
 
     #[test]

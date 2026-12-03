@@ -2,8 +2,9 @@
 //! calls in order, never the reads (SA4).
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::{Incus, Instance, JobSpec, Kernel, Scripts, Systemd};
+use super::{FlockMode, Incus, Instance, JobSpec, Kernel, Scripts, Systemd};
 use crate::{Error, Result, Secret};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// The change calls made on the fakes, shared with the test that looks at them.
@@ -56,6 +57,33 @@ impl Kernel for FakeKernel {
     fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
         buf.fill(7);
         Ok(())
+    }
+
+    fn flock_mode(&self, _pid: u32, _file: &Path) -> Option<FlockMode> {
+        None
+    }
+}
+
+/// A kernel where the listed processes hold the listed lock files; its other reads are those of [`FakeKernel::default`].
+#[derive(Debug, Default)]
+pub(crate) struct FakeLockKernel {
+    pub(crate) flocks: Vec<(u32, PathBuf, FlockMode)>,
+}
+
+impl Kernel for FakeLockKernel {
+    fn uptime_seconds(&self) -> std::result::Result<f64, SystemError> {
+        FakeKernel::default().uptime_seconds()
+    }
+
+    fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
+        FakeKernel::default().fill_random(buf)
+    }
+
+    fn flock_mode(&self, pid: u32, file: &Path) -> Option<FlockMode> {
+        self.flocks
+            .iter()
+            .find(|(holder, path, _)| *holder == pid && path == file)
+            .map(|(_, _, mode)| *mode)
     }
 }
 
