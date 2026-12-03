@@ -72,6 +72,9 @@ Signed-off-by: Your Name <you@example.org>
   check locally with `scripts/dev/dco-check.sh origin/develop` (name the base branch of your pull request).
 - **AI tools.** The sign-off is the human contributor's: you certify the change, whoever or whatever helped write it. This repository
   also forbids `Co-Authored-By` and "generated with" lines about any AI tool in commits and pull requests (`CLAUDE.md`), so do not add one.
+  CI (`.github/workflows/attribution.yml`, `scripts/dev/ai-attribution-check.sh`) fails a pull request that has one in a commit or the
+  description, and so does the commit-msg hook from `bash scripts/dev/install-guards.sh`. Claude Code is kept from adding them by
+  `attribution` in `.claude/settings.json`.
   An AI tool never adds a sign-off. A pull request opened by an AI session carries the label `agent-pr`. The label is only a marker: the
   DCO check runs for it like for every pull request. A person signs off the commits of an AI session before the merge, with the steps
   below.

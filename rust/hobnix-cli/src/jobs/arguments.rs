@@ -6,7 +6,7 @@ use hobnix_core::{Error, Result};
 
 /// The one error of every word that cannot be read.
 pub(super) fn bad() -> Error {
-    Error::Failed("bad arguments".to_string())
+    Error::failed("bad arguments")
 }
 
 /// Python's `int()`: surrounding white space, a sign, digits with single underscores between them.
@@ -21,7 +21,11 @@ pub(super) fn whole_number(text: &str) -> Result<i64> {
     if !is_well_formed {
         return Err(bad());
     }
-    trimmed.replace('_', "").parse().map_err(|_| bad())
+    // the shape is checked above: only a number outside i64 can fail here, and every unreadable word gets the same line
+    trimmed
+        .replace('_', "")
+        .parse()
+        .map_err(|error| bad().because(error))
 }
 
 /// argparse's "looks like a negative number" (the parser has no option that does).
@@ -131,7 +135,7 @@ impl Arguments {
 
     /// The positionals, when there are exactly `N` of them.
     pub(super) fn positionals<const N: usize>(&self) -> Result<&[String; N]> {
-        self.positionals.as_slice().try_into().map_err(|_| bad())
+        self.positionals.as_slice().as_array().ok_or_else(bad)
     }
 }
 
@@ -147,6 +151,13 @@ mod tests {
         words.iter().map(ToString::to_string).collect()
     }
 
+    fn assert_bad_arguments(error: &Error, input: &str) {
+        assert!(
+            matches!(error, Error::Failed(reason) if reason.message() == "bad arguments"),
+            "{input:?}: {error:?}"
+        );
+    }
+
     /// The positionals and the options of the words, or None when they are refused.
     fn split(words: &[&str], known: &[&'static str]) -> Option<Split> {
         match Arguments::parse(&owned(words), known) {
@@ -159,7 +170,7 @@ mod tests {
                     .collect(),
             )),
             Err(e) => {
-                assert_eq!(e, Error::Failed("bad arguments".into()), "{words:?}");
+                assert_bad_arguments(&e, &format!("{words:?}"));
                 None
             }
         }
@@ -298,7 +309,10 @@ mod tests {
             ("9223372036854775807", i64::MAX),
             ("-9223372036854775808", i64::MIN),
         ] {
-            assert_eq!(whole_number(text), Ok(number), "{text:?}");
+            assert!(
+                matches!(whole_number(text), Ok(n) if n == number),
+                "{text:?}"
+            );
         }
         for text in [
             "",
@@ -320,11 +334,8 @@ mod tests {
             "9223372036854775808",
             "99999999999999999999999999",
         ] {
-            assert_eq!(
-                whole_number(text),
-                Err(Error::Failed("bad arguments".into())),
-                "{text:?}"
-            );
+            let error = whole_number(text).expect_err(text);
+            assert_bad_arguments(&error, text);
         }
     }
 }

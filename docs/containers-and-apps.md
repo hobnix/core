@@ -294,6 +294,34 @@ an instance with its snapshots (the mounted folders stay) you type its name to c
 hs ct <name> remove
 ```
 
+### One change of an instance at a time
+
+Every change of a container or VM by `hs ct` or the instance pages of the web interface locks it until the change is done: create, start,
+stop, restart, settings, storage, snapshots, update and remove. Meanwhile another change of the same instance is refused at once and names
+the command or job in the way. From the web, no job is started then. Other instances are not affected. While any instance is locked,
+`hs update`, `hs rebuild` and `hs system rollback` are refused too.
+
+- `hs ct <name> remove` locks the instance before it asks for the name. A busy instance is refused before you type, and the lock stays
+  while the question is open.
+- `hs ct <name> update` locks it from the snapshot until the software update inside has ended. This can take minutes. When you say yes
+  to running it as a background job and the instance is busy, no job is started.
+- `hs ct update-all` locks one container at a time. It starts also when one of them is busy, from the web and as a background job from a
+  terminal: that one fails and names the job, the others are updated. The result says that this run made no snapshot of the busy one.
+- Lists, plans and `--dry-run` take no lock. `shell`, `exec`, `logs` and `console` take none either.
+- `hs share add <share> --ct <instance> <path>`, which also mounts the new or an existing share, locks that instance before it creates
+  anything. For a busy one nothing is created. From the web, no job is started then. Without `--ct` it locks no instance.
+- `hs mac` and "Pin MACs" in the web interface lock only an instance whose MAC address is not pinned yet, one at a time. A busy one does
+  not stop the others: they are pinned, then the command fails and names each busy instance and what holds it.
+- The nightly MAC pinning (03:30) waits for busy instances, at most 30 minutes for the whole run. If one is still busy then, it fails with
+  its name and you get the failure message. During a pool change it leaves a busy instance to the next night without a failure.
+- Deleting a share (`hs sys shares delete`, the web interface) locks every instance that mounts the share or a folder in it, after it has
+  taken the storage lock (a share on a data pool) and before it detaches the first one. If one of them is busy, nothing is detached or renamed. From the web, no job
+  is started then. The plan and `--dry-run` take no lock.
+
+When a change is refused, wait until the job it names is done (`hs job running`) or end it, then run your change again.
+
+Not tested on hardware yet.
+
 ## Install an app with a recipe
 
 A recipe is a package that sets up one app in its own container or VM and connects it to the server. List them:
@@ -362,6 +390,24 @@ there while its package is installed.
 The web interface runs recipes too: **Apps & VMs > App catalog** shows the list with a form for the questions. A recipe that needs a person at a
 terminal (one that asks you to type a password into a setup) says so and runs only from the command line.
 
+### While a recipe is running
+
+A recipe locks each container or VM it changes, from its first change to its end, also while it waits for your answer. For an app that
+runs inside Docker this is the container `docker`, so two such apps cannot be installed at the same time. Meanwhile these refuse and name
+the install: `hs update`, `hs rebuild`, `hs system rollback`, applying a package bundle or a blueprint, changes by `hs docker` to the
+container `docker`, `hs remote attach` and `detach`, `hs backup restore ct`, and every change of that instance by `hs ct` or the
+instance pages of the web interface. The pause of a storage incident leaves a locked instance out and says so. `hs unlock` does not start
+Incus while an instance stays locked.
+
+Finish the install (answer its question, or end it), then run the other command again.
+
+A recipe that reaches an instance another command is changing stops there and names that command. In a recipe with two containers, what it
+did to the first one stays. Run the recipe again when the other command is done. `--dry-run` and `--check` take no lock.
+
+An older version of the domain controller app is refused at its own rebuild step. Run `hs rebuild`, then the recipe again.
+
+Not tested on hardware yet.
+
 A recipe that has a web page registers it as a service. While a reverse proxy is set (`reverseProxy`), it asks two more questions for
 a service that may be public: "Make '<title>' public?" (default no) and, on yes, "Public name?" (default `<service>.<first entry of
 proxyDomains>`). The answers are stored in `/var/lib/hs/recipe-<container>.conf`. Preset them with `RECIPE_PUBLIC_<NAME>=yes` and
@@ -411,6 +457,11 @@ The dialog names the step ("failed at run: configure") and shows the last lines 
 Data inside the container goes with the container. Data in a share or volume the install created is deleted only when you choose it.
 An app installed before this release has no record of what its install created; its plan lists only the container and its service
 description, and **Delete the data** is refused.
+
+Remove, and Remove what was created, lock every instance they change before the first step: the app's own and, when the data is deleted,
+each instance that has the share mounted. When another command is changing one of them, nothing is removed and the message names that
+command; from the web no job is started. Deleting a share on a data pool also waits for a running parity sync or cache mover, up to 10
+minutes. Not tested on hardware yet.
 
 ### States and health
 Every package has a stage: `available` (in a repository, not on this server), `installed` (the signed copy is here, nothing set up),

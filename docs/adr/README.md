@@ -55,3 +55,6 @@ Issue: hobnix/server#<n>
 | [0033](0033-core-and-daemon.md) | One Rust core with every operation, one daemon `hobnixd`, a Rust CLI and a web API without root (`hobnix-web`) over a local socket | Accepted (2026-11-26), the Decided items |
 | [0034](0034-job-system.md) | Every change is a systemd job; records in SQLite beside the events; locks, credentials, cancel, failure and upgrade rules; history kept for years | Accepted (2026-11-26), the Decided items |
 | [0035](0035-015-rust-release.md) | 0.15 is the Rust release (steps P0 to P8, a beta on the owner's server is the side-by-side release, no new features beside it); rules have no exceptions | Accepted (2026-11-28) |
+| [0036](0036-operations-and-system-access.md) | An operation is plain Rust (`Read` or `Change`) in one list; one blocking system layer, system tools first, is the only way to the system | Accepted (2026-11-28) |
+| [0037](0037-web-server.md) | `hobnix-web` takes the web port and replaces `web-serve.py` route group by route group: JSON lines to the daemon, own user, daemon writes sessions, one Rust token store | Accepted (2026-11-28) |
+| [0038](0038-job-runner.md) | The job runner: the core starts its jobs; shared storage lock plus a lock per item; passwords by systemd; stop, update and reboot rules; repair list and push rules | Accepted (2026-11-29) |

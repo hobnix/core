@@ -1,0 +1,115 @@
+//! The job runner's logic (ADR 0036 OP9 to OP12, ADR 0038): one queued job runs once; the facts are read again before apply; a
+//! cancel request is honoured by class; the record gets one end; then the refresh signals go out. No system call is made here: the
+//! store is a [`JobBook`], the live state a [`Signals`], the machine a `Host`.
+//!
+//! A core job is started by [`start_change`] (a unit `hs-job-<id>` that runs `hobnix job run <id>`) and run inside that unit by
+//! [`run_stored`]. [`StoreBook`] and [`LiveSignals`] are the real book and signals.
+
+mod cancel;
+mod context;
+#[cfg(test)]
+mod fake;
+mod interrupt;
+mod live;
+mod run;
+mod signals;
+mod start;
+mod store_book;
+mod table;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_start;
+
+pub use cancel::{CancelVerdict, verdict};
+pub use interrupt::after_interrupt_line;
+pub use live::LiveSignals;
+pub use run::{Ended, run_change};
+pub use signals::refresh_resources;
+pub use start::{Started, start_change};
+pub use store_book::StoreBook;
+pub use table::{run_as, run_job, run_stored};
+
+use crate::jobs::{Claimed, Details, NewJob};
+use crate::ops::{CancelClass, Resource};
+use crate::system::UnitName;
+use crate::{Error, Result};
+
+/// How a job ended.
+#[derive(Debug)]
+pub enum Outcome {
+    /// Apply returned well.
+    Done,
+    /// Plan or apply failed; the error says why.
+    Failed(Error),
+    /// A cancel request ended it at a step or safe point.
+    Cancelled,
+    /// The facts differ from the plan: nothing was changed (OP10).
+    Refused(Error),
+}
+
+/// The job store as the runner sees it (JR1): today's record files now, the database later (#1340).
+pub trait JobBook {
+    /// Change: the queued job begins. Refused when it is not queued: a job runs once (OP12).
+    ///
+    /// # Errors
+    ///
+    /// When the job is not queued, or the record cannot be written.
+    fn begin(&self, job: &str) -> Result<()>;
+
+    /// Change: the job is at step `number` of `of`, of class `cancel`. The class is kept so that a stop request (JR18) and an update
+    /// (JR19) know whether the running step may be cut off.
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn step(&self, job: &str, number: u32, of: u32, cancel: CancelClass, text: &str) -> Result<()>;
+
+    /// Read: whether somebody asked the job to stop (JR18: a request, the state stays).
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be read.
+    fn cancel_requested(&self, job: &str) -> Result<bool>;
+
+    /// Change: how the job ended.
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<()>;
+}
+
+/// The job store as a start sees it (JR4, JR5): a job is claimed with its details, then gets its unit, or ends before it ran.
+pub trait JobDesk {
+    /// Change: a queued record with these details, or the job this request id started already.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` for a request id that started another request; `Failed` when the record or the details cannot be written.
+    fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed>;
+
+    /// Change: the job runs in this unit.
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn set_unit(&self, job: &str, unit: &UnitName) -> Result<()>;
+
+    /// Change: the job ends `failed` before it ran, because of `error` (JR20: its unit was not started).
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn end_unstarted(&self, job: &str, error: &Error) -> Result<()>;
+}
+
+/// Where "read this again" goes (PLAN-core-daemon section 7): never a value, may come twice.
+pub trait Signals {
+    /// Change: ask for these resources to be read again.
+    ///
+    /// # Errors
+    ///
+    /// When the signal cannot be sent.
+    fn refresh(&self, resources: &[Resource]) -> Result<()>;
+}

@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state
 mkdir -p "$WORK/bin" "$HS_STATE_DIR"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/bin/incus"; chmod +x "$WORK/bin/incus"
+fake_incus "$WORK/bin/incus" <<<'exit 1'
 export PATH="$WORK/bin:$PATH" HS_INCUS=$WORK/bin/incus
 cat > "$WORK/stub.sh" <<STUB
 #!/usr/bin/env bash

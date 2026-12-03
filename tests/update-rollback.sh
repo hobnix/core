@@ -35,8 +35,7 @@ case "$1" in
   --failed) [ ! -s "$HS_CURRENT_SYSTEM.failed" ] || echo "$(cat "$HS_CURRENT_SYSTEM.failed") loaded failed failed x" ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 [ "${FAKE_INCUS:-}" = down ] && exit 1; exit 0
 FAKE
 # the "symlink" /run/current-system is a file holding the generation name (symlinks are copies in Git Bash on Windows)
@@ -59,6 +58,7 @@ FAKE
 chmod +x "$BIN"/* "$WORK/health"
 export WORK HS_HEALTH_CHECK=$WORK/health HS_HEALTH_WINDOW=0 HS_HEALTH_INTERVAL=0
 export PATH="$BIN:$PATH"
+flock_standin
 export HS_EVENT_NOROOT=1 HS_STATE_DB=$WORK/ev.db
 evs() { python3 "$SCRIPTS/state-db.py" event-list 100 | cut -f3-6,8 | tr '\t' ' '; }   # source kind subject level payload, oldest first is not promised: use grep
 

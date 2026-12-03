@@ -10,6 +10,15 @@
 #                                            Returns 0 when nothing the ledger lists is left (kept data does not count), 1 otherwise.
 # Kinds: service (descriptor), reservation (UniFi fixed address, detail = mac), container (instance; its own disk goes with it), share and volume
 # (DATA: kept unless asked; a share is then taken away with its folder kept, never erased). Test knobs: HS_INCUS, HS_SERVICES (services.sh), HS_UNIFI (unifi.sh), HS_SHARE_DELETE (share-delete.sh), HS_STATE_DIR.
+#   created_lock <instance> [yes] [lines]    the locks of the run (ADR 0038 JR40), before its first line: the storage lock when a share on a data
+#                                            pool is to go, then the instances that change (the containers to remove and the instances that
+#                                            mount a share to remove), all or nothing, in the shell of the caller. [lines] = created_plan, read before.
+#   created_lock_check <instance> [yes] [lines]   the same refusal for a request (N3), nothing kept
+# Under those locks _cr_one changes instances through ict, and share-delete.sh runs under the inherited locks.
+# shellcheck source=scripts/lib/ilock.sh
+. "${BASH_SOURCE[0]%/*}/ilock.sh"
+# shellcheck source=scripts/lib/sharepath.sh
+. "${BASH_SOURCE[0]%/*}/sharepath.sh"
 _cr_here=$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)
 
 _cr_data() { case "$1" in share|volume) return 0 ;; *) return 1 ;; esac; }
@@ -44,11 +53,58 @@ _cr_one() {   # _cr_one <kind> <id> <detail>: remove one thing, 0 = gone now
   case "$kind" in
     service)     bash "${HS_SERVICES:-$_cr_here/services.sh}" remove "$id" >/dev/null 2>&1 ;;
     reservation) [ "$detail" != - ] && bash "${HS_UNIFI:-$_cr_here/unifi.sh}" clear-ip "$detail" >/dev/null 2>&1 ;;
-    container)   "${HS_INCUS:-incus}" delete -f "$id" >/dev/null 2>&1 ;;
-    volume)      [ "$detail" != - ] && "${HS_INCUS:-incus}" storage volume delete "$detail" "$id" >/dev/null 2>&1 ;;
+    container)   # an instance that came back after the locked look is not locked: left alone, ict would end the whole run
+                 ilock_load_held
+                 ilock_holds "$id" || { warn "The instance $id came back after the run was locked: run it again."; return 1; }
+                 ict delete -f "$id" >/dev/null 2>&1 ;;
+    volume)      [ "$detail" != - ] && ict storage volume delete "$detail" "$id" >/dev/null 2>&1 ;;   # a custom volume is no instance: it needs no lock
     share)       bash "${HS_SHARE_DELETE:-$_cr_here/share-delete.sh}" "$id" >/dev/null 2>&1 ;;
     *)           return 1 ;;
   esac
+}
+
+# What a run changes, from plan lines (created_plan, or the discovered list of apps-remove.sh): cr_names (the instances; ilock sorts them)
+# and cr_storage (yes when a share on a data pool goes: its rename takes the storage lock). Only lines whose action is remove count.
+_cr_lock_scan() {   # _cr_lock_scan <plan lines>
+  local kind id detail st action text path m
+  cr_names=(); cr_storage=no
+  while IFS=$'\t' read -r kind id detail st action text; do
+    [ "$action" = remove ] || continue
+    case "$kind" in
+      container) cr_names+=("$id") ;;
+      share)
+        path=$("${HS_NET:-net}" conf getparm "$id" path 2>/dev/null || true)
+        [ -n "$path" ] || continue   # Samba does not know it: share-delete.sh refuses it and changes nothing
+        while IFS=$'\t' read -r m _; do [ -z "$m" ] || cr_names+=("$m"); done < <(share_mounts "$path")
+        if share_path_on_data "$path"; then cr_storage=yes; fi ;;
+    esac
+  done <<<"$1"
+}
+
+created_lock_check() {   # created_lock_check <instance> [yes] [lines]: refused now when an instance of the run is held; nothing is kept
+  local lines=${3:-}
+  [ -n "$lines" ] || lines=$(created_plan "$1" "${2:-no}") || return 0
+  _cr_lock_scan "$lines"
+  [ ${#cr_names[@]} -eq 0 ] || ilock --wait 0 "${cr_names[@]}" -- true
+}
+
+# Storage lock first (JR10), then the instances, before the first line. The list is read, locked and read again: a name that appeared
+# meanwhile is taken late (never waited for), and a refusal then still has changed nothing. Taken for the rest of the process.
+created_lock() {   # created_lock <instance> [yes] [lines]
+  local first=${3:-} again was
+  [ -n "$first" ] || first=$(created_plan "$1" "${2:-no}") || return 0
+  _cr_lock_scan "$first"
+  was=$cr_storage
+  if [ "$cr_storage" = yes ]; then
+    bulk_lock_wait 600 || fail "Parity sync, cache mover or a rename is running, try again later."
+  fi
+  [ ${#cr_names[@]} -eq 0 ] || ilock_hold "${cr_names[@]}"
+  again=$(created_plan "$1" "${2:-no}" 2>/dev/null) || again=$first   # no ledger (an older app): the list read before stands
+  _cr_lock_scan "$again"
+  [ "$cr_storage" = no ] || [ "$was" = yes ] ||
+    fail "What the run removes changed while it was locked: run it again. Nothing was changed."
+  # --try: a busy instance found now is the plain refusal (instance.busy), as in share-delete.sh, not the order refusal
+  if [ ${#cr_names[@]} -gt 0 ]; then ilock_hold --try "${cr_names[@]}" || refuse_code instance.busy "$ilock_why"; fi
 }
 
 created_remove_all() {   # created_remove_all <instance> [yes]

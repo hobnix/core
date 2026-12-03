@@ -1,35 +1,41 @@
 //! Adapter of the strangler: the only crate that writes to the terminal.
 
 use hobnix_core::log::{self, Level};
+use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
+mod ct;
 mod events;
+mod job;
 mod jobs;
 mod output;
 mod pair;
 mod secrets;
 
-fn run(args: &[String]) -> hobnix_core::Result<u8> {
+fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("--version") => {
             let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
             Ok(output::exit_with(written, EXIT_OK))
         }
+        Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
-        Some("job-record") => jobs::run(rest),
-        Some("secrets") => secrets::run(rest),
-        Some("remote-codes") => pair::codes(rest),
-        Some("remote-claim") => pair::claim(rest),
-        Some("remote-accept") => pair::accept(rest),
-        Some("pair") => pair::run(rest),
-        Some(other) => Err(Error::Refused(format!("unknown subcommand: {other}"))),
+        Some("job") => job::run(rest, config),
+        Some("job-record") => jobs::run(rest, config),
+        Some("secrets") => secrets::run(rest, config),
+        Some("remote-codes") => pair::codes(rest, config),
+        Some("remote-claim") => pair::claim(rest, config),
+        Some("remote-accept") => pair::accept(rest, config),
+        Some("pair") => pair::run(rest, config),
+        Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
 
 fn main() -> ExitCode {
-    if log::enabled(Level::Debug, Level::from_env()) {
+    let config = Config::from_env();
+    if log::enabled(Level::Debug, config.log_level()) {
         let line = log::format(
             Level::Debug,
             "start",
@@ -43,11 +49,12 @@ fn main() -> ExitCode {
     let args: hobnix_core::Result<Vec<String>> = std::env::args_os()
         .skip(1)
         .map(|a| {
-            a.into_string()
-                .map_err(|_| Error::Refused("argument is not valid UTF-8".to_string()))
+            a.to_str()
+                .map(str::to_string)
+                .ok_or_else(|| Error::refused("argument is not valid UTF-8"))
         })
         .collect();
-    match args.and_then(|a| run(&a)) {
+    match args.and_then(|a| run(&a, &config)) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
             let written = output::error_line(format_args!("hobnix: {e}"));

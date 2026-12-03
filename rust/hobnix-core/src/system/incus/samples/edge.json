@@ -1,0 +1,54 @@
+[
+  {
+    "name": "empty-texts",
+    "status": "",
+    "config": {
+      "boot.autostart": "1",
+      "limits.cpu": "",
+      "limits.memory": "",
+      "security.nesting": "",
+      "user.hs.managed_by": ""
+    },
+    "expanded_devices": {
+      "eth0": { "type": "nic", "hwaddr": "" },
+      "root": { "type": "disk", "path": "/", "size": "" }
+    },
+    "last_used_at": ""
+  },
+  {
+    "name": "false-values",
+    "config": { "limits.cpu": false, "limits.memory": null },
+    "expanded_devices": { "eth0": { "type": "nic", "hwaddr": false } },
+    "state": {
+      "network": { "eth0": false, "enp5s0": { "addresses": [{ "family": "inet", "address": "10.0.0.5" }] } },
+      "memory": null,
+      "cpu": { "usage": false }
+    },
+    "snapshots": false
+  },
+  {
+    "name": "eth0-without-ipv4",
+    "config": { "user.hs.managed_by": "game-servers" },
+    "expanded_devices": {},
+    "state": {
+      "network": {
+        "eth0": { "addresses": [{ "family": "inet6", "address": "fe80::1" }] },
+        "enp5s0": { "addresses": [{ "family": "inet", "address": "10.0.0.6" }] }
+      }
+    }
+  },
+  {
+    "name": "first-ipv4-without-address",
+    "expanded_devices": {},
+    "state": {
+      "network": {
+        "eth0": { "addresses": [{ "family": "inet" }, { "family": "inet", "address": "10.0.0.7" }] }
+      }
+    }
+  },
+  {
+    "name": "tab\tand\\backslash",
+    "config": { "limits.cpu": "Grüße\tx\\y\nz" },
+    "expanded_devices": {}
+  }
+]

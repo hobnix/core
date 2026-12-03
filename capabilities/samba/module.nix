@@ -127,6 +127,7 @@ in
 
   systemd.services.hs-sync-shares = {
     description = "Publish folders without a Samba share (hs share repair)";
+    environment.HS_CALLER = "timer";
     after = [ bulkReady "samba-smbd.service" ];
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
@@ -149,15 +150,21 @@ in
   # Only with a domain: the realm comes from adDomain, nothing is looked up on a standalone server.
   systemd.services.hs-nss-warm = lib.mkIf (ad != null) {
     description = "Keep winbind and DNS lookups warm for SSH logins (temporary)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     script = ''
-      for cmd in 'getent initgroups ${adminUser}' 'getent group "domain admins"' 'getent hosts ${lib.toLower ad.realm}'; do
+      look() {   # look <database> <key>
+        key=$2
+        case $key in *" "*) key="\"$key\"" ;; esac   # as one would type it, for the log
         s=$(date +%s%N)
-        eval "$cmd" >/dev/null 2>&1 || true
+        getent "$1" "$2" >/dev/null 2>&1 || true
         ms=$(( ($(date +%s%N) - s) / 1000000 ))
-        [ "$ms" -gt 1000 ] && echo "slow: $cmd took $ms ms" | systemd-cat -t hs-nss-warm -p warning
-      done
+        if [ "$ms" -gt 1000 ]; then echo "slow: getent $1 $key took $ms ms" | systemd-cat -t hs-nss-warm -p warning; fi
+      }
+      look initgroups '${adminUser}'
+      look group 'domain admins'
+      look hosts '${lib.toLower ad.realm}'
       exit 0
     '';
     startAt = "minutely";

@@ -14,8 +14,10 @@
 #         (`question delete_data ... keep`); confirm_name is the INSTANCE (not the package). With --delete-data the plan also says confirm_data <instance>:
 #         the name is typed a second time. Data inside the instance goes with the instance; what lives in a volume or a share is the data question.
 # start   Same checks, then a background job (status started, unit, job). Needs --confirm <instance>; with --delete-data also --confirm-data <instance>.
-# run     The job body (never called by a person).
-# Test knobs: HS_STATE_DIR, HS_INCUS, HS_SERVICES, HS_SERVICES_DIR, HS_UNIFI, HS_SHARE_DELETE, HS_JOB_LIB.
+# run     The job body (never called by a person). Before its first line it takes the storage lock (when a share on a data pool goes) and the
+#         lock of every instance it changes: the instance and the ones that mount a share it deletes (ADR 0038 JR40). start refuses an instance
+#         that is being changed now and starts no job.
+# Test knobs: HS_STATE_DIR, HS_INCUS, HS_SERVICES, HS_SERVICES_DIR, HS_UNIFI, HS_SHARE_DELETE, HS_JOB_LIB, HS_NET, HS_ILOCK_DIR, HS_LOCK.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/refuse-code.sh"   # refuse_code (ADR 0028)
@@ -107,6 +109,9 @@ done
 [ -n "$lines" ] || refuse_code apps.nothing-to-remove "Nothing is listed for $inst: nothing to remove."
 
 if [ "$verb" = run ]; then
+  refuse_terminal() { [ -n "${HS_JOB_ID:-}" ] || fail "$1"; }   # refuse_code: at a terminal one failure line, in a job the lines for its record
+  # the locks before the first line (ADR 0038 JR40): the storage lock when a share on a data pool goes, then the instances that change
+  created_lock "$inst" "$delete_data" "$lines"
   HS_PLAIN=1 step "Remove $inst"
   rc=0
   if [ "$source" = ledger ]; then created_remove_all "$inst" "$delete_data" || rc=$?
@@ -128,6 +133,8 @@ fi
 if [ "$verb" = start ]; then
   [ "$confirm" = "$inst" ] || refuse_code confirm.missing "type the name ($inst) to confirm"
   [ "$delete_data" = no ] || [ "$confirm_data" = "$inst" ] || refuse_code confirm.missing "deleting the data needs the name again: type $inst a second time"
+  # a request for an instance that is being changed is refused before a job starts (ADR 0038 N3); the job takes the locks itself
+  created_lock_check "$inst" "$delete_data" "$lines"
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   export HS_JOB_ENV=${HS_JOB_ENV:-} HS_JOB_KIND=orchestration HS_JOB_INITIATOR=${by:-${SUDO_USER:-${USER:-}}}
   dargs=(); [ "$delete_data" = no ] || dargs=(--delete-data)

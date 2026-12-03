@@ -1,0 +1,35 @@
+[
+  {
+    "name": "web",
+    "type": "container",
+    "status": "Running",
+    "config": {
+      "boot.autostart": "true",
+      "limits.cpu": "2",
+      "limits.memory": "4GiB",
+      "security.nesting": "true"
+    },
+    "expanded_devices": {
+      "eth0": { "type": "nic", "network": "incusbr0", "hwaddr": "00:16:3e:00:00:01" },
+      "root": { "type": "disk", "path": "/", "pool": "default", "size": "20GiB" },
+      "media": { "type": "disk", "path": "/mnt/media", "source": "/mnt/bulk/media" },
+      "config": { "type": "disk", "path": "/config", "source": "/mnt/fast/web" }
+    },
+    "state": {
+      "network": {
+        "eth0": {
+          "addresses": [
+            { "family": "inet6", "address": "fe80::216:3eff:fe00:1" },
+            { "family": "inet", "address": "10.10.95.21" },
+            { "family": "inet", "address": "10.10.95.22" }
+          ]
+        },
+        "lo": { "addresses": [{ "family": "inet", "address": "127.0.0.1" }] }
+      },
+      "memory": { "usage": 123456789012 },
+      "cpu": { "usage": 9876543210 }
+    },
+    "snapshots": null,
+    "last_used_at": "2026-11-28T10:11:12.123456789Z"
+  }
+]

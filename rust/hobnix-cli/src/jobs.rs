@@ -6,7 +6,8 @@
 
 use crate::output;
 use arguments::{Arguments, bad, whole_number};
-use hobnix_core::jobs::{NewJob, Question, RealSystem, Store};
+use hobnix_core::jobs::{NewJob, Question, Store};
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use std::io::Write;
 
@@ -41,10 +42,10 @@ const CANCEL_OPTIONS: &[&str] = &["--by", "--safe"];
 fn write_out(bytes: &[u8]) -> Result<()> {
     std::io::stdout()
         .write_all(bytes)
-        .map_err(|e| Error::Failed(e.to_string()))
+        .map_err(|e| Error::failed(e.to_string()).because(e))
 }
 
-fn open_store() -> Result<Store> {
+pub(crate) fn open_store() -> Result<Store> {
     let dir = std::env::var("HS_JOBS_DIR")
         .ok()
         .filter(|d| !d.is_empty())
@@ -52,14 +53,15 @@ fn open_store() -> Result<Store> {
     let mut store = Store::new(dir);
     // job-record.py reads the knob before anything else, and a bad value ends every command
     let raw = std::env::var("HS_JOB_RATE").unwrap_or_else(|_| "1".to_string());
+    // the line names the variable and shows its value, which is all there is to say about a text that is no number
     store.rate = raw
         .trim()
         .parse()
-        .map_err(|_| Error::Failed(format!("invalid HS_JOB_RATE: {raw}")))?;
+        .map_err(|error| Error::failed(format!("invalid HS_JOB_RATE: {raw}")).because(error))?;
     Ok(store)
 }
 
-pub(crate) fn run(args: &[String]) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     // hs_job_record asks this before it trusts the binary: an older build answers "unknown subcommand" (exit 1) instead
     if args == ["--probe"] {
         return Ok(output::exit_with(output::line("job-record"), EXIT_OK));
@@ -67,7 +69,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     let store = open_store()?;
     let (command, words) = args.split_first().ok_or_else(bad)?;
     let done = match command.as_str() {
-        "reconcile" => return reconcile(&store, words),
+        "reconcile" => return reconcile(&store, words, config),
         "cancelled" => return cancelled(&store, words),
         "new" => new_record(&store, words),
         "wait" => wait(&store, words),
@@ -195,10 +197,10 @@ fn cancel(store: &Store, words: &[String]) -> Result<()> {
 }
 
 /// One line per record marked interrupted on stdout, one per failure on stderr; exit 1 when there was a failure.
-fn reconcile(store: &Store, words: &[String]) -> Result<u8> {
+fn reconcile(store: &Store, words: &[String], config: &Config) -> Result<u8> {
     let arguments = Arguments::parse(words, &[])?;
     let [] = arguments.positionals()?;
-    let report = store.reconcile(&RealSystem);
+    let report = store.reconcile(&Host::from_config(config));
     for (id, slug, description) in &report.lines {
         write_out(format!("{id}\t{slug}\t{description}\n").as_bytes())?;
     }

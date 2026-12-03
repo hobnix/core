@@ -84,12 +84,12 @@ def recipes_rows():
 
 
 def existing():
-    out = run(incus() + ["list", "-f", "csv", "-c", "n"], 20)
+    out = run([*incus(), "list", "-f", "csv", "-c", "n"], 20)
     return None if out is None else {ln.strip().strip('"') for ln in out.splitlines() if ln.strip()}
 
 
 def addresses():
-    out = run(incus() + ["list", "-f", "csv", "-c", "n4"], 20) or ""
+    out = run([*incus(), "list", "-f", "csv", "-c", "n4"], 20) or ""
     res = {}
     for ln in out.splitlines():
         n, _, a = ln.partition(",")
@@ -219,13 +219,13 @@ def running_version(m, inst, addr):
         cmd = v.get("command")
         if not isinstance(cmd, list) or not cmd:
             return None
-        return clean_version(run(incus() + ["exec", inst, "--"] + [str(x) for x in cmd], 5))
+        return clean_version(run([*incus(), "exec", inst, "--", *(str(x) for x in cmd)], 5))
     if src == "image-tag":
         if os.environ.get("HS_APP_IMAGE_TAG_CMD"):
             out = run(shlex.split(os.environ["HS_APP_IMAGE_TAG_CMD"]) + [inst], 5)
         else:
-            out = run(incus() + ["exec", inst, "--", "sh", "-c",
-                                 "cat /opt/*/compose.y*ml /opt/*/docker-compose.y*ml /opt/apps/*/compose.y*ml 2>/dev/null"], 5)
+            out = run([*incus(), "exec", inst, "--", "sh", "-c",
+                       "cat /opt/*/compose.y*ml /opt/*/docker-compose.y*ml /opt/apps/*/compose.y*ml 2>/dev/null"], 5)
             out = image_tag(out)
         return clean_version(out)
     if src == "http-json":

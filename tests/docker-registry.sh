@@ -13,8 +13,7 @@ SECRET=ghp_TESTtokenSECRET0123456789abcdefghij
 
 # Fake incus: records argv; stdin of every exec goes to INLOG; `config --images` answers with a private and a public image;
 # a login with the token WRONGTOKEN fails.
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   exec)

@@ -172,7 +172,9 @@ live_spin() {   # live_spin <title> <logfile> <command> [args...]
   blue=$(rgb "$c_blue"); dim=$(rgb "$c_dim"); text=$(rgb "$c_text")
   "$@" >"$log" 2>&1 </dev/null &
   pid=$!
-  trap 'kill "$pid" 2>/dev/null; printf "\033[?25h"; exit 130' INT TERM
+  local sigs="INT TERM"
+  [ -z "${SPIN_INT_IGNORED:-}" ] || sigs=TERM   # the caller ignores Ctrl-C (hs unlock while Incus starts): that stays
+  trap 'kill "$pid" 2>/dev/null; printf "\033[?25h"; exit 130' $sigs
   printf '\033[?25l'
   # The dot turns every 0.1 s, but the time and the trailing lines only change once a
   # second. On a tick the lines are read again and a line is painted only when its text
@@ -208,7 +210,7 @@ live_spin() {   # live_spin <title> <logfile> <command> [args...]
     sleep 0.1
   done
   wait "$pid" || rc=$?
-  trap - INT TERM
+  trap - $sigs
   printf '\033[%dA\033[J\033[?25h' $((n + 1))      # take the block away; the caller prints the result line
   return $rc
 }
@@ -223,10 +225,11 @@ spin() {   # spin <title> <command> [args...]
   elif [ -n "${SPIN_STREAM:-}" ]; then
     # a long step in a job or a log: its newest progress line every SPIN_EVERY seconds (default 60)
     echo "    $title ..."
-    local pid next=$((SECONDS + ${SPIN_EVERY:-60})) last
+    local pid next=$((SECONDS + ${SPIN_EVERY:-60})) last sigs="INT TERM"
+    [ -z "${SPIN_INT_IGNORED:-}" ] || sigs=TERM
     "$@" >"$log" 2>&1 </dev/null &
     pid=$!
-    trap 'kill "$pid" 2>/dev/null; exit 130' INT TERM
+    trap 'kill "$pid" 2>/dev/null; exit 130' $sigs
     while kill -0 "$pid" 2>/dev/null; do
       sleep 1
       if [ "$SECONDS" -ge "$next" ]; then
@@ -236,7 +239,7 @@ spin() {   # spin <title> <command> [args...]
       fi
     done
     wait "$pid" || rc=$?
-    trap - INT TERM
+    trap - $sigs
   else
     echo "    $title ..."
     "$@" >"$log" 2>&1 </dev/null || rc=$?
@@ -252,6 +255,7 @@ spin() {   # spin <title> <command> [args...]
     return $rc
   fi
   ok "$title"
+  return 0   # the status of the command: a result line that cannot be written (the terminal is gone) does not make it a failure
 }
 
 box() {   # long lines wrap inside the box: at most 100 columns wide, and never wider than the terminal (border excluded from --width)

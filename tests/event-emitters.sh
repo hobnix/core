@@ -30,7 +30,7 @@ rm -f "$BIN/restic"
 echo "-- unlock: needed at boot, done after the passphrase"
 printf 'uuid-1\n' > "$HS_STATE_DIR/vault-uuid"
 reset
-check "a closed vault at boot" bash "$SCRIPTS/unlock.sh" --boot
+check "a closed vault at boot" bash "$SCRIPTS/unlock-boot.sh" --boot
 check_out "unlock.needed" "unlock needed storage warn" evs
 check "the marker is there" test -e "$HS_RUN_DIR/storage-locked"
 rm -f "$HS_STATE_DIR/vault-uuid" "$HS_RUN_DIR/storage-locked"

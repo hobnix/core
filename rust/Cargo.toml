@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["hobnix-core", "hobnix-cli", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros", "hobnix-ext-sdk"]
+members = ["hobnix-core", "hobnix-cli", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,8 +22,7 @@ hobnix-core = { path = "hobnix-core" }
 # state.db (hobnix/core#1336), with the system SQLite, not `bundled`: the python writers of the same file link that one. No default
 # features: the statement cache and the SQLite built for wasm are not used.
 rusqlite = { version = "0.43", default-features = false }
-# The package SDK (docs/PLAN-package-sdk.md). An extension takes them by git tag from this repository (ADR 0031); inside the git checkout
-# these paths resolve, so hobnix-ext-sdk (the deprecated re-export) finds the crates it wraps.
+# The package SDK (docs/PLAN-package-sdk.md). An extension takes these crates by git tag from this repository (ADR 0031).
 hobnix-pkg = { path = "hobnix-pkg" }
 hobnix-pkg-command = { path = "hobnix-pkg-command" }
 hobnix-pkg-service = { path = "hobnix-pkg-service" }
@@ -50,12 +49,12 @@ trivial_casts = "warn"
 trivial_numeric_casts = "warn"
 unit_bindings = "warn"
 ambiguous_negative_literals = "warn"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 must_use_candidate = "allow"
 many_single_char_names = "allow"
-missing_errors_doc = "allow"
 # restriction lints, one by one
 unwrap_used = "warn"
 expect_used = "warn"
@@ -81,6 +80,11 @@ same_name_method = "warn"
 unneeded_field_pattern = "warn"
 unused_result_ok = "warn"
 verbose_file_reads = "warn"
+let_underscore_must_use = "warn"
+renamed_function_params = "warn"
+shadow_unrelated = "warn"
+wildcard_enum_match_arm = "warn"
+map_err_ignore = "warn"
 
 # A wrapping integer is a bug in release too (debug builds check anyway). panic stays "unwind": the SDK's command runner catches a panicking handler (the service runner does not).
 [profile.release]

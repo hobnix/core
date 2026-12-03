@@ -19,6 +19,7 @@ in
 
   systemd.services.hs-edge-status = {
     description = "Write the status document of the edge node (hs sys edge status)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" "/run/wrappers" ];
     serviceConfig.Type = "oneshot";
     script = ''

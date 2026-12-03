@@ -1,0 +1,6 @@
+date  = "2026-11-29"
+type  = "fix"
+title = "Disk detach, recovery and parity folder changes no longer leave the storage lock taken"
+body  = """hs disk detach and attach, hs disk recover and recover-finish, and hs share parity skip and keep run the mount script while they hold the storage lock. A mergerfs that the script started inherited the lock and kept it for as long as it ran, so that the parity sync, the cache mover and later pool changes found the lock taken after the command had ended.
+
+The mount script no longer gets the lock. The commands still hold it for their whole run."""

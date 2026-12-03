@@ -3,6 +3,9 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker-app-change tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
+unset HS_ILOCK_HELD HS_BULK_HELD
 BIN=$WORK/bin; mkdir -p "$BIN"
 export STATE=$WORK/ct-state OWNERF=$WORK/ct-owner SETTINGS=$WORK/settings CAPS=$WORK/caps SLOG=$WORK/systemd.log
 : > "$STATE"; : > "$OWNERF"; : > "$CAPS"; mkdir -p "$SETTINGS"
@@ -11,8 +14,7 @@ export LOG=$WORK/incus.log SLOG=$WORK/systemd.log
 : > "$LOG"; : > "$SLOG"
 
 # Fake incus for the docker container and the commands inside it
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ -e "$STATE" ]; exit $? ;;
@@ -188,8 +190,26 @@ printf '#!/usr/bin/env bash
 exit 0
 ' > "$BIN/ct-change.sh"
 chmod +x "$BIN/docker.sh" "$BIN/ct-change.sh"
-printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
-export HS_DOCKER_SH=$BIN/docker.sh HS_CT_CHANGE=$BIN/ct-change.sh HS_SHARE_SNAP=$BIN/share-snap.sh
+export HELD=$WORK/held.log; : > "$HELD"
+cat > "$BIN/lockstate" <<'FAKE'
+#!/usr/bin/env bash
+f=$HS_ILOCK_DIR/instance/docker
+a=$HS_ILOCK_DIR/instance-all
+if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+FAKE
+chmod +x "$BIN/lockstate"
+printf '#!/usr/bin/env bash\necho "share-snap $*" >> "$LOG"\n"$(dirname "$0")/lockstate" share-snap\n' > "$BIN/share-snap.sh"; chmod +x "$BIN/share-snap.sh"
+# manage-ct.sh --snapshot: as Incus, it refuses a name that is taken; $STATE.snapfail: it fails. ct-change.sh above only starts a job and exits 0.
+cat > "$BIN/manage-ct.sh" <<'FAKE'
+#!/usr/bin/env bash
+echo "manage-ct $*" >> "$LOG"
+"$(dirname "$0")/lockstate" snapshot
+[ ! -e "$STATE.snapfail" ] || exit 1
+! grep -qxF -- "$3" "$STATE.snaps" 2>/dev/null || exit 1
+echo "$3" >> "$STATE.snaps"
+FAKE
+chmod +x "$BIN/manage-ct.sh"
+export HS_DOCKER_SH=$BIN/docker.sh HS_CT_CHANGE=$BIN/ct-change.sh HS_MANAGE_CT=$BIN/manage-ct.sh HS_SHARE_SNAP=$BIN/share-snap.sh
 on webui
 out=$($D plan web1 delete </dev/null 2>&1) || true
 echo "$out" | grep -qx "confirm_name${T}web1" && pass "plan delete asks for the name" || fail "plan delete: $out"
@@ -205,16 +225,92 @@ rc=0; out=$($D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
 check_eq "delete keep exit 0" 0 "$rc"
 grep -q 'down --remove-orphans' "$LOG" && pass "keep: compose down --remove-orphans" || fail "keep: no down: $(cat "$LOG")"
 grep -q 'rm -rf -- "$1" sh /shares/apps/stacks/web1' "$LOG" && fail "keep: the folder was removed" || pass "keep: the folder stays"
-: > "$LOG"
+: > "$LOG"; : > "$STATE.snaps"   # the two deletes may fall in one second
 rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete-data exit 0" 0 "$rc"
 grep -q 'rm -rf -- "$1" sh /shares/apps/stacks/web1' "$LOG" && pass "delete-data: the folder is removed" || fail "data: not removed: $(cat "$LOG")"
-grep -q 'share-snap apps snapshot pre-delete-web1' "$LOG" && pass "delete-data: the share apps is snapshotted first" || fail "data: no share snapshot: $(cat "$LOG")"
+grep -qE '^share-snap apps snapshot pre-delete-web1-[0-9]{8}-[0-9]{6}$' "$LOG" && pass "delete-data: the share apps is snapshotted first" || fail "data: no share snapshot: $(cat "$LOG")"
+sleep 1   # a snapshot name holds the second
 grep -q 'share-snap' <(: > "$LOG"; $D start web1 delete --confirm web1 </dev/null 2>&1; cat "$LOG") && fail "keep: the share was snapshotted" || pass "keep: no share snapshot"
+
+echo "-- the delete waits for the snapshot; every delete has its own snapshot name"
+: > "$STATE.snaps"
+sleep 1
+rc=0; $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || rc=$?
+sleep 1
+rc2=0; $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || rc2=$?
+check_eq "two deletes exit 0" "0 0" "$rc $rc2"
+check_eq "two deletes, two snapshot names" 2 "$(grep -E '^pre-delete-web1-[0-9]{8}-[0-9]{6}$' "$STATE.snaps" | sort -u | wc -l | tr -d ' ')"
+mkdir -p "$WORK/samesecond"; printf '#!/usr/bin/env bash\necho 20260101-000000\n' > "$WORK/samesecond/date"; chmod +x "$WORK/samesecond/date"
+: > "$STATE.snaps"
+PATH="$WORK/samesecond:$PATH" $D start web1 delete --confirm web1 </dev/null >/dev/null 2>&1 || true
+: > "$LOG"
+rc=0; out=$(PATH="$WORK/samesecond:$PATH" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+check_eq "two runs in one second: the second fails" 1 "$rc"
+grep -q 'down --remove-orphans' "$LOG" && fail "taken name: the app was stopped" || pass "taken name: nothing is stopped"
+: > "$STATE.snapfail"; : > "$LOG"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a failed snapshot fails the delete" 1 "$rc"
+case "$out" in *"Nothing was deleted"*) pass "says nothing was deleted" ;; *) fail "reason: $out" ;; esac
+grep -qE 'down --remove-orphans|rm -rf|share-snap' "$LOG" && fail "failed snapshot, but it went on: $(cat "$LOG")" || pass "failed snapshot: nothing is changed"
+rm -f "$STATE.snapfail"
+
+echo "-- the delete holds docker from before the snapshot"
+cat > "$WORK/other-change.sh" <<'X'
+: > "$1"
+while [ ! -e "$2" ]; do sleep 0.1; done
+X
+hold_docker() {   # another command that holds docker until let_go
+  rm -f "$WORK/ready" "$WORK/go"
+  bash "$SCRIPTS/lib/ilock.sh" run docker -- bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+  timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the holder of docker did not start"
+}
+let_go() { : > "$WORK/go"; wait "$HOLDER" 2>/dev/null; }
+hold_docker
+: > "$LOG"; : > "$STATE.snaps"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a held docker fails the delete" 1 "$rc"
+case "$out" in *"'docker' is being changed by other-change.sh"*) pass "names the holder" ;; *) fail "holder: $out" ;; esac
+grep -qE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" && fail "held, but it changed something: $(cat "$LOG")" || pass "held: no snapshot, nothing changed"
+rc=0; $D plan web1 delete </dev/null >/dev/null 2>&1 || rc=$?
+check_eq "the plan needs no lock" 0 "$rc"
+: > "$SLOG"
+rc=0; out=$(env -u HS_DOCKER_NO_JOB HS_CALLER=web HS_JOBS_DIR="$WORK/jobs" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+check_eq "held: the start as a job is refused" 1 "$rc"
+grep -qx $'status\trefused' <<<"$out" && grep -qx $'code\tinstance.busy' <<<"$out" && ! grep -q "started" <<<"$out" &&
+  pass "held: the coded refusal, not started" || fail "start: $out"
+check_eq "held: no job is started" "" "$(cat "$SLOG")"
+let_go
+: > "$HELD"
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "free: the delete runs" 0 "$rc"
+: > "$SLOG"
+rc=0; out=$(env -u HS_DOCKER_NO_JOB HS_CALLER=web HS_JOBS_DIR="$WORK/jobs" $D start web1 delete --confirm web1 </dev/null 2>&1) || rc=$?
+grep -qx $'status\tstarted' <<<"$out" && grep -q "docker-app-delete-web1" "$SLOG" && pass "free: the job is started" || fail "job (rc $rc): $out"
+check_eq "both snapshots are taken under the lock" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
+cat > "$WORK/switch.sh" <<'X'
+. "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
+ilock_hold_for_switch
+"$@"
+X
+: > "$HELD"; : > "$STATE.snaps"
+rc=0; out=$(bash "$WORK/switch.sh" $D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "under the hold of all instances: the delete is granted" 0 "$rc"
+check_eq "and both snapshots run under it" "held snapshot,held share-snap" "$(paste -sd, "$HELD")"
+: > "$STATE.snaps"   # the deletes below may fall in the same second
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true
 echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is taken first" && pass "plan says the share is snapshotted" || fail "plan note: $out"
 rc=0; out=$($D start web1 delete --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete without the typed name refused" 1 "$rc"
+
+echo "-- a recipe holds docker, also while it waits at a question: the delete is refused and names the install"
+: > "$LOG"; : > "$STATE.snaps"; hold_recipe docker
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a recipe holds: the delete fails" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: nothing changed" "0" "$(grep -cE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" || true)"
+release_instance
 
 echo "-- a legacy app in /opt/apps is deleted there, no share snapshot"
 : > "$STATE.legacy"; : > "$LOG"
@@ -251,7 +347,7 @@ echo "$out" | grep -qx "status${T}done" && pass "start of a stopped app done" ||
 grep -q 'sh web1 /shares/apps/stacks/web1 up -d' "$LOG" && pass "start of a stopped app runs up -d in its folder" || fail "no up -d: $(cat "$LOG")"
 rc=0; out=$($D plan web1 delete --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete-data plan of a stopped app" 0 "$rc"
-unset HS_DOCKER_NO_JOB HS_DOCKER_SH HS_CT_CHANGE
+unset HS_DOCKER_NO_JOB HS_DOCKER_SH HS_CT_CHANGE HS_MANAGE_CT
 
 echo "-- refused shapes"
 on webui
@@ -358,7 +454,7 @@ echo '{"services":{"web":{"image":"x"}}}' > "$CFGJSON"
 
 echo "-- env_diff: names only, also for an empty or a missing old .env"
 mkdir -p "$WORK/apps/e1" "$WORK/apps/e2" "$WORK/apps/e3" "$WORK/etmp"
-printf '#!/bin/sh\nshift 3\nexec "$@"\n' > "$WORK/localexec"; chmod +x "$WORK/localexec"
+printf 'shift 3\nexec "$@"\n' | fake_incus "$WORK/localexec"
 eval "$(sed -n '/^env_diff() {/,/^}/p' "$SCRIPTS/docker-app-change.sh" | sed "s#/opt/apps#$WORK/apps#g")"
 export HS_INCUS=$WORK/localexec CT=x
 printf 'A=1\nSECRETX=old\nKEEP=same\n' > "$WORK/apps/e1/.env"

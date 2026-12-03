@@ -3,8 +3,10 @@
 //! The contract is scripts/job-record.py, byte for byte: the same file names, the same JSON layout, the same
 //! messages. Where that program does something that looks accidental it is mirrored on purpose (marked "mirrored").
 //! The two things that touch the machine, `systemctl is-active` and the boot time, sit behind [`System`] so tests use fakes.
+//! A core job's new details (ADR 0038 JR4) are in `<id>.details`, mode 0600; the record keeps its layout.
 
 mod create;
+mod details;
 mod failure;
 mod job_id;
 mod query;
@@ -12,23 +14,27 @@ mod question;
 mod reconcile;
 mod record;
 mod report;
+mod request;
 mod retention;
-mod shlex;
 mod stamp;
 mod store;
 mod system;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod timestamp;
 mod transitions;
+mod unit;
 
 pub use create::{KINDS, NewJob, SOURCES};
+pub use details::{
+    AfterInterruptNote, DETAILS_BYTES, DETAILS_VERSION, DetailTarget, Details, DetailsFault,
+};
 pub use job_id::valid_id;
 pub use question::{ASK_KINDS, Question};
 pub use reconcile::Reconciled;
 pub use record::{Cancel, ErrorInfo, Progress, Record, Step, Waiting};
+pub use request::{Claimed, REQUEST_ID_SECONDS, RequestId};
 pub use retention::{KEEP_COUNT, KEEP_DAYS};
-pub use shlex::shlex_split;
 pub use store::Store;
-pub use system::{RealSystem, System};
+pub use system::System;
 pub use timestamp::{format_iso, parse_iso};

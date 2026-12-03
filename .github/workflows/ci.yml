@@ -51,14 +51,14 @@ jobs:
             # nix: the system configuration and the web build (web/ is built by pkgs/hs-web.nix); root: scripts and root tests (loop devices, packages against this core)
             echo "$files" | grep -qvE '^(docs/|tests/|\.claude/|\.github/ISSUE_TEMPLATE/)|\.md$' || nix=false
             echo "$files" | grep -qvE '^(web/|docs/|\.claude/|\.github/ISSUE_TEMPLATE/)|\.md$' || root=false
-            # rust: the Cargo workspace, the scripts it stands in for, the nixpkgs pin (its rustc is the toolchain), the file size check, or this workflow
+            # rust: the Cargo workspace, the scripts it stands in for, what its tests and side-by-side tests read, the nixpkgs pin (its rustc is the toolchain), the file size check, or this workflow
             # pkg: what the package repositories are checked against (the core's helpers and libraries, the package folders and their tests)
             # capmx: the Nix interface capability packages build against (decision O9 of docs/PLAN-capabilities-repo.md); the matrix runs with --vendor then
             echo "$files" | grep -qE '^(capabilities/(default\.nix|options\.nix|nix-api-level)|configuration\.nix|scripts/pkg[^/]*\.py|scripts/lib/pkg_vendor\.py|scripts/dev/(nix-matrix|official-ref)\.sh)$' || capmx=false
             echo "$files" | grep -qE '^(scripts/pkg|scripts/lib/|scripts/recipes/|packages/|capabilities/|config/package-repos\.toml|scripts/dev/(official-ref|core-names-check)|tests/(core-names|official-ref|profile-core-only|fixtures/official)|tests/lib|tests/pkg|\.github/workflows/ci\.yml)' || pkg=false
-            echo "$files" | grep -qE '^rust/|^\.github/workflows/ci\.yml$|^config/nixpkgs-pin\.toml$|^scripts/dev/rust-file-size\.sh$|^tests/rust-file-size\.sh$|^scripts/vault-change\.sh$|^tests/vault-change(-rust)?\.sh$|^tests/lib\.sh$|^scripts/lib/job\.sh$|^scripts/job-record\.py$|^scripts/jobs-change\.sh$|^scripts/job-reconcile\.sh$|^tests/job-(record|reconcile)(-rust)?\.sh$|^tests/jobs-change\.sh$|^scripts/dev/rust-shell\.nix$|^scripts/state-db\.py$|^scripts/lib/(event-kinds\.tsv|pkg_events\.py|pkg-events/)|^tests/event-writer-(rust|concurrent)\.sh$|^tests/event-writer-sides\.py$' || rust=false
+            echo "$files" | grep -qE '^rust/|^\.github/workflows/ci\.yml$|^config/nixpkgs-pin\.toml$|^scripts/dev/rust-file-size\.sh$|^tests/rust-file-size\.sh$|^scripts/vault-change\.sh$|^tests/vault-change(-rust)?\.sh$|^scripts/manage-ct\.sh$|^tests/ct-list-rust\.sh$|^scripts/lib/(hs|setting|capability|registry-load|machine|ui|i18n|refuse-code|instance|sharepath|pools)\.sh$|^scripts/lib/(registry|capabilities|sys-roles)\.tsv$|^docs/api/sys\.toml$|^capabilities/[^/]+/capability\.toml$|^tests/lib\.sh$|^scripts/lib/job\.sh$|^scripts/job-record\.py$|^scripts/jobs-change\.sh$|^scripts/job-reconcile\.sh$|^tests/job-(record|reconcile)(-rust)?\.sh$|^tests/job-details-compat\.sh$|^tests/jobs-change\.sh$|^scripts/dev/rust-shell\.nix$|^scripts/state-db\.py$|^scripts/lib/(event-kinds\.tsv|pkg_events\.py|pkg-events/)|^tests/event-writer-(rust|concurrent)\.sh$|^tests/event-writer-sides\.py$' || rust=false
             # ext: the extension crates of hobnix/official are built against the SDK (job ext-crates): only its folder, the workspace files, this workflow
-            echo "$files" | grep -qE '^rust/(hobnix-ext-sdk/|hobnix-pkg(-[a-z]+)?/|Cargo\.(toml|lock)$)|^\.github/workflows/ci\.yml$' || ext=false
+            echo "$files" | grep -qE '^rust/(hobnix-pkg(-[a-z]+)?/|Cargo\.(toml|lock)$)|^\.github/workflows/ci\.yml$' || ext=false
           fi
           # shellcheck: a pull request checks the shell files it changed (the empty list: nothing to check); everything else checks every file
           sc=all
@@ -159,7 +159,7 @@ jobs:
         run: cargo deny check advisories
       # an extension builds the SDK alone: serde_json without hobnix-core's preserve_order (hobnix-pkg/src/wire pins the wire lines either way)
       - name: Tests of the SDK built alone
-        run: cargo test --locked -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service -p hobnix-ext-sdk
+        run: cargo test --locked -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service
       - name: Build the program
         shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
         run: cargo build --locked
@@ -167,6 +167,29 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/vault-change-rust.sh
       - name: tests/job-record.sh, job-reconcile.sh and jobs-change.sh against the binary, and python and Rust side by side (tests/job-record-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/job-record-rust.sh
+      # ADR 0038 JR4: tests/job-details-compat.sh runs the writers of v0.14.1 beside today's; its binary is built once from the tag
+      # (same toolchain, same rust-shell.nix) and kept in the cache. The checkout is shallow: the tag is fetched for git archive.
+      - name: Fetch tag v0.14.1
+        run: git fetch --no-tags --depth=1 origin tag v0.14.1
+      - name: Cache the hobnix binary of v0.14.1
+        id: old-hobnix
+        uses: actions/cache@v4
+        with:
+          path: ~/hobnix-v0.14.1
+          # the tag's sources never change; the toolchain and SQLite come from the pin and rust-shell.nix
+          key: hobnix-bin-v0.14.1-${{ env.NIXPKGS_REV }}-${{ hashFiles('scripts/dev/rust-shell.nix', 'rust/rust-toolchain.toml') }}
+      - name: Build hobnix of v0.14.1
+        if: steps.old-hobnix.outputs.cache-hit != 'true'
+        shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/v0.14.1" v0.14.1
+          cargo build --locked -p hobnix-cli --manifest-path "$RUNNER_TEMP/v0.14.1/rust/Cargo.toml" --target-dir "$RUNNER_TEMP/v0.14.1-target"
+          mkdir -p ~/hobnix-v0.14.1
+          cp "$RUNNER_TEMP/v0.14.1-target/debug/hobnix" ~/hobnix-v0.14.1/hobnix
+      - name: The job details file is left alone by the writers of v0.14.1 and of today (tests/job-details-compat.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix HOBNIX_OLD_BIN=$HOME/hobnix-v0.14.1/hobnix bash ../tests/job-details-compat.sh
+      - name: hs sys ct list, shell and Rust side by side (tests/ct-list-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/ct-list-rust.sh
       # in the nix shell so that the python writer beside the Rust one links the same SQLite, as on a server
       - name: The event log written by python and Rust, side by side and at the same time
         shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
@@ -293,7 +316,7 @@ jobs:
           HS_CORE="$PWD" HS_TEST_CI=1 bash pkgs/official/tests/run-all.sh
 
   # The Rust crates of hobnix/official built and tested against the SDK of this core (ADR 0031): official's crates pin the SDK by git rev;
-  # `--config patch` replaces each SDK crate (hobnix-pkg, hobnix-pkg-command, hobnix-pkg-service and the deprecated hobnix-ext-sdk) with
+  # `--config patch` replaces each SDK crate (hobnix-pkg, hobnix-pkg-command and hobnix-pkg-service) with
   # the one of this checkout, nothing is edited; cargo warns about a patch the crate does not use. No --locked: the patch changes the SDK
   # source in the crate's Cargo.lock. Ref of official: the branch of the same name, else develop (main for a release). Reads only; no secrets.
   ext-crates:
@@ -330,7 +353,7 @@ jobs:
           ch=$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' pkgs/official/rust-toolchain.toml)
           rustup toolchain install "$ch" --profile minimal
           patch=()
-          for k in hobnix-pkg hobnix-pkg-command hobnix-pkg-service hobnix-ext-sdk; do
+          for k in hobnix-pkg hobnix-pkg-command hobnix-pkg-service; do
             patch+=(--config "patch.'https://github.com/hobnix/core'.$k.path='$PWD/rust/$k'")
           done
           n=0

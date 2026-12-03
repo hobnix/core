@@ -15,8 +15,7 @@ case "$*" in
   list*) exit 1 ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "info "*) ;;
   "config device get "*) exit 1 ;;
@@ -45,12 +44,17 @@ check_eq "case-insensitive" 1 "$($C MEDIA >/dev/null 2>&1; echo $?)"
 check_eq "nothing was created" "0" "$(grep -c 'zfs create' "$CALLS" || true)"
 
 echo "-- mounting an existing share still works"
-check_eq "bulk share into an instance" 0 "$($C media --ct app /data >/dev/null 2>&1; echo $?)"
-check_eq "the device was added" "1" "$(grep -c 'device add app media disk' "$CALLS" || true)"
-: > "$CALLS"
-check_eq "fast share into an instance" 0 "$($C notes --fast --ct app /data >/dev/null 2>&1; echo $?)"
-check_eq "the existing dataset is not created again" "0" "$(grep -c 'zfs create' "$CALLS" || true)"
-check_eq "the device points at /fast" "1" "$(grep -c "source=$HS_FAST/shares/notes" "$CALLS" || true)"
+# --ct locks the instance and changes it through ict, which asks the kernel for the lock (needs the real flock and /proc/self/fdinfo)
+if real_flock; then
+  check_eq "bulk share into an instance" 0 "$($C media --ct app /data >/dev/null 2>&1; echo $?)"
+  check_eq "the device was added" "1" "$(grep -c 'device add app media disk' "$CALLS" || true)"
+  : > "$CALLS"
+  check_eq "fast share into an instance" 0 "$($C notes --fast --ct app /data >/dev/null 2>&1; echo $?)"
+  check_eq "the existing dataset is not created again" "0" "$(grep -c 'zfs create' "$CALLS" || true)"
+  check_eq "the device points at /fast" "1" "$(grep -c "source=$HS_FAST/shares/notes" "$CALLS" || true)"
+else
+  skip "no flock or no /proc/self/fdinfo (Linux only): create-share --ct not run"
+fi
 
 echo "-- a new fast share"
 : > "$CALLS"

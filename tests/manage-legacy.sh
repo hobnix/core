@@ -3,11 +3,11 @@
 # the messages for people use the styled helpers (plain text here), failures still exit 1. Fake incus, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # a change of manage-ct.sh takes the instance lock first (Git Bash has no flock); a change itself needs real_flock
 export HS_LANG=en HS_PLAIN=1 HS_USERS_BACKEND=ad   # these tests cover the domain path; tests/users-local.sh the local one
 BIN=$WORK/bin; mkdir -p "$BIN"
 LOG=$WORK/incus.log; : > "$LOG"; export LOG
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ "$2" = web ] || [ "$2" = dc1 ] || exit 1 ;;
@@ -59,8 +59,10 @@ check_eq "and exit status 1" "1" "$($CT nope --start >/dev/null 2>&1; echo $?)"
 check_out "an existing name" "✗ 'web' already exists\." $CT --create web
 check_out "a number is checked" "✗ RAM must be a number, got 'abc'" $CT web --set ram=abc
 check_out "a bad storage name" "✗ invalid storage name" $CT web --add-storage fast 'bad name' /data
-check_out "a restore says where it ends up" "✓ 'web' is back at 'snap-b'" $CT web --restore snap-b
-check_out "a typed delete asks and deletes" "✓ Deleted\." bash -c "echo web | bash $SCRIPTS/manage-ct.sh web --delete"
+if real_flock; then
+  check_out "a restore says where it ends up" "✓ 'web' is back at 'snap-b'" $CT web --restore snap-b
+  check_out "a typed delete asks and deletes" "✓ Deleted\." bash -c "echo web | bash $SCRIPTS/manage-ct.sh web --delete"
+else skip "no real flock (Linux only): a restore and a delete change an instance"; fi
 check_out "the wrong name cancels" "✗ cancelled" bash -c "echo nope | bash $SCRIPTS/manage-ct.sh web --delete"
 
 echo "-- manage-users"

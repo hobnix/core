@@ -8,6 +8,8 @@ B=$WORK/fake; mkdir -p "$B/bin" "$B/tree/scripts/dev"
 export HS_TESTLAB_DIR=$B/state HS_STATE_DB=$B/state.db HS_JOBS_DIR=$B/jobs HS_CAPABILITIES_FILE=$B/caps
 export HS_TESTLAB_GIT=$B/git HS_NESTED_INCUS=$B/incus HS_NOTIFY=$B/notify.sh HS_SETTINGS_DIR=$B/settings
 export HS_STATE_DIR=$B/hsstate
+export HS_ILOCK_DIR=$B/lock HS_LOCK=$B/bulk.lock HS_LOCK_ADMIN=$B/bulk.admin
+unset HS_ILOCK_HELD HS_BULK_HELD HS_ILOCK_VIA HS_CALLER HS_JOB_UNIT HS_JOB_ID HS_INCUS HS_TESTLAB_LOCK_WAIT
 mkdir -p "$B/jobs" "$B/settings" "$B/hsstate"
 printf 'testlab\n' > "$B/caps"
 T="bash $SCRIPTS/testlab.sh"
@@ -38,6 +40,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 b=${FAKE_DIR:?}
 [ "$1" != preflight ] || exit "${FAKE_PREFLIGHT_RC:-0}"
 echo "nested $*" >> "$b/nested.log"
+# no lock over a run (ADR 0038 JR32): while the harness runs, testlab.sh holds none
+[ ! -e "$HS_ILOCK_DIR/instance-all" ] || flock -n -x "$HS_ILOCK_DIR/instance-all" true || echo "$*" >> "$b/nested-locked.log"
+case " $* " in *" --keep "*) vmn=; prev=; for a in "$@"; do [ "$prev" != --name ] || vmn=$a; prev=$a; done; mkdir -p "$b/vms"; : > "$b/vms/$vmn" ;; esac
 d=$root/.work/nested/run1; mkdir -p "$d"; ln -sfn run1 "$root/.work/nested/latest"
 echo secret > "$d/password"; echo key > "$d/key"
 case "$3" in iso|smoke|all) ;; *)   # an extra stage (rollback, backup, restore, pool)
@@ -71,10 +76,16 @@ cat > "$B/tree/scripts/dev/build-iso.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo build >> "${FAKE_DIR:?}/build.log"; [ -z "${FAKE_BUILD_FAIL:-}" ] || exit 1; mkdir -p result-iso/iso; : > result-iso/iso/homeserver-installer.iso; exit 0
 FAKE
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 echo "$*" >> "$(dirname "$0")/incus.log"
+held=
+for f in "$HS_ILOCK_DIR"/instance/*; do
+  case $f in *.holder*|*'*') continue ;; esac
+  flock -n -x "$f" true || held+="${f##*/} "
+done
+echo "via=${HS_ILOCK_VIA:-} held=[ $held] $*" >> "$(dirname "$0")/locks.log"
 d=$(dirname "$0")/vms; mkdir -p "$d"
+[ "$*" != "list -f csv -c n" ] || ls -1 "$d"
 case "$1" in
   copy) [ -z "${FAKE_COPY_FAIL:-}" ] || exit 1; : > "$d/$3" ;;
   delete) for a in "$@"; do rm -f "$d/$a"; done ;;
@@ -204,6 +215,12 @@ check_out "a push message names stage 3" "Stage 3 of the test-lab" cat "$B/notif
 reset; export FAKE_FAIL_STAGE=restore
 $T run --yes --foreground >/dev/null 2>&1; rc=$?
 check_eq "a failed restore fails stage 4" "failed" "$(res 4)"
+
+echo "-- stage 6 starts the browser run with its options and no other word"
+reset
+$T run --stage 6 --yes --foreground >/dev/null 2>&1
+check_match "the browser run gets exactly its options" \
+  '^run --url http://[0-9.]+:8480 --nav [^ ]+/web/src/nav\.js --out [^ ]+/result-browser\.json$' "$(cat "$B/browser.log")"
 
 echo "-- the console gives no address: stage 6 is an error, the browser is not started"
 reset; export FAKE_ADDRESS=""
@@ -403,6 +420,127 @@ echo "-- the last 2 stay"
 reset; gruns $G1 5 >/dev/null; gruns $G2 5 >/dev/null; gruns $G3 5 >/dev/null
 check_eq "two golden folders" "2" "$(ls -1 "$B/state/golden" | wc -l | tr -d ' ')"
 check_eq "the oldest VM is deleted too" "no" "$([ -e "$B/vms/hs-golden-555555555555-homeserver" ] && echo yes || echo no)"
+
+echo "-- the instance lock (ADR 0038 JR32): each change under the locks of exactly its VMs, nothing locked in between"
+reset
+GL=8888888888888888888888888888888888888888; gold=hs-golden-888888888888-homeserver
+FAKE_SHA=$GL $T run --ref develop --yes --foreground >/dev/null 2>&1; rc=$?
+check_eq "a run with free locks passes" "0" "$rc"
+vm='hs-testlab-[0-9]+-[0-9]+'
+lk() { check_out "$1" "$2" nlog locks; }
+lk "the stop before the golden copy" "^via=1 held=\[ ($vm) \] stop \1 --timeout 120$"
+lk "the golden copy holds both VMs in one take" "^via=1 held=\[ $gold ($vm) \] copy \1 $gold$"
+lk "a disk is attached under the lock of its VM" "^via=1 held=\[ ($vm) \] config device add \1 f1 "
+lk "the backup disk leaves the first VM under its lock" "^via=1 held=\[ ($vm) \] config device remove \1 bk$"
+lk "and reaches the second under that one's" "^via=1 held=\[ ($vm-b) \] config device add \1 bk "
+lk "the cleanup deletes under the lock" "^via=1 held=\[ ($vm) \] delete -f \1$"
+lk "a virtual disk is no instance: checked, no lock" "^via=1 held=\[ \] storage volume create "
+check_eq "no change ran without the check or without a lock of its VM" "" \
+  "$(grep -E ' (stop|start|copy|delete|config device) ' <<<"$(nlog locks)" | grep -vE 'storage volume' | grep -E '^via= |held=\[ \]' || true)"
+check_eq "the harness never ran under a lock of testlab.sh" "" "$(nlog nested-locked)"
+rm -f "$B/locks.log"
+FAKE_SHA=$GL $T run --stage 5 --ref develop --yes --foreground >/dev/null 2>&1
+lk "the copy back from the golden VM holds both" "^via=1 held=\[ $gold ($vm) \] copy $gold \1$"
+
+# hold <call...>: another process keeps a lock until unhold (60 s at most)
+hold() {
+  : > "$B/hold.keep"; rm -f "$B/hold.ready"
+  timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="a test update"; "${@:3}" || exit 1; : > "$2/hold.ready"
+    for _ in {1..600}; do [ -e "$2/hold.keep" ] || break; sleep 0.1; done' holder.sh "$SCRIPTS" "$B" "$@" &
+  holder=$!
+  for _ in {1..100}; do [ ! -e "$B/hold.ready" ] || return 0; sleep 0.1; done
+  fail "the holder did not start"
+}
+unhold() { rm -f "$B/hold.keep"; wait "$holder" 2>/dev/null || true; }
+changes() { grep -E '^(stop|start|copy|delete|config device)' "$B/incus.log" 2>/dev/null || true; }
+
+echo "-- an update that does not end: each step waits, then fails; the cleanup says what is left"
+for caller in "" job; do
+  reset; hold ilock_all_hold
+  t0=$SECONDS; out=$(HS_CALLER=$caller HS_TESTLAB_LOCK_WAIT=2 $T run --stage 5 --yes --foreground 2>&1); rc=$?; t1=$SECONDS
+  unhold
+  who=${caller:-a person}
+  check_eq "$who: the stage that needs a change fails (exit 4)" "4" "$rc"
+  check_eq "$who: stage 5 is an error" "error" "$(res 5)"
+  check_eq "$who: it waited" "yes" "$([ $((t1 - t0)) -ge 4 ] && echo yes || echo no)"
+  check_out "$who: and names who held the lock" "all instances are being changed by a test update" echo "$out"
+  check_out "$who: the golden copy says it was not made" "golden copy was not made" echo "$out"
+  check_eq "$who: not one change ran" "" "$(changes)"
+  check_out "$who: the cleanup waits too" "Waiting up to 2 s to delete the test VM hs-testlab-" echo "$out"
+  check_out "$who: names the VM that is left and how to remove it" "test VM (hs-testlab-[0-9-]+) is left.*incus delete -f \1" echo "$out"
+  check_out "$who: the result is still written and sent" "Test-lab failed Stage 5" nlog notify
+done
+
+echo "-- a cleanup wait that is killed has already said what is left (a stopped unit: TERM to every process, tee too, later KILL)"
+reset; hold ilock_all_hold
+HS_TESTLAB_LOCK_WAIT=40 setsid bash "$SCRIPTS/testlab.sh" run --stage 5 --yes --foreground >/dev/null 2>&1 &
+run=$!
+for _ in {1..200}; do grep -q 'run --stage all' "$B/nested.log" 2>/dev/null && break; sleep 0.1; done
+sleep 2; kill -TERM -- "-$run"
+log_says() { grep -Eq "$1" "$B"/state/runs/*/run.log 2>/dev/null; }
+for _ in {1..150}; do ! log_says 'delete the test VM' || break; sleep 0.1; done
+kill -KILL -- "-$run" 2>/dev/null; wait "$run" 2>/dev/null
+unhold
+check "the log names the VM it waits for" log_says 'Waiting up to 40 s to delete the test VM hs-testlab-'
+check "and how to remove it by hand" log_says 'incus delete -f hs-testlab-[0-9]+-[0-9]+'
+
+echo "-- a timer's quiet skip stays (JR14): during a pool change a caller marked as a timer does not wait"
+reset; hold ilock_all_hold; : > "$HS_LOCK_ADMIN"
+t0=$SECONDS; out=$(HS_CALLER=timer HS_TESTLAB_LOCK_WAIT=40 $T run --stage 5 --yes --foreground 2>&1); rc=$?; t1=$SECONDS
+unhold; rm -f "$HS_LOCK_ADMIN"
+check_eq "the step fails" "4" "$rc"
+check_eq "at once" "yes" "$([ $((t1 - t0)) -lt 30 ] && echo yes || echo no)"
+
+echo "-- a VM that was never made is not waited for"
+reset; hold ilock_all_hold
+t0=$SECONDS; out=$(HS_TESTLAB_LOCK_WAIT=40 FAKE_PREFLIGHT_RC=3 $T run --yes --foreground 2>&1); rc=$?; t1=$SECONDS
+unhold
+check_eq "exit 3 as before" "3" "$rc"
+check_eq "no wait" "yes" "$([ $((t1 - t0)) -lt 30 ] && echo yes || echo no)"
+check_eq "and nothing is called left" "0" "$(grep -c ' is left' <<<"$out")"
+
+echo "-- a lock that is freed in time: the step goes on"
+reset; hold ilock_all_hold
+( for _ in {1..300}; do ls "$B"/state/runs/*/stage-2.json >/dev/null 2>&1 && break; sleep 0.1; done; sleep 3; rm -f "$B/hold.keep" ) &
+releaser=$!
+out=$(HS_TESTLAB_LOCK_WAIT=40 $T run --stage 5 --yes --foreground 2>&1); rc=$?
+wait "$releaser"; unhold
+check_eq "the run passes" "0" "$rc"
+check_out "the golden copy was made after the wait" "Golden copy of .* kept" echo "$out"
+
+echo "-- the golden VM held by someone else"
+GP1=5555555555555555555555555555555555555555; GP2=6666666666666666666666666666666666666666; GP3=7777777777777777777777777777777777777777
+reset; FAKE_SHA=$GP1 $T run --stage 5 --yes --foreground >/dev/null 2>&1
+hold ilock_hold hs-golden-555555555555-homeserver
+out=$(FAKE_SHA=$GP1 HS_TESTLAB_LOCK_WAIT=1 $T run --stage 5 --yes --foreground 2>&1); rc=$?
+unhold
+check_eq "busy copy: the run installs from the ISO and passes" "0" "$rc"
+check_out "says who" "'hs-golden-555555555555-homeserver' is being changed by a test update" echo "$out"
+check_out "and that it installs" "installing from the ISO" echo "$out"
+check_out "the busy golden VM is not replaced" "old one could not be deleted" echo "$out"
+if real_flock; then
+  reset; FAKE_SHA=$GP1 $T run --stage 5 --yes --foreground >/dev/null 2>&1
+  hold_recipe hs-golden-555555555555-homeserver
+  out=$(FAKE_SHA=$GP1 HS_TESTLAB_LOCK_WAIT=1 $T run --stage 5 --yes --foreground 2>&1); rc=$?
+  release_instance
+  check_eq "a recipe holds the golden VM: the run passes without it" "0" "$rc"
+  check_out "and names the install" "'hs-golden-555555555555-homeserver' is being changed by install of demo" echo "$out"
+else skip "no real flock (Linux only): a recipe as the holder"; fi
+reset
+FAKE_SHA=$GP1 $T run --stage 5 --yes --foreground >/dev/null 2>&1; sleep 1; FAKE_SHA=$GP2 $T run --stage 5 --yes --foreground >/dev/null 2>&1; sleep 1
+hold ilock_hold hs-golden-555555555555-homeserver
+t0=$SECONDS; out=$(FAKE_SHA=$GP3 HS_TESTLAB_LOCK_WAIT=40 $T run --stage 5 --yes --foreground 2>&1); rc=$?; t1=$SECONDS
+unhold
+check_eq "pruning a busy copy does not fail the run" "0" "$rc"
+check_eq "and does not wait" "yes" "$([ $((t1 - t0)) -lt 30 ] && echo yes || echo no)"
+check_out "says the copy stays" "old golden copy hs-golden-555555555555-homeserver stays" echo "$out"
+check_eq "its VM and folder are kept for a later run" "yes" "$([ -e "$B/vms/hs-golden-555555555555-homeserver" ] && [ -d "$B/state/golden/$GP1-homeserver" ] && echo yes || echo no)"
+
+echo "-- the lock library of testlab.sh is its own, not that of the fetched ref"
+reset; mkdir -p "$B/tree/scripts/lib"; echo 'exit 97' > "$B/tree/scripts/lib/ilock.sh"
+$T run --yes --foreground >/dev/null 2>&1; rc=$?
+check_eq "a ref with another library (and a harness that takes no lock) runs" "0" "$rc"
+rm -rf "$B/tree/scripts/lib"
 
 echo "-- the web route (testlab-change.sh)"
 reset

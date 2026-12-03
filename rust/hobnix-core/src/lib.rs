@@ -5,12 +5,15 @@ pub mod error;
 pub mod events;
 pub mod jobs;
 pub mod log;
+pub mod ops;
 pub mod pair;
-pub mod pair_host;
+mod pair_host;
+pub mod runner;
 pub mod secret;
 pub mod secrets;
+pub mod system;
 
-pub use error::{EXIT_MISSING, EXIT_OK, EXIT_REFUSED, Error, Result};
+pub use error::{Cause, EXIT_MISSING, EXIT_OK, EXIT_REFUSED, Error, Reason, Result};
 pub use secret::Secret;
 
 /// Version of this build of the Rust part.

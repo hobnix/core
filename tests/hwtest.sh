@@ -108,6 +108,51 @@ check_eq "no CR reaches the body" "0" "$(tr -cd '\r' < "$D/100.body" | wc -c | t
 check_match "the tracker goes to testing" '^board move 100 testing$' "$(calls)"
 run add 8 "again"
 check_eq "add is idempotent per issue" "1" "$(grep -c '^- \[ \] #8 ' "$D/100.body")"
+
+echo "add for a listed issue"
+reset
+odd='keeps a \n and C:\temp'   # backslashes stay as typed
+run add 5 "new one" "[metal] pull a disk" "$odd" "new one"
+check_eq "a second add works" 0 "$RC"
+last='  - [ ] [lab] no stage yet'
+want="${TRACKER%%"$last"*}$last
+  - [ ] new one
+  - [ ] $odd${TRACKER#*"$last"}"
+check_eq "new steps go after the last one, none twice" "$want" "$(body)"
+check_eq "the line says what was added" "#5 -> tracker #100 (0.15): 2 new step(s) under its line" "$OUT"
+check_match "the tracker goes back to testing" '^board move 100 testing$' "$(calls)"
+run tick 5 --box 5
+check "an added step has the next number" has_line "$(body)" "  - [x] new one"
+reset
+run add 7 "after the end"
+check_eq "the last issue of the body gets its step at the end" "$TRACKER
+  - [ ] after the end" "$(body)"
+reset '- [x] #5 Five
+  - [x] old step
+- [x] #6 Six'
+run add 5 "old step" "later step"
+check_eq "a new step opens a ticked line; ticked steps and other lines stay" '- [ ] #5 Five
+  - [x] old step
+  - [ ] later step
+- [x] #6 Six' "$(body)"
+run add 6 "first step"
+check_eq "a ticked line without steps opens too" '- [ ] #5 Five
+  - [x] old step
+  - [ ] later step
+- [ ] #6 Six
+  - [ ] first step' "$(body)"
+for args in "5" "5|unmarked step|[metal] pull a disk" "7|[lab:backup] done before" "6"; do
+  reset
+  IFS='|' read -ra a <<<"$args"
+  run add "${a[@]}"
+  check_eq "nothing new ($args): exit code" 0 "$RC"
+  check_eq "nothing new ($args): says so" "#${a[0]} is in tracker #100 (0.15) already, no new step: nothing changed" "$OUT"
+  check_eq "nothing new ($args): no changing call" "" "$(calls)"
+done
+reset '- [x] #5 Five
+  - [x] old step'
+run add 5 "old step"
+check_eq "a known step does not open a ticked line" "" "$(calls)"
 reset; : > "$D/trackers"
 run add 8 "[lab:x] y"
 check_eq "add creates the first tracker" 0 "$RC"

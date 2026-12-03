@@ -5,6 +5,7 @@
 # hardware-test, no milestone, board column Testing while a box is open). Nothing here blocks a release: a line that is not ticked
 # is postponed and moves on with the next release, listed in the release notes as not verified.
 #   hwtest.sh add <issue> [step ...]   put the closed/merged issue into its milestone's tracker (created on first use), one box per step
+#                                      for a listed issue: new steps go after its last one (its line opens again), known steps are skipped
 #   hwtest.sh tick <issue> [note]      tick the issue's line and steps; comment what was seen; the tracker closes when no box is left
 #   hwtest.sh tick <issue> --box <k> [note]
 #                                      tick only step k (1 = the first step of that issue); the issue's line is ticked with its last step
@@ -66,15 +67,30 @@ make_tracker() {
   echo "$n"
 }
 
-# Add "- [ ] #N title" with sub-boxes to a body held in $1 (a file); idempotent per issue.
+# Put "- [ ] #N title" with one sub-box per step into the body held in $1 (a file). A listed issue gets the steps it does not have yet
+# after its last one, and its line is opened again when it gets one. Sets $listed (the issue had a line before) and $added (steps written).
 add_to_body() {
-  local file="$1" n="$2" title="$3"; shift 3
-  if grep -q "^- \[[ xX]\] #$n " "$file"; then
-    echo "hwtest.sh: #$n is in the tracker already" >&2
-    return 0
+  local file="$1" n="$2" title="$3" s have new=""; shift 3
+  listed=true added=0
+  if ! grep -q "^- \[[ xX]\] #$n " "$file"; then
+    listed=false
+    printf -- '- [ ] #%s %s\n' "$n" "$title" >> "$file"
   fi
-  { printf -- '- [ ] #%s %s\n' "$n" "$title"
-    for s in "$@"; do printf -- '  - [ ] %s\n' "$s"; done; } >> "$file"
+  have=$(steps_of "$n" "$file" | cut -c9-)
+  for s in "$@"; do
+    ! grep -Fxq -- "$s" <<<"$have" || continue
+    have+=$'\n'$s
+    new+="  - [ ] $s"$'\n'
+    added=$((added + 1))
+  done
+  [ "$added" != 0 ] || return 0
+  # the steps go through the environment: awk -v would eat their backslashes
+  NEW="$new" awk -v n="$n" '
+    !put && !on && $0 ~ "^- \\[[ xX]\\] #" n " " { sub(/\[[xX]\]/, "[ ]"); on = 1; print; next }
+    on && /^  - \[[ xX]\]/ { print; next }
+    on { printf "%s", ENVIRON["NEW"]; on = 0; put = 1 }
+    { print }
+    END { if (on) printf "%s", ENVIRON["NEW"] }' "$file" > "$file.new" && mv "$file.new" "$file"
 }
 
 # mark of a step text: "metal", "lab" or "lab:<stage>" (empty when it has none)
@@ -103,11 +119,20 @@ cmd_add() {
   ms=$(milestone_of "$n"); [ -n "$ms" ] || die "issue #$n has no milestone: set one first"
   t=$(tracker_of "$ms"); [ -n "$t" ] || t=$(make_tracker "$ms")
   tmp=$(mktemp); issue_field "$t" .body > "$tmp" || die "cannot read tracker #$t"
-  add_to_body "$tmp" "$n" "$title" "$@"
+  add_to_body "$tmp" "$n" "$title" "$@" || die "cannot edit the body of tracker #$t"
+  if $listed && [ "$added" = 0 ]; then
+    rm -f "$tmp"
+    echo "#$n is in tracker #$t ($ms) already, no new step: nothing changed"
+    return 0
+  fi
   issue_set_body "$t" "$tmp" || die "cannot update tracker #$t"
   rm -f "$tmp"
   bash "$here/board.sh" move "$t" testing >/dev/null 2>&1 || true
-  echo "#$n -> tracker #$t ($ms)"
+  if $listed; then
+    echo "#$n -> tracker #$t ($ms): $added new step(s) under its line"
+  else
+    echo "#$n -> tracker #$t ($ms)"
+  fi
 }
 
 # the step lines of issue $1 in the body file $2

@@ -50,9 +50,12 @@ ran() { [ -e "$FAKE_RAN" ]; }
 
 echo "-- under the limit: syncs"
 mkdiff shares/media/series 40 shares/docs 3
+export HS_SYNC_DONE=$WORK/done
 sync_
 check_eq "exit 0" 0 "$rc"
 ran && pass "the sync ran" || fail "no sync: $out"
+check_eq "HS_SYNC_DONE: a sync that ran and finished leaves its stamp" synced "$(cat "$WORK/done" 2>/dev/null)"
+unset HS_SYNC_DONE
 [ ! -s "$HS_SYNC_REFUSED" ] && pass "nothing refused" || fail "refused file written"
 
 echo "-- one share over its limit: stops, prints the table, writes the file"

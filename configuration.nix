@@ -292,6 +292,7 @@ in
   # and Tailscale only. Format: scripts/deck-status.sh, test: tests/deck-status.sh
   systemd.services.hs-deck-status = lib.mkIf deckApi {
     description = "Write the status document for displays (hs sys deck)";
+    environment.HS_CALLER = "timer";
     after = lib.optional hasStorage bulkReady;
     path = [ "/run/current-system/sw" ];
     environment.HS_DECK_RECORD = "1";    # this reading goes into the last 24 hours of the document (/var/lib/hs/deck-history)
@@ -599,8 +600,12 @@ in
   # "all clear" when it is empty again. By hand: hs health
   systemd.services.hs-health-check = {
     description = "Check storage and scheduled jobs, push a message on problems (hs health)";
+    environment.HS_CALLER = "timer";
     after = lib.optional hasStorage bulkReady ++ lib.optional hasIncus "incus.service";
     path = [ "/run/current-system/sw" ];
+    # NEVER stop or restart it during a switch: the switch waits for the new run of a oneshot, which would wait 10 s for each busy instance
+    # when it pauses apps, and `hs update` holds the lock over all of them. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     # an edge node has no pools or containers: its own checks (scripts/edge-health.sh)
     script = "bash ${./scripts}/${if isEdge then "edge-health.sh" else "health-check.sh"}";
@@ -624,6 +629,7 @@ in
   # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there).
   systemd.services.hs-event-notify = lib.mkIf (!isEdge) {
     description = "Send the push messages that the event log asks for (scripts/event-notify.sh)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/event-notify.sh";
@@ -644,7 +650,11 @@ in
   # so the timer ticking every half hour is harmless. A failed app never fails the unit: the push message says so.
   systemd.services.hs-apps-autoupdate = lib.mkIf (!isEdge) {
     description = "Automatic app updates (experimental, off unless appsAutoupdateEnabled is true)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
+    # NEVER stop or restart it during a switch: a stop cuts an update off halfway, and the switch waits for the start of a oneshot, whose
+    # new run would wait up to 30 minutes per app for the lock that `hs update` holds. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/apps-autoupdate.sh";
   };
@@ -658,6 +668,7 @@ in
   # fetched is an event (index.changed, index.failed), so the web interface reads the package lists again. Every server has the official repository: no option.
   systemd.services.hs-pkg-refresh = lib.mkIf (!isEdge) {
     description = "Fetch the package index, say when it changed or could not be fetched (hs pkg refresh)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 pkgs.git pkgs.openssh ];
     serviceConfig = { Type = "oneshot"; Nice = 10; };
     environment.HS_PKG_LOCK_WAIT = "0";   # a running hs update or install holds the lock: this run is skipped quietly
@@ -673,6 +684,7 @@ in
   # 30 days (the newer ones stay for `hs system rollback`).
   systemd.services.hs-system-gc = {
     description = "Delete system generations older than 30 days (hs system gc), then one push message for apps with an update offered";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     # the leading "-": a failing summary never marks the unit failed (scripts/apps-version.sh --summary, #470)

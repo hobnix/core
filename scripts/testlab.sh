@@ -17,21 +17,29 @@
 #
 # The ref is fetched by this script and only from the Hobnix repositories (testlab_url_ok): a branch, a tag or a commit. A pull request ref, a
 # fork or any other address is refused, so code of a stranger never runs here. It is not a GitHub runner: nothing starts from outside.
+# Instance lock (ADR 0038 JR32): each change of a test VM locks it only while that change runs; nothing is locked over a run. A busy lock (an update)
+# is waited for, then the step fails, for a person and a job alike. Not waited for: the deletion of an old golden copy (it stays for a later run).
+# The cleanup waits too, also past the `timeout` around a harness run; before it waits it says which VM it is and how to remove it.
+# The harness of the fetched ref takes its locks with the library of its own checkout; the harness of a ref from before JR32 takes none.
 # Every run: /var/lib/hs/testlab/runs/<run-id>/ with stage-<n>.json per stage (result ok|failed|skipped|error) and run.log; the last HS_TESTLAB_KEEP
 # (14) are kept. The VM is deleted at the end (also after a failure or a cancel). A failure or error sends a push message and the event testlab.failed.
 # Exit codes: 0 passed, 1 a stage failed, 2 usage or refused, 3 cannot run here (skipped, no push message), 4 infrastructure error (fetch, build, Incus).
 # Test knobs: HS_TESTLAB_DIR, HS_TESTLAB_REPO (still checked against the allowlist), HS_TESTLAB_GIT, HS_TESTLAB_BUILD_TIMEOUT, HS_TESTLAB_RUN_TIMEOUT,
-# HS_TESTLAB_KEEP, HS_TESTLAB_ISO_KEEP (ISOs kept in $state/iso-cache, default 3), HS_TESTLAB_STORAGE (Incus storage pool for the virtual disks, default "default"), HS_NESTED_INCUS, HS_NOTIFY (stand-in for notify.sh), HS_GUIDED_TTY=1 (there is a terminal; answers on stdin).
+# HS_TESTLAB_KEEP, HS_TESTLAB_LOCK_WAIT (seconds a change of a VM waits for its lock, default 1800; nested.sh reads it too), HS_TESTLAB_ISO_KEEP (ISOs kept in $state/iso-cache, default 3), HS_TESTLAB_STORAGE (Incus storage pool for the virtual disks, default "default"), HS_NESTED_INCUS, HS_NOTIFY (stand-in for notify.sh), HS_GUIDED_TTY=1 (there is a terminal; answers on stdin).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/ui.sh"
 . "$here/lib/capability.sh"
 . "$here/lib/event.sh"
 . "$here/lib/job.sh"
+# shellcheck source=scripts/lib/ilock.sh
+. "$here/lib/ilock.sh"
 
 state=${HS_TESTLAB_DIR:-${HS_STATE_DIR:-/var/lib/hs}/testlab}
 git=${HS_TESTLAB_GIT:-git}
 incus=${HS_NESTED_INCUS:-incus}
+HS_INCUS=$incus   # `ict` runs the same program
+lock_wait=${HS_TESTLAB_LOCK_WAIT:-1800}; [[ "$lock_wait" =~ ^[0-9]{1,5}$ ]] || lock_wait=1800
 repo_url=${HS_TESTLAB_REPO:-https://github.com/hobnix/core.git}
 
 # The stages. Adding one (#435 does the upgrade test): a case line in stage_name, its number in STAGES_ALL, a function stage_<name> in the run part.
@@ -180,17 +188,47 @@ flock -n 9 || fail "Another test-lab run is going on (the lock $state/lock is he
 runid=$(date +%Y%m%d-%H%M%S)
 rundir=$state/runs/$runid
 mkdir -p "$rundir"
-exec > >(tee -a "$rundir/run.log") 2>&1
+# tee ignores TERM: a stopped unit sends it to every process, and what the cleanup says then must still reach the log
+exec > >(trap '' TERM; exec tee -a "$rundir/run.log") 2>&1
+exec {logfd}>&1
 vm=hs-testlab-$runid
 src=$state/src
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 commit=-
 nrc=0
 payload() { printf '{"ref":"%s","stage":"%s"}' "$ref" "$1"; }
+was_busy() {   # was_busy <status>: whether `ilock --try` gave up on a busy lock; then says who held it
+  [ "$1" = "$ilock_busy_status" ] || return 1
+  warn "$ilock_why"
+}
+vm_absent() {   # vm_absent <vm>: Incus answers and does not list it
+  local names
+  names=$("$incus" list -f csv -c n 2>/dev/null) && ! grep -qxF -- "$1" <<<"$names"
+}
+drop_vm() {   # drop_vm <vm>: delete a VM of this run; 1, and said so, when its lock stayed busy and the VM is left
+  local rc=0
+  ilock --try --wait 0 "$1" -- ict delete -f "$1" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = "$ilock_busy_status" ] || return 0
+  ! vm_absent "$1" || return 0   # never made, or gone already: nothing to wait for
+  # said before the wait: a stop time limit may end the wait, and then nothing more is said
+  note "$(t 'Waiting up to %s s to delete the test VM %s: %s' "$lock_wait" "$1" "$ilock_why")"
+  note "$(t 'If this wait is cut off, the VM is left. Remove it then with: incus delete -f %s' "$1")"
+  rc=0
+  ilock --try --wait "$lock_wait" "$1" -- ict delete -f "$1" >/dev/null 2>&1 || rc=$?
+  was_busy "$rc" || return 0
+  warn "$(t 'The test VM %s is left. When that change is done, remove it with: incus delete -f %s' "$1" "$1")"
+  return 1
+}
 cleanup() {
-  "$incus" delete -f "$vm" >/dev/null 2>&1 || true   # nested.sh deletes it too; this is for an interrupted run
-  [ -z "${vm2:-}" ] || "$incus" delete -f "$vm2" >/dev/null 2>&1 || true
-  local v; for v in ${vols[@]+"${vols[@]}"}; do "$incus" storage volume delete "${spool:-default}" "$v" >/dev/null 2>&1 || true; done
+  # a signal that arrives during a step with its output thrown away runs this trap with that redirection still on: back to the log
+  exec >&"$logfd" 2>&1
+  local left=false
+  drop_vm "$vm" || left=true   # nested.sh deletes it too; this is for an interrupted run
+  [ -z "${vm2:-}" ] || drop_vm "$vm2" || left=true
+  local v; for v in ${vols[@]+"${vols[@]}"}; do   # a custom volume is no instance: no lock
+    ict storage volume delete "${spool:-default}" "$v" >/dev/null 2>&1 ||
+      { ! $left || warn "$(t 'A virtual disk may be left too. After the VM, remove it with: incus storage volume delete %s %s' "${spool:-default}" "$v")"; }
+  done
   rm -f "$rundir/.backup-pass" 2>/dev/null || true
   rm -f "$src/result-iso" 2>/dev/null || true       # the ISO is a store path: let the next garbage collection free it
   # keep the last runs only
@@ -360,31 +398,45 @@ gold_key=$commit-${HS_NESTED_ROLE:-default}
 gold_vm=hs-golden-${commit:0:12}-${HS_NESTED_ROLE:-default}
 gold_keep=${HS_TESTLAB_GOLDEN_KEEP:-2}; [[ "$gold_keep" =~ ^[0-9]{1,2}$ ]] && [ "$gold_keep" -ge 1 ] || gold_keep=2
 golden_prune() {   # the newest $gold_keep stay (by the time of last use); the others lose their VM and folder
-  local d n=0 name
+  local d n=0 name old rc
   [ -d "$golden_dir" ] || return 0
   while IFS= read -r name; do
     [ -d "$golden_dir/$name" ] || continue
     n=$((n + 1))
     [ "$n" -le "$gold_keep" ] && continue
-    "$incus" delete -f "$(cat "$golden_dir/$name/vm" 2>/dev/null || echo hs-golden-none)" >/dev/null 2>&1 || true
+    old=$(cat "$golden_dir/$name/vm" 2>/dev/null || true)
+    ilock_valid_name "$old" || old=hs-golden-none
+    rc=0
+    ilock --try --wait 0 "$old" -- ict delete -f "$old" >/dev/null 2>&1 || rc=$?
+    # pruning waits for nothing: a busy copy keeps its VM and folder, and a later run deletes it
+    ! was_busy "$rc" || { note "$(t 'The old golden copy %s stays; a later run deletes it.' "$old")"; continue; }
     rm -rf "${golden_dir:?}/${name:?}"
   done < <(ls -1t "$golden_dir" 2>/dev/null || true)
 }
 golden_make() {   # the VM is stopped (the console log then starts at the login, as after any boot) and copied; nested.sh starts it again
-  "$incus" stop "$vm" --timeout 120 >/dev/null 2>&1 || "$incus" stop "$vm" --force >/dev/null 2>&1 || { warn "$(t 'The golden copy was not made (the VM did not stop).')"; return 0; }
-  "$incus" delete -f "$gold_vm" >/dev/null 2>&1 || true
-  if "$incus" copy "$vm" "$gold_vm" >/dev/null 2>&1; then
+  local rc=0
+  ilock --try --wait "$lock_wait" "$vm" -- ict stop "$vm" --timeout 120 >/dev/null 2>&1 || rc=$?
+  if [ "$rc" != 0 ] && [ "$rc" != "$ilock_busy_status" ]; then
+    rc=0
+    ilock --try --wait "$lock_wait" "$vm" -- ict stop "$vm" --force >/dev/null 2>&1 || rc=$?
+  fi
+  if [ "$rc" != 0 ]; then was_busy "$rc" || true; warn "$(t 'The golden copy was not made (the VM did not stop).')"; return 0; fi
+  ilock --try --wait "$lock_wait" "$gold_vm" -- ict delete -f "$gold_vm" >/dev/null 2>&1 || rc=$?
+  ! was_busy "$rc" || { warn "$(t 'The golden copy was not made (the old one could not be deleted).')"; return 0; }
+  rc=0
+  ilock --try --wait "$lock_wait" "$vm" "$gold_vm" -- ict copy "$vm" "$gold_vm" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then
     mkdir -p "$golden_dir/$gold_key"; chmod 700 "$golden_dir" "$golden_dir/$gold_key"
-    ( umask 077; cp "$ndir/password" "$golden_dir/$gold_key/password" && printf '%s' "$gold_vm" > "$golden_dir/$gold_key/vm" )       && { ok "$(t 'Golden copy of %s kept (a later run of a stage from 3 on starts from it)' "$commit")"; golden_prune; }       || { warn "$(t 'The golden copy was not made (the password could not be kept).')"; "$incus" delete -f "$gold_vm" >/dev/null 2>&1 || true; rm -rf "${golden_dir:?}/${gold_key:?}"; }
-  else warn "$(t 'The golden copy was not made (incus copy failed).')"; fi
+    ( umask 077; cp "$ndir/password" "$golden_dir/$gold_key/password" && printf '%s' "$gold_vm" > "$golden_dir/$gold_key/vm" )       && { ok "$(t 'Golden copy of %s kept (a later run of a stage from 3 on starts from it)' "$commit")"; golden_prune; }       || { warn "$(t 'The golden copy was not made (the password could not be kept).')"; drop_vm "$gold_vm" || true; rm -rf "${golden_dir:?}/${gold_key:?}"; }
+  else was_busy "$rc" || true; warn "$(t 'The golden copy was not made (incus copy failed).')"; fi
 }
 golden_used=false
 if $gold_on && [ -n "$extras" ] && [ -f "$golden_dir/$gold_key/password" ] && "$incus" info "$gold_vm" >/dev/null 2>&1; then
   step "$(t 'The installed system of %s comes from the golden copy' "$commit")"
-  if "$incus" copy "$gold_vm" "$vm" >/dev/null 2>&1; then
+  if ilock --try --wait "$lock_wait" "$gold_vm" "$vm" -- ict copy "$gold_vm" "$vm" >/dev/null 2>&1; then
     golden_used=true; touch "$golden_dir/$gold_key"
     ok "$(t 'No ISO build and no install: stages 1 and 2 passed on this commit before')"
-  else warn "$(t 'The golden copy could not be copied; installing from the ISO.')"; fi
+  else was_busy $? || true; warn "$(t 'The golden copy could not be copied; installing from the ISO.')"; fi
 fi
 
 if $golden_used; then
@@ -427,9 +479,10 @@ spool=${HS_TESTLAB_STORAGE:-default}
 vols=()
 vm2=
 vdisk_add() {   # vdisk_add <vm> <device> <size>: a virtual disk (an Incus block volume) as a disk device of the VM
-  "$incus" storage volume create "$spool" "$1-$2" --type=block "size=$3" >/dev/null || return 1
+  ict storage volume create "$spool" "$1-$2" --type=block "size=$3" >/dev/null || return 1
   vols+=("$1-$2")
-  "$incus" config device add "$1" "$2" disk "pool=$spool" "source=$1-$2" >/dev/null
+  ilock --try --wait "$lock_wait" "$1" -- ict config device add "$1" "$2" disk "pool=$spool" "source=$1-$2" >/dev/null ||
+    { was_busy $? || true; return 1; }
 }
 worst() {   # worst <result>...: the first that is not ok
   local r; for r in "$@"; do [ "$r" = ok ] || { echo "$r"; return; }; done; echo ok
@@ -458,8 +511,9 @@ stage_backup() {
   step "$(t 'Stage 4: a second, clean VM %s' "$vm2")"
   (cd "$src" && timeout "${HS_TESTLAB_RUN_TIMEOUT:-2700}" bash scripts/dev/nested.sh run --stage all --name "$vm2" --keep) || { res[4]=error; return; }
   local d2; d2=$(cd "$src/.work/nested/latest" 2>/dev/null && pwd -P)
-  "$incus" config device remove "$vm" bk >/dev/null || { res[4]=error; return; }
-  "$incus" config device add "$vm2" bk disk "pool=$spool" "source=$vm-bk" >/dev/null || { res[4]=error; return; }
+  ilock --try --wait "$lock_wait" "$vm" -- ict config device remove "$vm" bk >/dev/null || { was_busy $? || true; res[4]=error; return; }
+  ilock --try --wait "$lock_wait" "$vm2" -- ict config device add "$vm2" bk disk "pool=$spool" "source=$vm-bk" >/dev/null ||
+    { was_busy $? || true; res[4]=error; return; }
   fast_disks "$vm2" || { res[4]=error; return; }
   b=$(xrun restore "$vm2" "backup=bk fast1=f1 fast2=f2" "$d2/password" "$rundir/.backup-pass")
   rm -f "$rundir/.backup-pass"
@@ -482,7 +536,8 @@ for s in json.load(open(sys.argv[1])).get("steps", []):
   [ -f "$src/scripts/dev/testlab-browser.py" ] || { warn "this ref has no scripts/dev/testlab-browser.py"; res[6]=error; return; }
   mkdir -p "$rundir/harness-browser"
   HS_NESTED_PASSWORD=$(cat "$pwfile") python3 -I "$src/scripts/dev/testlab-browser.py" run --url "http://$ip:${HS_TESTLAB_WEB_PORT:-8480}" \
-    --nav "$src/web/src/nav.js" --out "$rundir/harness-browser/result-browser.json" \n    ${HS_TESTLAB_AXE_JS:+--axe-js "$HS_TESTLAB_AXE_JS" --axe-baseline "$src/scripts/dev/axe-baseline.tsv"} || rc=$?
+    --nav "$src/web/src/nav.js" --out "$rundir/harness-browser/result-browser.json" \
+    ${HS_TESTLAB_AXE_JS:+--axe-js "$HS_TESTLAB_AXE_JS" --axe-baseline "$src/scripts/dev/axe-baseline.tsv"} || rc=$?
   # #485: the live scenarios (an open page follows a change made over ssh); only with HS_TESTLAB_LIVE_SSH=<user@host> (a key the VM accepts), limit 0 must fail
   if [ "$rc" = 0 ] && [ -n "${HS_TESTLAB_LIVE_SSH:-}" ]; then
     HS_NESTED_PASSWORD=$(cat "$pwfile") python3 -I "$src/scripts/dev/testlab-browser.py" live --url "http://$ip:${HS_TESTLAB_WEB_PORT:-8480}"       --scenarios "$src/scripts/dev/testlab-live.tsv" --limits "$src/scripts/lib/live-limits.tsv" --ssh "$HS_TESTLAB_LIVE_SSH"       ${HS_TESTLAB_LIVE_LIMIT:+--limit "$HS_TESTLAB_LIVE_LIMIT"} --out "$rundir/harness-browser/result-live.json" || rc=$?

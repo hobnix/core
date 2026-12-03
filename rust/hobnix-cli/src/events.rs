@@ -6,6 +6,7 @@
 use crate::output;
 use hobnix_core::db::StateDb;
 use hobnix_core::events::{self, EmitRequest, EventName, KindFiles, Level, Retention};
+use hobnix_core::system::socket;
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -100,7 +101,7 @@ impl<F: Fn(&str) -> Option<OsString>> Environment<F> {
         value
             .to_str()
             .and_then(|text| text.trim().parse().ok())
-            .ok_or_else(|| Error::Failed(format!("{name} is not a whole number")))
+            .ok_or_else(|| Error::failed(format!("{name} is not a whole number")))
     }
 
     fn retention(&self) -> Result<Retention> {
@@ -122,7 +123,7 @@ impl<F: Fn(&str) -> Option<OsString>> Environment<F> {
             .duration_since(UNIX_EPOCH)
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
-            .ok_or_else(|| Error::Failed("the clock is before 1970".into()))
+            .ok_or_else(|| Error::failed("the clock is before 1970"))
     }
 }
 
@@ -134,7 +135,7 @@ fn write(request: &EmitRequest) -> Result<()> {
     events::emit(&mut db, now, request, retention, &environment.kind_files())?;
     drop(db);
     // best effort: whether anybody listens does not change the result
-    events::poke(&environment.socket());
+    socket::poke(&environment.socket());
     Ok(())
 }
 
@@ -216,7 +217,7 @@ mod tests {
             unset.kind_files().installed,
             PathBuf::from("/var/lib/hs/pkg-events")
         );
-        assert_eq!(unset.retention(), Ok(Retention::default()));
+        assert!(matches!(unset.retention(), Ok(r) if r == Retention::default()));
     }
 
     #[test]
@@ -227,6 +228,6 @@ mod tests {
                 .retention()
                 .is_err()
         );
-        assert_eq!(environment(&[("HS_NOW", " 5 ")]).now(), Ok(5));
+        assert!(matches!(environment(&[("HS_NOW", " 5 ")]).now(), Ok(5)));
     }
 }

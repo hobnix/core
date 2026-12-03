@@ -1,10 +1,9 @@
 //! `hobnix secrets plan|start ...`: reads the words, calls hobnix-core and writes the lines vault-change.sh wrote.
 
 use crate::output;
-use hobnix_core::secrets::{self, Action, Paths, Plan, SecretName, SystemHost};
+use hobnix_core::secrets::{self, Action, Paths, Plan, SecretName};
+use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
-use std::fmt::Write as _;
-use std::io::Write;
 
 const USAGE: &str =
     "usage: vault-change.sh plan|start header-backup|move [<name>...]|close|secrets-fix";
@@ -42,30 +41,14 @@ fn refused(reason: &str) -> String {
 }
 
 fn plan_lines(p: &Plan) -> String {
-    // writing to a String cannot fail: the results of writeln! are dropped
-    let mut o = format!("status\tok\nheading\t{}\n", p.heading);
-    for s in &p.steps {
-        let _ = writeln!(o, "step\t{s}");
-    }
-    for d in &p.dangers {
-        let _ = writeln!(o, "danger\t{d}");
-    }
-    if let Some(n) = p.note {
-        let _ = writeln!(o, "note\t{n}");
-    }
-    let _ = writeln!(o, "command\t{}", p.command);
-    if let Some(c) = p.confirm_name {
-        let _ = writeln!(o, "confirm_name\t{c}");
-    }
-    let _ = writeln!(o, "long\t{}", if p.long { "yes" } else { "no" });
-    o
-}
-
-fn write_out(text: &str) -> Result<()> {
-    let mut out = std::io::stdout().lock();
-    out.write_all(text.as_bytes())
-        .and_then(|()| out.flush())
-        .map_err(|_| Error::Failed("cannot write the answer".into()))
+    let mut lines = vec!["status\tok".to_string(), format!("heading\t{}", p.heading)];
+    lines.extend(p.steps.iter().map(|step| format!("step\t{step}")));
+    lines.extend(p.dangers.iter().map(|danger| format!("danger\t{danger}")));
+    lines.extend(p.note.map(|note| format!("note\t{note}")));
+    lines.push(format!("command\t{}", p.command));
+    lines.extend(p.confirm_name.map(|name| format!("confirm_name\t{name}")));
+    lines.push(format!("long\t{}", if p.long { "yes" } else { "no" }));
+    lines.into_iter().map(|line| line + "\n").collect()
 }
 
 /// The action (with its names) and the typed word, or the reason to refuse.
@@ -101,7 +84,7 @@ fn parse(args: &[String]) -> std::result::Result<(Action, Option<String>), Strin
 }
 
 /// `args` = everything after `secrets`. Returns the exit code.
-pub(crate) fn run(args: &[String]) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let verb = args.first().map_or("", String::as_str);
     if verb != "plan" && verb != "start" {
         return Ok(output::exit_with(output::error_line(USAGE), EXIT_REFUSED));
@@ -109,12 +92,12 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     let (action, confirm) = match parse(args) {
         Ok(v) => v,
         Err(reason) => {
-            write_out(&refused(&reason))?;
+            output::answer(&refused(&reason))?;
             return Ok(EXIT_REFUSED);
         }
     };
-    let paths = Paths::from_env()?;
-    let host = SystemHost::from_env();
+    let paths = Paths::from_config(config)?;
+    let host = Host::from_config(config);
     let answer = if verb == "plan" {
         secrets::plan(&action, &paths, &host).map(|p| plan_lines(&p))
     } else {
@@ -123,13 +106,41 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     };
     match answer {
         Ok(text) => {
-            write_out(&text)?;
+            output::answer(&text)?;
             Ok(EXIT_OK)
         }
         Err(Error::Refused(m) | Error::Failed(m)) => {
-            write_out(&refused(&m))?;
+            output::answer(&refused(m.message()))?;
             Ok(EXIT_REFUSED)
         }
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hobnix_core::secrets::JobSpec;
+
+    #[test]
+    fn a_plan_with_every_field_is_written_in_a_fixed_order() {
+        let plan = Plan {
+            heading: "h",
+            steps: vec!["one".into(), "two".into()],
+            dangers: vec!["d1", "d2"],
+            note: Some("n"),
+            command: "c".into(),
+            confirm_name: Some("w"),
+            long: true,
+            job: JobSpec {
+                slug: String::new(),
+                description: String::new(),
+                argv: Vec::new(),
+            },
+        };
+        assert_eq!(
+            plan_lines(&plan),
+            "status\tok\nheading\th\nstep\tone\nstep\ttwo\ndanger\td1\ndanger\td2\nnote\tn\ncommand\tc\nconfirm_name\tw\nlong\tyes\n"
+        );
     }
 }

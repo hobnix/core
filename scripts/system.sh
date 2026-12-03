@@ -7,6 +7,8 @@ here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/setting.sh"
 . "$here/lib/version.sh"
+. "$here/lib/ilock.sh"
+. "$here/lib/locked.sh"
 
 usage() {
   say "usage: hs system info"
@@ -42,12 +44,20 @@ case "$cmd" in
     kv "Repo" "$(git -C /etc/nixos log -1 --format='%h %s' 2>/dev/null || echo '-')"
     ;;
   rollback)
+    ilock_hold_for_switch   # before the question: a refusal comes first, and nothing changes while it is open
     step "Rolling back"
     line "Generations:"
     ls -1t /nix/var/nix/profiles/ 2>/dev/null | grep -E '^system-[0-9]+-link$' | head -n 5 | while IFS= read -r g; do note "$g"; done || true
     warn "This switches the running system back to the previous generation (services restart)."
-    confirm "Go back to the previous generation?" || fail "cancelled"
-    SPIN_TAIL=60 spin "Switching to the previous generation" nixos-rebuild switch --rollback || exit 1
+    if [ "${1:-}" = --yes ]; then
+      # the web interface's job (system-change.sh): nothing is asked, and its log keeps everything nixos-rebuild prints
+      incus_unblock_for_switch
+      nixos-rebuild switch --rollback || exit 1
+    else
+      confirm "Go back to the previous generation?" || fail "cancelled"
+      incus_unblock_for_switch
+      SPIN_TAIL=60 spin "Switching to the previous generation" nixos-rebuild switch --rollback || exit 1
+    fi
     ok "Rolled back. The newer generation is still there."
     next_step "hs rebuild"
     elapsed_line ;;

@@ -1,0 +1,8 @@
+date  = "2026-11-28"
+type  = "change"
+title = "Time limits for pairing, vault questions and job starts"
+body  = """Some steps of the hobnix program waited for a script without end. Now: pairing of remote shares 10 minutes, asking the state of the vault 30 seconds, starting such a job 60 seconds, writing a pairing event 60 seconds. At the limit the script and what it started are stopped. Not reached: parts that run on their own, such as a command with its own time limit. A job that systemd already took over runs on.
+
+Ctrl-C in a terminal no longer reaches these scripts under hs sys secrets plan or start and hs sys remote claim or accept: they run on, then without this limit.
+
+Pairing through the web interface: the web server still stops waiting after 40 seconds. It stops only the hobnix program, so the pairing script runs on and the 10 minutes do not apply."""

@@ -1,0 +1,4 @@
+date  = "2026-11-30"
+type  = "fix"
+title = "An automatic app update that hangs or is cut off is handled safely"
+body  = """After a step of an automatic update ends, also when it takes too long or you stop the run, every process it left is ended before anything is restored. If one cannot be ended, nothing is restored over it and the message says so. If an update is cut off after a snapshot, it is not restored by itself: one message names the app and the snapshots, so you can check or restore, and automatic updates are turned off for it. Each run names its snapshots with date and time. After a power cut there is no such message. Automatic updates are experimental and off by default. Not tested on hardware yet."""

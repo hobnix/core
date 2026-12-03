@@ -21,25 +21,40 @@ pub trait Ctx: Send + Sync {
     /// The integration rows the host handed this process: `init.integrations` in a service, empty in a command (the core sends none).
     fn integrations(&self) -> &[Integration];
 
-    /// Ask the host to write an event. Fails with `InvalidInput` for a kind that is not `pkg.<package>.<kind>` and for a line longer
-    /// than [`crate::MAX_LINE`]; with the write error when the host is gone.
+    /// Ask the host to write an event.
+    ///
+    /// # Errors
+    /// In both runners: `InvalidInput` for a kind that is not `pkg.<package>.<kind>` and for a line longer than [`crate::MAX_LINE`];
+    /// the write error when the host is gone. In a service also `NotConnected` after `start` has failed.
     fn emit(&self, ev: &Event) -> io::Result<()>;
 
-    /// Send a log line; `text` is cut to 1000 characters. Not for secrets. Fails when the line cannot be written.
+    /// Send a log line; `text` is cut to 1000 characters. Not for secrets.
+    ///
+    /// # Errors
+    /// The write error when the line cannot be written (the host is gone). In a service also `NotConnected` after `start` has failed.
     fn log(&self, level: LogLevel, text: &str) -> io::Result<()>;
 
     /// Report progress of a command: `fraction` is clamped to 0..=1, `text` is cut to 200 characters. A service has no progress message
-    /// and the call does nothing. Fails when the line cannot be written.
+    /// and the call does nothing.
+    ///
+    /// # Errors
+    /// The write error when a command cannot write the line (the host is gone); never in a service.
     fn progress(&self, fraction: Option<f64>, text: &str) -> io::Result<()>;
 
-    /// Add to the monthly rollup of (month, `user`, `kind`); a service only (ADR 0011). A command gets `Unsupported`; a `user` outside
-    /// the schema gets `InvalidInput`.
+    /// Add to the monthly rollup of (month, `user`, `kind`); a service only (ADR 0011).
+    ///
+    /// # Errors
+    /// `Unsupported` in a command (this default body). In a service: `InvalidInput` for a `user` outside the schema and for a line
+    /// longer than [`crate::MAX_LINE`], the write error when the host is gone, `NotConnected` after `start` has failed.
     fn rollup(&self, _kind: &str, _user: &str, _n: f64, _sum: f64) -> io::Result<()> {
         Err(unsupported("rollup"))
     }
 
-    /// Publish the newest state of `topic`; a service only (ADR 0011). A command gets `Unsupported`; a bad topic or more than 256 KiB
-    /// gets `InvalidInput`.
+    /// Publish the newest state of `topic`; a service only (ADR 0011).
+    ///
+    /// # Errors
+    /// `Unsupported` in a command (this default body). In a service: `InvalidInput` for a bad topic and for data over 256 KiB of JSON,
+    /// the write error when the host is gone, `NotConnected` after `start` has failed.
     fn snapshot(&self, _topic: &str, _data: Value) -> io::Result<()> {
         Err(unsupported("snapshot"))
     }

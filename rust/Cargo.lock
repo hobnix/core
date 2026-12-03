@@ -183,16 +183,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hobnix-ext-sdk"
-version = "0.1.0"
-dependencies = [
- "hobnix-pkg",
- "hobnix-pkg-command",
- "hobnix-pkg-service",
- "serde_json",
-]
-
-[[package]]
 name = "hobnix-pkg"
 version = "0.1.0"
 dependencies = [

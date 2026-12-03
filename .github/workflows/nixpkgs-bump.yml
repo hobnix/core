@@ -1,9 +1,14 @@
 # Proposes a nixpkgs pin bump as a pull request (issue #436): every Monday it moves `rev` in config/nixpkgs-pin.toml to the head of the
 # pinned channel. The pull request runs the normal CI (the `nixos` job evaluates and builds with the new revision); a human merges it.
-# Needs (owner, repository settings): Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests", and for CI
-# to start on the pull request a token that is not GITHUB_TOKEN (GitHub does not run workflows for pull requests made with it): the secret
-# BUMP_TOKEN (a fine-grained token with contents and pull requests write). Without the secret the pull request is made but CI must be started
-# by closing and reopening it. UNVERIFIED: this workflow has never run.
+# Needs one thing from the owner: the repository secret BUMP_TOKEN, a fine-grained personal access token with resource owner hobnix, only
+# the repository hobnix/core, only the repository permission "Pull requests: Read and write" (GitHub adds "Metadata: Read-only" itself) and
+# an expiry date. The steps: docs/dev-environment.md, "The token of the pin bump (BUMP_TOKEN)". The run fails at its first step when the
+# secret is missing or a request with it fails.
+# The setting "Allow GitHub Actions to create and approve pull requests" stays off: GitHub's docs say it configures what GITHUB_TOKEN may do,
+# and BUMP_TOKEN makes the pull request. For the same reason CI starts on it without an approval. GITHUB_TOKEN (contents write, gone when
+# the job ends) pushes the bump branch and deletes an old one, so the stored token needs no right to push or merge.
+# A bump branch with a commit of a person (author or committer is not the job) is never closed, deleted or pushed over: the log says so.
+# UNVERIFIED: no run has opened a pull request with BUMP_TOKEN yet.
 name: nixpkgs-bump
 on:
   schedule:
@@ -15,14 +20,29 @@ on:
         required: false
         default: ""
 
+# for GITHUB_TOKEN only (the bump branch); everything about pull requests uses BUMP_TOKEN
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
+      # first, before anything is pushed: without a working token there is no pull request, only a left-over branch. Never print the value.
+      - name: Check BUMP_TOKEN
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN }}
+        run: |
+          setup='See docs/dev-environment.md, "The token of the pin bump (BUMP_TOKEN)".'
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error title=BUMP_TOKEN is missing::The repository secret BUMP_TOKEN is not set, so no pull request can be opened. $setup"
+            exit 1
+          fi
+          # finds an expired or revoked token; in a public repository it cannot show whether the token may open pull requests
+          if ! gh api "repos/$GITHUB_REPOSITORY" --silent; then
+            echo "::error title=BUMP_TOKEN does not work::A request with the secret BUMP_TOKEN failed (expired or revoked? the line above says why). $setup"
+            exit 1
+          fi
       - name: Which branch
         id: base
         env:
@@ -32,11 +52,15 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ steps.base.outputs.name }}
+          # the whole history: without it nobody can tell whose commits an old bump branch has
+          fetch-depth: 0
       - name: Move the pin
         id: pin
         run: |
           res=$(bash scripts/dev/nixpkgs-pin.sh bump)
+          channel=$(bash scripts/dev/nixpkgs-pin.sh get channel)
           echo "result=$res" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "$res"
       # rust/rust-toolchain.toml must name the rustc of the pin (CI job nixos fails otherwise): it moves in the same pull request. A failed
       # evaluation fails this run; no pull request is opened with a toolchain that does not match.
@@ -51,11 +75,13 @@ jobs:
           echo "result=$res" >> "$GITHUB_OUTPUT"
           echo "rustc=$rustc" >> "$GITHUB_OUTPUT"
           echo "rustc of the new pin: $rustc ($res)"
+      # this step has BUMP_TOKEN in its environment: it runs no code of the repository
       - name: Open the pull request
         if: steps.pin.outputs.result != 'unchanged'
         env:
-          GH_TOKEN: ${{ secrets.BUMP_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN }}
           BASE: ${{ steps.base.outputs.name }}
+          CHANNEL: ${{ steps.pin.outputs.channel }}
         run: |
           read -r old new <<<"${{ steps.pin.outputs.result }}"
           rustc="${{ steps.rust.outputs.rustc }}"
@@ -65,20 +91,87 @@ jobs:
             read -r rold _ <<<"${{ steps.rust.outputs.result }}"
             rust_text="The rustc of the new pin is $rustc: rust/rust-toolchain.toml moves from $rold to $rustc in this pull request. The \`rust\` job lints with the new clippy: fix new findings here. The \`rust-version\` in rust/Cargo.toml stays (it follows hobnix/official's toolchain)."
           fi
-          channel=$(bash scripts/dev/nixpkgs-pin.sh get channel)
           branch="chore/nixpkgs-pin-${new:0:7}"
-          # an open bump pull request exists already: close it, the new one replaces it
-          for n in $(gh pr list --state open --search "head:chore/nixpkgs-pin-" --json number,headRefName -q '.[] | select(.headRefName | startswith("chore/nixpkgs-pin-")) | .number'); do
-            gh pr close "$n" --delete-branch --comment "Replaced by a newer bump (${new:0:7})." || true
-          done
+          bot_email="41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Sets remote_head to the commit of origin's branch $1 (empty: origin has no such branch) and says whether this job may delete that
+          # branch or push over it. 0: yes, every commit the base lacks has the job's email as author AND committer (a commit that a person
+          # amended or rebased keeps its author). 1: no, a person's work is on it, or it is the base. 2: no, the check failed. `why` says which.
+          # It is called behind `||` and `if`, where `set -e` is off: every command here is checked.
+          check_branch() {
+            local ref="refs/remotes/origin/$1" found=0 commits foreign
+            remote_head="" why=""
+            git ls-remote --exit-code origin "refs/heads/$1" > /dev/null || found=$?
+            if [ "$found" = 2 ]; then return 0; fi
+            # the base has no commit that the base lacks, so the range below would call any work on it the job's own
+            if [ "$1" = "$BASE" ]; then why="it is the base branch of this run"; return 1; fi
+            why="it could not be checked (the lines above may say why)"
+            [ "$found" = 0 ] || return 2
+            git fetch --quiet --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "+refs/heads/$1:$ref" || return 2
+            [ "$(git rev-parse --is-shallow-repository)" = false ] || return 2
+            remote_head=$(git rev-parse --verify "$ref^{commit}") || return 2
+            commits=$(git log --format='%h%x09%ae%x09%ce' "refs/remotes/origin/$BASE..$remote_head") || return 2
+            foreign=$(awk -F '\t' -v bot="$bot_email" '$2 != bot || $3 != bot { print $1 }' <<<"$commits") || return 2
+            if [ -z "$foreign" ]; then return 0; fi
+            why="it has commits that are not this job's alone (${foreign//$'\n'/ })"
+            return 1
+          }
+
+          # ends the step unless the job may push this week's branch
+          guard_this_week() {
+            local state=0
+            check_branch "$branch" || state=$?
+            case $state in
+              0) return 0 ;;
+              1)
+                echo "::warning title=This week's bump branch is left alone::$branch: $why. Nothing is pushed over it and no pull request is opened. Finish that branch by hand, or delete it if nobody needs its commits: a later run makes it again."
+                exit 0 ;;
+              *)
+                echo "::error title=This week's bump branch is left alone::$branch: $why. Nothing is pushed over it and no pull request is opened."
+                exit 1 ;;
+            esac
+          }
+
+          # first of all: when this week's branch has to stay as it is, there is no new pull request, so none is replaced either
+          guard_this_week
+
+          # An open bump pull request is replaced by the new one, unless check_branch says no: then it stays open and its branch stays.
+          # BUMP_TOKEN may not delete a branch. git does, with the GITHUB_TOKEN the checkout stored, and only while the branch is still at the
+          # commit that was checked (the lease). Comment and close come after the delete, so a refused delete leaves the pull request as it was.
+          gh pr list --state open --search "head:chore/nixpkgs-pin-" --json number,headRefName,isCrossRepository \
+            -q '.[] | select((.headRefName | startswith("chore/nixpkgs-pin-")) and (.isCrossRepository | not)) | "\(.number) \(.headRefName)"' |
+            while read -r n old_branch; do
+              if ! check_branch "$old_branch"; then
+                echo "::warning title=Bump pull request left alone::#$n, branch $old_branch: $why. The job does not close it or touch the branch."
+                continue
+              fi
+              if [ -n "$remote_head" ] && ! git push --force-with-lease="refs/heads/$old_branch:$remote_head" origin ":refs/heads/$old_branch"; then
+                echo "::warning title=Bump pull request left alone::#$n, branch $old_branch: origin refused to delete the branch (changed since the check?). The job does not close it."
+                continue
+              fi
+              gh pr comment "$n" --body "Replaced by a newer bump (${new:0:7})." || true
+              gh pr close "$n" || true
+            done
+
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "$bot_email"
           git switch -c "$branch"
           git add config/nixpkgs-pin.toml rust/rust-toolchain.toml
-          git commit -m "chore: move the nixpkgs pin of $channel to ${new:0:7}" -m "From ${old:0:7}. Proposed by the weekly workflow nixpkgs-bump. $rust_text"
-          git push origin "$branch"
-          gh pr create --base "$BASE" --head "$branch" --title "chore: move the nixpkgs pin of $channel to ${new:0:7}" --body "The weekly job moved \`rev\` in config/nixpkgs-pin.toml from \`$old\` to \`$new\` (head of \`$channel\`).
+          git commit -m "chore: move the nixpkgs pin of $CHANNEL to ${new:0:7}" -m "From ${old:0:7}. Proposed by the weekly workflow nixpkgs-bump. $rust_text"
+          # Checked again right before the push, and the lease is the commit checked (empty: the branch must not exist): a commit that arrives
+          # in between is not overwritten. A branch that holds only the job's own commits (a run that failed after its push) is replaced.
+          guard_this_week
+          if ! git push --force-with-lease="refs/heads/$branch:$remote_head" origin "$branch:refs/heads/$branch"; then
+            echo "::error title=The bump branch was not pushed::$branch: origin refused the push (did the branch change since the check?). Nothing was overwritten."
+            exit 1
+          fi
+          body="The weekly job moved \`rev\` in config/nixpkgs-pin.toml from \`$old\` to \`$new\` (head of \`$CHANNEL\`).
 
           $rust_text
 
-          Merge when CI is green: the \`nixos\` job evaluates the system and builds the Rust program and the web frontend with this revision. After the merge the binary cache fills on the next CI run on the branch. Servers follow their channel and are not changed by this pull request."
+          Merge when CI is green: the \`nixos\` job evaluates the system and builds the Rust program and the web frontend with this revision. After the merge the binary cache fills on the next CI run on the branch. Servers follow their channel and are not changed by this pull request.
+
+          You can push fixes to this branch (sign them off, \`git commit -s\`). The weekly job then no longer closes this pull request or changes the branch."
+          # the REST call, not `gh pr create`: GitHub documents which token permission it needs (pull requests write)
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="chore: move the nixpkgs pin of $CHANNEL to ${new:0:7}" \
+            -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url

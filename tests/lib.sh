@@ -13,6 +13,8 @@ LINKS=$WORK/.links
 # The disks of the array are mounted under /var/lib/hs/disks since the switch of ; these tests build their pools under /mnt/bulk (tests/bulkpath.sh and
 # tests/bulk-switch.sh check the default).
 export HS_DISKS_ROOT=${HS_DISKS_ROOT:-/mnt/bulk} HS_DETACHED_ROOT=${HS_DETACHED_ROOT:-/mnt/bulk}
+# the instance locks (scripts/lib/ilock.sh) of a test never are the ones of the machine under /run/hs (hs update and hs rebuild take them)
+export HS_ILOCK_DIR=${HS_ILOCK_DIR:-$WORK/run/lock}
 
 pass() { T_PASS=$((T_PASS + 1)); echo "  ok    $*"; }
 fail() { T_FAIL=$((T_FAIL + 1)); echo "  FAIL  $*"; }
@@ -60,6 +62,89 @@ need_root() {
   POOL_MOUNTS_OURS=true
 }
 have() { command -v "$1" >/dev/null 2>&1; }
+# for a test of hs update or hs rebuild where flock is missing (Git Bash): a stand-in that grants the instance locks only, as lib/ilock.sh
+# asks for them. For any other lock it answers as a host without flock does, and finish fails: a case that needs such a lock, granted or
+# refused, belongs behind real_flock. The exclusion is tested with the real one (tests/instance-lock-update.sh, Linux only).
+flock_standin() {
+  have flock && return 0
+  flock_standin_write "$WORK/noflock/flock"
+  export PATH="$WORK/noflock:$PATH"
+}
+flock_standin_write() {   # flock_standin_write <file>: the stand-in as a program; what it did not grant goes to refused.log beside it
+  mkdir -p "${1%/*}"
+  cat > "$1" <<'STANDIN'
+#!/usr/bin/env bash
+if [ $# -eq 3 ] && [ "$1" = -n ] && [[ $2 = -[sx] ]] && [[ $3 =~ ^[0-9]+$ ]]; then
+  for file in "${HS_ILOCK_DIR:?}/instance-all" "$HS_ILOCK_DIR"/instance/*; do
+    [ ! "/proc/self/fd/$3" -ef "$file" ] || exit 0
+  done
+fi
+echo "flock $*" >>"${0%/*}/refused.log"
+echo "flock: command not found (the stand-in of tests/lib.sh grants instance locks only)" >&2
+exit 127
+STANDIN
+  chmod +x "$1"
+}
+# fake_incus <file>: writes a fake incus whose body is read from stdin (without a #! line). It starts with tests/lib-incus-guard.sh, which
+# refuses a change of an instance that did not come through `ict`; finish fails when one was refused.
+fake_incus() {   # the system's mkdir, cat and chmod: some tests put stand-ins of those on the PATH
+  command -p mkdir -p "${1%/*}"
+  { printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$WORK/incus-refused.log" "$ROOT/tests/lib-incus-guard.sh"; command -p cat; } > "$1"
+  command -p chmod +x "$1"
+}
+# real_flock: the cases where one command has to exclude another need the real one (Linux)
+real_flock() { have flock && [ -r /proc/self/fdinfo/0 ] && [ ! -e "$WORK/noflock/flock" ]; }
+# hold_instance: another command, a job, holds the lock of the instance web until release_instance (at most 50 s). A refusal names it:
+HOLDER_BUSY_JOB="'web' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\); try again when it is done\."
+HOLDER_BUSY=$HOLDER_BUSY_JOB
+hold_instance() {   # hold_instance [name]: web unless named
+  rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
+  HS_JOB_UNIT=hs-job-ct-web-101010 timeout 60 bash -c '. "$1/lib/ilock.sh"; ilock_what="manage-ct.sh"; ilock_hold "$3"; : >"$2/holder.ready"
+    for _ in {1..500}; do [ -e "$2/holder.keep" ] || break; sleep 0.1; done' holder.sh "$SCRIPTS" "$WORK" "${1:-web}" >"$WORK/holder.out" 2>&1 &
+  HOLDER=$!
+  local _i
+  for _i in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done
+  fail "the holder did not start: $(cat "$WORK/holder.out")"
+}
+release_instance() { rm -f "$WORK/holder.keep"; wait "$HOLDER" 2>/dev/null || true; HOLDER_BUSY=$HOLDER_BUSY_JOB; }
+# hold_recipe [name]: the same with a real recipe as the holder (ADR 0038 JR24 and JR25): a recipe "demo" took the instance in a change
+# helper of scripts/recipes/_lib.sh and now waits at a question (at most 50 s) until release_instance. Until then HOLDER_BUSY is the
+# refusal that names this install, so check_busy serves both holders. Needs the real flock.
+hold_recipe() {   # hold_recipe [name]
+  local name=${1:-web} dir=$WORK/hold-recipe   # not $WORK/recipe: some tests have a stand-in file of that name
+  rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
+  mkdir -p "$dir/demo" "$dir/bin" "$dir/state"
+  fake_incus "$dir/bin/incus" <<<'exit 0'
+  cat > "$dir/demo/run.sh" <<'RECIPE'
+# recipe: Demo: holds an instance at a question
+set -euo pipefail
+scripts=$1; work=$2; ct=$3; state=$work/hold-recipe/state
+. "$scripts/recipes/_lib.sh"
+interactive() { return 0; }
+ask_q() {
+  : > "$work/holder.ready"
+  for _ in {1..500}; do [ -e "$work/holder.keep" ] || break; sleep 0.1; done
+  printf 'yes'
+}
+wait_internet "$ct"
+setting HOLD "A question of the demo recipe" yes
+RECIPE
+  env -u HS_ILOCK_HELD -u HS_JOB_ID PATH="$dir/bin:$PATH" HS_PLAIN=1 HS_LANG=en RECIPE_ASK=1 HS_JOB_UNIT=hs-job-recipe-demo-101010 \
+    timeout 60 bash "$dir/demo/run.sh" "$SCRIPTS" "$WORK" "$name" >"$WORK/holder.out" 2>&1 &
+  HOLDER=$!
+  HOLDER_BUSY="'$name' is being changed by install of demo \(job hs-job-recipe-demo-101010\); try again when it is done\."
+  local _i
+  for _i in {1..100}; do [ ! -e "$WORK/holder.ready" ] || return 0; sleep 0.1; done
+  fail "the recipe did not reach its question: $(cat "$WORK/holder.out")"
+}
+# instances_free: nobody holds an instance lock now
+instances_free() { [ ! -e "$HS_ILOCK_DIR/instance-all" ] || flock -n -x "$HS_ILOCK_DIR/instance-all" true; }
+# check_busy "what": the last command (rc, out) refused as a sys command does while hold_instance holds
+check_busy() {
+  if [ "$rc" = 1 ] && grep -qx "code	instance.busy" <<<"$out" && grep -qx "status	refused" <<<"$out" && grep -Eq "^reason	$HOLDER_BUSY\$" <<<"$out"
+  then pass "$1"; else fail "$1 (rc $rc: $(head -c 300 <<<"$out" | tr '
+' ' '))"; fi
+}
 
 mkloop() {   # mkloop <name> <size> -> device; /dev/disk/by-id/ata-TEST_<name> points at it
   local img=$WORK/$1.img dev
@@ -119,6 +204,10 @@ fake_service_systemd() {
 }
 
 finish() {
+  [ ! -s "$WORK/noflock/refused.log" ] ||
+    fail "a lock the flock stand-in does not grant was asked for ($(head -n1 "$WORK/noflock/refused.log")): that case needs the real flock (real_flock)"
+  [ ! -s "$WORK/incus-refused.log" ] ||
+    fail "a fake incus refused a change of an instance that did not come through ict: $(sort -u "$WORK/incus-refused.log" | head -n3 | paste -sd ';' -)"
   echo "  -> $T_PASS ok, $T_FAIL failed, $T_SKIP skipped"
   [ "$T_FAIL" -eq 0 ]
 }

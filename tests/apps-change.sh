@@ -128,10 +128,8 @@ $PKGPY fetch test >/dev/null
 
 # stand-ins: incus (docker is not there), parts (tailscale off), recipe, orchestrator, health, job library
 LOG=$WORK/log; : > "$LOG"
-printf '#!/usr/bin/env bash
-case "${1:-} ${2:-}" in "info "*) [ -e "%s/ct-$2" ] && exit 0; [ -s "%s/have_ct" ] && [ "${2:-}" = "$(cat "%s/have_ct")" ] && exit 0; exit 1 ;; "delete -f") rm -f "%s/ct-$3" ;; *) exit 1 ;; esac
-' "$WORK" "$WORK" "$WORK" "$WORK" > "$WORK/incus"
-chmod +x "$WORK/incus"
+printf 'case "${1:-} ${2:-}" in "info "*) [ -e "%s/ct-$2" ] && exit 0; [ -s "%s/have_ct" ] && [ "${2:-}" = "$(cat "%s/have_ct")" ] && exit 0; exit 1 ;; "delete -f") rm -f "%s/ct-$3" ;; *) exit 1 ;; esac
+' "$WORK" "$WORK" "$WORK" "$WORK" | fake_incus "$WORK/incus"
 printf '#!/usr/bin/env bash\nprintf "tailscale\\toff\\tpart\\tyes\\tyes\\tT\\n"\n' > "$WORK/parts.sh"
 printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\n' "$LOG" > "$WORK/recipe.sh"
 cat > "$WORK/orch.sh" <<STUB
@@ -151,6 +149,7 @@ printf '#!/usr/bin/env bash\necho "enable $3" >> "%s"\nprintf "status\\tdone\\n"
 printf '#!/usr/bin/env bash\necho rebuild >> "%s"\n' "$LOG" > "$WORK/rebuild.sh"
 export HS_INCUS=$WORK/incus HS_PARTS=$WORK/parts.sh HS_RECIPE=$WORK/recipe.sh HS_ORCHESTRATE=$WORK/orch.sh HS_APPS_LIST=$WORK/alist.sh HS_JOB_LIB=$WORK/jl/job.sh
 export HS_PART_CHANGE=$WORK/part-change.sh HS_REBUILD=$WORK/rebuild.sh HS_CHECK_WAIT=0
+flock_standin   # an install that rebuilds asks for the instance lock first
 C="bash $SCRIPTS/apps-change.sh"
 run() { rc=0; out=$($C "$@" 2>&1 </dev/null) || rc=$?; }
 has() { grep -q -- "$1" <<<"$out"; }
@@ -247,6 +246,39 @@ if [ "$rc" != 0 ] && grep -q "does not answer" <<<"$out"; then pass "an unhealth
 rc=0; out=$(bash "$SCRIPTS/apps-change.sh" run install demo --repo test --tag v1.0.0 --from check 2>&1 </dev/null) || rc=$?
 check_eq "--from check: ok" 0 "$rc"
 if ! grep -q orchestrate "$LOG" && grep -q "Step run: done before" <<<"$out"; then pass "--from check does not run the recipe again"; else fail "from: $out $(cat "$LOG")"; fi
+
+echo "-- an instance is held: an install that rebuilds is refused before the first change"
+if real_flock; then
+  rm -rf "$HS_STATE_DIR/packages/current/needy" "$HS_STATE_DIR/packages/current/docker"
+  hold_recipe web
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_busy "start, a recipe holds: refused, the install is named"
+  HS_JOB_ID=$(newjob); python3 "$SCRIPTS/job-record.py" run "$HS_JOB_ID"
+  run run install needy --repo test --tag v1.0.0
+  check_busy "the job, a recipe holds: refused, the install is named"
+  check_eq "a recipe holds: no job, no recipe, no part, no rebuild" "" "$(cat "$LOG")"
+  release_instance
+  hold_instance
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_busy "start: refused, the holder is named"
+  check_eq "start: no job" "" "$(cat "$LOG")"
+  HS_JOB_ID=$(newjob); python3 "$SCRIPTS/job-record.py" run "$HS_JOB_ID"
+  : > "$LOG"; run run install needy --repo test --tag v1.0.0
+  check_busy "the job: refused, the holder is named"
+  check_eq "the job: no recipe, no part, no rebuild" "" "$(cat "$LOG")"
+  check "the job: nothing was fetched" bash -c '[ ! -e "$1/needy" ] && [ ! -e "$1/docker" ]' _ "$HS_STATE_DIR/packages/current"
+  run plan install needy; check_eq "plan: checks no lock" 0 "$rc"
+  run run install needy --repo test --tag v1.0.0 --from check
+  check "a retry past the rebuild is not asked" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
+  APPS_FROM=check run run install needy --repo test --tag v1.0.0
+  check "nor is one whose first step comes from APPS_FROM" bash -c '! grep -q instance.busy <<<"$1"' _ "$out"
+  : > "$LOG"; run start install demo --tag v1.0.0 --confirm demo
+  check_eq "an install without a rebuild is not asked" 0 "$rc"
+  release_instance
+  : > "$LOG"; run start install needy --tag v1.0.0 --confirm needy
+  check_eq "free: the job starts" 0 "$rc"
+  check "and the check keeps no lock" instances_free
+else skip "no real flock (Linux only): the lock check of an install"; fi
 
 echo "-- needs in the job (D5: stop at the first failure, same code as the bundle)"
 rm -rf "$HS_STATE_DIR/packages/current/needy"
@@ -410,6 +442,24 @@ run plan remove oldapp --delete-data;             if [ "$rc" = 1 ] && has "no da
 run plan remove nosuchapp;                        if [ "$rc" = 1 ] && has "no app called"; then pass "an unknown instance is refused"; else fail "unknown: $out"; fi
 rc=0; out=$(bash "$SCRIPTS/apps-remove.sh" run remove oldapp 2>&1 </dev/null) || rc=$?
 check "the discovered instance and description go, the rest stays" test ! -e "$WORK/ct-oldapp" -a ! -e "$HS_SERVICES_DIR/oldapp.toml" -a -d "$WORK/oldshare" -a -e "$WORK/ct-other"
+
+echo "-- remove and clean-up refuse an instance that is being changed (ADR 0038 JR40; more cases in tests/apps-remove-lock.sh)"
+if real_flock; then
+  mkapp
+  hold_instance keepapp
+  HOLDER_BUSY=${HOLDER_BUSY_JOB/\'web\'/\'keepapp\'}
+  : > "$LOG"; run start remove keepapp --confirm keepapp
+  check_busy "remove start: an instance that another command holds is refused"
+  check "and no job was started" test ! -s "$LOG"
+  rc=0; out=$(bash "$SCRIPTS/apps-remove.sh" run remove keepapp 2>&1 </dev/null) || rc=$?
+  check_busy "the remove job: refused"
+  check "and nothing was removed" test -e "$WORK/ct-keepapp" -a -e "$HS_SERVICES_DIR/keepapp.toml" -a -e "$WORK/resv"
+  release_instance
+  : > "$LOG"; run start remove keepapp --confirm keepapp
+  check_eq "the instance is free: remove start goes on" 0 "$rc"
+else
+  skip "no real flock: the lock of remove not run"
+fi
 
 printf '#!/usr/bin/env bash
 echo "ARGS: $*"

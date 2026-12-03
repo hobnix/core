@@ -16,11 +16,10 @@ printf '#!/usr/bin/env bash\n# recipe: Jellyfin: watch films\nct=${RECIPE_NAME:-
 printf '#!/usr/bin/env bash\n# recipe: Pelican: game servers\n' > "$WORK/recipes/pelican/run.sh"
 printf '#!/usr/bin/env bash\n# recipe: Sunshine: games on the TV\nct=${RECIPE_NAME:-sunshine}\n' > "$WORK/recipes/sunshine/run.sh"
 printf '#!/usr/bin/env bash\nct=${RECIPE_NAME:-nodesc}\n' > "$WORK/recipes/nodesc/run.sh"
-printf '#!/usr/bin/env bash\nprintf "arr\\npelican-panel\\n"\n' > "$WORK/incus"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/incus-down"
+printf 'printf "arr\\npelican-panel\\n"\n' | fake_incus "$WORK/incus"
+fake_incus "$WORK/incus-down" <<<'exit 1'
 printf '#!/usr/bin/env bash\n# recipe: Domain: the domain controller\nct=${RECIPE_NAME:-$([ -n "$join_dc" ] && echo dc2 || echo dc1)}\n' > "$WORK/recipes/domain/run.sh"
-printf '#!/usr/bin/env bash\nprintf "dc1\\n"\n' > "$WORK/incus-dc"
-chmod +x "$WORK/incus" "$WORK/incus-down" "$WORK/incus-dc"
+printf 'printf "dc1\\n"\n' | fake_incus "$WORK/incus-dc"
 export HS_RECIPES_DIR=$WORK/recipes HS_INCUS=$WORK/incus
 out=$(bash "$SCRIPTS/recipes-list.sh")
 check_eq "one row per recipe" 6 "$(wc -l <<<"$out" | tr -d ' ')"
@@ -35,8 +34,8 @@ check_eq "incus not answering: unknown" "unknown" "$(HS_INCUS=$WORK/incus-down b
 mkdir -p "$WORK/recipes/kid" "$WORK/recipes/kid2"
 printf '#!/usr/bin/env bash\n# recipe: Kid: runs in lxc or docker\napp=${RECIPE_NAME:-kid}; ct=$app\n' > "$WORK/recipes/kid/run.sh"
 printf '#!/usr/bin/env bash\n# recipe: Kid2: runs in lxc or docker\napp=${RECIPE_NAME:-kid2}; ct=$app\n' > "$WORK/recipes/kid2/run.sh"
-printf '#!/usr/bin/env bash\nprintf "arr\nkid\n"\n' > "$WORK/incus-kid"; chmod +x "$WORK/incus-kid"
-printf '#!/usr/bin/env bash\nprintf "docker\n"\n' > "$WORK/incus-docker"; chmod +x "$WORK/incus-docker"
+printf 'printf "arr\nkid\n"\n' | fake_incus "$WORK/incus-kid"
+printf 'printf "docker\n"\n' | fake_incus "$WORK/incus-docker"
 check_eq "app=...; ct=\$app form: the container is read" "kid${T}Runs in lxc or docker${T}kid${T}installed" "$(HS_INCUS=$WORK/incus-kid bash "$SCRIPTS/recipes-list.sh" | awk -F'	' '$1 == "kid"')"
 check_eq "...and not installed without it" "not installed" "$(bash "$SCRIPTS/recipes-list.sh" | awk -F'\t' '$1 == "kid2" { print $4 }')"
 printf 'RUNS=docker\n' > "$HS_STATE_DIR/recipe-kid.conf"

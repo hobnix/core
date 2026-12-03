@@ -1,0 +1,96 @@
+//! The only code of the core that starts a program, reads a kernel file or reaches a socket of another service (ADR 0036 SA1).
+//!
+//! There is one trait per system, with a real adapter and, for tests, a fake. [`Host`] holds one of each and is built once from
+//! [`Config`], the only place that reads the environment (SA3). The adapters use the system's own tools (SA9):
+//!
+//! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
+//!   with their exit code.
+//! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
+//! - [`Incus`]: the `incus` client, which answers with JSON.
+//! - [`socket`]: the datagram to the web server.
+//!
+//! Every program is started by one runner (SA6, module `process`).
+
+mod config;
+mod error;
+#[cfg(test)]
+pub(crate) mod fake;
+mod incus;
+mod kernel;
+mod process;
+mod program;
+mod scripts;
+mod shlex;
+pub mod socket;
+mod systemd;
+
+pub use config::Config;
+pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use incus::{Incus, Instance, InstanceType};
+pub use kernel::Kernel;
+pub(crate) use kernel::os_random;
+pub use scripts::{JobSpec, Scripts};
+pub use systemd::{JobUnit, Systemd, UnitName};
+
+/// The machine as the core sees it: one adapter per system.
+#[derive(Debug)]
+pub struct Host {
+    systemd: Box<dyn Systemd>,
+    kernel: Box<dyn Kernel>,
+    scripts: Box<dyn Scripts>,
+    incus: Box<dyn Incus>,
+}
+
+impl Host {
+    /// This machine, set up as `config` says. Programs are looked up here, once.
+    pub fn from_config(config: &Config) -> Host {
+        Host {
+            systemd: Box::new(systemd::SystemctlTool::new(config)),
+            kernel: Box::new(kernel::ProcKernel::new(config)),
+            scripts: Box::new(scripts::BashScripts::new(config)),
+            incus: Box::new(incus::IncusTool::new(config)),
+        }
+    }
+
+    /// The service manager.
+    pub fn systemd(&self) -> &dyn Systemd {
+        self.systemd.as_ref()
+    }
+
+    /// The kernel.
+    pub fn kernel(&self) -> &dyn Kernel {
+        self.kernel.as_ref()
+    }
+
+    /// The bash scripts.
+    pub fn scripts(&self) -> &dyn Scripts {
+        self.scripts.as_ref()
+    }
+
+    /// Incus.
+    pub fn incus(&self) -> &dyn Incus {
+        self.incus.as_ref()
+    }
+
+    /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
+    #[cfg(test)]
+    pub(crate) fn with(
+        systemd: Box<dyn Systemd>,
+        kernel: Box<dyn Kernel>,
+        scripts: Box<dyn Scripts>,
+    ) -> Host {
+        Host {
+            systemd,
+            kernel,
+            scripts,
+            incus: Box::new(fake::FakeIncus::default()),
+        }
+    }
+
+    /// The same bundle with this Incus.
+    #[cfg(test)]
+    pub(crate) fn with_incus(self, incus: Box<dyn Incus>) -> Host {
+        Host { incus, ..self }
+    }
+}

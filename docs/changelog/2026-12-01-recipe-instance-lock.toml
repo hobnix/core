@@ -1,0 +1,11 @@
+date  = "2026-12-01"
+type  = "change"
+title = "While an app installs, commands such as hs update and hs rebuild are refused and name the install"
+docs  = "containers-and-apps#while-a-recipe-is-running"
+body  = """A recipe now locks each container or VM it changes, from its first change to its end, also while it waits for an answer. For an app that runs inside Docker this is the container docker, so two such apps cannot be installed at the same time. Meanwhile hs update, rebuild and system rollback, package bundles, blueprints, hs docker changes and restoring that container from its backup are refused. A storage incident pause leaves it out, and hs unlock does not start Incus.
+
+A recipe that reaches a container another command is changing stops there and names it. What it did before stays: run it again afterwards. --dry-run and --check take no lock.
+
+An older version of the domain controller app is refused at its rebuild step: run hs rebuild, then the recipe again.
+
+Not tested on hardware yet."""

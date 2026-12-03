@@ -2,6 +2,8 @@
 
 Design record. Contributor document, not a guide. Written 2026-11-24 during 0.13. Builds on ADR 0010 (command protocol), ADR 0011 (service lifecycle), ADR 0014 (permissions), ADR 0015 (Wasm: deferred) and docs/PLAN-packages.md, PLAN-extensions-access.md (SDK #240). Step 2 (the split) is built in 0.14 (#1262, #1309), and so are the commands registered from code (#1263); the rest is planned. Not tested on hardware yet.
 
+Status note (2026-11-28, #1447, #1262): the re-export `rust/hobnix-ext-sdk` was removed after its one release (0.14), with its tests. The core tags up to v0.14.x still hold it. Where the text below names it, it says what was planned or built for 0.14. `Integration` and `Health` did not get `#[non_exhaustive]` with the removal ("Step 2 as built"): that breaks the struct literals of extensions and is still to do.
+
 ## Where we are
 
 - Before 0.14, `rust/hobnix-ext-sdk` was the extension side of two protocols: `command` (one process per call, one JSON line in, JSON Lines out) and `service` (long-running, init/event/shutdown), plus `http`, `integrations` and `Event`. Shell and Python helpers and a Go example exist for authors in other languages (docs/extensions-sdk.md).

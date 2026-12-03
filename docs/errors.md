@@ -314,7 +314,7 @@ A compiled program, or a non-script service exec, is started from a package with
 
 ### binary.sdk-pin
 
-repo-check --release: the Cargo.toml of a package does not take an SDK crate (hobnix-pkg, hobnix-pkg-command, hobnix-pkg-service or the deprecated hobnix-ext-sdk) from the core by a release tag (vX.Y.Z, or a beta tag vX.Y.Z-beta.N).
+repo-check --release: the Cargo.toml of a package does not take an SDK crate (hobnix-pkg, hobnix-pkg-command, hobnix-pkg-service, or hobnix-ext-sdk, which only core tags up to v0.14.x hold) from the core by a release tag (vX.Y.Z, or a beta tag vX.Y.Z-beta.N).
 
 - Layer: script
 - Text: This package is not ready for a release: its extension SDK is not pinned to a core release.
@@ -3926,6 +3926,62 @@ Two locations show the same files.
 
 - Layer: script
 - Text: Both sides show the same files.
+- Fix: none
+
+### incident.list-unwritten
+
+The list of apps paused for a storage incident could not be written: the reason names the apps that are paused but not listed (resume each by hand), or that run again and are still listed.
+
+- Layer: script
+- Text: The list of paused apps could not be written.
+- Fix: none
+
+### incident.resume-failed
+
+Incus did not resume an app paused for a storage incident, and it is still frozen or its state cannot be read: it stays on the list of paused apps.
+
+- Layer: script
+- Text: Not every paused app runs again.
+- Fix: none
+
+### incident.pause-failed
+
+A storage incident pause paused nothing, and not only because of locks: Incus did not pause an app.
+
+- Layer: script
+- Text: The apps could not be paused.
+- Fix: none
+
+### instance.busy
+
+An instance, or all of them, is being changed by another command.
+
+- Layer: script
+- Text: The instance is being changed; try again when it is done.
+- Fix: none
+
+### instance.lock-order
+
+A command asked for an instance lock in a way that could deadlock: all instances while holding one, a busy one while holding another, or the storage lock while holding an instance lock.
+
+- Layer: script
+- Text: The command stopped before it could block another one.
+- Fix: none
+
+### instance.lock-missing
+
+A change of an instance was about to run without the lock of that instance.
+
+- Layer: script
+- Text: The command did not run: its instance was not locked.
+- Fix: none
+
+### instance.lock-subshell
+
+An instance lock was to be taken where it would be lost at once (a subshell, a pipe or a background step).
+
+- Layer: script
+- Text: The command stopped: its lock would not have lasted.
 - Fix: none
 
 <!-- END generated -->
