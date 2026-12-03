@@ -5,8 +5,8 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state HS_ETC_DIR=$WORK/etc HS_MACHINE_FILE=$WORK/machine.toml
 mkdir -p "$WORK/bin" "$HS_STATE_DIR" "$HS_ETC_DIR"
-cat > "$WORK/bin/incus" <<'FAKE'
-#!/usr/bin/env bash
+flock_standin   # the change helpers take instance locks (Git Bash has no flock); a change itself needs real_flock
+fake_incus "$WORK/bin/incus" <<'FAKE'
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   "network show "*) exit 0 ;;
@@ -50,11 +50,13 @@ check "and no network card is added" bash -c '! grep -q "device add" "$1"' _ "$F
 
 # 2 file present: the card is added, the address file has no gateway
 link_file
-out=$(run)
-check "the card is added on the Incus network" grep -q 'config device add demo hs-link nic network=hs-internal name=eth1' "$FAKE_LOG"
-check "the network file gives the peer address" grep -q '^Address=10.99.0.2/29$' "$WORK/tee"
-check "and has no gateway" bash -c '! grep -qi gateway "$1"' _ "$WORK/tee"
-check_out "and it reports the address" "has 10.99.0.2 on the internal link" echo "$out"
+if real_flock; then
+  out=$(run)
+  check "the card is added on the Incus network" grep -q 'config device add demo hs-link nic network=hs-internal name=eth1' "$FAKE_LOG"
+  check "the network file gives the peer address" grep -q '^Address=10.99.0.2/29$' "$WORK/tee"
+  check "and has no gateway" bash -c '! grep -qi gateway "$1"' _ "$WORK/tee"
+  check_out "and it reports the address" "has 10.99.0.2 on the internal link" echo "$out"
+else skip "no real flock (Linux only): a change of an instance"; fi
 
 # 3 the device is there already
 DEV_NET=hs-internal run >/dev/null
@@ -68,9 +70,10 @@ check "and no card is added" bash -c '! grep -q "device add" "$1"' _ "$FAKE_LOG"
 # 5 a VPN aggregate is no overlap
 out=$(IP_ROUTE='10.0.0.0/8 via 100.64.0.1 dev tailscale0' run)
 check "a route shorter than /16 (VPN aggregate) is not an overlap" bash -c '! grep -q "overlaps" <<<"$1"' _ "$out"
-check "and the card is added" grep -q 'device add demo hs-link' "$FAKE_LOG"
+if real_flock; then check "and the card is added" grep -q 'device add demo hs-link' "$FAKE_LOG"; else skip "no real flock (Linux only): a change of an instance"; fi
 
-# 6 the tunnel port: the address for the origin, and the allow-list check
+# 6 the tunnel port: the address for the origin, and the allow-list check (the card is there already: nothing to change)
+export DEV_NET=hs-internal
 printf 'tunnel=8081\n' > "$HS_ETC_DIR/gateway-public"
 printf '10.99.0.2/32\n' > "$HS_ETC_DIR/gateway-tunnel-from"
 out=$(run)

@@ -9,6 +9,7 @@
 media_storage() {   # media_storage <user inside the container>
   local user=$1
   if ${RUNS_DOCKER:-false}; then media_storage_docker; return; fi
+  recipe_take "$ct"
   step "User for the files"
   incus exec "$ct" -- sh -c "id $user >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin $user" </dev/null
   ids=$(incus exec "$ct" -- sh -c "echo \"\$(id -u $user):\$(id -g $user)\"" </dev/null)
@@ -51,6 +52,7 @@ media_link_check() {   # media_link_check <container> <user>
 # the share comes in through `hs sys docker mount`, the one route the lock allows. Sets $ids; the compose file runs the app as it.
 media_storage_docker() {
   local user=media others cmd
+  recipe_take docker
   step "User for the files"
   incus exec docker -- sh -c "id $user >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin $user" </dev/null
   ids=$(incus exec docker -- sh -c "echo \"\$(id -u $user):\$(id -g $user)\"" </dev/null)

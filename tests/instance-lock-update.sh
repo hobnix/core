@@ -2,7 +2,6 @@
 # hs update, hs rebuild and hs system rollback hold the lock over all instances (#1339, ADR 0038 JR26 and JR30): while an instance is
 # held they refuse at once, name the job and change nothing; else they hold it for the whole run and it is free afterwards, also after a
 # failure and a rollback. Real flock (Linux only); stand-ins for git, sudo, nixos-rebuild and the system. Nothing is built or switched.
-# shellcheck disable=SC2016  # the fake programs are text and must stay unexpanded here
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): instance-lock-update not run"; finish; exit $?; fi
@@ -21,9 +20,13 @@ cat > "$BIN/seen" <<'FAKE'
 #!/usr/bin/env bash
 if [ -e "$L/instance-all" ] && ! flock -n -s "$L/instance-all" true; then echo "$1 held" >> "$SEEN"; else echo "$1 free" >> "$SEEN"; fi
 FAKE
+export HS_RUN_DIR=$WORK/run
+mkdir -p "$HS_RUN_DIR"
 cat > "$BIN/nixos-rebuild" <<'FAKE'
 #!/usr/bin/env bash
 echo "nixos-rebuild $*" >> "$LOG"
+# the keep-off block of hs unlock, as each switch finds it
+echo "$([ -e "$HS_RUN_DIR/incus-off" ] && echo blocked || echo unblocked)" >> "$LOG.block"
 if [ "${2:-}" = --rollback ]; then seen rollback; [ -z "${FAKE_ROLLBACK_FAILS:-}" ]; exit; fi
 seen switch
 [ -z "${FAKE_WAIT:-}" ] || { : > "$FAKE_WAIT.ready"; for _ in {1..200}; do [ -e "$FAKE_WAIT" ] || break; sleep 0.1; done; }
@@ -53,7 +56,7 @@ PATH=${PATH#*:} exec readlink "$@"
 FAKE
 printf '#!/usr/bin/env bash\nexit 1\n' > "$BIN/systemctl"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/logger"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/incus"
+fake_incus "$BIN/incus" <<<'exit 0'
 chmod +x "$BIN"/* "$WORK/health"
 export PATH="$BIN:$PATH"
 
@@ -67,7 +70,9 @@ cp "$SCRIPTS"/rebuild.sh "$PUSHER/scripts/"; cp -r "$SCRIPTS"/lib/. "$PUSHER/scr
 rm -rf "$REPO"; $REAL_GIT clone -q "$UP" "$REPO" 2>/dev/null
 echo two > "$PUSHER/f"; ( cd "$PUSHER" && $G add f && $G commit -q -m two && $G push -q origin HEAD 2>/dev/null )
 
-reset() { echo gen-old > "$HS_CURRENT_SYSTEM"; : > "$LOG"; : > "$SEEN"; unset FAKE_MODE FAKE_WAIT FAKE_ROLLBACK_FAILS; }
+BLOCK=$HS_RUN_DIR/incus-off   # every run starts with it: what must keep it is checked as well as what takes it away
+reset() { echo gen-old > "$HS_CURRENT_SYSTEM"; : > "$LOG"; : > "$LOG.block"; : > "$SEEN"; : > "$BLOCK"; unset FAKE_MODE FAKE_WAIT FAKE_ROLLBACK_FAILS; }
+switches() { paste -sd'|' "$LOG.block"; }
 all_free() { flock -n -x "$L/instance-all" true; }
 head_of() { $REAL_GIT -C "$REPO" rev-parse HEAD; }
 # run <command...>: sets out and rc; never longer than 60 s
@@ -91,6 +96,7 @@ for what in "$UPDATE" "$REBUILD" "$VERBOSE" "$ROLLBACK"; do
   check_eq "$name: no git and no nixos-rebuild was run" "" "$(cat "$LOG")"
   check_eq "$name: the checkout did not move" "$before" "$(head_of)"
   check "$name: no stamp" test ! -e "$STATE/last-rebuild-rev"
+  check "$name: refused, so the block of hs unlock stays" test -e "$BLOCK"
 done
 reset; run_yes bash "$SCRIPTS/system.sh" rollback
 check_match "system rollback at a terminal: refused before the question" "✗ $BUSY" "$out"
@@ -114,25 +120,57 @@ check_eq "nothing was run" "" "$(cat "$LOG")"
 rm -f "$HS_LOCK_ADMIN"
 release_instance
 
+echo "-- a recipe holds an instance, also while it waits at a question: refused the same way, and the install is named"
+hold_recipe web
+for what in "$UPDATE" "$REBUILD" "$VERBOSE" "$ROLLBACK"; do
+  name=${what#bash "$SCRIPTS"/}
+  reset; run $what
+  check_eq "recipe, $name: exit 1" 1 "$rc"
+  check_match "recipe, $name: names the install" "$HOLDER_BUSY" "$out"
+  check_eq "recipe, $name: no git and no nixos-rebuild was run" "" "$(cat "$LOG")"
+done
+release_instance
+
 echo "-- free: held for the whole run, released after it"
 reset; run $UPDATE
 check_eq "update: ok" 0 "$rc"
 check_eq "update: held at the fetch and at the switch (through the exec)" "fetch held|switch held" "$(paste -sd'|' "$SEEN")"
 check "update: free afterwards" all_free
 check "update: it moved the checkout" test "$(head_of)" != "$before"
+check_eq "update: the block of hs unlock is gone at the switch, and stays gone" "unblocked gone" "$(switches) $([ -e "$BLOCK" ] && echo there || echo gone)"
+check_match "and the run says that Incus may start again" 'hs unlock had left Incus switched off' "$out"
 for what in "$REBUILD" "$VERBOSE"; do
   name=${what#bash "$SCRIPTS"/}
   reset; run $what
   check_eq "$name: ok" 0 "$rc"
   check_eq "$name: held at the switch" "switch held" "$(paste -sd'|' "$SEEN")"
+  check_eq "$name: no block at the switch" "unblocked" "$(switches)"
   check "$name: free afterwards" all_free
 done
+reset; rm -f "$BLOCK"; run $REBUILD
+check_eq "without a block nothing is said about it" "0 0" "$rc $(grep -c 'left Incus switched off' <<<"$out" || true)"
+reset; run $UPDATE
+check_match "an update with nothing to rebuild switches nothing" 'no rebuild needed' "$out"
+check "so it keeps the block" test -e "$BLOCK"
+for flag in --dry-run --help; do
+  reset; run bash "$SCRIPTS/rebuild.sh" "$flag"
+  check "rebuild.sh $flag switches nothing: it keeps the block" test -e "$BLOCK"
+done
+reset; : > "$HS_LOCKED_MARKER"; run $REBUILD; rm -f "$HS_LOCKED_MARKER"
+check "a rebuild refused for locked storage keeps it" test -e "$BLOCK" -a "$rc" != 0 -a ! -s "$LOG.block"
+printf 'bulkType = "snapraid"\n' > "$WORK/bad.toml"; echo zfs > "$WORK/bulk-zfs"
+reset; HS_MACHINE_FILE=$WORK/bad.toml HS_BULK_TYPE_FILE=$WORK/bulk-zfs run $REBUILD
+check "a rebuild refused by a check before the build keeps it" test -e "$BLOCK" -a "$rc" != 0 -a ! -s "$LOG.block"
+reset; out=$(echo n | HS_GUIDED_TTY=1 timeout 60 bash "$SCRIPTS/system.sh" rollback 2>&1); rc=$?
+check "a rollback that is not confirmed keeps it" test -e "$BLOCK" -a "$rc" != 0 -a ! -s "$LOG.block"
 reset; run $ROLLBACK
 check_eq "system rollback --yes: ok" 0 "$rc"
 check_eq "system rollback --yes: held at the switch" "rollback held" "$(paste -sd'|' "$SEEN")"
+check_eq "system rollback --yes: no block at the switch" "unblocked" "$(switches)"
 check "system rollback --yes: free afterwards" all_free
 reset; run_yes bash "$SCRIPTS/system.sh" rollback
 check_eq "system rollback with the question: held at the switch" "rollback held" "$(paste -sd'|' "$SEEN")"
+check_eq "and no block at the switch" "unblocked" "$(switches)"
 check "and free afterwards" all_free
 
 echo "-- released after a failure and after a rollback"
@@ -148,6 +186,7 @@ check "system rollback: free after the failure" all_free
 reset; HS_UPDATE_NOTIFY=1 FAKE_MODE=half run $REBUILD
 check "a switch that broke half way: failed" test "$rc" != 0
 check_eq "held through the switch and the rollback" "switch held|rollback held" "$(paste -sd'|' "$SEEN")"
+check_eq "neither finds a block, and a failed run puts none back" "unblocked|unblocked gone" "$(switches) $([ -e "$BLOCK" ] && echo there || echo gone)"
 check "free after the rollback" all_free
 reset; HS_UPDATE_NOTIFY=1 FAKE_MODE=half FAKE_ROLLBACK_FAILS=1 run $REBUILD
 check "free when the rollback fails too" all_free
@@ -186,8 +225,7 @@ done
 echo "-- hs docker disable while it backs up: update, rebuild and system rollback are refused until it ends"
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: the check with hs docker disable"
 else
-  cat > "$BIN/docker-incus" <<'FAKE'
-#!/usr/bin/env bash
+  fake_incus "$BIN/docker-incus" <<'FAKE'
 case "$1" in query) echo '{"config":{"user.hs.managed_by":"docker"}}' ;; list) echo RUNNING ;; esac
 exit 0
 FAKE

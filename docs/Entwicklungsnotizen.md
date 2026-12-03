@@ -245,7 +245,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   LUKS disks are listed in /var/lib/hs/luks-uuids (other people's LUKS disks are never opened);
   /var/lib/hs/disk-key (optional, `hs unlock --setup-key`) makes the boot unlock itself.
   hs-unlock.service (DefaultDependencies off, before zfs-mount/bulk-mount/incus/samba) runs
-  `unlock.sh --boot`: nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
+  `unlock-boot.sh --boot` (`unlock.sh` until step W7 of #1339, below): nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
   message, and incus, zfs-mount, samba-*, bulk-mount and the bulk timers (ConditionPathExists
   "!/run/hs/storage-locked") stay down until `hs unlock` starts the units in
   /etc/hs/unlock-units. Fails open: without the marker everything starts as before. candidates() (lib/crypt.sh crypt_disk_class: own = this server's, ambiguous = same UUID on two closed devices: both never offered; foreign / copy of our vault: offered)
@@ -766,11 +766,48 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
 - **Per app with policy automatic**: only a package whose recorded repository (installed.toml) AND whose new release come from a default repository
   (config/package-repos.toml); only a patch or minor change (a different major of the app version or of the package version is never applied: one
   notification "major update waiting"); a diff that touches `needs`/`requires`/`permissions`, `commands.tsv` or `[web.*]`, or asks for new permissions,
-  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>`), `pkg update --yes`,
+  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>-<time>`), `pkg update --yes`,
   `hs recipe <name>`, then the declared health check (`sys apps health`, waits `HS_AUTOUPDATE_WAIT` s, default 60; an app without a declaration passes).
 - **Rollback order** on any failure after the snapshot: restore the snapshot first (the data), then `pkg rollback` (the package copy), so both agree;
   the policy goes back to `notify`; ONE push message ("did not work ... put back" or "putting it back FAILED"). `/var/lib/hs/apps-autoupdate.json` keeps
   the last message per instance (`failed:<version>`, `major:<version>`, `manual:<version>`), so the same case is announced once.
+- **An app with several instances** (only pelican, 2026-11-30): its rows are grouped by recipe name (a `--name` second copy is never listed, so a group
+  is never two installs). It runs only when EVERY existing instance is on automatic (owner decision; else none is touched; the weekly summary of offered
+  updates is unchanged). Every instance is snapshotted before the first change (one snapshot fails: nothing is updated), the recipe runs once without
+  `--name` (also when only one of the two exists), every health check must pass, and a failure restores all of them. Messages are keyed to the first
+  instance. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
+  server (without it, and without `--join`, its recipe means `dc1`), at the price that recipe.sh then records no applied version.
+- **Instance locks** (#1339, ADR 0038, 2026-11-30, not tested on hardware): the read-only checks hold nothing. Where the first change would come,
+  app_autoupdate.py starts `lib/ilock.sh hold <the app's existing instances> -- bash apps-autoupdate.sh --apply <app> <instances>` (by that file name,
+  because it is the holder's name in other commands' refusals). The second half asks everything again (switch, same instances, every policy
+  automatic, market, versions, diff) and does snapshot to way back. Only manage-ct.sh and recipe.sh get the descriptors (`sh(..., locked=True)`:
+  `pass_fds` and HS_ILOCK_HELD, which main() takes out of the environment): a child that outlives its call, as an ssh master of a package git
+  call could, would keep the lock. Waiting is the library's (timer 1800 s per app, quiet exit during a pool change, a person refused at once).
+  `instance.busy`: nothing changed, policy kept, for the timer one push per app and version (key `busy:<version>`). A refusal and the child's own
+  failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
+  the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
+  recipe's direct `nixos-rebuild switch` takes no lock.
+- **A step that does not end, and a cut-off run** (review, 2026-11-30): a locked step runs with `start_new_session` and the whole session is
+  ended (TERM, 30 s, KILL, 30 s) after every end of the step, also a normal one. The old `subprocess.run` killed only the direct child, and a
+  step's processes went on during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
+  another session, so SIGINT, SIGTERM and SIGHUP are caught and end the step. A stop of the unit still reaches it: KillMode stays the default
+  (control-group; tests/instance-lock-switch.sh holds that none is set). What cannot be ended is named and nothing is restored over it. A process
+  that makes a session of its own is not seen. The second half prints `started`, `taking` and `snapshot` lines; ending without `result` after a
+  `snapshot` line is a cut-off update: no automatic restore (owner), one message with the snapshots, policy notify. The label has the time, so a
+  snapshot that was left behind cannot make the next run's snapshot fail. Not covered: both halves killed at once (SIGKILL of the unit, power
+  cut) leaves no message and the policy stays automatic. The lock check of that message runs without HS_CALLER (a timer's take ends with 0
+  during a pool change). A stop gets systemd's 90 s, so it has its own limits (STOP_*: step 20 + 5, first half 35 + 5, lock check 5, push 25;
+  70 s at most, and a push that takes longer is given up). The step's output is not read, and the second half prints into files.
+  `ilock_detach` keeps no process out of this: a daemon a step starts directly (not through systemd) ends with the step; today only rebuild.sh
+  uses it, and it is refused under these locks.
+- **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
+  the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
+  into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update
+  cut off halfway) and started again, and the switch awaits that start job: for a oneshot it ends with the script, which would wait for the lock
+  `hs update` holds, 30 minutes per app. A unit that the new system no longer has is stopped anyway (here only when a server becomes an edge
+  node). Held by tests/instance-lock-switch.sh.
+- **Window** (owner, 2026-11-30): a timer asks the quiet window again just before an app's first change, without the locks when its turn comes and
+  with them after the wait. Closed: the app is skipped, nothing else changes. A person's run asks at the start only.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.
@@ -969,3 +1006,94 @@ directly (the permission text in lib/pkg_protocol.py says it is not blocked), an
 manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
 in a dry run, which ct-change.sh turns into the plan, so `run ilock ... -- incus ...` would change that output and `ilock ... -- run ...` would
 lock during a plan.
+
+**Step W7** (2026-11-30, `hs unlock`; ADR 0038 JR25 and JR35; not run on a server). The tables and counts above are of their date and keep
+their line numbers. This corrects them for unlock: no unit of Incus is started by the loop over /etc/hs/unlock-units any more (the loop
+skips incus.service, incus.socket and incus-startup.service), and the former finding `systemctl start incus-startup.service` is gone. One
+call, `systemctl start incus.service incus-startup.service`, written out, runs under `ilock_all --wait 60 --try`, and the scanner reads it
+as locked. With both units active unlock takes no lock. The order of the two units in that one call rests on `After=incus.service` of
+incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
+not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
+nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
+`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: it writes the
+block `/run/hs/incus-off`, then `systemctl stop incus.service`, then (only if that worked) `systemctl stop incus.socket`, then
+`reset-failed` of the three units. `incusMayStart` in capabilities/incus/module.nix gives the three units two `ConditionPathExists` (a
+list: one line each, both must hold; scripts/dev/nix-matrix.sh variant incus-block evaluates the unit files). Without the block a request
+queued during the first stop (up to 30 s; live-collect asks by itself) wakes the daemon after it, which starts the instances, and the
+socket's stop then runs `incusd shutdown` on them. Why the block closes it, read in systemd v260.5 (the version of the pin), src/core: the
+socket does not watch for connections while a job of the service is queued (`socket_trigger_notify` in socket.c); `unit_start` (unit.c)
+puts a start off while a unit is deactivating and tests the conditions when it runs; it does not test them for a unit that is activating,
+which an automatic restart is, and the explicit stop replaces that restart. A skipped start leaves the connection waiting, so the socket
+triggers again, throttled by its poll limit, until it is stopped; a socket that failed by itself does not pull incus-startup down
+(`Requires=` has no retroactive stop, unit-dependency-atom.c). Every start under the lock removes the block first, then `reset-failed`
+(now only there), then the start: with the block systemd would skip the start and report success. Only `hs unlock` starts the Incus
+units by `systemctl`; a boot has a new /run. What switches takes the block away with `incus_unblock_for_switch` (lib/locked.sh), after
+`ilock_hold_for_switch` and right before `nixos-rebuild switch`: rebuild.sh (after its checks, and in the --verbose path unless the
+options say --dry-run or --help; hs update, the package bundle and a blueprint rebuild through it) and `hs system rollback` (after the
+question). Nothing puts it back. That a switch starts the three units also when none of them changed: switch-to-configuration-ng at the
+pin (pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs) puts every active target on its start list; systemd v260.5
+(transaction.c) adds start jobs for what a target wants whatever the target's state and drops only redundant ones; the target's own job
+is ordered after what it wants (`unit_add_default_target_dependency`), and the switch waits for its jobs, so the starts end while the
+lock is held. The three are wanted by multi-user.target and sockets.target (nix-matrix incus-block). Read, not seen on a server.
+Before writing the block,
+`incus_knows_block` reads `systemctl cat` of the three units: with a unit that lacks the line (a build from before it), or when the file
+cannot be written, nothing is stopped. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
+that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
+(5b31ff946309736077f0c4ee23bb85d0a0a1c181), nixos/modules/virtualisation/incus.nix and pkgs/by-name/in/incus/lts.nix, and Incus tag
+v7.0.2, which that package builds (the stable-6.0 read in the inventory above is not the version of the pin), cmd/incusd/daemon.go,
+main_daemon.go, main_activateifneeded.go and instances.go; the patches nixpkgs applies were not read, and a server follows the channel, so
+it can run another version. From these: incus.service and incus-startup.service require incus.socket; incus.service has
+`Restart=on-failure`, `KillMode=process`, no `ExecStop` (soft restart, the default) and `TimeoutStopSec=30s`; on SIGTERM the daemon
+stops no instance (only SIGPWR does, which `incusd shutdown` of incus-startup asks for, and its stop script calls it only while
+incus.service is active); the start script of incus-startup runs `incusd activateifneeded` when the service is not active, which can wake
+the daemon through the socket. That systemd stops the units that require the socket when it is stopped, and orders the stops against
+`After=`, is its documented behaviour and was not read in its source. One call stopping both units would run `incusd shutdown` with the
+daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
+`hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
+run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
+(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running; with a
+configured vault that is not open it is refused. It also needs /run/hs/storage-locked to be absent: with recorded LUKS disks unplugged
+the boot marks the storage locked although nothing LUKS is found, and that run behaves as before. A server without encryption ends as
+before. While the start and the switch-off run, `unstoppable` in unlock.sh
+ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
+cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
+when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real
+`systemctl` keeps INT ignored, and what `sudo` (with its own pseudo terminal) does to the command when the SSH connection drops. TERM and KILL
+are not covered. web-serve.py (`parse_unlock`) reads the warn lines `Incus and the instances were not started: <who>` and `The start of Incus
+failed. ...` (switched off, or may still start) for the answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
+scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
+unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
+starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.
+
+**Steps W11 and W12** (2026-12-01, recipes; ADR 0038 JR25, JR31, JR34 and JR36; not run on a server). The tables and counts above are of
+their date. The 14 plain changes in scripts/recipes/_lib.sh run through `ict` (the two in the `bash -c` text of ct_tailscale through
+`bash lib/ilock.sh ict`). `recipe_take` is called at the entry of ensure_container, fixed_address, wait_internet, nvidia_gpu, ct_tailscale,
+internal_link, media_storage (`$ct`), media_storage_docker and recipe_runtime for `RUNS=docker` (`docker`), with the name of that call:
+a recipe may switch `$ct` (media_notify_conf takes none: it only queries, runs inside and pushes files). It uses `ilock_hold --try` and
+words the refusal itself (`instance.busy`; the library's late take would say `instance.lock-order`). It takes nothing with `--dry-run` or
+`--check` among the arguments the recipe had when it sourced _lib.sh. `recipe_instances` is the same call for a recipe that wants a set at
+once; there is no separate record of a set. `recipe_rebuild` releases only the entries this process took (`recipe_taken`), because
+rebuild.sh refuses a caller that holds one instance. apps-change.sh takes no instance lock: each recipe phase is a job of its own, which
+a lock of the parent job would refuse. The blueprint's Docker step runs `docker.sh enable` as a child and no recipe, so it works under the
+blueprint's hold. Open as before: a refusal of a recipe at a terminal prints the lines of refuse_code (as `hs backup restore ct` does;
+docker.sh and the switch commands show a person one failure line), and the record of a job gets no code from it, because only the job's own
+top script records one (refuse-code.sh). Not converted: manage-ct.sh and the other writers; raw changes inside a recipe are covered only
+after a helper took that instance. Tests: tests/recipe-lock.sh (helpers) and, with `hold_recipe` of tests/lib.sh, a case in the test of
+each command that takes a lock; all of those need the real flock.
+
+**Step W13** (2026-12-01, `hs ct`; ADR 0038 JR37; not run on a server). manage-ct.sh is converted (so "Not converted" above no longer
+holds for it): its changes go through `ict`, and `run` prints `incus` for `ict`, because ct-change.sh reads the dry run's lines. Two takes,
+both `ilock_hold` in the main shell and never with --dry-run: in `--create` after the options, and one for all changing words of an existing
+instance, before the first `incus info` (a delete is therefore locked while it asks for the name). A word that `ilock_valid_name` rejects
+is not locked before `incus info`, so an instance that does not exist is answered as before, and is refused after it. `refuse_terminal` as
+in docker.sh: without `HS_CALLER` a person gets one failure line. ct-change.sh: `start` runs `ilock --wait 0 <name> -- true` before
+`hs_job` for every action but update-all (the background offer of ct-update-all.sh at a terminal checks nothing either: owner decision
+of 2026-12-01, ADR 0038 JR37); `apply-create` holds the new name itself, because `--create` and each `--add-storage` are runs
+of their own. ct-update-all.sh takes each container itself (`ilock --try`) around `update_one`, which manage-ct.sh inherits: its snapshot
+column compares the list before and after a run, so outside the lock it could name a snapshot that the holder of a busy container made
+meanwhile. `update_one` runs inside `ilock`, so it must not use the names of that function's locals (`rc`, `mine`, `argv`). In `long_guard`
+(lib/hs.sh) a row of manage-ct.sh (only `ct <ct> update` is long) is checked after the yes, before `hs_job`. `run` prints the word incus
+itself: in a variable, instance_lock_scan.py takes that variable for a program name. create-share.sh and mac.sh, which manage-ct.sh starts, inherit
+the lock and do not take or check it yet; manage-ct.sh takes no storage lock, and create-share.sh none either. If one of them ever takes
+the storage lock, it would come after an instance lock, against the order of JR10. A change through `ict` needs /proc/self/fdinfo, so on
+Git Bash the tests that make one run only with the real flock; tests/ct-instance-lock.sh is Linux only.

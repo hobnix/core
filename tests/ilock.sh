@@ -2,7 +2,6 @@
 # scripts/lib/ilock.sh, the lock of one instance and over all instances, and the re-entrance of scripts/lib/bulklock.sh (#1339).
 # Real processes and real flock: needs Linux. No root, no Incus (a fake one). Which instances a command changes:
 # tests/incus-targets.sh.
-# shellcheck disable=SC2016  # the child scripts are text and must stay unexpanded here
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): ilock not run"; finish; exit $?; fi
@@ -15,8 +14,7 @@ L=$HS_ILOCK_DIR
 export LIB BULK L WORK
 
 mkdir -p "$WORK/bin"
-cat >"$WORK/bin/incus" <<'EOF'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<'EOF'
 echo "via=${HS_ILOCK_VIA:-} $*" >>"$WORK/incus.log"
 [ "$*" != "config set web raw.idmap -" ] || cat >>"$WORK/incus.stdin"
 EOF
@@ -469,5 +467,47 @@ check_eq "a pool change is refused with the same text as before" \
   "1:A parity sync or the cache mover is running. Try again in a few minutes." "$rc:$out"
 wait "$raw"
 check "a refused pool change leaves no marker" test ! -e "$HS_LOCK_ADMIN"
+
+echo "-- one order: the storage lock first, then the instances (JR39)"
+printf '. "$BULK"\nbulk_lock_wait 1\necho RAN\n' >"$WORK/child-wait.sh"
+printf '. "$BULK"\nbulk_lock_admin 1\necho RAN\n' >"$WORK/child-admin.sh"
+sh_ 'ilock_hold web; bulk_lock_wait 1; echo RAN'
+refused "bulk_lock_wait while an instance is held" instance.lock-order "asks for the storage lock while it already holds 'web': the storage lock comes first"
+check "and the storage lock stays free" free "$HS_LOCK"
+sh_ 'ilock_hold web; bulk_lock_job 1; echo RAN'
+refused "bulk_lock_job too" instance.lock-order "already holds 'web'"
+sh_ 'ilock_hold web; bulk_lock_admin 1; echo RAN'
+refused "bulk_lock_admin too" instance.lock-order "already holds 'web'"
+check "a refused pool change leaves no marker (order)" test ! -e "$HS_LOCK_ADMIN"
+sh_ 'ilock_all_hold; bulk_lock_wait 1; echo RAN'
+refused "also while all instances are held" instance.lock-order "the lock over all instances"
+sh_ 'ilock_hold web; bash "$WORK/child-wait.sh"'
+refused "also in a child that inherited the instance lock" instance.lock-order "already holds 'web'"
+check_eq "and ran nothing" "0" "$(grep -c RAN <<<"$out")"
+sh_ 'bulk_lock_wait 1; ilock_hold web; bulk_lock_wait 1; bash "$WORK/child-wait.sh"; echo done'
+went "the storage lock first, then an instance: allowed, also in a child" "RAN
+done"
+sh_ 'bulk_lock_wait 1; ilock_all_hold; bulk_lock_wait 1; echo done'
+went "the same with all instances" "done"
+sh_ 'bulk_lock_admin 1; ilock_hold web; bash "$WORK/child-admin.sh"'
+check_eq "a nested pool change under a holder of both meets its parent as before" "1:A parity sync or the cache mover is running. Try again in a few minutes." "$rc:$(grep -v '^$' <<<"$out" | tail -1)"
+sh_ 'ilock_hold web; ilock_detach -- bash "$WORK/child-wait.sh"'
+went "a detached process holds no instance lock: no refusal" "RAN"
+sh_ 'export HS_ILOCK_HELD="web:77 all:78:s"; bulk_lock_wait 1; echo took; ilock_hold db; echo and-ilock-works'
+went "a stale variable refuses nothing and leaves the library usable" "took
+and-ilock-works"
+sh_ 'ilock web -- true; bulk_lock_wait 1; echo took'
+went "after the instance is released" "took"
+# a job's record gets the code of a refusal made by the job's own script, not one made in a subshell
+mkdir -p "$WORK/jobs"
+printf 'set -euo pipefail\n. "$LIB"\nilock_hold web\nbulk_lock_wait 1\n' >"$WORK/job-order.sh"
+jid=20261201-101010-order-abcd
+out=$(HS_JOBS_DIR=$WORK/jobs HS_JOB_ID=$jid timeout 30 bash -c 'export HS_JOB_PID=$$; bash "$WORK/job-order.sh"; echo ended' 2>&1)
+check_eq "the refusal of the order is written as the code of the job" "instance.lock-order" "$(cat "$WORK/jobs/$jid.code" 2>/dev/null)"
+# a script that changed its folder after it sourced the library by a relative path
+export SCRIPTS
+printf 'set -euo pipefail\ncd "$SCRIPTS/lib"\n. ./bulklock.sh\ncd /\nbulk_lock_wait 1\necho RAN\n' >"$WORK/child-relative.sh"
+sh_ 'ilock_hold web; bash "$WORK/child-relative.sh"'
+refused "a relative path and a cd: the refusal, not a silent exit 127" instance.lock-order "already holds 'web'"
 
 finish

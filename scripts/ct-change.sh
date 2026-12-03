@@ -37,6 +37,9 @@ if [ "${1:-}" = apply-create ]; then
   while [ $# -gt 0 ]; do
     case "$1" in --bind) binds+=("${2:-}"); shift 2 ;; *) cargs+=("$1"); shift ;; esac
   done
+  # the new name, from before the create to the last bind: these are runs of their own, which inherit the lock (ADR 0038 JR37)
+  . "$here/lib/ilock.sh"
+  ilock_hold "${cargs[1]}"
   bash "$manage" "${cargs[@]}" || exit 1
   for b in ${binds[@]+"${binds[@]}"}; do
     bkind=${b%%:*}; rest=${b#*:}; bname=${rest%%:*}; rest=${rest#*:}; bpath=${rest%%:*}; bro=()
@@ -204,6 +207,12 @@ fi
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != "$ct" ]; then refuse_code confirm.missing "type the name to confirm: $ct"; fi
+  # A request is refused when the instance is being changed now (ADR 0038 N3). Nothing is kept: the job takes the lock itself.
+  # Not for update-all: it starts, and the run of a busy instance fails alone (JR37).
+  if [ "$action" != update-all ]; then
+    . "$here/lib/ilock.sh"
+    ilock --wait 0 "$ct" -- true
+  fi
   . "$here/lib/job.sh"
   jargs=("${margs[@]}")
   [ "$action" != update-all ] || jargs=(--yes "${targets[@]}")   # exactly the list of the plan

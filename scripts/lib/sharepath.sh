@@ -14,6 +14,8 @@
 #   share_dataset <share>      zfs dataset <pool>/<kind>/<share> (exit 1 on a snapraid pool)
 #   share_kind_of_path <path>  shares | sensitive | other
 #   share_tier_of_path <path>  the pool whose shares/ or sensitive/ holds <path>; exit 1: none
+#   share_path_on_data <path>  exit 0 when the folder is on a data pool
+#   share_mounts <path>        instance<TAB>device of every disk device whose source is <path> or inside it (reads; HS_INCUS)
 #   share_any_snapraid         exit 0 when a data pool has the kind snapraid
 #   share_name_taken <share>  exit 0 when a folder of that name exists in any tier (case-insensitive) or Samba has the share
 # A share on an apps pool is a plain ZFS dataset <pool>/<kind>/<name> mounted at /<pool>/<kind>/<name>.
@@ -93,6 +95,20 @@ share_tier_of_path() {   # share_tier_of_path <path>: the pool whose shares/ or 
     case "$1" in "$r"/shares/*|"$r"/sensitive/*) printf '%s\n' "$tier"; return 0 ;; esac
   done < <(_share_pools)
   return 1
+}
+
+share_path_on_data() {   # share_path_on_data <path>: exit 0 when the folder is on a data pool (renaming it takes the storage lock)
+  local tier
+  tier=$(share_tier_of_path "$1") || return 1
+  [ "$(share_pool_role "$tier")" = data ]
+}
+
+# share_mounts <path>: "<instance><TAB><device>" for every instance that has a disk device whose source is <path> or a folder inside it
+# (its own devices, not those of its profiles: what share-delete.sh detaches). Reads only.
+share_mounts() {
+  "${HS_INCUS:-incus}" list -f json 2>/dev/null | jq -r --arg p "$1" '.[] | .name as $n | .devices // {} | to_entries[]
+    | select(.value.type == "disk" and ((.value.source // "") == $p or ((.value.source // "") | startswith($p + "/"))))
+    | [ $n, .key ] | @tsv' || true
 }
 
 share_any_snapraid() {   # exit 0 when a data pool has the kind snapraid

@@ -18,6 +18,8 @@
 # not wait for its own parent (what the variable claims is checked against the kernel). bulk_lock_job and bulk_lock_admin
 # neither read nor set it: what is nested under them meets the lock like anybody else, and scripts rely on that (a sync
 # started under a pool change syncs nothing). bulk-sync.sh started under bulk_lock_wait syncs under its parent's lock, but still not during the pause.
+# One order (ADR 0038 JR10 and JR39): the storage lock comes first, then the instance locks of lib/ilock.sh. All three takes
+# refuse (instance.lock-order) a process that holds an instance lock and not the storage lock.
 # Test knobs: HS_LOCK, HS_LOCK_ADMIN, HS_BULK_PAUSE.
 
 bulk_lock=${HS_LOCK:-/run/hs-bulk.lock}
@@ -43,6 +45,29 @@ lock_fd_mode() {
 # true when this process has the lock through bulk_lock_wait, its own or a parent's
 bulk_held() { [ -n "${HS_BULK_HELD:-}" ] && lock_fd_mode "$HS_BULK_HELD" "$bulk_lock" && [ "$lock_fd_found" = x ]; }
 
+# true when any descriptor of this process holds the lock exclusively, its own or inherited, whichever call or script took it
+bulk_in_hand() {
+  local link
+  for link in /proc/self/fd/*; do
+    lock_fd_mode "${link##*/}" "$bulk_lock" && [ "$lock_fd_found" = x ] && return 0
+  done
+  return 1
+}
+
+bulk_lib=$(cd "${BASH_SOURCE[0]%/*}" && pwd)   # absolute: a script may have changed its folder by the time it takes the lock
+
+# before every take, in the shell of the caller (a refusal writes the code of a job there). ilock.sh is loaded only when an instance
+# lock is held, and a subshell finds that out first, so that a script that goes on keeps nothing of the load.
+bulk_check_order() {
+  [ -n "${HS_ILOCK_HELD:-}" ] || return 0
+  ! bulk_in_hand || return 0
+  if ! declare -F ilock_check_storage_order >/dev/null; then
+    ( . "$bulk_lib/ilock.sh" && ilock_holds_any ) || return 0
+    . "$bulk_lib/ilock.sh"
+  fi
+  ilock_check_storage_order
+}
+
 bulk_paused() { [ -e "$bulk_pause" ] && [ -z "${HS_IGNORE_PAUSE:-}" ]; }
 
 bulk_paused_exit() {
@@ -54,6 +79,7 @@ bulk_paused_exit() {
 
 bulk_lock_job() {
   bulk_paused_exit
+  bulk_check_order
   exec 9>"$bulk_lock"
   if flock -n 9; then return 0; fi
   if [ -e "$bulk_admin" ]; then
@@ -65,12 +91,14 @@ bulk_lock_job() {
 
 bulk_lock_wait() {
   if bulk_held; then return 0; fi
+  bulk_check_order
   exec 9>"$bulk_lock"
   flock -w "$1" 9 || return 1
   export HS_BULK_HELD=9
 }
 
 bulk_lock_admin() {
+  bulk_check_order
   exec 9>"$bulk_lock"
   flock -w "${1:-60}" 9 || { echo "A parity sync or the cache mover is running. Try again in a few minutes."; exit 1; }
   : > "$bulk_admin"

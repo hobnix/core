@@ -76,8 +76,7 @@ cat > "$B/tree/scripts/dev/build-iso.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo build >> "${FAKE_DIR:?}/build.log"; [ -z "${FAKE_BUILD_FAIL:-}" ] || exit 1; mkdir -p result-iso/iso; : > result-iso/iso/homeserver-installer.iso; exit 0
 FAKE
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 echo "$*" >> "$(dirname "$0")/incus.log"
 held=
 for f in "$HS_ILOCK_DIR"/instance/*; do
@@ -519,6 +518,14 @@ check_eq "busy copy: the run installs from the ISO and passes" "0" "$rc"
 check_out "says who" "'hs-golden-555555555555-homeserver' is being changed by a test update" echo "$out"
 check_out "and that it installs" "installing from the ISO" echo "$out"
 check_out "the busy golden VM is not replaced" "old one could not be deleted" echo "$out"
+if real_flock; then
+  reset; FAKE_SHA=$GP1 $T run --stage 5 --yes --foreground >/dev/null 2>&1
+  hold_recipe hs-golden-555555555555-homeserver
+  out=$(FAKE_SHA=$GP1 HS_TESTLAB_LOCK_WAIT=1 $T run --stage 5 --yes --foreground 2>&1); rc=$?
+  release_instance
+  check_eq "a recipe holds the golden VM: the run passes without it" "0" "$rc"
+  check_out "and names the install" "'hs-golden-555555555555-homeserver' is being changed by install of demo" echo "$out"
+else skip "no real flock (Linux only): a recipe as the holder"; fi
 reset
 FAKE_SHA=$GP1 $T run --stage 5 --yes --foreground >/dev/null 2>&1; sleep 1; FAKE_SHA=$GP2 $T run --stage 5 --yes --foreground >/dev/null 2>&1; sleep 1
 hold ilock_hold hs-golden-555555555555-homeserver

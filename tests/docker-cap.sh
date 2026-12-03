@@ -15,8 +15,7 @@ mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR"; : > "$HS_CAPABILITIES_FILE"
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: docker capability tests not run"; finish; exit $?; fi
 
 # STATE: the file exists when the container docker exists; OWNERF holds the managed_by value
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ -e "$STATE" ]; exit $? ;;

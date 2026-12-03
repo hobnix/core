@@ -202,6 +202,8 @@ pub(super) const REMOTE_SCRIPT: &[&[&str]] =
     &[TOOLS, UI, EVENTS_AND_LIVE, VAULT, REMOTE, USERS, SHARES];
 /// lib/event-emit.sh.
 pub(super) const EMIT_EVENT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// live.sh.
+pub(super) const REFRESH_LIVE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 
 /// What `HS_CALLER` of a script is.
 #[derive(Debug, Clone, Copy)]
@@ -242,7 +244,13 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 4] = [VAULT_USAGE, START_JOB, REMOTE_SCRIPT, EMIT_EVENT];
+    const ALL: [&[&[&str]]; 5] = [
+        VAULT_USAGE,
+        START_JOB,
+        REMOTE_SCRIPT,
+        EMIT_EVENT,
+        REFRESH_LIVE,
+    ];
 
     fn config(names: &[&'static str]) -> Config {
         Config::from_variables(names.iter().map(|name| (*name, "set")))

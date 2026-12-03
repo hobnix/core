@@ -3,7 +3,8 @@
 //! There is one trait per system, with a real adapter and, for tests, a fake. [`Host`] holds one of each and is built once from
 //! [`Config`], the only place that reads the environment (SA3). The adapters use the system's own tools (SA9):
 //!
-//! - [`Systemd`]: `systemctl is-active`, which answers with one word of text.
+//! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
+//!   with their exit code.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
@@ -30,7 +31,7 @@ pub use incus::{Incus, Instance, InstanceType};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
 pub use scripts::{JobSpec, Scripts};
-pub use systemd::Systemd;
+pub use systemd::{JobUnit, Systemd, UnitName};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]

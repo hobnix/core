@@ -14,8 +14,7 @@ export LOG=$WORK/incus.log SLOG=$WORK/systemd.log
 : > "$LOG"; : > "$SLOG"
 
 # Fake incus for the docker container and the commands inside it
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ -e "$STATE" ]; exit $? ;;
@@ -305,6 +304,14 @@ echo "$out" | grep -q "^note${T}A snapshot of docker and of the share apps is ta
 rc=0; out=$($D start web1 delete --delete-data </dev/null 2>&1) || rc=$?
 check_eq "delete without the typed name refused" 1 "$rc"
 
+echo "-- a recipe holds docker, also while it waits at a question: the delete is refused and names the install"
+: > "$LOG"; : > "$STATE.snaps"; hold_recipe docker
+rc=0; out=$($D start web1 delete --confirm web1 --delete-data </dev/null 2>&1) || rc=$?
+check_eq "a recipe holds: the delete fails" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: nothing changed" "0" "$(grep -cE 'manage-ct|share-snap|down --remove-orphans|rm -rf' "$LOG" || true)"
+release_instance
+
 echo "-- a legacy app in /opt/apps is deleted there, no share snapshot"
 : > "$STATE.legacy"; : > "$LOG"
 out=$($D plan web1 delete --delete-data </dev/null 2>&1) || true
@@ -447,7 +454,7 @@ echo '{"services":{"web":{"image":"x"}}}' > "$CFGJSON"
 
 echo "-- env_diff: names only, also for an empty or a missing old .env"
 mkdir -p "$WORK/apps/e1" "$WORK/apps/e2" "$WORK/apps/e3" "$WORK/etmp"
-printf '#!/bin/sh\nshift 3\nexec "$@"\n' > "$WORK/localexec"; chmod +x "$WORK/localexec"
+printf 'shift 3\nexec "$@"\n' | fake_incus "$WORK/localexec"
 eval "$(sed -n '/^env_diff() {/,/^}/p' "$SCRIPTS/docker-app-change.sh" | sed "s#/opt/apps#$WORK/apps#g")"
 export HS_INCUS=$WORK/localexec CT=x
 printf 'A=1\nSECRETX=old\nKEEP=same\n' > "$WORK/apps/e1/.env"

@@ -1,6 +1,6 @@
 # 0038: The job runner: the core starts its jobs, with locks, passwords, stop and failure rules
 
-Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34); the rules they widen or narrow say so.
+Status: Accepted (2026-11-29) by the owner, with the items marked **New (N1)** to **(N8)**. Amended (2026-11-29, #1339): the owner's decisions made after the record was merged are in "Amendment" below (JR26 to JR34, JR35 of 2026-11-30, JR36 to JR38 of 2026-12-01); the rules they widen or narrow say so.
 Issue: hobnix/core#1339. Related: ADR 0004, 0005, 0018, 0033 (core and daemon), 0034 (job system), 0035 (no exceptions), 0036 (operations and system
 access); hobnix/core#1340 (job records in the database).
 
@@ -165,6 +165,10 @@ Each rule names how it is checked. A test named here is written by the change th
       that ends refused and has changed nothing.*
       *Narrowed by the owner 2026-11-29 (JR32): a test-lab run waits for the lock of each of its changes, so it is not refused when a lock is held
       as it starts, and it can fail after it has changed things.*
+      *Narrowed by the owner 2026-12-01 (JR37): update all, started from the web or as a background job from a terminal, is not refused when
+      one of its instances is held; that one fails and the others are updated.*
+      *Narrowed by the owner 2026-12-01 (JR38): Pin MACs from the web with one instance busy is not refused as a whole; the others are
+      pinned and the result is a failure.*
 12. **JR12. No gap** (B6). A core change for one kind of item ships only after every old command that changes that kind uses the same lock. (The
     change that ships the first core change of a kind names every old command that changes the kind, and for each a test shows that it and the core
     exclude each other; review that none is missing.)
@@ -182,6 +186,9 @@ Each rule names how it is checked. A test named here is written by the change th
     *Narrowed by the owner 2026-11-29 (JR32): a change of a test-lab VM waits up to 30 minutes for its lock and then fails, also in a run that a
     person started and in the background job that the nightly timer starts. This replaces "a person's change is refused at once" (N8) for these
     changes.*
+
+    *Made precise by the owner 2026-12-01 (JR38): the nightly MAC run has one limit of 30 minutes for the whole run, not one for each
+    busy instance.*
 
     (A test per case and per scheduled command.)
 15. **JR15. No queue** (B8). There is no general queue, so you start a refused change again yourself. (Review.)
@@ -314,6 +321,8 @@ Each rule names how it is checked. A test named here is written by the change th
       again once anything is in the list.
     - **Unlock and start-up:** unlock waits up to 60 seconds before it starts the instances. If a job still holds one, unlock finishes the disks,
       skips the automatic instance start and names the job; you start the instances afterwards.
+      *Made precise by the owner 2026-11-30 (JR35): unlock then starts nothing of Incus, and no winbind on a server joined to a domain; you run
+      `hs unlock` again.*
     - **App installs:** an install holds its instance's lock for the whole install, from its first change to the end, also while a terminal install
       waits for an answer. Other changes of that instance are refused and name the install job.
       *Added by the owner 2026-11-29 (JR26): while an install holds the lock, also while it waits for an answer, update, rebuild and system
@@ -338,7 +347,7 @@ None is in a comment of the owner. The owner accepted them with the record (2026
 |---|---|---|
 | N1 | A lock over all instances (`/run/hs/lock/instance-all`): shared for each holder of one instance's lock, exclusive only for unlock's start of the instances, never for the storage pause; its place in the lock order. *Changed by the owner 2026-11-29: also exclusive for update, rebuild and system rollback (JR30). Widened the same day: also for applying a package bundle, and for a blueprint through its Docker step (JR33)* | JR7 |
 | N2 | Only a job whose targets need the shared storage lock takes it | JR10 |
-| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed | JR11 |
+| N3 | The job process takes the locks; a request is refused if a lock is held then; a job that loses the race ends refused, with nothing changed. *Narrowed by the owner 2026-12-01: not update all from the web or as a background job from a terminal (JR37), and not Pin MACs from the web as a whole (JR38)* | JR11 |
 | N4 | Which details of a core job go into the root-only file (input, plan, targets, request id, `after_interrupt`), the unit reads the input there, the record gets no new key; a cancel request, of shell and core jobs, uses today's `cancel` key | JR4, JR5, JR18 |
 | N5 | The names that file may have in the jobs directory | JR4 |
 | N6 | "As today" means each command keeps its own behaviour, the cache mover included | JR14 |
@@ -419,6 +428,16 @@ note in italics at that rule says so. The sources, comments of 2026-11-29 on #13
   blueprints and package bundles.
 - **K3:** the decision on how a blueprint locks, which corrects K2 for blueprints
   ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7263283427)).
+- **L:** the decisions of 2026-11-30 on `hs unlock`, given while that step was built; no comment on #1339 is linked here.
+- **M:** the three decisions of 2026-12-01 on recipes, made before that step was built
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306767819)), and the correction that the apps live in
+  hobnix/official ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7306893952)).
+- **O:** the three decisions of 2026-12-01 on `hs ct`, made before that step was built
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7314797792)). There is no source N: N1 to N8 name other things here.
+- **P:** the decision of 2026-12-01 that extends the second one of O to update all as a background job from a terminal
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7316599163)).
+- **Q:** the three decisions of 2026-12-01 on `hs mac` and `hs share add`, made before that step was built
+  ([comment](https://github.com/hobnix/core/issues/1339#issuecomment-7317612274)).
 
 The checks in parentheses were written for this amendment and not asked one by one, like those of the rules above. When the comments of G and H
 were written, the scanner (#1475) and the lock library (#1480) were merged. This amendment did not check what they do.
@@ -531,8 +550,275 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     install's own lock would block its rebuild step. Considered and not chosen: an install that will rebuild locks all instances from its start,
     also while it waits for an answer.
     - Not built now: it belongs to the later step that gives app installs their lock.
+      *Built for recipes 2026-12-01: how, in JR36.*
     (Written for this amendment and not asked: the install holds no instance lock when its rebuild starts; with an instance that another job
     holds then, the rebuild step fails, and a retry of that step runs it.)
+35. **JR35. What unlock leaves off when an instance stays busy** (L). Starting the Incus daemon also starts the instances, so the skip of JR25
+    ("skips the automatic instance start") means that unlock starts nothing of Incus: not the daemon, not its socket and not the startup unit.
+    It opens the disks, starts the other waiting services, names the job in the terminal and in the answer to the web, and ends as a successful
+    unlock (exit 0). To start Incus and the instances, a person runs `hs unlock` again. This says what "you start the instances afterwards" in
+    JR25 means.
+    - **Samba on a server that is joined to a domain** (`adDomain` is set, so winbind is in the list of units that wait for the unlock): unlock
+      then starts no `samba-winbindd`, also when the domain controller runs somewhere else, and says so. The next `hs unlock` starts it after
+      Incus and after its wait for the controller. The reason: winbind without a controller that answers makes every user lookup wait, and with
+      Incus off unlock cannot ask whether the controller is one of its instances. The other Samba service starts as before. Until then, logins
+      that need the domain do not work, also with a controller elsewhere.
+    - Considered and not chosen for the skip: starting Incus after the wait (it would pass the lock) and waiting until the job ends.
+    - **While Incus is starting, Ctrl-C and a dropped SSH connection do not stop unlock.** From the moment it holds the lock until the start has
+      ended (done, failed or timed out), unlock ignores INT and HUP, and a line it cannot write to a terminal that is gone does not end it. It
+      says so before the start. So it keeps the lock as long as it waits for that start. Before and after, signals act as before. The reason:
+      systemd goes on with a start it was asked for, so the instances would start without the lock if unlock ended. This covers INT, HUP and
+      such writes only: a killed process (`kill`) frees the lock while systemd goes on.
+    - **A start of Incus that fails** (after the review of this step): still holding the lock, unlock switches Incus off. First it blocks
+      every start: it creates `/run/hs/incus-off`, and `incus.service`, `incus.socket` and `incus-startup.service` start only without that
+      file (a second condition beside the one on the locked storage). The reason: the first stop can take 30 s while the socket takes
+      requests, also ones the web interface makes by itself; systemd would wake the daemon after that stop, it would start the instances
+      without the lock, and the socket's stop would then stop every one of them. With the block that start is skipped, because systemd
+      checks the conditions when a start runs. The next unlock removes the file under the lock, before it clears the failed states and
+      starts; a reboot clears it. Update, rebuild (also with `--verbose`) and system rollback remove it too (owner decision), when they
+      hold the lock over all instances and right before they switch, so the switch starts Incus under their lock; what rebuilds through
+      rebuild.sh does the same. A refused run, a dry run and an update with nothing to rebuild keep it. A run that fails puts nothing
+      back; the usual check and rollback of an update apply. After a failed build the units stay stopped. After a switch in which Incus
+      did not start properly, its socket or its own restart can start it once the lock is free, as after any switch. When the file cannot be written, or the loaded units do not have the condition
+      (a build from before it), unlock stops nothing and says that Incus may still start, with the reason. Then it stops
+      `incus.service` alone, then `incus.socket`, then clears the failed states, never with one call for both stops, and does not make the
+      second stop when the first failed. The signals stay ignored during this. The reason: after the failed start the socket can be listening,
+      and any later request, also one the web interface makes by itself, would start the daemon, and with it the instances, without the lock.
+      The reason for the order: systemd stops `incus-startup.service` together with the socket, and that unit's stop stops every instance
+      while the service is active. Unlock then asks Incus nothing, does not wait for the domain controller, starts no winbind on a server
+      joined to a domain, and ends with 0. What it says: the start failed and Incus is off until `hs unlock` runs again (terminal, answer to
+      the web, push message); instances that had already started keep running; while Incus is off, shutting the server down does not stop them
+      cleanly, so run `hs unlock` again before a shutdown. The terminal also says that until then systemd skips every start of Incus. When a
+      stop fails, all three places say that Incus may still start.
+    - **A second `hs unlock` with nothing left to unlock.** With encrypted ZFS pools only, nothing shows as left to unlock once they are
+      open. When there is no LUKS device, there are encrypted ZFS roots and all of them are open, Incus is one of the units that wait for the
+      unlock and it does not run, unlock goes on to start the waiting units and asks no passphrase. With Incus running it ends as before, and
+      with a LUKS device it asks for the passphrase as before. With a configured vault that is not open (its device is missing) this second
+      run is refused and starts nothing. This run also needs that the storage is not marked as locked: while it is (a boot with a recorded
+      LUKS disk that is not plugged in), not everything is open, so unlock behaves as before and the marker stays. A server without any
+      encryption behaves as before: unlock says that it found no encrypted disk or
+      pool and starts nothing. The web interface still unlocks only a locked server.
+    (Written for this amendment and not asked: with both the daemon and the startup unit running already, unlock takes no lock, does not wait and
+    says that Incus is running. With a held instance, unlock starts nothing of Incus and no winbind, ends with 0 and names the job; with the job
+    done, the next unlock starts Incus under the lock, then winbind after the controller. With Ctrl-C and a hangup sent to the process group
+    during the start or the switch-off, and its output closed, the lock stays held until that ends, and unlock finishes. With a start that
+    fails, unlock stops the service, then the socket, under the lock, and calls no Incus client; with a first stop that fails it makes no
+    second one. With encrypted ZFS only, a second unlock with the pools open starts Incus without a passphrase; with ZFS without encryption
+    or with no pool, and Incus down, it starts nothing; with a vault that is not open it is refused. The block is there at both stops and
+    gone at the next clearing and start, and stays while an instance is held; when it cannot be written, or one of the three units lacks the
+    condition, nothing is stopped. An evaluation of the configuration shows both conditions in all three unit files, and each unit wanted by
+    a target. With stand-ins for the switch, update, rebuild and rollback find no block at it, and a refused or dry run keeps it. With
+    the marker of the locked storage, a second unlock starts nothing and keeps the marker.)
+36. **JR36. How a recipe takes its instance locks.** The helpers of the core that recipes use (`scripts/recipes/_lib.sh` and
+    `_media.sh`) take the lock, and the changes they make go through the helper of JR28.
+    - A change helper takes the lock at its entry, also when it then changes nothing (M).
+    - An install of an app that runs inside Docker holds the instance `docker` from its first change to its end (M).
+    - The domain controller recipe in hobnix/official calls the core's `recipe_rebuild` when there is one, else `rebuild.sh` as before (M).
+    - Written for this amendment and not asked: `recipe_rebuild`, which any recipe that rebuilds the server itself calls, frees the
+      instance locks that this recipe process took, never inherited ones, and then rebuilds. The next change helper takes its lock again.
+      A version of the domain controller recipe that does not call it is refused at its rebuild.
+    - Written for this amendment and not asked: `recipe_instances` takes a named set of instances at once, for a recipe that wants that.
+      No recipe has to (JR31).
+    - Written for this amendment and not asked: a busy instance is refused with the code `instance.busy` and the name of the holder. After
+      an earlier take, or while a lock is inherited, the refusal also says that what was done so far stays (JR31). A run with `--dry-run`
+      or `--check` takes nothing.
+    - When that refusal comes is as for other takes (N7). A person is refused at once, and so is every take while the recipe already
+      holds an instance lock. A caller marked as a timer (`HS_CALLER=timer`) that holds none yet waits first, up to 1800 seconds; during
+      a pool change it is refused without waiting. The app auto-update does not come to that wait: it holds the app's existing instances
+      while the recipe runs.
+    - **JR34 for recipes:** an install from the web holds no instance lock while its job rebuilds. The lock belongs to the recipe's own
+      process, and the job's only rebuild for a recipe (the step that meets its needs) runs before the recipe. So the install job itself
+      takes no instance lock; one that it held would refuse its own recipe, which runs as a separate job. Each phase of a recipe with
+      phases is a job of its own, so the lock is free between two phases.
+    - Not covered by this step: commands that do not take the lock yet, and changes that a recipe makes itself without the helpers.
+
+    (Per helper: with the instance held by another job, a person's run is refused and has changed nothing; with the instance free it holds
+    it until the recipe ends. For each command that takes the lock, a recipe that waits at a question makes that command refuse or skip the instance.)
+37. **JR37. How `hs ct` takes its instance locks.** `scripts/manage-ct.sh` takes the lock of the instance it changes, and its changes go
+    through the helper of JR28.
+    - `hs ct <instance> remove` takes the lock before it asks for the typed name (O).
+    - Update all, started from the web, starts also when one instance is held by another job: that one fails and names the job, the others are
+      updated. This narrows N3 for update all (O).
+    - Update all started from a terminal as a background job behaves like update all from the web (P).
+    - `hs ct <instance> update` holds the lock until it is done, through the software update inside the instance, not only around the
+      snapshot (O).
+    - Written for this amendment and not asked: every change takes the lock before its first question to Incus, a create the lock of the new
+      name. A list, a read and a run with `--dry-run` take nothing. The changes that `mac.sh` and `create-share.sh` make run under this lock
+      when `manage-ct.sh` starts them; those two do not check it yet.
+      *Since JR38 (2026-12-01) those two check it too.*
+    - Written for this amendment and not asked: a word that cannot be the name of an instance is not locked. When there is no such instance
+      the answer is the one from before; when Incus answers for it anyway, the change is refused.
+    - Written for this amendment and not asked: a caller that set `HS_CALLER` (a job, the web) gets the refusal lines with the code
+      `instance.busy`; without it a person reads one failure line that names the holder.
+    - Written for this amendment and not asked: for every other change from the web, N3 is built like this. `ct-change.sh start` asks for the
+      lock before it starts the job, keeps nothing, and the job takes the lock itself. The job of a create that also attaches storage holds
+      the new name from before the create until the last attachment, because these are separate runs of `manage-ct.sh`.
+    - Written for this amendment and not asked: update all holds one instance at a time, for the time of its update, also when it is started
+      in a terminal. It takes that lock itself, around its two looks at the snapshots too. For a busy instance it runs nothing, and its result
+      says that this run made no snapshot of it and names the holder, so a snapshot that the holder makes is not shown as one of this run.
+    - Written for this amendment and not asked: N3 also holds for `hs ct <instance> update` that a person starts at a terminal as a
+      background job. The command asks for the lock after the person has said yes, keeps nothing and starts no job when it is refused.
+
+    (Written for this amendment and not asked. Per changing subcommand: with the instance held by another job, and by an install that waits at
+    a question, it is refused before it asks Incus anything and changes nothing; its dry run then prints the same bytes as with a free
+    instance; with the instance free every change it makes, and every script it starts that changes one, runs under the lock, which is free
+    afterwards. A delete is locked while it waits for the name. A request from the web for a held instance is refused and starts no job; its
+    plan still works. Update all with one held instance starts, from the web and as a background job from a terminal, fails for that one and
+    updates the others; also with a snapshot that appears meanwhile, it lists none for that one and names the holder. At a terminal,
+    `hs ct <instance> update` as a background job starts none for a held instance. The job of a create holds the new name between its runs.)
+38. **JR38. How `hs mac` and `hs share add` take their instance locks.** `scripts/mac.sh` and `scripts/create-share.sh` take the lock of
+    each instance they change, and their changes go through the helper of JR28.
+    - Pin MACs from the web with one instance busy pins the others. The result is a failure that names the busy instance and the change that
+      holds it. This narrows N3 for this button (Q).
+    - `mac.sh` takes a lock only for an instance whose address still has to be pinned: it reads first without a lock and reads again under
+      the lock before it pins (Q).
+    - The nightly run (`hs-mac`) with several busy instances has one limit of 30 minutes for the whole run. At the end it names every
+      instance that is still busy and fails (Q).
+    - Written for this amendment and not asked: `mac.sh` locks one instance at a time. It asks for each without waiting, so a busy one does
+      not stop the others; only a caller marked as a timer then waits for the busy ones, and only when it holds no instance lock (JR31). The
+      30 minutes begin after the first round. At a terminal the run pins the others and ends with one failure line that names every busy
+      instance; a caller that set `HS_CALLER` gets the refusal lines with the code `instance.busy`. Pin MACs from the web answers
+      `admin.pin-failed` with that reason.
+    - Follows from earlier rules, not asked (JR14, N6): during a pool change the nightly run still pins the free instances and leaves a busy
+      one to its next run, without a failure.
+    - Follows from earlier rules, not asked (N3, as in JR37): a request from the web to add a share that is mounted into a held instance is
+      refused before a job starts. The request keeps no lock and the job takes it itself. This is only for the add that names an instance.
+    - Follows from earlier rules, not asked: `create-share.sh` with `--ct` takes the lock before its first question to Incus, so before it
+      makes a dataset or a folder or changes anything else. Without `--ct` it changes no instance and takes nothing. It takes no storage lock
+      in this step.
+    - Follows from earlier rules, not asked (as for the container drill and the health check): a switch neither stops nor restarts a running
+      `hs-mac` (`restartIfChanged = false`), because the run can wait for an instance lock.
+    - Not covered by this step: an install that calls `mac.sh` for an instance that it has not locked can be refused there after it has
+      changed things, and a caller that throws away the output of `mac.sh` loses the refusal lines.
+
+    (Written for this amendment and not asked. With the instance held by another job, and by an install that waits at a question,
+    `mac.sh` pins nothing on it and `create-share.sh --ct` is refused before it asks Incus anything and makes nothing; with the instance
+    free every change runs under its lock, also under the lock of a caller, and the lock is free afterwards. A pinned instance and one
+    without a MAC are not locked. With two instances that stay busy the timer fails after one limit and names both; one that is freed in
+    time is pinned. A request from the web to add a share into a held instance starts no job; its plan still works.)
+39. **JR39. The storage lock in one library, and the order checked** (#1339, step W15a).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873):
+    - Every command takes the storage lock first, then all the instance locks it changes, all before its first change (JR10). Four pull
+      requests build this; this is the first, and it adds no instance lock.
+    - The share commands that took `/run/hs-bulk.lock` themselves now take it through `bulk_lock_wait` of `scripts/lib/bulklock.sh`, with
+      the same waits, texts and exit codes: `share-delete.sh`, `manage-shares.sh` (rename), `share-cleanup.sh`, `share-purge.sh`,
+      `share-undelete.sh` and the subshell of `share-parity.sh` (120 seconds, its warning, exit 3). A script started by a holder of the
+      storage lock then does not wait for it ([source](../../scripts/lib/bulklock.sh)).
+    - The lock library refuses a take in the wrong order: the storage lock asked for while the process holds an instance lock, the lock
+      over all instances included, and not the storage lock. The refusal is `instance.lock-order`
+      ([source](../../scripts/lib/ilock.sh), `ilock_check_storage_order`).
+    - Written for this amendment and not asked: all three takes (`bulk_lock_wait`, `bulk_lock_job`, `bulk_lock_admin`) make the check. A
+      process counts as holding the storage lock when any of its descriptors, its own or inherited, holds that lock exclusively, whatever
+      call or script took it; so a nested pool change or job under a holder is not refused for its order and meets the lock as before.
+      This was the author's choice, not the owner's.
+    - Written for this amendment and not asked: no existing path was found that holds an instance lock and then takes the storage lock
+      (a search of the scripts and of hobnix/official, not a proof). The raw takes of `cache-mover.sh` (no waiting) and of `fm.sh` are
+      not library calls and are not checked. The JR13 note is not part of this step.
+    - Written for this amendment and not asked: the descriptor of the storage lock is the same as before (fd 9); the only new thing a
+      child gets is `HS_BULK_HELD`. `share-parity.sh` still starts `bulk-mount.sh` with that descriptor closed.
+    - Written for this amendment and not asked: the order is checked in the shell of the caller, so a refusal is the job's code; in
+      `share-parity.sh` before its subshell, so that it ends the command and is not taken for a busy lock.
+
+    (Tests: `tests/share-lock.sh` (a script started by a holder does not wait, also share-delete into manage-shares; on its own each
+    takes the lock; a busy lock gives the same wait, text and exit code; nothing that stays running keeps the lock) and `tests/ilock.sh`
+    (instance then storage is refused, storage then instance is allowed).)
+40. **JR40. How app remove and clean-up take their locks** (#1339, step W15).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873): every command takes the
+    storage lock first, then the locks of all instances it changes, before its first change; if one is busy nothing changes. A busy storage
+    lock at the start of a job does not refuse it: the job waits for it as before, up to 10 minutes.
+    - `apps-remove.sh run` (also for an app without a ledger) and `apps-recover.sh run cleanup` take the storage lock (`bulk_lock_wait 600`,
+      with the text that `share-delete.sh` gave) when a share on a data pool is to be deleted, then the instances: the containers of the
+      ledger that are to be removed and, with `--delete-data`, every instance that mounts a share to be removed. The set is computed by
+      `scripts/lib/created-remove.sh` from the ledger and the mounts by `share_mounts` of `scripts/lib/sharepath.sh` (the test of
+      `share-delete.sh`: the folder itself or a folder inside it). What `created-remove.sh` changes in an instance goes through `ict`.
+    - `start` (from the web or as a background job) asks for the instance locks before the job starts, keeps nothing (N3, as `ct-change.sh`).
+      It does not ask for the storage lock.
+    - `share-delete.sh` is not changed in this step: it runs under the inherited locks, and its own take of the storage lock and the
+      take in `manage-shares.sh` find the lock held.
+    - Written for this amendment and not asked: the list is read, locked and read again under the locks. A mount that appeared meanwhile is
+      a late take (`ilock_hold --try`, never waited for), refused when busy with the plain `instance.busy`, as `share-delete.sh` does for
+      such a mount (JR41), with nothing changed yet. An instance of the ledger that is back after the second read (Incus could not be
+      asked then) is not locked: its line is left alone with a warning, and the run ends as one that could not remove everything. The
+      owner's decisions do not mention this.
+    - Written for this amendment and not asked: a share is on the data pool when its pool has the role `data`, the test that
+      `manage-shares.sh` makes before its own take, not by the name of a folder. A share that Samba does not know has no mounts and takes
+      no lock; `share-delete.sh` refuses it as before.
+    - Written for this amendment and not asked: when the second read finds a share on a data pool that the first did not, the run ends
+      before its first change ("run it again"): the storage lock cannot be taken once an instance is held (JR39).
+    - Written for this amendment and not asked: only ledger lines whose action is `remove` count. A container that is gone, a share that
+      is kept or a volume (no instance, JR27) is not locked. The lock is taken before the first line, so also for the service and the
+      fixed address that come first.
+    - Written for this amendment and not asked: a person at a terminal who calls the `run` form is refused at once for a busy instance,
+      with one failure line (a job gets the refusal lines and its record the code); a timer waits (N7), as for the other commands.
+
+    (Tests: `tests/apps-remove-lock.sh` and `tests/apps-change.sh`. Per command (remove with the ledger, remove without one, clean-up):
+    with an instance held by another process it is refused with `instance.busy`, the fake Incus logs no change and the ledger is as it
+    was; with all free every change of an instance has `HS_ILOCK_VIA` and the locks are free afterwards; with `--delete-data` and a mount
+    in a second held instance it is refused before the first line; with the storage lock held nothing changes and no instance lock is
+    taken until it is free; a mount that appears at the second read is locked or refused with `instance.busy`; a share on a data pool
+    that only the second read finds ends the run before its first line; an instance that is back after the second read is left alone;
+    the `run` form at a terminal gives one failure line; a data pool that is called fast takes the storage
+    lock and an apps pool does not; a request from the web for a held instance starts no job.)
+41. **JR41. How `hs sys shares delete` takes its locks** (#1339, step W16).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873): the storage lock first, then
+    the locks of every instance the command changes, all before its first change; a busy instance refuses and nothing is changed; a busy
+    storage lock is waited for as before (up to 10 minutes); only busy instances are refused before a job starts.
+    - `scripts/share-delete.sh` takes the storage lock (`bulk_lock_wait 600`, same text) for a share on a data pool (the test of
+      `manage-shares.sh --rename`: `share_pool_role` of the share's pool is `data`), in the normal path and in
+      the path of a folder that is gone, then holds all instances that mount the share or a folder in it (sorted, inherited when a parent
+      such as app remove holds them), then removes the devices through `ict`. `--dry-run` takes nothing and prints the same bytes.
+    - The request from the web (`share-change.sh start delete`) checks those instances before the job starts (N3, as in JR37): take and
+      release, nothing is kept, the job takes the locks itself.
+    - Written for this amendment and not asked: the mounts are read again under the lock (read, take, read again). A name that appeared
+      meanwhile is taken without waiting and refused when busy, nothing changed yet. This was the author's choice, not the owner's.
+    - Written for this amendment and not asked: that refusal is `instance.busy`, as for the first take (the instances are asked for with
+      `--try`), not the order refusal `instance.lock-order` that a late take would give.
+    - Written for this amendment and not asked: a share that is not on a data pool takes no storage lock, as before; the instance locks
+      are taken for it. The pool of a share is not told by its folder name but by its pool, so a data pool called `fast` takes the lock.
+    - Written for this amendment and not asked: the "is the folder back" check of the gone path sits under the storage lock, so it runs
+      only for a share on a data pool, as it did.
+    - Written for this amendment and not asked: the start check reads the instances from the dry run of the delete (the lines `incus config
+      device remove <instance> <device>`), so that the web and the job read one list. A share that mounts no instance checks none.
+    - Not changed: `manage-shares.sh --rename`, called under these locks, takes the storage lock again through the library (JR39) and holds
+      no instance lock of its own in this step.
+
+    (Tests: `tests/share-delete.sh`: a held mount refuses before the first detach, rename or Samba change and keeps nothing; free, every
+    change comes through `ict` with the instance locked and the locks are free afterwards; a mount that appears under the lock and is held
+    refuses; a held storage lock delays everything until it is free; the dry run takes no lock; a start from the web with a held mount
+    starts no job and its plan still works.)
+42. **JR42. How a share rename and the upload cache take their instance locks** (#1339, step W17).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873), as for JR39: the storage lock
+    first, then the locks of all instances the command changes, all before its first change.
+    - `hs share <share> rename` (`manage-shares.sh`) takes the storage lock as before (a share on the data pool), then the lock of every
+      instance that has the folder mounted, then moves the folder. Its device change and its restart go through the helper of JR28. A
+      share that takes no storage lock takes the instance locks at the same place.
+    - `hs share <share> cache on|off` (`share-cache.sh`) with `--restart` takes the lock of the running instances that have the share
+      mounted, after the dry run and before the first change. The restart goes through the helper of JR28.
+    - Written for this amendment and not asked: both read the list of instances again under the lock. A name that appeared meanwhile is
+      a late take (JR31): it is not waited for, and when it is busy the command is refused with nothing changed yet. A name that went
+      away stays locked until the end.
+    - Written for this amendment and not asked: a busy instance gives the same refusal (`instance.busy`) whether it was in the first
+      list or appeared under the lock (the take uses `--try`, as the share delete of JR41), not the order refusal of a late take. A
+      person at the terminal reads it as one failure line; a caller with `HS_CALLER` set (the web, a job) gets the refusal lines.
+    - Written for this amendment and not asked: the mount script (`bulk-mount.sh`, which starts mergerfs) and the cache mover are
+      started through `ilock_detach`, so that what they leave running holds no lock. The mover takes the storage lock itself, without
+      waiting, as before. Only the cache commands start them.
+    - Written for this amendment and not asked: without `--restart` the cache commands take no instance lock, because they change no
+      instance (the person is told to restart the instances by hand).
+    - Follows from earlier rules, not asked (N3, as in JR37 and JR38): a request from the web to rename a share or switch its cache
+      is refused before a job starts when an instance that mounts it is being changed now. The request keeps no lock; the job takes it
+      itself. Its plan still works.
+    - Written for this amendment and not asked: that check reads the instances from the mounts list of `share-overview.sh`, which also
+      names an instance that mounts only a folder inside the share, and for the cache also one that is stopped. The job locks only the
+      instances it changes, so the request is refused in a few cases where the job would not have been.
+    - Written for this amendment and not asked: `share-cache.sh` has a new test knob `HS_CACHE_ROOT` (the cache folder) and, like
+      `share-parity.sh`, `HS_BULK_MOUNT`, and `HS_CACHE_MOVER` for the mover.
+
+    (Tests: `tests/share-rename-cache-lock.sh`: with a user held by another command each command is refused before any change (no folder,
+    Samba entry, device, restart, cache marker or mount script); free, every change runs under the lock of its instance and through the
+    helper, and the locks are free afterwards, also under the locks of a caller; a user that appears after the first look is locked too,
+    or refuses as busy; the terminal reads one failure line and a job the refusal lines; the mount script and the mover have no lock descriptor and nothing in their environment, and what they leave
+    running holds none; a request from the web is refused before its job. `tests/shares-ui.sh` counts the second read and checks the failure line of a busy rename.)
 
 ## What changes in older records on acceptance
 

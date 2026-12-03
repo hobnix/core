@@ -13,8 +13,7 @@ mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR"; echo docker > "$HS_CAPABILITIES_FIL
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: docker gpu tests not run"; finish; exit $?; fi
 
 # CARDS: the JSON array .gpu.cards of /1.0/resources; GPUDEV: exists when docker has the device gpu (holds its pci)
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) exit 0 ;;

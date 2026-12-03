@@ -20,6 +20,8 @@ const REMOTE_TIME_LIMIT: Duration = Duration::from_mins(10);
 const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// The writer of the event log waits up to 30 s for a busy database.
 const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// live.sh only counts the topics up in the state database, which may be busy as for an event.
+const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
 const OUTPUT_LIMIT: usize = 1 << 20;
 
@@ -64,6 +66,13 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         level: &str,
         payload: &str,
     ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh`). live.sh knows topics, not
+    /// resources, so this asks for all of them (`--all`, as `hs_job` does) until the core sends its own signals (P6).
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
 }
 
 /// The scripts of this installation, run with bash.
@@ -79,6 +88,7 @@ pub(crate) struct BashScripts {
     job_environment: Environment,
     remote_environment: Environment,
     event_environment: Environment,
+    live_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -108,6 +118,7 @@ impl BashScripts {
             job_environment: environment(environment::START_JOB, Caller::OrUi),
             remote_environment: environment(environment::REMOTE_SCRIPT, Caller::AsGiven),
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
+            live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -247,15 +258,41 @@ impl Scripts for BashScripts {
             },
             time_limit: Some(EMIT_EVENT_TIME_LIMIT),
         })?;
-        match finished.code {
-            Some(0) => Ok(()),
-            code => Err(SystemError::new(
-                SystemName::Scripts,
-                ACTION,
-                kind,
-                SystemErrorKind::Exited(code),
-            )),
-        }
+        succeeded(&finished, ACTION, kind)
+    }
+
+    fn refresh_live(&self, _resources: &[String]) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "refresh the live state with";
+        let script = self.in_folder("live.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &["refresh", "--all"],
+            environment: &self.live_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
+        })?;
+        succeeded(&finished, ACTION, "live.sh")
+    }
+}
+
+/// Ok for exit code 0, else `exited` with the code.
+fn succeeded(
+    finished: &Finished,
+    action: &'static str,
+    object: &str,
+) -> std::result::Result<(), SystemError> {
+    match finished.code {
+        Some(0) => Ok(()),
+        code => Err(SystemError::new(
+            SystemName::Scripts,
+            action,
+            object,
+            SystemErrorKind::Exited(code),
+        )),
     }
 }
 

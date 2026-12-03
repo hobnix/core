@@ -37,8 +37,7 @@ case " $* " in
   *" stats "*) echo '{"total_size":1}' ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   query) echo '{"type":"container"}' ;;

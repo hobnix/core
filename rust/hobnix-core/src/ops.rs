@@ -1,14 +1,19 @@
 //! The operations of the core (ADR 0036 OP1 to OP6). Each is declared once, in plain Rust, and front ends reach it only through
 //! [`all`] or [`find`].
 //!
-//! A read implements `Read`; the changes (OP7 to OP12) come with the job runner. The operation types are private to the crate and are
-//! named only in [`all`], so one that is missing there is dead code and fails the build.
+//! A read implements `Read`, a change implements [`Change`] (OP7 to OP12); a change joins [`all`] with the job start (#1339). The
+//! operation types are private to the crate and are named only in [`all`], so one that is missing there is dead code and fails the
+//! build.
 
+mod change;
 mod declaration;
 mod input;
 mod instance;
 mod requester;
 
+pub use change::{
+    AfterInterrupt, CancelClass, Change, ChangeDeclaration, Danger, JobContext, Plan, TimeRule,
+};
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use requester::{FrontEnd, Requester, Trigger};
@@ -61,6 +66,8 @@ pub struct Operation {
     fields: &'static [Field],
     call: fn(&Requester, &Value, &Host) -> Result<Answer>,
     targets: fn(&Value) -> Result<Vec<Target>>,
+    /// The change half of the declaration; None for a read.
+    change: Option<ChangeDeclaration>,
     /// The input read and written again, which the test of the fields compares with them (OP4).
     #[cfg(test)]
     round_trip: fn(&Value) -> Result<Value>,
@@ -75,6 +82,11 @@ impl Operation {
     /// The fields of the input.
     pub fn fields(&self) -> &'static [Field] {
         self.fields
+    }
+
+    /// The facts that hold for every call of a change (OP3); None for a read.
+    pub fn change(&self) -> Option<&ChangeDeclaration> {
+        self.change.as_ref()
     }
 
     /// Checks that `requester` may call the operation (OP6), reads `input` and runs it on `host`.
@@ -101,6 +113,7 @@ impl Operation {
             fields: R::FIELDS,
             call: run_read::<R>,
             targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
+            change: None,
             #[cfg(test)]
             round_trip: |input| {
                 serde_json::to_value(read_input::<R>(input)?)
@@ -229,13 +242,25 @@ mod tests {
 
     #[test]
     fn a_read_declares_no_changes() {
-        // every operation is a read until `Change` comes
-        for operation in all() {
+        let reads = all()
+            .into_iter()
+            .filter(|operation| operation.change().is_none());
+        for operation in reads {
             let name = operation.declaration().name;
             let input = example(operation.fields());
             let targets = operation.targets(&input).expect(name);
             let only_reads = targets.iter().all(|target| target.access == Access::Reads);
             assert!(only_reads, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_change_follows_op3() {
+        for operation in all() {
+            if let Some(change) = operation.change() {
+                let problems = change::tests::problems(operation.declaration(), change);
+                assert_eq!(problems, Vec::<String>::new());
+            }
         }
     }
 

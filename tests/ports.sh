@@ -22,8 +22,7 @@ FAKE
 chmod +x "$B/ss-host"
 export HS_SS="bash $B/ss-host"
 
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 dir=$(dirname "$0")
 case "$1" in
   list) cat "$dir/list.csv" ;;

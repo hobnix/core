@@ -37,8 +37,7 @@ cat > "$WORK/rules.txt" <<'EOF'
 ## /opt/zoraxy/conf/proxy/broken.config
 {this is not json
 EOF
-cat > "$BIN/incus" <<EOF
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<EOF
 case "\$1" in
   list) cat "$WORK/instances.json" ;;
   exec) cat "$WORK/rules.txt" ;;
@@ -561,8 +560,7 @@ unset HS_CAPABILITIES_FILE
 
 echo "-- declare-known (containers set up before their recipe declared a service; one release)"
 DK=$WORK/dk; mkdir -p "$DK/state" "$DK/svc"
-cat > "$DK/incus" <<'EOF'
-#!/usr/bin/env bash
+fake_incus "$DK/incus" <<'EOF'
 case "$*" in "list -c ns -f csv") printf 'jellyfin,RUNNING\nzoraxy,RUNNING\nimmich,STOPPED\nother,RUNNING\n' ;; esac
 EOF
 chmod +x "$DK/incus"

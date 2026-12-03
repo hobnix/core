@@ -120,13 +120,27 @@ impl Config {
     /// `HS_SYSTEMCTL` split into words like Python's `shlex.split`, `systemctl` when it is not set. None for an unclosed quote, no
     /// word at all, or a program that is not found.
     pub(crate) fn systemctl(&self) -> Option<CommandLine> {
-        let mut words =
-            shlex_split(self.filled("HS_SYSTEMCTL").unwrap_or("systemctl"))?.into_iter();
+        self.command_line("HS_SYSTEMCTL", "systemctl")
+    }
+
+    /// `HS_SYSTEMD_RUN` split as [`Config::systemctl`] splits its setting, `systemd-run` when it is not set.
+    pub(crate) fn systemd_run(&self) -> Option<CommandLine> {
+        self.command_line("HS_SYSTEMD_RUN", "systemd-run")
+    }
+
+    fn command_line(&self, setting: &str, standard: &str) -> Option<CommandLine> {
+        let mut words = shlex_split(self.filled(setting).unwrap_or(standard))?.into_iter();
         let program = self.program(&words.next()?)?;
         Some(CommandLine {
             program,
             arguments: words.collect(),
         })
+    }
+
+    /// This program as a unit of systemd runs it: `HOBNIX_BIN` (the name the scripts use for it), else `hobnix` from the search
+    /// path. Its absolute path is found here, once: the unit does not search for it.
+    pub(crate) fn hobnix_program(&self) -> Option<Program> {
+        self.program(self.filled("HOBNIX_BIN").unwrap_or("hobnix"))
     }
 
     /// The incus client: `HS_INCUS` if set and not empty, else `incus`. A name or a path, without arguments.
@@ -207,6 +221,33 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn systemd_run_may_be_a_command_with_arguments() {
+        let command = config(&[("HS_SYSTEMD_RUN", "/bin/fake --user 'a b'")])
+            .systemd_run()
+            .expect("a command");
+        assert_eq!(command.program.path(), std::path::Path::new("/bin/fake"));
+        assert_eq!(command.arguments, ["--user", "a b"]);
+        for bad in ["'open", "  ", "no-such-program-here"] {
+            assert!(
+                config(&[("HS_SYSTEMD_RUN", bad)]).systemd_run().is_none(),
+                "{bad}"
+            );
+        }
+        let none = config(&[("PATH", "/nonexistent")]);
+        assert!(none.systemd_run().is_none());
+    }
+
+    #[test]
+    fn hobnix_is_the_named_program_or_found_on_the_search_path() {
+        let named = config(&[("HOBNIX_BIN", "/opt/hobnix/bin/hobnix")])
+            .hobnix_program()
+            .expect("a program");
+        assert_eq!(named.path(), std::path::Path::new("/opt/hobnix/bin/hobnix"));
+        let unset = config(&[("PATH", "/nonexistent"), ("HOBNIX_BIN", "")]);
+        assert!(unset.hobnix_program().is_none());
     }
 
     #[test]

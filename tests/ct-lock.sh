@@ -3,14 +3,14 @@
 # Fake incus on PATH. Needs jq, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+flock_standin   # create-share --ct locks the instance before it looks at it
 export HS_LANG=en HS_PLAIN=1
 BIN=$WORK/bin; mkdir -p "$BIN"
 export LOG=$WORK/incus.log; : > "$LOG"
 
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: lock tests not run"; finish; exit $?; fi
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) case "$2" in web|box) exit 0 ;; *) exit 1 ;; esac ;;

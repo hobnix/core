@@ -1,0 +1,9 @@
+date  = "2026-12-01"
+type  = "change"
+title = "Deleting a share respects an instance that is being changed"
+docs  = "containers-and-apps#one-change-of-an-instance-at-a-time"
+body  = """Deleting a share now locks every container or VM that mounts the share, or a folder in it, before it detaches the first one. When one of them is being changed by another command, nothing is detached or renamed and the message names that command. From the web, no job is started then.
+
+A share on a data pool takes the storage lock first, also when its folder is already gone. Before, the mounts were detached before the lock was asked for, so a delete that waited too long could leave them detached.
+
+Not tested on hardware yet."""

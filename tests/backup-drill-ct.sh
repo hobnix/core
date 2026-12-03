@@ -71,8 +71,7 @@ case "$cmd" in
     esac ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   init) changed=$3 ;; start|stop) changed=$2 ;; delete) changed=$3 ;; *) changed="" ;;
@@ -314,6 +313,14 @@ check_out "and it names the holder" "'part' is being changed by holder.sh" echo 
 check "nothing ran: no recipe, no restore, no stop or start" bash -c "! grep -q '^recipe\|^restic restore\|^incus \(stop\|start\)' '$LOG'"
 check "a dry run takes no lock" hsb restore ct part --dry-run
 release
+echo "-- a recipe holds the instance, also while it waits at a question: the restore is refused and names the install"
+hold_recipe part
+: > "$LOG"
+out=$(hsb restore ct part --yes 2>&1); rc=$?
+check_eq "a recipe holds: the restore is refused" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: no recipe, no restore, no stop or start" "0" "$(grep -cE '^(recipe|restic restore|incus (stop|start))' "$LOG" || true)"
+release_instance
 holder 'ilock_all_hold'
 check_eq "while all instances are held (an update), it is refused too" 1 "$(hsb restore ct part --yes >/dev/null 2>&1; echo $?)"
 release
@@ -349,6 +356,13 @@ release
 wait "$pid"; rc=$?
 check_eq "and drills when it is free" 0 "$rc"
 check "nothing is left behind" clean
+hold_recipe hs-drill-small
+: > "$LOG"
+out=$(hsb drill ct small 2>&1); rc=$?
+check_eq "a recipe holds the drill instance: the drill is refused" 1 "$rc"
+check_match "a recipe holds the drill instance: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds the drill instance: nothing was changed or restored" "0" "$(grep -cE '^(restic restore|incus (delete|init|start|image))' "$LOG" || true)"
+release_instance
 holder 'ilock_hold hs-drill-big'
 printf 'hs-drill-big
 hs-drill-old

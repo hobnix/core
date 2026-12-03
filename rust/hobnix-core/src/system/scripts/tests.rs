@@ -175,6 +175,24 @@ fn an_event_goes_to_the_script_with_its_words() {
 }
 
 #[test]
+fn the_live_state_is_refreshed_for_all_topics() {
+    let scripted = Scripted::new("live");
+    let log = scripted.folder.0.join("live.log");
+    scripted.write(
+        "live.sh",
+        "printf '%s|' \"$@\" > \"$(dirname \"$0\")/live.log\"\n",
+    );
+    let adapter = scripted.adapter(&[]);
+    adapter
+        .refresh_live(&["instance:web".to_string()])
+        .expect("refreshed");
+    assert_eq!(fs::read_to_string(log).expect("log"), "refresh|--all|");
+    scripted.write("live.sh", "exit 2\n");
+    let error = adapter.refresh_live(&[]).expect_err("failed");
+    assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(2)));
+}
+
+#[test]
 fn without_a_scripts_folder_nothing_runs() {
     let adapter = BashScripts::new(&Config::from_variables([("HS_SCRIPTS", "")]));
     assert_eq!(adapter.vault_usage(), "");

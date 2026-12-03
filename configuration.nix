@@ -603,6 +603,9 @@ in
     environment.HS_CALLER = "timer";
     after = lib.optional hasStorage bulkReady ++ lib.optional hasIncus "incus.service";
     path = [ "/run/current-system/sw" ];
+    # NEVER stop or restart it during a switch: the switch waits for the new run of a oneshot, which would wait 10 s for each busy instance
+    # when it pauses apps, and `hs update` holds the lock over all of them. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     # an edge node has no pools or containers: its own checks (scripts/edge-health.sh)
     script = "bash ${./scripts}/${if isEdge then "edge-health.sh" else "health-check.sh"}";
@@ -649,6 +652,9 @@ in
     description = "Automatic app updates (experimental, off unless appsAutoupdateEnabled is true)";
     environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
+    # NEVER stop or restart it during a switch: a stop cuts an update off halfway, and the switch waits for the start of a oneshot, whose
+    # new run would wait up to 30 minutes per app for the lock that `hs update` holds. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/apps-autoupdate.sh";
   };
