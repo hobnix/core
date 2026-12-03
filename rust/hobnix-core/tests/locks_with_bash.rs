@@ -215,6 +215,26 @@ mod tests {
             "all instances are being changed by update; try again when it is done."
         );
         drop(shell);
+        // all wanted while one instance is held: the holder of that instance is named, as ilock_why_anyone does
+        let web = Shell::hold(
+            &folder,
+            ". \"$LIB/ilock.sh\"; export HS_JOB_UNIT=hs-job-shell-1; ilock_what=install; ilock_hold web",
+        );
+        assert_eq!(
+            refusal(rust_take(&folder, [LockKey::AllInstances(Mode::Exclusive)])),
+            "'web' is being changed by install (job hs-job-shell-1); try again when it is done."
+        );
+        drop(web);
+        let script = format!(
+            "exec 8>>'{}'; flock -s 8",
+            folder.paths().dir.join("instance-all").display()
+        );
+        let unlabelled = Shell::hold(&folder, &script);
+        assert_eq!(
+            refusal(rust_take(&folder, [LockKey::AllInstances(Mode::Exclusive)])),
+            "an instance is being changed by another command; try again when it is done."
+        );
+        drop(unlabelled);
     }
 
     #[test]

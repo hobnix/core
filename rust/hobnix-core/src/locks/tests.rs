@@ -145,22 +145,52 @@ fn a_refusal_names_the_holder_only_while_it_holds() {
 
 #[test]
 fn the_texts_of_the_other_locks() {
-    for (key, text) in [
+    let update = Some("update".to_string());
+    for (key, holder, text) in [
         (
             LockKey::Storage,
+            update.clone(),
             "the storage is being changed by update; try again when it is done.",
         ),
         (
             LockKey::AllInstances(Mode::Exclusive),
+            update,
             "all instances are being changed by update; try again when it is done.",
         ),
+        (
+            LockKey::AllInstances(Mode::Shared),
+            None,
+            "all instances are being changed by another command; try again when it is done.",
+        ),
+        (
+            LockKey::AllInstances(Mode::Exclusive),
+            None,
+            "an instance is being changed by another command; try again when it is done.",
+        ),
     ] {
-        let busy = Busy {
-            key,
-            holder: Some("update".to_string()),
-        };
-        assert_eq!(busy.to_string(), text);
+        assert_eq!(Busy { key, holder }.to_string(), text);
     }
+}
+
+#[test]
+fn all_wanted_names_the_first_instance_whose_label_is_current() {
+    let folder = TempDir::new("locks-anyone");
+    let paths = paths(&folder);
+    let _held = take_now(&paths, [instance("b"), instance("c")]).expect("b and c");
+    let set = LockSet::new([LockKey::AllInstances(Mode::Exclusive)]);
+    let holding = FakeLockKernel {
+        flocks: vec![(
+            std::process::id(),
+            instance("c").file(&paths),
+            FlockMode::Write,
+        )],
+    };
+    let refused = take(&paths, &set, &job(), Wait::No, &holding).expect_err("held");
+    assert_eq!(busy_of(&refused).key, instance("c"));
+    assert_eq!(
+        refused.message(),
+        "'c' is being changed by instance start (job hs-job-x); try again when it is done."
+    );
 }
 
 #[test]

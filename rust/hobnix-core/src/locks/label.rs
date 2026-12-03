@@ -1,7 +1,7 @@
 //! The holder labels next to the lock files (`<file>.holder`, `pid\tunit\tjob\twhat`, as `ilock_write_holder` writes them) and the
 //! refusal that names a holder. The kernel lock is the ownership; a label is only a name.
 
-use super::LockKey;
+use super::{InstanceName, LockKey, LockPaths, Mode};
 use crate::system::Kernel;
 use std::ffi::OsString;
 use std::fmt;
@@ -41,7 +41,8 @@ impl Label {
     }
 }
 
-/// Who is in the way.
+/// Who is in the way. When all instances were wanted exclusive, the key is that of the holder found, as `ilock_why_anyone` names it:
+/// the lock over all instances, else the first instance with a current label, else `AllInstances(Exclusive)` with no holder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Busy {
     /// The lock that is taken.
@@ -50,14 +51,53 @@ pub struct Busy {
     pub holder: Option<String>,
 }
 
+impl Busy {
+    /// Who holds `key`, read from the labels.
+    pub(super) fn of(key: LockKey, paths: &LockPaths, kernel: &dyn Kernel) -> Busy {
+        let holder = holder(&key.file(paths), kernel);
+        if holder.is_some() || key != LockKey::AllInstances(Mode::Exclusive) {
+            return Busy { key, holder };
+        }
+        first_instance_holder(paths, kernel).unwrap_or(Busy { key, holder })
+    }
+}
+
+/// The first instance, by name, whose label is current.
+fn first_instance_holder(paths: &LockPaths, kernel: &dyn Kernel) -> Option<Busy> {
+    let mut labels: Vec<PathBuf> = fs::read_dir(paths.dir.join("instance"))
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "holder")
+        })
+        .collect();
+    labels.sort();
+    labels.iter().find_map(|label| {
+        let file = label.with_extension("");
+        let name = InstanceName::try_from(file.file_name()?.to_str()?.to_string()).ok()?;
+        let holder = holder(&file, kernel)?;
+        Some(Busy {
+            key: LockKey::Instance(name),
+            holder: Some(holder),
+        })
+    })
+}
+
 /// The texts of ilock.sh; the storage lock has one of the same form (JR13).
 impl fmt::Display for Busy {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let holder = self.holder.as_deref().unwrap_or("another command");
-        match &self.key {
-            LockKey::Storage => write!(f, "the storage is being changed by {holder}"),
-            LockKey::AllInstances(_) => write!(f, "all instances are being changed by {holder}"),
-            LockKey::Instance(name) => write!(f, "'{name}' is being changed by {holder}"),
+        match (&self.key, &self.holder) {
+            (LockKey::Storage, _) => write!(f, "the storage is being changed by {holder}"),
+            (LockKey::AllInstances(Mode::Exclusive), None) => {
+                write!(f, "an instance is being changed by {holder}")
+            }
+            (LockKey::AllInstances(_), _) => {
+                write!(f, "all instances are being changed by {holder}")
+            }
+            (LockKey::Instance(name), _) => write!(f, "'{name}' is being changed by {holder}"),
         }?;
         f.write_str("; try again when it is done.")
     }

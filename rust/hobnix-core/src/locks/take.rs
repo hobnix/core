@@ -93,10 +93,7 @@ pub fn take(
         };
         let left = limit.saturating_sub(start.elapsed());
         if left.is_zero() {
-            let busy = Busy {
-                holder: label::holder(&busy_key.file(paths), kernel),
-                key: busy_key,
-            };
+            let busy = Busy::of(busy_key, paths, kernel);
             return Err(Error::refused(busy.to_string()).because(busy));
         }
         thread::sleep(left.min(RETRY));
