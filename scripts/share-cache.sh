@@ -17,11 +17,13 @@ here=$(dirname "$0")
 . "$(dirname "$0")/lib/live.sh"
 . "$here/lib/pools.sh"
 . "$here/lib/bulkpath.sh"
+# shellcheck source=scripts/lib/ilock.sh
 . "$here/lib/ilock.sh"
 root=$(snap_root)
 bulkmount=${HS_BULK_MOUNT:-$here/bulk-mount.sh}
 cachemover=${HS_CACHE_MOVER:-$here/cache-mover.sh}
 live_refresh_shares() { live_refresh event:share.changed; }
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 cache=${HS_CACHE_ROOT:-/mnt/bulk/cache}      # ZFS dataset fast/hs-cache; its quota is the size of the cache
 dataset=fast/hs-cache
 default_size=200G
@@ -91,13 +93,14 @@ restart_users() {
 }
 
 # With --restart, the running users are locked before the first change (ADR 0038 JR10, JR42): one that is busy refuses the switch
-# while nothing has changed. The list is read again under the lock; a name that appeared is a late take, refused when busy.
+# while nothing has changed. The list is read again under the lock; a name that appeared is a late take, refused when busy
+# (--try: the plain refusal instance.busy, not the order refusal).
 hold_users() {   # hold_users <rel>
   local -a names=()
   $restart || return 0
-  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold "${names[@]}"; }
+  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold --try "${names[@]}" || refuse_code instance.busy "$ilock_why"; }
   users=$(users_of "$1" | tr '\n' ' ' || true)
-  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold "${names[@]}"; }
+  [ -z "$users" ] || { read -r -a names <<<"$users"; ilock_hold --try "${names[@]}" || refuse_code instance.busy "$ilock_why"; }
 }
 
 human() { numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1"; }

@@ -27,6 +27,7 @@ here=$(dirname "$0")
 . "$here/lib/bulklock.sh"
 . "$(dirname "$0")/lib/live.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 
 usage() { say "usage: hs share <share> perm [--plain]"; exit 1; }
 
@@ -261,10 +262,11 @@ rename_share() {   # rename_share <old> <new>
              done)
     for line in "${users[@]}"; do refuse_if_locked "${line%% *}" "$(t 'moving a mount')"; done
   }
+  # --try: a busy instance is the plain refusal (instance.busy) also for a user that appeared under the lock, not the order refusal
   hold_users() {
     local -a names=()
     for line in "${users[@]}"; do names+=("${line%% *}"); done
-    [ ${#names[@]} -eq 0 ] || ilock_hold "${names[@]}"
+    [ ${#names[@]} -eq 0 ] || ilock_hold --try "${names[@]}" || refuse_code instance.busy "$ilock_why"
   }
   read_users
 
@@ -285,6 +287,7 @@ rename_share() {   # rename_share <old> <new>
   fi
   # then the instances that mount it, all before the first change (ADR 0038 JR10, JR42): one that is busy refuses the rename while
   # nothing has moved. The list is read again under the lock; a name that appeared is a late take, refused when busy.
+  # shellcheck source=scripts/lib/ilock.sh
   . "$here/lib/ilock.sh"
   hold_users
   read_users

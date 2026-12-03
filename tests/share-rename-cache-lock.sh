@@ -102,6 +102,12 @@ cache() { echo snapraid > "$HS_BULK_TYPE_FILE"; run_ bash "$S/share-cache.sh" do
 no_changes() { [ ! -s "$LOCKS" ] && ! grep -qE '^(zfs (rename|create|mount)|smbcontrol|sharesec|net conf (addshare|delshare|setparm))' "$LOG"; }
 all_under_lock() { [ -s "$LOCKS" ] && ! grep -qv ' locked via=1 :: ' "$LOCKS"; }
 changed_under_lock() { grep -q "^$1 locked via=1 :: $2\$" "$LOCKS"; }
+# check_busy_terminal "what": a person at the terminal (no HS_CALLER) reads one failure line that names the holder, no machine lines
+check_busy_terminal() {
+  if [ "$rc" = 1 ] && grep -Eq "^  ✗ $HOLDER_BUSY\$" <<<"$out" && ! grep -qE '^(status|reason|code)	' <<<"$out"
+  then pass "$1"; else fail "$1 (rc $rc: $(head -c 300 <<<"$out" | tr '
+' ' '))"; fi
+}
 leftovers_free() {   # the lock is free, and nothing that still runs has a lock
   local d fd f holds=no
   while read -r d; do
@@ -127,12 +133,12 @@ check "and the storage lock" flock -n "$HS_LOCK" true
 echo "-- rename: a busy user refuses it before anything moves (JR12)"
 fresh; hold_instance web
 rename
-check_busy "refused, with the holder named"
+check_busy_terminal "at the terminal: one failure line, with the holder named"
 check "nothing is changed: no folder, Samba, device or restart" no_changes
 check "the share is still called docs" test -d "$HS_BULK/shares/docs"
 fresh
 HS_CALLER=job rename
-check_match "a job gets the code" '^code	instance\.busy$' "$out"
+check_busy "a job gets the refusal lines and the code"
 release_instance
 rename
 check_eq "free again: it runs" 0 "$rc"
@@ -147,9 +153,10 @@ check_eq "both users: device and restart each" 4 "$(grep -c . "$LOCKS")"
 check "all under their locks and through ict" all_under_lock
 check "zed too" changed_under_lock zed "restart zed"
 fresh; : > "$WORK/late"; hold_instance zed
-rename
+HS_CALLER=job rename
 check_eq "zed busy: exit 1" 1 "$rc"
-check_match "it is refused, without waiting" "may not wait for another instance lock while it holds one: 'zed' is being changed by" "$out"
+check_match "it is the plain busy refusal, not the order refusal" '^code	instance\.busy$' "$out"
+check_match "naming zed's holder" "^reason	'zed' is being changed by" "$out"
 check "nothing is changed" no_changes
 check "web, which was free, is not kept locked" flock -n -x "$HS_ILOCK_DIR/instance/web" true
 release_instance
@@ -171,10 +178,13 @@ check "no lock folder is made" test ! -e "$HS_ILOCK_DIR/instance"
 echo "-- cache off: the same, and nothing long-lived keeps a lock"
 fresh; hold_instance web
 cache off --restart
-check_busy "busy: refused, with the holder named"
+check_busy_terminal "busy, at the terminal: one failure line, with the holder named"
 check "no change: no restart" test ! -s "$LOCKS"
 check "the cache is not switched" test ! -e "$HS_CACHE_ROOT/shares/docs.off"
 check "and nothing was started" test ! -e "$WORK/standins"
+fresh
+HS_CALLER=job cache off --restart
+check_busy "busy, a job: the refusal lines and the code"
 release_instance
 fresh; hold_instance web
 cache off
@@ -195,16 +205,17 @@ check_eq "the mount script and the mover ran, with no lock descriptor and no loc
 cachemover holds=no env=" "$(cat "$WORK/standins")"
 check "what they left running holds no lock, and the locks are free" leftovers_free
 fresh; : > "$WORK/late"; hold_instance zed
-cache off --restart
+HS_CALLER=job cache off --restart
 check_eq "a late user that is busy: exit 1" 1 "$rc"
-check_match "refused as a late take" "may not wait for another instance lock while it holds one: 'zed'" "$out"
+check_match "the plain busy refusal, not the order refusal" '^code	instance\.busy$' "$out"
+check_match "naming zed's holder" "^reason	'zed' is being changed by" "$out"
 check "nothing was changed: no switch, no start" test ! -e "$HS_CACHE_ROOT/shares/docs.off" -a ! -e "$WORK/standins"
 release_instance
 
 echo "-- cache on"
 fresh; rmdir "$HS_CACHE_ROOT/shares/docs"; hold_instance web
 cache on --restart
-check_busy "busy: refused, with the holder named"
+check_busy_terminal "busy, at the terminal: one failure line, with the holder named"
 check "nothing is made or started" test ! -e "$HS_CACHE_ROOT/shares/docs" -a ! -e "$WORK/standins" -a ! -s "$LOCKS"
 release_instance
 fresh; rmdir "$HS_CACHE_ROOT/shares/docs"

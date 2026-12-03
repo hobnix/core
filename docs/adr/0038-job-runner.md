@@ -733,6 +733,9 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - Written for this amendment and not asked: both read the list of instances again under the lock. A name that appeared meanwhile is
       a late take (JR31): it is not waited for, and when it is busy the command is refused with nothing changed yet. A name that went
       away stays locked until the end.
+    - Written for this amendment and not asked: a busy instance gives the same refusal (`instance.busy`) whether it was in the first
+      list or appeared under the lock (the take uses `--try`, as the share delete of JR41), not the order refusal of a late take. A
+      person at the terminal reads it as one failure line; a caller with `HS_CALLER` set (the web, a job) gets the refusal lines.
     - Written for this amendment and not asked: the mount script (`bulk-mount.sh`, which starts mergerfs) and the cache mover are
       started through `ilock_detach`, so that what they leave running holds no lock. The mover takes the storage lock itself, without
       waiting, as before. Only the cache commands start them.
@@ -750,8 +753,8 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     (Tests: `tests/share-rename-cache-lock.sh`: with a user held by another command each command is refused before any change (no folder,
     Samba entry, device, restart, cache marker or mount script); free, every change runs under the lock of its instance and through the
     helper, and the locks are free afterwards, also under the locks of a caller; a user that appears after the first look is locked too,
-    or refuses when busy; the mount script and the mover have no lock descriptor and nothing in their environment, and what they leave
-    running holds none; a request from the web is refused before its job. `tests/shares-ui.sh` counts the second read.)
+    or refuses as busy; the terminal reads one failure line and a job the refusal lines; the mount script and the mover have no lock descriptor and nothing in their environment, and what they leave
+    running holds none; a request from the web is refused before its job. `tests/shares-ui.sh` counts the second read and checks the failure line of a busy rename.)
 
 ## What changes in older records on acceptance
 
