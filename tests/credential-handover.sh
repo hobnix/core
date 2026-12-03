@@ -8,6 +8,7 @@
 #   4. nothing shows the value: systemctl show, systemctl cat, the journal of the unit, the systemd-run arguments; the unit file names the path
 # Needs root and a running systemd (a VM, or WSL with systemd).
 set -uo pipefail
+# shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 need_root
 if ! have systemd-run || [ ! -d /run/systemd/system ]; then skip "no running systemd (systemd-run, /run/systemd/system)"; finish; exit $?; fi
@@ -35,9 +36,9 @@ stage() {   # stage <name>: a 0600 file in memory under $STAGE, as the starter w
   echo "$f"
 }
 lacks_value() { ! grep -qFf "$WORK/pattern" "$@"; }   # lacks_value <file...>: the value is in none of them
+check_state() { [ "$(systemctl show -p ActiveState --value "$1" 2>/dev/null)" = "$2" ]; }   # check_state <unit> <state>
 inactive() {   # inactive <unit>: waits up to 15 s for the unit to end
-  local i
-  for i in $(seq 1 30); do
+  for _ in $(seq 1 30); do
     case $(systemctl show -p ActiveState --value "$1" 2>/dev/null) in inactive|failed) return 0 ;; esac
     sleep 0.5
   done
@@ -65,8 +66,8 @@ if [ "$fs" = ramfs ]; then pass "3: the unit's copy is on ramfs, swap cannot pag
 elif [ "$fs" = tmpfs ] && [[ ",$opts," == *,noswap,* ]]; then pass "3: the unit's copy is on tmpfs with noswap, swap cannot page it out"
 elif [ "$swaps" -eq 0 ]; then pass "3: the unit's copy is on ${fs:--} ($opts), which swap could page out; no swap is active here"
 else fail "3: the unit's copy is on ${fs:--} ($opts) and $swaps swap areas are active: swap can put it on disk"; fi
-sfs=$(findmnt -n -o FSTYPE,OPTIONS --target "$STAGE")
-echo "  note  3: the staged original lives on $sfs while it exists; active swap areas: $swaps"
+# The check looks at the unit's copy only. The staged original under /run/hs/credentials lives on the plain /run tmpfs (no noswap) for the
+# moment between its write and the end of systemd-run: swap could page it out in that moment (ADR 0038 JR16).
 
 # check 4: nothing shows the value while it runs
 systemctl show "$unit" > "$WORK/show" 2>&1
@@ -83,22 +84,25 @@ if inactive "$unit"; then
 else fail "1: the unit did not end within 15 s"; fi
 
 # check 2: a start that fails leaves nothing
-run_failing() {   # run_failing <what> <unit> <program...>: a start that must fail; the starter removes the original whatever happens
+run_failing() {   # run_failing <what> <unit> <systemd-run arguments...>: a start that must fail; the starter removes the original whatever happens
   local what=$1 unit=$2 f rc; shift 2
-  f=$(stage "fail-$what")
-  systemd-run --unit="$unit" --property=LoadCredential=pw:"$f" --property=Type=exec -- "$@" >"$WORK/fail-$what.log" 2>&1; rc=$?
+  f=$(stage "fail-$unit")
+  systemd-run --unit="$unit" --property=LoadCredential=pw:"$f" --property=Type=exec "$@" >"$WORK/fail-$unit.log" 2>&1; rc=$?
   rm -f "$f"
   check "2 ($what): the start fails" test "$rc" -ne 0
-  check "2 ($what): the original is removed after the failed start" test ! -e "$f"
+  check "2 ($what): no staged copy is left" test -z "$(find "$STAGE" -name "t.$id.*" -print -quit)"
 }
 busy=hs-cred-test-$id-busy; UNITS+=("$busy")
 systemd-run --unit="$busy" --property=Type=exec -- /bin/sleep 30 >/dev/null 2>&1
-run_failing "name taken" "$busy" /bin/true
+run_failing "name taken" "$busy" -- /bin/true
 check "2 (name taken): the running unit got no credential" test ! -e "/run/credentials/$busy.service/pw"
 systemctl stop "$busy" >/dev/null 2>&1
-noexec=hs-cred-test-$id-noexec; UNITS+=("$noexec")
-run_failing "no program" "$noexec" "/nonexistent/hs-cred-test-$id"
-check "2 (no program): systemd keeps no copy for the failed unit" test ! -e "/run/credentials/$noexec.service"
+# a program that exists, run as a user that does not: systemd itself fails the start (217/USER). systemd-run refuses a missing program
+# before systemd sees it, and a missing WorkingDirectory= did not fail the start on systemd 257.
+nostart=hs-cred-test-$id-nostart; UNITS+=("$nostart")
+run_failing "start fails in systemd" "$nostart" --property=User="hs-no-user-$id" -- /bin/true
+check "2 (start fails in systemd): the unit failed in systemd" check_state "$nostart" failed
+check "2 (start fails in systemd): systemd keeps no copy for the failed unit" test ! -e "/run/credentials/$nostart.service"
 
 # check 4: the journal of the units and the systemd-run arguments
 journalctl --sync >/dev/null 2>&1
