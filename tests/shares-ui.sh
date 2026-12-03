@@ -152,8 +152,7 @@ fi
 
 echo "-- manage-shares: a rename while an instance that mounts the share is busy"
 # the real flock again: web mounts docs, and another command holds web
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "list -c n -f csv") echo web ;;
   "query /1.0/instances/web") echo '{"devices":{"docs":{"type":"disk","source":"/bulk/shares/docs","path":"/docs"}}}' ;;
