@@ -743,8 +743,7 @@ OUT=$(bash "$SCRIPTS/apps-autoupdate.sh" --apply pelican pelican-panel pelican-w
 check_eq "--apply without the lock: nothing changes" "" "$(changes)"
 
 # the window also holds for the apps that still wait their turn: two apps, and the window closes in the first one's recipe
-cat > "$WORK/incus.plain" <<F
-#!/usr/bin/env bash
+fake_incus "$WORK/incus.plain" <<F
 case "\$1 \$2" in
   "list -f") printf 'good\npelican-panel\npelican-wings\n' ;;
   "exec "*) cat "$WORK/run-\$2" ;;

@@ -6,6 +6,6 @@ body  = """All commands of Hobnix that change a container or VM now lock it whil
 
 While an app that runs inside Docker installs, every other change of the container docker is refused, also hs docker commands and the install of a second such app. Run them again when the install has ended.
 
-Runs that a timer of Hobnix starts, such as the nightly backup and MAC pinning, are now recorded with the source timer in the audit log and in the job list.
+A background job that a scheduled run of Hobnix starts is recorded with the source timer.
 
 Not tested on hardware yet."""
