@@ -1,6 +1,7 @@
 # 0035: 0.15 is the Rust release, and rules have no exceptions
 
-Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 15 were confirmed after the first nine, the same day.
+Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 15 were confirmed after the first nine, the same day. Amended (2026-12-04): the owner's decision on
+the scope of the DCO check is in "Amendment" below; it narrows item 7.
 Issue: hobnix/core#1189 (epic: Rust as the main language). Related: ADR 0001, 0032, 0033, 0034, docs/PLAN-core-daemon.md, docs/PLAN-rust.md,
 docs/PLAN-game-servers.md, docs/CODE-PRACTICES.md.
 
@@ -96,3 +97,15 @@ The text of these records is not edited. Each has a Status note that points here
 2. The web server record (hobnix/core#1266) is needed before the first route of `web-serve.py` is replaced.
 3. Which shell stays: ADR 0033 D12 names the kinds; no count of the lines exists.
 4. Nothing here is built. Not tested on hardware yet.
+
+## Amendment (owner decision of 2026-12-04, after acceptance): the scope of the DCO check
+
+The owner made this decision after this record was merged. Item 7 keeps its text; this amendment narrows it.
+
+- **The DCO applies to commits by people.** From 2026-12-04, while the owner is the only contributor, a pull request from an AI session
+  carries the label `agent-pr`, has no sign-off, and the DCO check does not run on it (`.github/workflows/dco.yml`). An AI tool still never
+  adds a sign-off. This is the scope of the rule, written where it applies (CLAUDE.md "Git", CONTRIBUTING.md "Sign your commits (DCO)"),
+  not an exception.
+- **Review:** the scope is reviewed before outside contributions open (planned around 0.17).
+- **What stays of item 7:** only `dependabot[bot]` and `github-actions[bot]` are exempt as bots, by exact name and email
+  (`scripts/dev/dco-check.sh`), and the sign-off steps for people in CONTRIBUTING.md.
