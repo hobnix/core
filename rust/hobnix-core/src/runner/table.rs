@@ -1,6 +1,6 @@
 //! Which change a stored operation name runs (N4): `hobnix job run <id>` reads the name from the job's details.
 
-use super::{Ended, JobBook, Outcome, Signals, run_change};
+use super::{Ended, JobBook, JobDesk, LiveSignals, Outcome, Signals, StoreBook, run_change};
 use crate::jobs::Details;
 use crate::ops::{Change, Plan};
 use crate::system::Host;
@@ -43,13 +43,44 @@ pub fn run_stored(
     signals: &dyn Signals,
 ) -> Result<Ended> {
     let operation = details.operation.as_str();
-    let runner = CHANGES
+    let runner = runner_of(operation)
+        .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?;
+    runner(job, details, host, book, signals)
+}
+
+fn runner_of(operation: &str) -> Option<Runner> {
+    CHANGES
         .iter()
         .chain(test_changes())
         .find(|(name, _)| *name == operation)
         .map(|(_, runner)| *runner)
-        .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?;
-    runner(job, details, host, book, signals)
+}
+
+/// What `hobnix job run <id>` does inside the unit of a core job: reads its details from the record files and runs its change with
+/// the scripts' refresh signal. A queued core job that cannot run (no details, an operation that is no change) ends `failed`
+/// before it ran; any other record, such as a shell job's, is left as it is.
+///
+/// # Errors
+///
+/// `Refused` for a job without details or whose operation is no change; else as [`run_stored`].
+pub fn run_job(job: &str, book: StoreBook<'_>, host: &Host) -> Result<Ended> {
+    let Some(details) = book.store.load_details(job)? else {
+        return Err(unstarted(book, job, format!("job {job} has no details")));
+    };
+    if runner_of(&details.operation).is_none() {
+        let text = format!("no change is called {}", details.operation);
+        return Err(unstarted(book, job, text));
+    }
+    run_stored(job, &details, host, &book, &LiveSignals { host })
+}
+
+/// The refusal `text`, after the job was ended unstarted when it is a queued core job.
+fn unstarted(book: StoreBook<'_>, job: &str, text: String) -> Error {
+    let error = Error::refused(text);
+    if book.end_unstarted(job, &error).is_err() {
+        // Not a queued core job, or its record cannot be written: the refusal is the line to show, and the record stays as it is.
+    }
+    error
 }
 
 /// Runs the stored job `job` of the change `C`, whose details these are. An input or plan that does not fit `C` ends the job `failed`

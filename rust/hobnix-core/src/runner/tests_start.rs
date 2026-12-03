@@ -258,12 +258,39 @@ fn an_unknown_operation_is_refused() {
     let job = started_job(start(&[step("one")], &host, &book).expect("started"));
     let mut details = store.load_details(&job).expect("read").expect("details");
     details.operation = "pool destroy".to_string();
-    let error = run_stored(&job, &details, &host, &book, &LiveSignals { host: &host })
-        .expect_err("no such change");
+    store.save_details(&job, &details).expect("written");
+    let error = run_job(&job, book, &host).expect_err("no such change");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert_eq!(error.message(), "no change is called pool destroy");
     let record = store.load(&job).expect("the record");
-    assert_eq!(record.state.as_deref(), Some("queued"));
+    assert_eq!(record.state.as_deref(), Some("failed"));
+    let category = record.error.map(|written| written.category);
+    assert_eq!(category.as_deref(), Some("start"));
+}
+
+#[test]
+fn job_run_of_a_shell_job_changes_nothing() {
+    let temporary = TemporaryDirectory::new();
+    let store = store_of(&temporary);
+    let (host, units, scripts) = fake_host(None);
+    let shell = NewJob {
+        slug: "pool sync",
+        description: "hs pool sync",
+        unit: "hs-job-pool-sync-1",
+        source: "cli",
+        ..NewJob::default()
+    };
+    let queued = store.new_record(&shell).expect("a record");
+    let running = store.new_record(&shell).expect("a record");
+    store.run(&running).expect("running");
+    for job in [queued, running] {
+        let path = store.dir.join(format!("{job}.json"));
+        let before = std::fs::read(&path).expect("the record");
+        let error = run_job(&job, StoreBook { store: &store }, &host).expect_err("no details");
+        assert_eq!(error.message(), format!("job {job} has no details"));
+        assert_eq!(std::fs::read(&path).expect("the record"), before);
+    }
+    assert!(units.calls().is_empty() && scripts.calls().is_empty());
 }
 
 #[test]

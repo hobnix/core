@@ -3,7 +3,7 @@
 //! on standard error, which the journal of the unit keeps (JR20).
 
 use crate::{jobs, output};
-use hobnix_core::runner::{JobDesk, LiveSignals, Outcome, StoreBook, run_stored};
+use hobnix_core::runner::{Outcome, StoreBook, run_job};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 
@@ -22,15 +22,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let job = job_of(args)?;
     let store = jobs::open_store()?;
     let host = Host::from_config(config);
-    let book = StoreBook { store: &store };
-    let Some(details) = store.load_details(job)? else {
-        let error = Error::refused(format!("job {job} has no details"));
-        if book.end_unstarted(job, &error).is_err() {
-            // The line of this error is the one to show; a record that cannot be ended stays queued, and no unit runs it again.
-        }
-        return Err(error);
-    };
-    let ended = run_stored(job, &details, &host, &book, &LiveSignals { host: &host })?;
+    let ended = run_job(job, StoreBook { store: &store }, &host)?;
     let mut written = Ok(());
     for problem in &ended.problems {
         // the first line that could not be written decides the exit code; the others are still tried

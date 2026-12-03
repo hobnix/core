@@ -28,7 +28,7 @@ pub use run::{Ended, run_change};
 pub use signals::refresh_resources;
 pub use start::{Started, start_change};
 pub use store_book::StoreBook;
-pub use table::{run_as, run_stored};
+pub use table::{run_as, run_job, run_stored};
 
 use crate::jobs::{Claimed, Details, NewJob};
 use crate::ops::{CancelClass, Resource};
