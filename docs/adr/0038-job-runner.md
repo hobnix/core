@@ -736,7 +736,10 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - `share-delete.sh` is not changed in this step: it runs under the inherited locks, and its own take of the storage lock and the
       take in `manage-shares.sh` find the lock held.
     - Written for this amendment and not asked: the list is read, locked and read again under the locks. A mount that appeared meanwhile is
-      a late take, refused when busy (`instance.lock-order`, JR31) with nothing changed yet. The owner's decisions do not mention this.
+      a late take (`ilock_hold --try`, never waited for), refused when busy with the plain `instance.busy`, as `share-delete.sh` does for
+      such a mount (JR41), with nothing changed yet. An instance of the ledger that is back after the second read (Incus could not be
+      asked then) is not locked: its line is left alone with a warning, and the run ends as one that could not remove everything. The
+      owner's decisions do not mention this.
     - Written for this amendment and not asked: a share is on the data pool when its pool has the role `data`, the test that
       `manage-shares.sh` makes before its own take, not by the name of a folder. A share that Samba does not know has no mounts and takes
       no lock; `share-delete.sh` refuses it as before.
@@ -745,14 +748,16 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     - Written for this amendment and not asked: only ledger lines whose action is `remove` count. A container that is gone, a share that
       is kept or a volume (no instance, JR27) is not locked. The lock is taken before the first line, so also for the service and the
       fixed address that come first.
-    - Written for this amendment and not asked: a person at a terminal who calls the `run` form is refused at once for a busy instance, a
-      timer waits (N7), as for the other commands.
+    - Written for this amendment and not asked: a person at a terminal who calls the `run` form is refused at once for a busy instance,
+      with one failure line (a job gets the refusal lines and its record the code); a timer waits (N7), as for the other commands.
 
     (Tests: `tests/apps-remove-lock.sh` and `tests/apps-change.sh`. Per command (remove with the ledger, remove without one, clean-up):
     with an instance held by another process it is refused with `instance.busy`, the fake Incus logs no change and the ledger is as it
     was; with all free every change of an instance has `HS_ILOCK_VIA` and the locks are free afterwards; with `--delete-data` and a mount
     in a second held instance it is refused before the first line; with the storage lock held nothing changes and no instance lock is
-    taken until it is free; a mount that appears at the second read is locked or refused; a data pool that is called fast takes the storage
+    taken until it is free; a mount that appears at the second read is locked or refused with `instance.busy`; a share on a data pool
+    that only the second read finds ends the run before its first line; an instance that is back after the second read is left alone;
+    the `run` form at a terminal gives one failure line; a data pool that is called fast takes the storage
     lock and an apps pool does not; a request from the web for a held instance starts no job.)
 
 ## What changes in older records on acceptance

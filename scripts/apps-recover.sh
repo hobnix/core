@@ -82,6 +82,7 @@ cleanup)
   led=$(created_file "$inst")
   [ -f "$led" ] || refuse_code apps.no-created-record "There is no record of what the run created for $inst (an app from before the record, or nothing was made): nothing is removed by guesswork."
   if [ "$verb" = run ]; then
+    refuse_terminal() { [ -n "${HS_JOB_ID:-}" ] || fail "$1"; }   # refuse_code: at a terminal one failure line, in a job the lines for its record
     created_lock "$inst" "$delete_data"   # storage lock, then the instances it changes, before the first line (ADR 0038 JR40)
     HS_PLAIN=1 step "Remove what was created for $inst"
     rc=0; created_remove_all "$inst" "$delete_data" || rc=$?

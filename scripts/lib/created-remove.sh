@@ -53,7 +53,10 @@ _cr_one() {   # _cr_one <kind> <id> <detail>: remove one thing, 0 = gone now
   case "$kind" in
     service)     bash "${HS_SERVICES:-$_cr_here/services.sh}" remove "$id" >/dev/null 2>&1 ;;
     reservation) [ "$detail" != - ] && bash "${HS_UNIFI:-$_cr_here/unifi.sh}" clear-ip "$detail" >/dev/null 2>&1 ;;
-    container)   ict delete -f "$id" >/dev/null 2>&1 ;;
+    container)   # an instance that came back after the locked look is not locked: left alone, ict would end the whole run
+                 ilock_load_held
+                 ilock_holds "$id" || { warn "The instance $id came back after the run was locked: run it again."; return 1; }
+                 ict delete -f "$id" >/dev/null 2>&1 ;;
     volume)      [ "$detail" != - ] && ict storage volume delete "$detail" "$id" >/dev/null 2>&1 ;;   # a custom volume is no instance: it needs no lock
     share)       bash "${HS_SHARE_DELETE:-$_cr_here/share-delete.sh}" "$id" >/dev/null 2>&1 ;;
     *)           return 1 ;;
@@ -100,7 +103,8 @@ created_lock() {   # created_lock <instance> [yes] [lines]
   _cr_lock_scan "$again"
   [ "$cr_storage" = no ] || [ "$was" = yes ] ||
     fail "What the run removes changed while it was locked: run it again. Nothing was changed."
-  [ ${#cr_names[@]} -eq 0 ] || ilock_hold "${cr_names[@]}"
+  # --try: a busy instance found now is the plain refusal (instance.busy), as in share-delete.sh, not the order refusal
+  if [ ${#cr_names[@]} -gt 0 ]; then ilock_hold --try "${cr_names[@]}" || refuse_code instance.busy "$ilock_why"; fi
 }
 
 created_remove_all() {   # created_remove_all <instance> [yes]

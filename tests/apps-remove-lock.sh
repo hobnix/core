@@ -31,7 +31,9 @@ FAKE
 cat > "$BIN/incus" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in
-  "info "*) [ -e "$WORK/ct/$2" ] ;;
+  "info "*) n=$(cat "$WORK/unknown/$2" 2>/dev/null || echo 0)   # $WORK/unknown/<name>: so many looks cannot tell (Incus unreachable)
+            if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$WORK/unknown/$2"; exit 2; fi
+            [ -e "$WORK/ct/$2" ] ;;
   "config get "*" user.hs.managed_by") exit 0 ;;
   "list -f json") if [ -e "$WORK/listed" ]; then cat "$WORK/list-late.json"; else : > "$WORK/listed"; cat "$WORK/list-first.json"; fi ;;
   "delete -f "*) echo "incus $* $(state-of "$3") via=${HS_ILOCK_VIA:-0} storage=$(storage-of)" >> "$CHANGES"; rm -f "$WORK/ct/$3" ;;
@@ -39,9 +41,10 @@ case "$*" in
   *) exit 1 ;;
 esac
 FAKE
-# Samba knows the share photos
+# Samba knows the share photos (with $WORK/net-late: not at the first look, only from the second on)
 cat > "$BIN/net" <<'FAKE'
 #!/usr/bin/env bash
+if [ -e "$WORK/net-late" ]; then rm -f "$WORK/net-late"; exit 0; fi
 [ "$*" = "conf getparm photos path" ] && echo "$PHOTOS"
 exit 0
 FAKE
@@ -66,8 +69,8 @@ export HS_ORCHESTRATE=/bin/true
 # the app "app": its instance, its service, a share on the data pool; "other" mounts the share (or "late", after the second look)
 ledger() { echo "$HS_STATE_DIR/apps/app.toml"; }
 fresh() {   # fresh [mounted by]
-  : > "$CHANGES"; : > "$JOBLOG"; rm -rf "$HS_STATE_DIR/apps" "$WORK/ct" "$HS_BULK/shares" "$HS_FAST/shares" "$WORK/listed" "$WORK/mounts"
-  mkdir -p "$WORK/ct" "$WORK/mounts" "$PHOTOS"
+  : > "$CHANGES"; : > "$JOBLOG"; rm -rf "$HS_STATE_DIR/apps" "$WORK/ct" "$HS_BULK/shares" "$HS_FAST/shares" "$WORK/listed" "$WORK/mounts" "$WORK/unknown" "$WORK/net-late"
+  mkdir -p "$WORK/ct" "$WORK/mounts" "$WORK/unknown" "$PHOTOS"
   touch "$WORK/ct/app" "$WORK/ct/other" "$WORK/ct/late"; : > "$HS_SERVICES_DIR/app.toml"; echo photo > "$PHOTOS/photo.jpg"
   CREATED_APP=app bash -c ". $SCRIPTS/lib/created.sh; created container app container; created service app; created share photos $PHOTOS"
   printf '%s\n' "${1:-other}" > "$WORK/mounts/photos"
@@ -86,8 +89,15 @@ failed_job() {   # a failed install of "app": sets FJ
   python3 "$SCRIPTS/job-record.py" finish "$FJ" 1
 }
 run_() { rc=0; out=$(timeout 60 "$@" </dev/null 2>&1) || rc=$?; }
-rm_app() { run_ bash "$SCRIPTS/apps-remove.sh" "$@"; }
-recover() { run_ bash "$SCRIPTS/apps-recover.sh" "$@"; }
+# the run form as the job runs it (HS_JOB_ID: the refusal lines, not the one line for a person at a terminal)
+JOB_ID=20260101-000000-app-remove-abcd
+job_of() { if [ "$1" = run ]; then echo "$JOB_ID"; fi; }
+rm_app() { HS_JOB_ID=$(job_of "$1") run_ bash "$SCRIPTS/apps-remove.sh" "$@"; }
+recover() { HS_JOB_ID=$(job_of "$1") run_ bash "$SCRIPTS/apps-recover.sh" "$@"; }
+at_terminal() { run_ bash "$SCRIPTS/$1" "${@:2}"; }   # the run form typed by a person: no job
+one_line() {   # one_line <text>: the last command was refused with one failure line, no refusal lines
+  [ "$rc" = 1 ] && grep -q "✗ .*$1" <<<"$out" && ! grep -q "^status	refused" <<<"$out" && ! grep -q "^code	" <<<"$out"
+}
 no_changes() { [ ! -s "$CHANGES" ]; }
 all_via_ict() { grep -q '^incus ' "$CHANGES" && ! grep '^incus ' "$CHANGES" | grep -qv ' via=1 '; }
 locks_free() { instances_free && flock -n "$HS_LOCK" true; }
@@ -152,15 +162,50 @@ echo "-- a mount that appears after the first look is a late take"
 fresh late
 hold_with late
 rm_app run remove app --delete-data
-check_eq "refused: exit 1" 1 "$rc"
-check_match "the code is the one of a late take, and it names the holder" "code.instance\.lock-order" "$out"
-check_match "it says who holds it" "'late' is being changed by manage-ct\.sh \(job hs-job-ct-web-101010\)" "$out"
+check_busy "busy at the second look: the plain refusal instance.busy (not the order refusal), naming the holder"
 check "nothing was changed" no_changes
 check "the list was read twice" test -e "$WORK/listed"
 release_instance
+check "and no lock is kept" locks_free
+rm -f "$WORK/listed"   # the first look again without the mount: late is taken late, at the second look
 rm_app run remove app --delete-data
 check_eq "free: exit 0" 0 "$rc"
-check_eq "it was locked when the share was taken away" "share photos storage=held late=locked" "$(grep '^share ' "$CHANGES")"
+check_eq "locked late: it was locked when the share was taken away" "share photos storage=held late=locked" "$(grep '^share ' "$CHANGES")"
+check "the list was read twice" test -e "$WORK/listed"
+
+echo "-- a share on a data pool that only the second look finds"
+fresh; : > "$WORK/net-late"
+rm_app run remove app --delete-data
+check_eq "refused: exit 1" 1 "$rc"
+check_match "it says to run it again" "What the run removes changed while it was locked: run it again\. Nothing was changed\." "$out"
+check "nothing was changed" no_changes
+check "the locks are free afterwards" locks_free
+
+echo "-- an instance that is back after the locked look is left alone"
+fresh; failed_job
+echo 2 > "$WORK/unknown/app"   # Incus cannot tell at the two looks of the lock, the instance is there at the third
+recover run cleanup "$FJ"
+check_eq "the run ends as one that could not remove everything: exit 1" 1 "$rc"
+check_match "it names the instance" "The instance app came back after the run was locked: run it again\." "$out"
+check_match "and goes on line by line" "Some of it could not be removed" "$out"
+check "the instance was not deleted" test -e "$WORK/ct/app"
+check_eq "Incus was asked for no delete" "" "$(grep '^incus delete' "$CHANGES")"
+check "the lines before it were removed" grep -qx 'service app' "$CHANGES"
+check "the locks are free afterwards" locks_free
+
+echo "-- the run form at a terminal: one failure line"
+fresh
+hold_with app
+at_terminal apps-remove.sh run remove app
+check "remove: refused with one line that names the holder" one_line "'app' is being changed by manage-ct\.sh"
+check "nothing was changed" no_changes
+release_instance
+fresh; failed_job
+hold_with app
+at_terminal apps-recover.sh run cleanup "$FJ"
+check "clean-up: refused with one line that names the holder" one_line "'app' is being changed by manage-ct\.sh"
+check "nothing was changed" no_changes
+release_instance
 
 echo "-- the storage lock comes first"
 fresh

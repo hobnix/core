@@ -109,6 +109,7 @@ done
 [ -n "$lines" ] || refuse_code apps.nothing-to-remove "Nothing is listed for $inst: nothing to remove."
 
 if [ "$verb" = run ]; then
+  refuse_terminal() { [ -n "${HS_JOB_ID:-}" ] || fail "$1"; }   # refuse_code: at a terminal one failure line, in a job the lines for its record
   # the locks before the first line (ADR 0038 JR40): the storage lock when a share on a data pool goes, then the instances that change
   created_lock "$inst" "$delete_data" "$lines"
   HS_PLAIN=1 step "Remove $inst"
