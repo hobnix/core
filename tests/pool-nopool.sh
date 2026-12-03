@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A server whose pool rows have no pool of the needed role: hs doctor and hs motd say so, hs share add and the upload cache refuse.
-# A server without a `pools` line has the legacy rows and sees none of it. Fake zfs/incus/net on PATH: no root, no ZFS.
+# A server without a `pools` line has the legacy rows and sees none of it. Fake zfs/incus/net/df/timedatectl/getent on PATH: no root, no ZFS.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 TZ=UTC HS_BULK=$WORK/bulk HS_FAST=$WORK/fast HS_STATE_DIR=$WORK/state HS_LOGIN_MESSAGE=$WORK/login HS_LOCKED_MARKER=$WORK/locked
@@ -13,6 +13,9 @@ cat > "$BIN/df" <<'FAKE'
 #!/usr/bin/env bash
 printf 'Use%%\n 40%%\n'
 FAKE
+# the clock and DNS checks of hs doctor never depend on the machine that runs the test
+printf '#!/usr/bin/env bash\necho yes\n' > "$BIN/timedatectl"
+printf '#!/usr/bin/env bash\necho "104.16.0.1 cloudflare.com"\n' > "$BIN/getent"
 printf '#!/usr/bin/env bash\nprintf "No problems found.\n\n"\n' > "$D/health-check.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$D/sync-shares.sh"
 chmod +x "$BIN"/* "$D"/*.sh
