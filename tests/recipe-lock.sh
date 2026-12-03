@@ -15,8 +15,7 @@ export LOG=$WORK/calls.log LOCKS=$WORK/locks.log SCRIPTS WORK
 mkdir -p "$BIN" "$HS_STATE_DIR" "$HS_SETTINGS_DIR" "$HS_ETC_DIR" "$WORK/demo" "$WORK/rs"
 
 # every call is written down; for a change also whether the instance it names is locked at that moment
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "$*" >> "$LOG"
 case "$*" in
   "start "*|"restart "*|"config set "*|"config unset "*|"config device add "*|"config device remove "*)

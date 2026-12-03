@@ -8,6 +8,7 @@ pub mod log;
 pub mod ops;
 pub mod pair;
 mod pair_host;
+pub mod runner;
 pub mod secret;
 pub mod secrets;
 pub mod system;

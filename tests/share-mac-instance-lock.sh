@@ -24,8 +24,7 @@ if [ -e "$HS_ILOCK_DIR/instance/$1" ] && ! flock -n -x "$HS_ILOCK_DIR/instance/$
 FAKE
 # Every call is written down. For a change also: is the instance locked now, and did it come through ict (HS_ILOCK_VIA).
 # $WORK/pinned/<name>: the MAC is pinned. $WORK/nomac/<name>: never started. $WORK/race/<name>: another command pins it after the first look.
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "$*" >> "$LOG"
 changed() { echo "$1 $(state-of "$1") via=${HS_ILOCK_VIA:-0} :: $2" >> "$LOCKS"; }
 case "$*" in

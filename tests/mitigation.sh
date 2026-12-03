@@ -280,7 +280,7 @@ HS_AUTO_MITIGATE_FREEZE=false $HC >/dev/null 2>&1 || true
 check_eq "the freeze switched off: gone" "" "$(blocked)"
 
 echo "-- level 2, an app that is paused but could not be listed is reported until it runs again"
-printf '#!/usr/bin/env bash\ncat "$(dirname "$0")/states"\n' > "$WORK/l/incus.sh"; chmod +x "$WORK/l/incus.sh"; export HS_INCUS=$WORK/l/incus.sh
+fake_incus "$WORK/l/incus.sh" <<<'cat "$(dirname "$0")/states"'; export HS_INCUS=$WORK/l/incus.sh
 lost() { $HC --list 2>/dev/null | awk -F'\t' '$1 == "mitigation:unlisted" { print $2 }'; }
 bash "$WORK/l/inc.sh" resume; rm -f "$HS_STATE_DIR/mitigation-frozen" "$HS_STATE_DIR/mitigation-blocked"
 : > "$WORK/l/held"; echo immich > "$WORK/l/writers"; echo immich > "$WORK/l/unlisted"; echo immich,FROZEN > "$WORK/l/states"

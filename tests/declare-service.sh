@@ -8,7 +8,7 @@ export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_PYTHON=python3
 export MSYS2_ARG_CONV_EXCL='/hook;/adm;/api;/other;/x'   # Git Bash on Windows would turn arguments like /hook into a Windows path (no effect elsewhere)
 export HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/state/settings HS_SERVICES_DIR=$WORK/services.d HS_ETC_DIR=$WORK/etc
 mkdir -p "$WORK/bin" "$HS_SETTINGS_DIR" "$HS_ETC_DIR" "$HS_STATE_DIR"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/bin/incus"; chmod +x "$WORK/bin/incus"   # incus info <ct>: no such instance
+fake_incus "$WORK/bin/incus" <<<'exit 1'   # incus info <ct>: no such instance
 export PATH="$WORK/bin:$PATH" HS_INCUS=$WORK/bin/incus
 cat > "$WORK/stub.sh" <<EOF
 #!/usr/bin/env bash
@@ -164,12 +164,11 @@ printf 'gateway
 ' > "$HS_ETC_DIR/capabilities"
 mkdir -p "$WORK/gw/routes" "$WORK/gw/tmp"; printf 'active' > "$WORK/unit"
 export HS_GATEWAY_DIR=$WORK/gw HS_GATEWAY_UNIT_STATE=$WORK/unit
-printf '#!/usr/bin/env bash
-case "$1" in
+printf 'case "$1" in
   list) printf '"'"'[{"name":"lo2","status":"Running","state":{"network":{"eth0":{"addresses":[{"family":"inet","scope":"global","address":"10.10.95.77"}]}}}}]'"'"' ;;
   *) exit 1 ;;
 esac
-' > "$WORK/bin/incus"
+' | fake_incus "$WORK/bin/incus"
 out=$(DEMO_CT=lo2 run lo2 Lo2 mdi-test)
 check "local-proxy is wanted" grep -q 'local-proxy = true' "$HS_SERVICES_DIR/lo2.toml"
 check "and no reverse-proxy want came with it" bash -c '! grep -q "^reverse-proxy" "$1"' _ "$HS_SERVICES_DIR/lo2.toml"

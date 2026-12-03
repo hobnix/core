@@ -32,8 +32,7 @@ if [ "$1" = cached ]; then echo "Not possible: the upload cache of 'cached' is o
 echo "Rename '$1' to '$3':"
 exit 0
 FAKE
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 if [ "$1" = list ]; then
   # LATE=1: from the second reading on, one more instance mounts a folder of the share (a mount that appears under the lock)
   n=$(cat "$WORK/listcount" 2>/dev/null || echo 0); echo $((n + 1)) > "$WORK/listcount"

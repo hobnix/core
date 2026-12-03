@@ -10,8 +10,7 @@ cat > "$B/zpool" <<'FAKE'
 #!/usr/bin/env bash
 cat "$(dirname "$0")/zpools" 2>/dev/null
 FAKE
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 cat "$(dirname "$0")/source" 2>/dev/null
 FAKE
 cat > "$B/lsblk" <<'FAKE'

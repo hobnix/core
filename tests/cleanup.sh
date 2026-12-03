@@ -4,8 +4,7 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
 BIN=$WORK/fake; mkdir -p "$BIN"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "list -c n -f csv") printf 'dc1\nlam\n' ;;
   "list -c ns -f csv") printf 'dc1,RUNNING\nlam,STOPPED\nold,STOPPED\n' ;;
@@ -26,8 +25,7 @@ check_eq "--list is tab separated: kind, what, fix" "container	leftover	mount	co
   "$($C --list | cut -f1 | paste -sd'	')"
 check_eq "nothing was removed" "yes" "$([ -d "$WORK/webzfs" ] && [ -d "$WORK/temp/usb" ] && echo yes)"
 echo "-- the removed Homepage recipe"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in "list -c n -f csv") printf 'dc1\nhomepage\n' ;; "list -c ns -f csv") printf 'dc1,RUNNING\nhomepage,RUNNING\n' ;; esac
 FAKE
 export HS_SETTINGS_DIR=$WORK/settings HS_SERVICES_DIR=$WORK/svc.d
@@ -44,8 +42,7 @@ rm -f "$HS_STATE_DIR/recipe-homepage.conf" "$HS_STATE_DIR/homepage-hide"; unset 
 export HS_GENERATIONS=40
 check_out "many generations are named" "40 system generations" $C
 rm -rf "$WORK/webzfs" "$WORK/temp" "$HS_STATE_DIR"/machine.nix.before-config
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in "list -c n -f csv") echo dc1 ;; esac
 FAKE
 export HS_GENERATIONS=3
