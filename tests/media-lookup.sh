@@ -10,8 +10,7 @@ FAKE_FS=$WORK/fs; STATE=$WORK/state
 mkdir -p "$WORK/bin" "$STATE"
 export FAKE_FS HS_NOTIFY_CHANNELS_DIR=$WORK/channels
 # FAKE_CTS="radarr=10.0.0.5 arr=10.0.0.9": the containers that exist, with their address
-cat > "$WORK/bin/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<'FAKE'
 case "$1" in
   query)
     n=${2#/1.0/instances/}; n=${n%%\?*}

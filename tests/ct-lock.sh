@@ -10,8 +10,7 @@ export LOG=$WORK/incus.log; : > "$LOG"
 
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: lock tests not run"; finish; exit $?; fi
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) case "$2" in web|box) exit 0 ;; *) exit 1 ;; esac ;;

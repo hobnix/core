@@ -71,8 +71,7 @@ case "$cmd" in
     esac ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   init) changed=$3 ;; start|stop) changed=$2 ;; delete) changed=$3 ;; *) changed="" ;;

@@ -70,8 +70,7 @@ fi
 printf 'tankdocs\tshares\t/tank/shares/docs\toff\t1\t-\ton\ttank\t-\n'
 printf 'fastone\tshares\t/fast/shares/x\toff\t1\t-\ton\tfast\t-\n'
 X
-cat > "$WORK/m/incus.sh" <<'X'
-#!/usr/bin/env bash
+fake_incus "$WORK/m/incus.sh" <<'X'
 case "$1" in list)   # the state question of a resume (-c ns) answers from ../states, or not at all with ../nostate
   if [ "$5" = ns ]; then
     [ ! -e "$(dirname "$0")/../nostate" ] || exit 1

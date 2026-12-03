@@ -1,0 +1,11 @@
+date  = "2026-12-03"
+type  = "change"
+title = "Every change of a container or VM by Hobnix now takes its lock"
+docs  = "containers-and-apps#one-change-of-an-instance-at-a-time"
+body  = """All commands of Hobnix that change a container or VM now lock it while they change it, and a test of the code checks that none is left out. A second change is refused and names the command or job in the way.
+
+While an app that runs inside Docker installs, every other change of the container docker is refused, also hs docker commands and the install of a second such app. Run them again when the install has ended.
+
+A background job that a scheduled run of Hobnix starts is recorded with the source timer.
+
+Not tested on hardware yet."""

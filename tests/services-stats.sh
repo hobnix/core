@@ -18,7 +18,7 @@ cat > "$WORK/instances.json" <<'EOF'
  {"name":"plain","status":"Running","state":{"network":{"eth0":{"addresses":[{"family":"inet","scope":"global","address":"10.10.95.51"}]}}}}
 ]
 EOF
-printf '#!/usr/bin/env bash\ncat "%s/instances.json"\n' "$WORK" > "$BIN/incus"; chmod +x "$BIN/incus"
+printf 'cat "%s/instances.json"\n' "$WORK" | fake_incus "$BIN/incus"
 export HS_INCUS=$BIN/incus
 
 # the fake curl: argv and stdin go to files, the body depends on the url, the exit code is in $WORK/curl-rc

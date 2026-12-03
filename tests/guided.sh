@@ -92,8 +92,7 @@ check_eq "sys ct users <ct>" "manage-ct web --users" "$($F sys ct users web)"
 check_eq "sys health next" "health next" "$($F sys health next)"
 
 echo "-- ct-access (stand-in for incus)"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 [ "$1" = info ] && exit 0
 echo "incus $*"
 FAKE

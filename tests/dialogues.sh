@@ -24,8 +24,7 @@ cat > "$B/net-ip.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo "net-ip $*"
 FAKE
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 case "$1 $2" in
   "info ghost"|"info web2") exit 1 ;;
   "info "*) exit 0 ;;

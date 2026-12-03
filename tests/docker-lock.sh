@@ -24,8 +24,7 @@ f=$HS_ILOCK_DIR/instance/$1; shift
 a=$HS_ILOCK_DIR/instance-all
 if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$CHANGES"; else echo "free $*" >> "$CHANGES"; fi
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) [ "$2" != docker ] || { [ -e "$STATE" ]; exit $?; } ;;
   query) case "$2" in
