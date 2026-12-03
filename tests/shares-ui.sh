@@ -69,12 +69,13 @@ check_eq "--rename --dry-run: the plan" "Rename 'docs' to 'newdocs':
 (dry run, nothing changed)" "$($MS docs --rename newdocs --dry-run)"
 : > "$LOG"
 $MS docs --rename newdocs >/dev/null
-check_eq "a rename makes the same calls as before" "net conf showshare docs
+check_eq "a rename makes the same calls as before (the users are read again under the lock)" "net conf showshare docs
 net conf listshares
 zfs list -H -o name bulk/shares/docs
 zfs list -H -o name bulk/shares/newdocs
 incus list -c n -f csv
 flock -w 600 9
+incus list -c n -f csv
 smbcontrol smbd close-share docs
 zfs rename bulk/shares/docs bulk/shares/newdocs
 sharesec docs --view
@@ -147,6 +148,27 @@ if real_flock; then
     Give each new one a fixed IP: hs net ip <name> set, or in UniFi under Client Devices." "$out"
 else
   skip "no flock or no /proc/self/fdinfo (Linux only): hs mac not run"
+fi
+
+echo "-- manage-shares: a rename while an instance that mounts the share is busy"
+# the real flock again: web mounts docs, and another command holds web
+cat > "$BIN/incus" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in
+  "list -c n -f csv") echo web ;;
+  "query /1.0/instances/web") echo '{"devices":{"docs":{"type":"disk","source":"/bulk/shares/docs","path":"/docs"}}}' ;;
+esac
+exit 0
+FAKE
+if real_flock; then
+  hold_instance web
+  rc=0; out=$(env -u HS_CALLER $MS docs --rename newdocs 2>&1 </dev/null) || rc=$?
+  release_instance
+  check_eq "at the terminal: exit 1" 1 "$rc"
+  check_match "one failure line through ui.sh that names the holder" "^  ✗ $HOLDER_BUSY\$" "$out"
+  check "no machine lines at the terminal" test -z "$(grep -E '^(status|reason|code)	' <<<"$out")"
+else
+  skip "no flock or no /proc/self/fdinfo (Linux only): the busy rename not run"
 fi
 
 echo "-- hs job follow"
