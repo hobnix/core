@@ -290,7 +290,10 @@ pub(super) fn host(active: bool) -> (Host, Changes) {
     let changes = scripts.changes.clone();
     let units = if active { vec!["hs-test"] } else { Vec::new() };
     let host = Host::with(
-        Box::new(FakeSystemd { active: units }),
+        Box::new(FakeSystemd {
+            active: units,
+            ..FakeSystemd::default()
+        }),
         Box::new(FakeKernel::default()),
         Box::new(scripts),
     );

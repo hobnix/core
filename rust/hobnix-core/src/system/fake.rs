@@ -2,7 +2,7 @@
 //! calls in order, never the reads (SA4).
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::{Incus, Instance, JobSpec, Kernel, Scripts, Systemd};
+use super::{Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, Systemd, UnitName};
 use crate::{Error, Result, Secret};
 use std::sync::{Arc, Mutex};
 
@@ -27,11 +27,28 @@ impl Changes {
 #[derive(Debug, Default)]
 pub(crate) struct FakeSystemd {
     pub(crate) active: Vec<&'static str>,
+    pub(crate) changes: Changes,
+    /// When set, a start of a unit fails this way: refused by systemd, say.
+    pub(crate) start_failure: Option<SystemErrorKind>,
 }
 
 impl Systemd for FakeSystemd {
     fn is_unit_active(&self, unit: &str) -> bool {
         self.active.contains(&unit)
+    }
+
+    fn start_job_unit(&self, unit: &JobUnit<'_>) -> std::result::Result<(), SystemError> {
+        let name = unit.name().as_str();
+        self.changes
+            .record(format!("start_job_unit {name} {}", unit.args().join(" ")));
+        self.start_failure.map_or(Ok(()), |kind| {
+            Err(SystemError::new(SystemName::Systemd, "start", name, kind))
+        })
+    }
+
+    fn stop_unit(&self, unit: &UnitName) -> std::result::Result<(), SystemError> {
+        self.changes.record(format!("stop_unit {}", unit.as_str()));
+        Ok(())
     }
 }
 
@@ -153,6 +170,12 @@ impl Scripts for FakeScripts {
             .record(format!("emit_event {kind} {subject} {level} {payload}"));
         self.outcome(kind)
     }
+
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("refresh_live {}", resources.join(" ")));
+        self.outcome("live.sh")
+    }
 }
 
 #[cfg(test)]
@@ -164,8 +187,12 @@ mod tests {
     fn the_fake_records_change_calls_and_not_reads() {
         let scripts = FakeScripts::default();
         let changes = scripts.changes.clone();
+        let systemd = FakeSystemd {
+            changes: changes.clone(),
+            ..FakeSystemd::default()
+        };
         let host = Host::with(
-            Box::new(FakeSystemd::default()),
+            Box::new(systemd),
             Box::new(FakeKernel::default()),
             Box::new(scripts),
         );
@@ -178,10 +205,36 @@ mod tests {
             .emit_event("a.b", "-", "info", "{}")
             .expect("written");
         host.scripts().remote(&["grant"], None);
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
+        let unit = JobUnit::new(&name, "test", &["job", "run", "x"]).expect("a unit");
+        host.systemd().start_job_unit(&unit).expect("started");
+        host.systemd().stop_unit(&name).expect("stopped");
+        host.scripts()
+            .refresh_live(&["a".to_string(), "b".to_string()])
+            .expect("refreshed");
         assert_eq!(
             changes.calls(),
-            ["emit_event a.b - info {}", "remote grant"]
+            [
+                "emit_event a.b - info {}",
+                "remote grant",
+                "start_job_unit hs-job-20261203-120000-test-abcd job run x",
+                "stop_unit hs-job-20261203-120000-test-abcd",
+                "refresh_live a b",
+            ]
         );
+    }
+
+    #[test]
+    fn the_fake_systemd_can_refuse_a_start() {
+        let systemd = FakeSystemd {
+            start_failure: Some(SystemErrorKind::Exited(Some(1))),
+            ..FakeSystemd::default()
+        };
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
+        let unit = JobUnit::new(&name, "test", &[]).expect("a unit");
+        let error = systemd.start_job_unit(&unit).expect_err("refused");
+        assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+        assert_eq!(systemd.changes.calls().len(), 1);
     }
 
     #[test]

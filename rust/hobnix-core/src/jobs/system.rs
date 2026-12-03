@@ -33,6 +33,7 @@ mod tests {
         Host::with(
             Box::new(FakeSystemd {
                 active: vec!["hs-job-live"],
+                ..FakeSystemd::default()
             }),
             Box::new(FakeKernel { uptime }),
             Box::new(FakeScripts::default()),
