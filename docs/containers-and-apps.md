@@ -458,6 +458,11 @@ Data inside the container goes with the container. Data in a share or volume the
 An app installed before this release has no record of what its install created; its plan lists only the container and its service
 description, and **Delete the data** is refused.
 
+Remove, and Remove what was created, lock every instance they change before the first step: the app's own and, when the data is deleted,
+each instance that has the share mounted. When another command is changing one of them, nothing is removed and the message names that
+command; from the web no job is started. Deleting a share on a data pool also waits for a running parity sync or cache mover, up to 10
+minutes. Not tested on hardware yet.
+
 ### States and health
 Every package has a stage: `available` (in a repository, not on this server), `installed` (the signed copy is here, nothing set up),
 `on` (the container exists) and `running` (the container runs and its declared health check passes). Flags next to it: an update

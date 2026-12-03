@@ -445,6 +445,24 @@ run plan remove nosuchapp;                        if [ "$rc" = 1 ] && has "no ap
 rc=0; out=$(bash "$SCRIPTS/apps-remove.sh" run remove oldapp 2>&1 </dev/null) || rc=$?
 check "the discovered instance and description go, the rest stays" test ! -e "$WORK/ct-oldapp" -a ! -e "$HS_SERVICES_DIR/oldapp.toml" -a -d "$WORK/oldshare" -a -e "$WORK/ct-other"
 
+echo "-- remove and clean-up refuse an instance that is being changed (ADR 0038 JR40; more cases in tests/apps-remove-lock.sh)"
+if real_flock; then
+  mkapp
+  hold_instance keepapp
+  HOLDER_BUSY=${HOLDER_BUSY_JOB/\'web\'/\'keepapp\'}
+  : > "$LOG"; run start remove keepapp --confirm keepapp
+  check_busy "remove start: an instance that another command holds is refused"
+  check "and no job was started" test ! -s "$LOG"
+  rc=0; out=$(bash "$SCRIPTS/apps-remove.sh" run remove keepapp 2>&1 </dev/null) || rc=$?
+  check_busy "the remove job: refused"
+  check "and nothing was removed" test -e "$WORK/ct-keepapp" -a -e "$HS_SERVICES_DIR/keepapp.toml" -a -e "$WORK/resv"
+  release_instance
+  : > "$LOG"; run start remove keepapp --confirm keepapp
+  check_eq "the instance is free: remove start goes on" 0 "$rc"
+else
+  skip "no real flock: the lock of remove not run"
+fi
+
 printf '#!/usr/bin/env bash
 echo "ARGS: $*"
 ' > "$WORK/av.sh"; chmod +x "$WORK/av.sh"
