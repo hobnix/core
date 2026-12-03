@@ -85,11 +85,11 @@ exit 127
 STANDIN
   chmod +x "$1"
 }
-# fake_incus <file>: writes a fake incus whose body is read from stdin (without a #! line). It starts with tests/incus-guard.sh, which
+# fake_incus <file>: writes a fake incus whose body is read from stdin (without a #! line). It starts with tests/lib-incus-guard.sh, which
 # refuses a change of an instance that did not come through `ict`; finish fails when one was refused.
 fake_incus() {   # the system's mkdir, cat and chmod: some tests put stand-ins of those on the PATH
   command -p mkdir -p "${1%/*}"
-  { printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$WORK/incus-refused.log" "$ROOT/tests/incus-guard.sh"; command -p cat; } > "$1"
+  { printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$WORK/incus-refused.log" "$ROOT/tests/lib-incus-guard.sh"; command -p cat; } > "$1"
   command -p chmod +x "$1"
 }
 # real_flock: the cases where one command has to exclude another need the real one (Linux)

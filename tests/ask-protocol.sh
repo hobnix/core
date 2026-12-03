@@ -170,8 +170,8 @@ printf 'PORT=5555\nPORT=6666\n' > "$T/script"
 check "the fake answerer plays its lines in order" "5555 6666" "$(HS_ASK_SCRIPT=$T/script bash -c "$Q; answer() { :; }; a=\$(ask_q PORT text Port 1); b=\$(ask_q PORT text Port 1); echo \$a \$b")"
 
 echo "-- the container relay: the answer goes in on stdin, never argv"
-# this test does not source tests/lib.sh: its fake incus starts with tests/incus-guard.sh by hand, as fake_incus there writes it
-{ printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$T/incus-refused.log" "$here/tests/incus-guard.sh"; cat <<'FAKE'
+# this test does not source tests/lib.sh: its fake incus starts with tests/lib-incus-guard.sh by hand, as fake_incus there writes it
+{ printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$T/incus-refused.log" "$here/tests/lib-incus-guard.sh"; cat <<'FAKE'
 echo "incus $*" >> "$HS_FAKE_LOG"; cat > "$HS_OUT/relayed"
 FAKE
 } > "$T/bin/incus"
