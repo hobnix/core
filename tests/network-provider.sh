@@ -30,7 +30,7 @@ rm -f "$HS_STATE_DIR/unifi" "$HS_SETTINGS_DIR/networkProvider"
 
 echo "-- fixed_address without a connection"
 mkdir -p "$WORK/bin"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/bin/incus"; chmod +x "$WORK/bin/incus"
+fake_incus "$WORK/bin/incus" <<<'exit 1'
 export PATH="$WORK/bin:$PATH" HS_INCUS=$WORK/bin/incus
 cat > "$WORK/stub.sh" <<STUB
 #!/usr/bin/env bash

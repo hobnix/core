@@ -29,11 +29,12 @@ check "a heading without a declared count reports nothing" "none" "$([ -s "$T/st
 
 # 2. hs ct update-all: one step per container
 B=$T/fake; mkdir -p "$B"
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+# this test does not source tests/lib.sh: its fake incus starts with tests/lib-incus-guard.sh by hand, as fake_incus there writes it
+{ printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$T/incus-refused.log" "$here/tests/lib-incus-guard.sh"; cat <<'FAKE'
 case "$1 $2" in "list -f") printf 'web,RUNNING,CONTAINER\ndb,RUNNING,CONTAINER\n' ;; esac
 exit 0
 FAKE
+} > "$B/incus"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$B/manage-ct.sh"
 chmod +x "$B/incus" "$B/manage-ct.sh"
 # each update takes the lock of its container: in a folder of this test, and with the stand-in of tests/lib.sh where flock is missing
@@ -73,4 +74,5 @@ check "share restore: prepare, restore" "step j5 1 2 Preparing the target|step j
 rm -f "$T/steps.log"
 HS_JOB_ID=j6 bash -c ". '$here/scripts/lib/ui.sh'; $(grep '^pplan_steps()' "$here/scripts/manage-pool.sh"); steps 1; step 'Plan: replace a disk'; pplan_steps 3; step 'Taking the old disk out of the array'; step 'Formatting the new disk'; step 'Restoring the disk from the parity'" >/dev/null 2>&1
 check "pool change: plan heading, then each real step" "step j6 1 1 Plan: replace a disk|step j6 2 4 Taking the old disk out of the array|step j6 3 4 Formatting the new disk|step j6 4 4 Restoring the disk from the parity" "$(grep '^step j6 ' "$T/steps.log" | paste -sd'|')"
+check "the fake incus refused no change that skipped ict" "" "$(cat "$T/incus-refused.log" 2>/dev/null)"
 exit $fail

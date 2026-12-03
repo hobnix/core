@@ -291,8 +291,7 @@ printf 'name = "jellyfin"\nkind = "recipe"\n[integrations.media]\napi_url = "htt
 printf 'name = "literal"\nkind = "recipe"\n[integrations.fixed]\napi_url = "http://10.1.1.1:80"\n' > "$R/packages/literal/package.toml"
 printf 'container = "jellyfin"\n' > "$R/state/services.d/jellyfin.toml"
 # the fake incus: NAMES is the answer to recipes-list.sh (the names), JSON the answer to the query for the addresses
-cat > "$R/incus" <<'SH'
-#!/usr/bin/env bash
+fake_incus "$R/incus" <<'SH'
 case "$*" in *json*) how=$JSON ;; *) how=$NAMES ;; esac
 case "$how" in
   fail) exit 1 ;;

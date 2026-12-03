@@ -50,8 +50,7 @@ echo tailscale > "$WORK/caps-on"
 echo '{"gpu":{"cards":[],"total":0}}' > "$WORK/gpu-none"
 echo '{"gpu":{"cards":[{"driver":"nvidia"}],"total":1}}' > "$WORK/gpu-nvidia"
 echo '{"gpu":{"cards":[{"driver":"i915"}],"total":1}}' > "$WORK/gpu-other"
-cat > "$WORK/bin/incus" <<STUB
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/incus" <<STUB
 case "\$*" in
   "query /1.0/profiles/default") echo '{"devices":{"eth0":{"type":"nic"},"root":{"type":"disk","path":"/","pool":"fastpool"}}}' ;;
   "query /1.0/resources") cat "\${GPU_FILE:-$WORK/gpu-none}" ;;

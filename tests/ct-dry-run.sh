@@ -19,8 +19,7 @@ FAKE
 cat > "$WORK/scripts/create-share.sh" <<'FAKE'
 echo "create-share $*" >> "$LOG"
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ "$2" = web ] ;;

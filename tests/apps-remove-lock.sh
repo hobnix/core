@@ -28,8 +28,7 @@ if flock -n "$HS_LOCK" true; then echo free; else echo held; fi
 FAKE
 # $WORK/ct/<name>: the instance exists. $WORK/list-first.json and list-late.json: what `list` answers the first time and then.
 # Every change is written down with the lock state of the instance, whether it came through ict (HS_ILOCK_VIA) and the storage lock.
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "info "*) n=$(cat "$WORK/unknown/$2" 2>/dev/null || echo 0)   # $WORK/unknown/<name>: so many looks cannot tell (Incus unreachable)
             if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$WORK/unknown/$2"; exit 2; fi

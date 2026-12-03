@@ -12,8 +12,7 @@ echo "-- docker import script"
 BIN=$WORK/bin; mkdir -p "$BIN"
 export FIX=$WORK/config.json ROUTE_LOG=$WORK/route.log
 : > "$ROUTE_LOG"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 cat >/dev/null
 cat "$FIX"
 FAKE

@@ -76,8 +76,7 @@ cat > "$B/tree/scripts/dev/build-iso.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo build >> "${FAKE_DIR:?}/build.log"; [ -z "${FAKE_BUILD_FAIL:-}" ] || exit 1; mkdir -p result-iso/iso; : > result-iso/iso/homeserver-installer.iso; exit 0
 FAKE
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 echo "$*" >> "$(dirname "$0")/incus.log"
 held=
 for f in "$HS_ILOCK_DIR"/instance/*; do

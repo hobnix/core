@@ -3,10 +3,11 @@
 # create-share.sh (sourced after tests/lib.sh). Every call is appended to $LOG. No root needed.
 BIN=$WORK/bin; mkdir -p "$BIN"
 LOG=$WORK/calls.log; : > "$LOG"; export LOG
-for c in net sharesec wbinfo zfs incus smbcontrol flock; do
+for c in net sharesec wbinfo zfs smbcontrol flock; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\nsource "%s/stub-%s.sh"\n' "$c" "$BIN" "$c" > "$BIN/$c"
   chmod +x "$BIN/$c"
 done
+printf 'echo "incus $*" >> "$LOG"\nsource "%s/stub-incus.sh"\n' "$BIN" | fake_incus "$BIN/incus"
 cat > "$BIN/stub-net.sh" <<'FAKE'
 case "$*" in
   "conf listshares") printf 'docs\nmedia\n' ;;

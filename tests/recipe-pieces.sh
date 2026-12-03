@@ -53,8 +53,7 @@ address	-
 '
 FAKE
 mkdir -p "$WORK/fbin"
-cat > "$WORK/fbin/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/fbin/incus" <<'FAKE'
 echo "incus $*" >> "$WORK/incus.log"
 case "$1" in
   info) exit 1 ;;

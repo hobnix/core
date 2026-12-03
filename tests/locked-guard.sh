@@ -32,8 +32,7 @@ bash "$SCRIPTS/rebuild.sh" --verbose >/dev/null 2>&1 || true
 check "rebuild --verbose reaches nixos-rebuild" grep -q "^nixos-rebuild switch" "$HS_FAKE_LOG"
 
 echo "-- an instance locked by a capability: adding a folder (hs sys docker mount is the owner's route)"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   query) echo '{"type":"container","config":{"user.hs.managed_by":"docker"},"expanded_devices":{}}' ;;
   config) [ "$2" = device ] && [ "$3" = get ] && exit 1; [ "$2" = get ] && exit 0 ;;

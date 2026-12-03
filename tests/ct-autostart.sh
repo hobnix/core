@@ -11,8 +11,7 @@ export INC=$WORK/inc
 
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: container tests not run"; finish; exit $?; fi
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) [ -e "$INC/$2.state" ] ;;
   query) echo '{"type":"container","expanded_devices":{}}' ;;

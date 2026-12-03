@@ -72,8 +72,7 @@ PY
 mkdir -p "$WORK/fx" "$WORK/services.d"
 python3 -I "$WORK/fixtures.py" "$WORK/fx"
 
-cat > "$WORK/incus" <<'SH'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'SH'
 printf '%s\n' "$*" >> "$FAKE_CALLS"
 case "$FAKE_FIXTURE" in
   hang) exec sleep 30 ;;

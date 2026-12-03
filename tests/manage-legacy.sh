@@ -7,8 +7,7 @@ flock_standin   # a change of manage-ct.sh takes the instance lock first (Git Ba
 export HS_LANG=en HS_PLAIN=1 HS_USERS_BACKEND=ad   # these tests cover the domain path; tests/users-local.sh the local one
 BIN=$WORK/bin; mkdir -p "$BIN"
 LOG=$WORK/incus.log; : > "$LOG"; export LOG
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ "$2" = web ] || [ "$2" = dc1 ] || exit 1 ;;

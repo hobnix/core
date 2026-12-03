@@ -32,8 +32,7 @@ case "$url" in *missing*) exit 22 ;; *notiso*) cp "$HS_FAKE_SRC/notiso.iso" "$ou
   cp "$HS_FAKE_SRC/debian.iso" "$out" ;; esac
 FAKE
 # stand-in incus: one VM has debian.iso attached
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 cat <<JSON
 [{"name":"vm1","type":"virtual-machine","devices":{"root":{"type":"disk","pool":"default","path":"/"},"iso":{"type":"disk","source":"$HS_ISO_DIR/used.iso"}}}]
 JSON

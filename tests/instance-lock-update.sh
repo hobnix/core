@@ -56,7 +56,7 @@ PATH=${PATH#*:} exec readlink "$@"
 FAKE
 printf '#!/usr/bin/env bash\nexit 1\n' > "$BIN/systemctl"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/logger"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/incus"
+fake_incus "$BIN/incus" <<<'exit 0'
 chmod +x "$BIN"/* "$WORK/health"
 export PATH="$BIN:$PATH"
 
@@ -225,8 +225,7 @@ done
 echo "-- hs docker disable while it backs up: update, rebuild and system rollback are refused until it ends"
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: the check with hs docker disable"
 else
-  cat > "$BIN/docker-incus" <<'FAKE'
-#!/usr/bin/env bash
+  fake_incus "$BIN/docker-incus" <<'FAKE'
 case "$1" in query) echo '{"config":{"user.hs.managed_by":"docker"}}' ;; list) echo RUNNING ;; esac
 exit 0
 FAKE

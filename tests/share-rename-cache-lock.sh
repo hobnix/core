@@ -23,8 +23,7 @@ if [ -e "$HS_ILOCK_DIR/instance/$1" ] && ! flock -n -x "$HS_ILOCK_DIR/instance/$
 FAKE
 # web mounts the share, db does not; with $WORK/late the second look at the instances also finds zed (it started to mount the share
 # after the first look). Every change is written down: is the instance locked now, and did it come through ict (HS_ILOCK_VIA).
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 changed() { echo "$1 $(state-of "$1") via=${HS_ILOCK_VIA:-0} :: $2" >> "$LOCKS"; }
 looked() { n=$(cat "$WORK/looks.$1" 2>/dev/null || echo 0); echo $((n + 1)) > "$WORK/looks.$1"; }
@@ -170,7 +169,7 @@ check "changes under its lock" all_under_lock
 echo "-- rename: no user takes no instance lock"
 fresh; rm -rf "$HS_ILOCK_DIR"
 mkdir -p "$WORK/empty-incus"
-printf '#!/usr/bin/env bash\necho "incus $*" >> "$LOG"\nexit 0\n' > "$WORK/empty-incus/incus"; /usr/bin/chmod +x "$WORK/empty-incus/incus"
+printf 'echo "incus $*" >> "$LOG"\nexit 0\n' | fake_incus "$WORK/empty-incus/incus"
 run_ env PATH="$WORK/empty-incus:$PATH" bash "$S/manage-shares.sh" docs --rename newdocs
 check_eq "exit 0" 0 "$rc"
 check "no lock folder is made" test ! -e "$HS_ILOCK_DIR/instance"

@@ -32,8 +32,7 @@ secret	password	abc123
     printf 'shares\tdocs\ton\t5000\nshares\tmedia\toff\t9000\nsensitive\timmich\ton\t-\nct\tweb\ton\t-\nalways\thost files\ton\t-\n' ;;
 esac
 FAKE
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 [ "$1 $2" = "info web" ] || [ "$1 $2" = "info jellyfin" ]
 FAKE
 chmod +x "$WORK/backup" "$WORK/incus"

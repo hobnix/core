@@ -35,8 +35,7 @@ case "$1" in
   --failed) [ ! -s "$HS_CURRENT_SYSTEM.failed" ] || echo "$(cat "$HS_CURRENT_SYSTEM.failed") loaded failed failed x" ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 [ "${FAKE_INCUS:-}" = down ] && exit 1; exit 0
 FAKE
 # the "symlink" /run/current-system is a file holding the generation name (symlinks are copies in Git Bash on Windows)

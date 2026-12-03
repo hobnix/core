@@ -9,8 +9,7 @@ mkdir -p "$WORK/state" "$WORK/bulk/data-01/shares/media" "$WORK/bulk/data-02/sha
 printf '/bulk/shares/media\t1200000000000\n/bulk/sensitive/immich\t612000000000\n' > "$WORK/state/share-sizes"
 echo snapraid > "$WORK/bulk-type"; export HS_BULK_TYPE_FILE=$WORK/bulk-type
 
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 cat <<'JSON'
 [
  {"name":"jellyfin","type":"container","status":"Running","expanded_devices":{"root":{"type":"disk","path":"/","pool":"default"},

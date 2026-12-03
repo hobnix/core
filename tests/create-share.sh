@@ -15,8 +15,7 @@ case "$*" in
   list*) exit 1 ;;
 esac
 FAKE
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "info "*) ;;
   "config device get "*) exit 1 ;;
