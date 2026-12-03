@@ -233,6 +233,14 @@ if [ "$verb" = start ]; then
     . "$here/lib/ilock.sh"
     ilock --wait 0 "$ct" -- true
   fi
+  # A rename or cache switch restarts the instances that mount the share: refused when one is being changed now (N3, JR42). Nothing is kept.
+  if [ "$action" = rename ] || [ "$action" = cache ]; then
+    mapfile -t users < <(bash "$overview" mounts "$share" 2>/dev/null | cut -f1 | sort -u)
+    if [ ${#users[@]} -gt 0 ]; then
+      . "$here/lib/ilock.sh"
+      ilock --wait 0 "${users[@]}" -- true
+    fi
+  fi
   . "$here/lib/job.sh"
   unit=$(hs_job "share-$action-$share" "hs share $share $action" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"

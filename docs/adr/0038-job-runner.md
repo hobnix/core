@@ -759,6 +759,39 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     that only the second read finds ends the run before its first line; an instance that is back after the second read is left alone;
     the `run` form at a terminal gives one failure line; a data pool that is called fast takes the storage
     lock and an apps pool does not; a request from the web for a held instance starts no job.)
+42. **JR42. How a share rename and the upload cache take their instance locks** (#1339, step W17).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873), as for JR39: the storage lock
+    first, then the locks of all instances the command changes, all before its first change.
+    - `hs share <share> rename` (`manage-shares.sh`) takes the storage lock as before (a share on the data pool), then the lock of every
+      instance that has the folder mounted, then moves the folder. Its device change and its restart go through the helper of JR28. A
+      share that takes no storage lock takes the instance locks at the same place.
+    - `hs share <share> cache on|off` (`share-cache.sh`) with `--restart` takes the lock of the running instances that have the share
+      mounted, after the dry run and before the first change. The restart goes through the helper of JR28.
+    - Written for this amendment and not asked: both read the list of instances again under the lock. A name that appeared meanwhile is
+      a late take (JR31): it is not waited for, and when it is busy the command is refused with nothing changed yet. A name that went
+      away stays locked until the end.
+    - Written for this amendment and not asked: a busy instance gives the same refusal (`instance.busy`) whether it was in the first
+      list or appeared under the lock (the take uses `--try`, as the share delete of JR41), not the order refusal of a late take. A
+      person at the terminal reads it as one failure line; a caller with `HS_CALLER` set (the web, a job) gets the refusal lines.
+    - Written for this amendment and not asked: the mount script (`bulk-mount.sh`, which starts mergerfs) and the cache mover are
+      started through `ilock_detach`, so that what they leave running holds no lock. The mover takes the storage lock itself, without
+      waiting, as before. Only the cache commands start them.
+    - Written for this amendment and not asked: without `--restart` the cache commands take no instance lock, because they change no
+      instance (the person is told to restart the instances by hand).
+    - Follows from earlier rules, not asked (N3, as in JR37 and JR38): a request from the web to rename a share or switch its cache
+      is refused before a job starts when an instance that mounts it is being changed now. The request keeps no lock; the job takes it
+      itself. Its plan still works.
+    - Written for this amendment and not asked: that check reads the instances from the mounts list of `share-overview.sh`, which also
+      names an instance that mounts only a folder inside the share, and for the cache also one that is stopped. The job locks only the
+      instances it changes, so the request is refused in a few cases where the job would not have been.
+    - Written for this amendment and not asked: `share-cache.sh` has a new test knob `HS_CACHE_ROOT` (the cache folder) and, like
+      `share-parity.sh`, `HS_BULK_MOUNT`, and `HS_CACHE_MOVER` for the mover.
+
+    (Tests: `tests/share-rename-cache-lock.sh`: with a user held by another command each command is refused before any change (no folder,
+    Samba entry, device, restart, cache marker or mount script); free, every change runs under the lock of its instance and through the
+    helper, and the locks are free afterwards, also under the locks of a caller; a user that appears after the first look is locked too,
+    or refuses as busy; the terminal reads one failure line and a job the refusal lines; the mount script and the mover have no lock descriptor and nothing in their environment, and what they leave
+    running holds none; a request from the web is refused before its job. `tests/shares-ui.sh` counts the second read and checks the failure line of a busy rename.)
 
 ## What changes in older records on acceptance
 
