@@ -177,7 +177,11 @@ fn a_plan_changes_nothing() {
     for (active, expected) in [(vec!["hs-test"], true), (Vec::new(), false)] {
         let scripts = FakeScripts::default();
         let changes = scripts.changes.clone();
-        let host = host_with(FakeSystemd { active }, scripts);
+        let systemd = FakeSystemd {
+            active,
+            ..FakeSystemd::default()
+        };
+        let host = host_with(systemd, scripts);
         let plan = ProbeChange::plan(&NoInput, &host).expect("a plan");
         assert_eq!(plan.facts, expected);
         assert_eq!(plan.steps, ["Write a test event"]);
