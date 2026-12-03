@@ -27,8 +27,7 @@ EOF
 cat > "$RULES/default.config" <<'EOF'
 {"RootOrMatchingDomain":"/","ActiveOrigins":[{"OriginIpOrDomain":"127.0.0.1:5487"}],"VirtualDirectories":[]}
 EOF
-cat > "$BIN/incus" <<EOF
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<EOF
 case "\$1" in
   list) cat "$WORK/instances.json" ;;
   exec) for f in "$RULES"/*.config; do [ -e "\$f" ] || continue; echo "## \$f"; cat "\$f"; echo; done ;;

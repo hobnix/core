@@ -34,8 +34,7 @@ repo = "official"
 version = "1.0.0"
 repo = "mine"
 F
-cat > "$WORK/incus" <<F
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<F
 case "\$1 \$2" in
   "list -f") case "\$*" in *"-c n4"*) printf 'good,"10.0.0.5 (eth0)"\n' ;; *) printf 'good\nbad\nmaj\nadded\n' ;; esac ;;
   "exec "*) cat "$WORK/run-\$2" ;;
@@ -204,8 +203,7 @@ mkdir -p "$HS_RECIPES_DIR/pelican"
 printf '#!/usr/bin/env bash\n# kind: generic\n# recipe: pelican: a test app with two instances\necho x\n' > "$HS_RECIPES_DIR/pelican/run.sh"
 printf 'name = "pelican"\nversion = "1.0.0"\nkind = "recipe"\ntitle = "pelican"\napp_version = "1.0.0"\n[app]\n[app.version]\nsource = "exec"\ncommand = ["v"]\n' > "$HS_RECIPES_DIR/pelican/package.toml"
 printf '[package.pelican]\nversion = "1.0.0"\nrepo = "official"\n' >> "$HS_STATE_DIR/packages/installed.toml"
-cat > "$WORK/incus" <<F
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<F
 case "\$1 \$2" in
   "list -f") printf 'pelican-panel\npelican-wings\n' ;;
   "exec "*) cat "$WORK/run-\$2" ;;

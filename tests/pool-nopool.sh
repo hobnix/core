@@ -7,7 +7,8 @@ export HS_LANG=en HS_PLAIN=1 TZ=UTC HS_BULK=$WORK/bulk HS_FAST=$WORK/fast HS_STA
 unset HS_CALLER HS_GUIDED_TTY
 BIN=$WORK/bin; D=$WORK/scripts; mkdir -p "$BIN" "$D/lib" "$HS_BULK/shares" "$HS_STATE_DIR"
 cp "$SCRIPTS"/*.sh "$SCRIPTS"/machine-toml.py "$D/" 2>/dev/null; cp "$SCRIPTS"/lib/*.sh "$D/lib/"
-for c in zfs incus net chown chmod mountpoint; do printf '#!/usr/bin/env bash\nexit 1\n' > "$BIN/$c"; done
+for c in zfs net chown chmod mountpoint; do printf '#!/usr/bin/env bash\nexit 1\n' > "$BIN/$c"; done
+fake_incus "$BIN/incus" <<<'exit 1'
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/chown"; cp "$BIN/chown" "$BIN/chmod"
 cat > "$BIN/df" <<'FAKE'
 #!/usr/bin/env bash

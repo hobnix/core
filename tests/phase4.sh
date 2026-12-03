@@ -49,8 +49,7 @@ check_out "rollback asks, then rolls back" "nixos-rebuild switch --rollback" bas
 check_out "no = nothing happens" "cancelled" bash -c "echo n | PATH=$BIN:\$PATH bash $S/system.sh rollback"
 
 echo "-- net ip"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) [ "$2" = ghost ] && exit 1; exit 0 ;;
   config) echo "00:16:3e:aa:bb:cc" ;;

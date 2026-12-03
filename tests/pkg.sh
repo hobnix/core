@@ -116,7 +116,7 @@ check_out "hs sys ext fixapp status prints nothing without incus/container" "^$"
 echo "-- the old reads stay byte-equal (market, recipes list)"
 GS=$WORK/gold; mkdir -p "$GS/state/packages/current/oldthing" "$GS/bin"
 printf '[package.oldthing]\nversion = "0.5.0"\nrepo = "gone"\n' > "$GS/state/packages/installed.toml"
-printf '#!/bin/sh\necho fixapp\n' > "$GS/bin/incus"; chmod +x "$GS/bin/incus"
+fake_incus "$GS/bin/incus" <<<'echo fixapp'
 gold() { HS_STATE_DIR=$GS/state HS_INCUS=$GS/bin/incus bash "$@" | tr -d '\r'; }
 check_eq "pkg.sh --market is unchanged" "$(cat "$ROOT/tests/fixtures/pkg-market.golden")" "$(gold "$SCRIPTS/pkg.sh" --market)"
 check_eq "recipes-list.sh --list is unchanged" "$(cat "$ROOT/tests/fixtures/recipes-list.golden")" "$(gold "$SCRIPTS/recipes-list.sh" --list)"

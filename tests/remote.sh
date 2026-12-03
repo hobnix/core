@@ -39,8 +39,7 @@ cat > "$WORK/bin/mpt" <<'X'
 #!/usr/bin/env bash
 [ -e "${2:-$1}/.mounted" ] || [ -e "${1:-}/.mounted" ]
 X
-cat > "$WORK/bin/inc" <<'X'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/inc" <<'X'
 echo "incus $*" >> "$LOG"
 case "$1 $2" in
   "info web"|"info jf") exit 0 ;;

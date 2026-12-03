@@ -18,8 +18,7 @@ printf 1000 >"$net/eno1/statistics/rx_bytes"; printf 2000 >"$net/eno1/statistics
 printf 30 >"$net/br0/statistics/rx_bytes"; printf 40 >"$net/br0/statistics/tx_bytes"; printf up >"$net/br0/operstate"
 printf 5 >"$net/br-iot/statistics/rx_bytes"          # tx unreadable: the counters are `-`
 printf '#!/bin/sh\necho "default via 10.0.0.1 dev br0 proto dhcp"\n' >"$WORK/ip"; chmod +x "$WORK/ip"
-cat >"$WORK/incus" <<'EOF'
-#!/bin/sh
+fake_incus "$WORK/incus" <<'EOF'
 cat <<'JSON'
 [{"name":"web","status":"Running","expanded_devices":{"eth0":{"type":"nic","network":"br-iot"}},"state":{"network":{"lo":{"counters":{"bytes_received":9,"bytes_sent":9}},"eth0":{"counters":{"bytes_received":100,"bytes_sent":200}},"eth1":{"counters":{"bytes_received":1,"bytes_sent":2}}}}},
  {"name":"off","status":"Stopped","expanded_devices":{"eth0":{"type":"nic","parent":"nowhere"}},"state":{"network":null}}]

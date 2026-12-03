@@ -4,8 +4,7 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_MNT_BULK=/bulk HS_DISKS_ROOT=/mnt/bulk
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: ct-pools tests not run"; finish; exit $?; fi
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 echo "$*" >> "$HS_FAKE_LOG"
 case "$1 $2" in
   "query /1.0/storage-pools?recursion=1") echo '[{"name":"default","driver":"zfs","config":{"source":"tank/incus"}},{"name":"bulk1","driver":"dir","config":{"source":"/bulk/data-01/incus"}},{"name":"gone","driver":"dir","config":{}}]' ;;

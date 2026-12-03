@@ -29,8 +29,7 @@ check "a heading without a declared count reports nothing" "none" "$([ -s "$T/st
 
 # 2. hs ct update-all: one step per container
 B=$T/fake; mkdir -p "$B"
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 case "$1 $2" in "list -f") printf 'web,RUNNING,CONTAINER\ndb,RUNNING,CONTAINER\n' ;; esac
 exit 0
 FAKE

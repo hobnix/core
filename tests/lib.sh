@@ -85,6 +85,13 @@ exit 127
 STANDIN
   chmod +x "$1"
 }
+# fake_incus <file>: writes a fake incus whose body is read from stdin (without a #! line). It starts with tests/incus-guard.sh, which
+# refuses a change of an instance that did not come through `ict`; finish fails when one was refused.
+fake_incus() {
+  mkdir -p "${1%/*}"
+  { printf '#!/usr/bin/env bash\nincus_guard_log=%q\n. %q "$@"\n' "$WORK/incus-refused.log" "$ROOT/tests/incus-guard.sh"; cat; } > "$1"
+  chmod +x "$1"
+}
 # real_flock: the cases where one command has to exclude another need the real one (Linux)
 real_flock() { have flock && [ -r /proc/self/fdinfo/0 ] && [ ! -e "$WORK/noflock/flock" ]; }
 # hold_instance: another command, a job, holds the lock of the instance web until release_instance (at most 50 s). A refusal names it:
@@ -107,7 +114,7 @@ hold_recipe() {   # hold_recipe [name]
   local name=${1:-web} dir=$WORK/hold-recipe   # not $WORK/recipe: some tests have a stand-in file of that name
   rm -f "$WORK/holder.ready"; : > "$WORK/holder.keep"
   mkdir -p "$dir/demo" "$dir/bin" "$dir/state"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/incus"; chmod +x "$dir/bin/incus"
+  fake_incus "$dir/bin/incus" <<<'exit 0'
   cat > "$dir/demo/run.sh" <<'RECIPE'
 # recipe: Demo: holds an instance at a question
 set -euo pipefail
@@ -199,6 +206,8 @@ fake_service_systemd() {
 finish() {
   [ ! -s "$WORK/noflock/refused.log" ] ||
     fail "a lock the flock stand-in does not grant was asked for ($(head -n1 "$WORK/noflock/refused.log")): that case needs the real flock (real_flock)"
+  [ ! -s "$WORK/incus-refused.log" ] ||
+    fail "a fake incus refused a change of an instance that did not come through ict: $(sort -u "$WORK/incus-refused.log" | head -n3 | paste -sd ';' -)"
   echo "  -> $T_PASS ok, $T_FAIL failed, $T_SKIP skipped"
   [ "$T_FAIL" -eq 0 ]
 }

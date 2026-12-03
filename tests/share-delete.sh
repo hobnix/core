@@ -27,8 +27,7 @@ if [ "$1" = cached ]; then echo "Not possible: the upload cache of 'cached' is o
 echo "Rename '$1' to '$3':"
 exit 0
 FAKE
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 if [ "$1" = list ]; then
 cat <<'JSON'
 [

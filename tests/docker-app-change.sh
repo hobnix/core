@@ -14,8 +14,7 @@ export LOG=$WORK/incus.log SLOG=$WORK/systemd.log
 : > "$LOG"; : > "$SLOG"
 
 # Fake incus for the docker container and the commands inside it
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ -e "$STATE" ]; exit $? ;;
@@ -455,7 +454,7 @@ echo '{"services":{"web":{"image":"x"}}}' > "$CFGJSON"
 
 echo "-- env_diff: names only, also for an empty or a missing old .env"
 mkdir -p "$WORK/apps/e1" "$WORK/apps/e2" "$WORK/apps/e3" "$WORK/etmp"
-printf '#!/bin/sh\nshift 3\nexec "$@"\n' > "$WORK/localexec"; chmod +x "$WORK/localexec"
+printf 'shift 3\nexec "$@"\n' | fake_incus "$WORK/localexec"
 eval "$(sed -n '/^env_diff() {/,/^}/p' "$SCRIPTS/docker-app-change.sh" | sed "s#/opt/apps#$WORK/apps#g")"
 export HS_INCUS=$WORK/localexec CT=x
 printf 'A=1\nSECRETX=old\nKEEP=same\n' > "$WORK/apps/e1/.env"

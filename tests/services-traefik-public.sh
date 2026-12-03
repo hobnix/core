@@ -18,7 +18,7 @@ cat > "$WORK/instances.json" <<'EOF'
  {"name":"authentik","status":"Running","state":{"network":{"eth0":{"addresses":[{"family":"inet","scope":"global","address":"10.10.95.23"}]}}}}
 ]
 EOF
-printf '#!/usr/bin/env bash\ncase "$1" in list) cat "%s/instances.json" ;; esac\n' "$WORK" > "$BIN/incus"; chmod +x "$BIN/incus"
+printf 'case "$1" in list) cat "%s/instances.json" ;; esac\n' "$WORK" | fake_incus "$BIN/incus"
 export HS_INCUS=$BIN/incus
 printf 'traefik-public' > "$HS_SETTINGS_DIR/reverseProxy"; printf 'example.org' > "$HS_SETTINGS_DIR/proxyDomains"
 printf 'active' > "$HS_GATEWAY_UNIT_STATE"; printf 'gateway\n' > "$HS_CAPABILITIES_FILE"; printf 'https=0\nhttp=0\ntunnel=8081\n' > "$HS_ETC_DIR/gateway-public"

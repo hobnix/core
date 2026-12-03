@@ -21,8 +21,7 @@ mk pin 5.0.0 'source = "exec"
 command = ["pin-version"]'
 mk gone 1.0 'source = "exec"
 command = ["x"]'
-cat > "$WORK/incus" <<'F'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'F'
 case "$1 $2" in
   "list -f") case "$*" in *"-c n4"*) printf 'demo,"10.0.0.5 (eth0)"\n' ;; *) printf 'demo\nimg\nbad\npin\n' ;; esac ;;
   "exec demo") echo 2.3.4 ;;
@@ -111,7 +110,7 @@ path = \"/v.json\"
 pointer = \"/info/version\""
   printf '[app.health]\ncheck = "http"\nport = %s\n' "$port" >> "$HS_RECIPES_DIR/web/package.toml"
   # the [app.health] table must come before [app.version] is not needed: both are children of [app]
-  printf '#!/usr/bin/env bash\ncase "$1 $2" in "list -f") printf "web\n" ;; *) exit 1 ;; esac\n' > "$WORK/incus"
+  printf 'case "$1 $2" in "list -f") printf "web\n" ;; *) exit 1 ;; esac\n' | fake_incus "$WORK/incus"
   got=$(HS_APP_HEALTH_HOST=127.0.0.1 $V --list | awk -F'\t' '$1=="web"')
   kill "$srv" 2>/dev/null || true
   check_eq "http-json reads the pointer" "web${tab}web${tab}1.0.0${tab}7.8.10${tab}7.8.9${tab}notify${tab}update" "$got"

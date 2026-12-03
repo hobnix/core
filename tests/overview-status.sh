@@ -33,8 +33,7 @@ cat > "$WORK/monitor" <<'FAKE'
 #!/usr/bin/env bash
 printf 'sda\t250\tSSD\tsystem\t31\nsdb\t4000\tHDD\tbulk\t44\nsdc\t4000\tHDD\tbulk\t-\n'
 FAKE
-cat > "$WORK/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'FAKE'
 printf 'RUNNING\nRUNNING\nSTOPPED\n'
 FAKE
 chmod +x "$WORK/unlock" "$WORK/jobs" "$WORK/cache" "$WORK/smart" "$WORK/monitor" "$WORK/incus"
@@ -64,7 +63,7 @@ printf '#!/usr/bin/env bash\necho "Nothing encrypted."\n' > "$WORK/unlock"
 check_eq "nothing encrypted" "encryption	none" "$($S | grep '^encryption')"
 
 echo "-- a source that cannot be read leaves its line out"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/incus"; printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/smart"; rm -f "$WORK/state/backup.state"
+fake_incus "$WORK/incus" <<<'exit 1'; printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/smart"; rm -f "$WORK/state/backup.state"
 out=$($S)
 check_eq "no instances, no smart, no backup line" "0" "$(grep -c '^instances\|^smart\|^backup' <<<"$out")"
 check_eq "the rest is still there" "1" "$(grep -c '^hottest' <<<"$out")"

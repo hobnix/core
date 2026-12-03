@@ -128,8 +128,7 @@ check_out "a helper is not a recipe" "! No recipe called '_lib'\." bash "$SCRIPT
 echo "-- mac"
 # hs mac changes through ict, which asks the kernel whether the lock is held: the stand-in flock above takes none, so the real one is used
 rm -f "$BIN/flock"; hash -r
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "list -c n -f csv") printf 'one\ntwo\nthree\n' ;;
   "config device get one eth0 hwaddr") echo 00:16:3e:00:00:01 ;;

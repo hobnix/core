@@ -128,10 +128,8 @@ $PKGPY fetch test >/dev/null
 
 # stand-ins: incus (docker is not there), parts (tailscale off), recipe, orchestrator, health, job library
 LOG=$WORK/log; : > "$LOG"
-printf '#!/usr/bin/env bash
-case "${1:-} ${2:-}" in "info "*) [ -e "%s/ct-$2" ] && exit 0; [ -s "%s/have_ct" ] && [ "${2:-}" = "$(cat "%s/have_ct")" ] && exit 0; exit 1 ;; "delete -f") rm -f "%s/ct-$3" ;; *) exit 1 ;; esac
-' "$WORK" "$WORK" "$WORK" "$WORK" > "$WORK/incus"
-chmod +x "$WORK/incus"
+printf 'case "${1:-} ${2:-}" in "info "*) [ -e "%s/ct-$2" ] && exit 0; [ -s "%s/have_ct" ] && [ "${2:-}" = "$(cat "%s/have_ct")" ] && exit 0; exit 1 ;; "delete -f") rm -f "%s/ct-$3" ;; *) exit 1 ;; esac
+' "$WORK" "$WORK" "$WORK" "$WORK" | fake_incus "$WORK/incus"
 printf '#!/usr/bin/env bash\nprintf "tailscale\\toff\\tpart\\tyes\\tyes\\tT\\n"\n' > "$WORK/parts.sh"
 printf '#!/usr/bin/env bash\necho "recipe $*" >> "%s"\n' "$LOG" > "$WORK/recipe.sh"
 cat > "$WORK/orch.sh" <<STUB

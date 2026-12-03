@@ -147,8 +147,7 @@ FAKE
 # incus: instances are folders $FAKE/ct/<name> (state, autostart, owner, type). What changes the system goes to $FAKE/changes.
 # Knobs (files in $FAKE): fail-<verb> (holds the exit status), hang-<verb> (waits until the file release is there, at most 30 s; writes
 # `hanging` first), down (the daemon does not answer). <verb> is start, stop, restart or compose.
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 if [ -e "$FAKE/down" ]; then echo "Error: Get \"http://unix.socket/1.0\": dial unix: connect: connection refused" >&2; exit 1; fi
 state() { cat "$FAKE/ct/$1/state"; }
 knobs() {   # knobs <verb>
