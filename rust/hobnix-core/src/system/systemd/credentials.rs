@@ -8,10 +8,14 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// The staged files of one start. Dropping it removes every file, also after an error part-way or a panic.
+/// How a staged file is removed: [`fs::remove_file`], or a fake in the tests.
+type Remover = fn(&Path) -> io::Result<()>;
+
+/// The staged files of one start. Dropping it removes every file, also after a panic.
 pub(super) struct StagedCredentials {
     /// The name and the path of each file this start made, in order.
     files: Vec<(String, String)>,
+    remover: Remover,
 }
 
 /// The names only: a path holds no secret, but the names are what a reader needs.
@@ -20,7 +24,7 @@ impl fmt::Debug for StagedCredentials {
         let names: Vec<&str> = self.files.iter().map(|(name, _)| name.as_str()).collect();
         f.debug_struct("StagedCredentials")
             .field("names", &names)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -30,13 +34,25 @@ impl StagedCredentials {
     ///
     /// # Errors
     /// `refused` when the folder cannot be made or a file cannot be written, also when it exists already: a file that was there is
-    /// left as it is. The files made so far are removed.
+    /// left as it is. The files made so far are removed; one that cannot be is named in the error, by its path.
     pub(super) fn stage(
         folder: &str,
         unit: &UnitName,
         credentials: &[UnitCredential<'_>],
     ) -> Result<StagedCredentials, SystemError> {
-        let mut staged = StagedCredentials { files: Vec::new() };
+        StagedCredentials::stage_with(folder, unit, credentials, |path| fs::remove_file(path))
+    }
+
+    fn stage_with(
+        folder: &str,
+        unit: &UnitName,
+        credentials: &[UnitCredential<'_>],
+        remover: Remover,
+    ) -> Result<StagedCredentials, SystemError> {
+        let mut staged = StagedCredentials {
+            files: Vec::new(),
+            remover,
+        };
         if credentials.is_empty() {
             return Ok(staged);
         }
@@ -57,13 +73,28 @@ impl StagedCredentials {
                 )
             };
             // a file that is there already is not ours: it is neither written nor removed
-            let file = create_private(Path::new(&path)).map_err(unwritten)?;
+            let file = match create_private(Path::new(&path)) {
+                Ok(file) => file,
+                Err(error) => return Err(staged.fail(unwritten(error))),
+            };
             staged
                 .files
                 .push((credential.name.to_string(), path.clone()));
-            fill(file, credential.secret.expose().as_bytes()).map_err(unwritten)?;
+            if let Err(error) = fill(file, credential.secret.expose().as_bytes()) {
+                return Err(staged.fail(unwritten(error)));
+            }
         }
         Ok(staged)
+    }
+
+    /// Removes the files made so far; `error`, naming each that is still there.
+    fn fail(self, error: SystemError) -> SystemError {
+        let leftover = self.remove();
+        if leftover.is_empty() {
+            error
+        } else {
+            error.with_leftover(&leftover)
+        }
     }
 
     /// The name and the path of each file.
@@ -76,28 +107,29 @@ impl StagedCredentials {
 
     /// Removes the files; returns those that are still there.
     pub(super) fn remove(mut self) -> Vec<PathBuf> {
-        remove_all(&std::mem::take(&mut self.files))
+        self.remove_all()
+    }
+
+    /// Removes each file and forgets it; returns those that are still there.
+    fn remove_all(&mut self) -> Vec<PathBuf> {
+        let remover = self.remover;
+        std::mem::take(&mut self.files)
+            .into_iter()
+            .map(|(_, path)| PathBuf::from(path))
+            .filter(|path| match remover(path) {
+                Ok(()) => false,
+                Err(error) => error.kind() != io::ErrorKind::NotFound,
+            })
+            .collect()
     }
 }
 
 impl Drop for StagedCredentials {
     fn drop(&mut self) {
-        // Only after an error part-way or a panic: a file that cannot be removed then is named by nobody, as the start has its own
-        // error to report.
-        remove_all(&std::mem::take(&mut self.files));
+        // Only after a panic: every other way out removes the files first and names those that stay. After a panic nobody is left
+        // to name them.
+        self.remove_all();
     }
-}
-
-/// Removes each file; returns those that are still there.
-fn remove_all(files: &[(String, String)]) -> Vec<PathBuf> {
-    files
-        .iter()
-        .map(|(_, path)| PathBuf::from(path))
-        .filter(|path| match fs::remove_file(path) {
-            Ok(()) => false,
-            Err(error) => error.kind() != io::ErrorKind::NotFound,
-        })
-        .collect()
 }
 
 /// The error of a staging step, `detail` naming a path only, never what was written.
@@ -233,6 +265,35 @@ mod tests {
         assert!(text.contains(&there) && !text.contains("hunter2"), "{text}");
         assert!(!Path::new(&format!("{folder}/hs-job-{JOB}.first")).exists());
         assert_eq!(fs::read_to_string(&there).expect("the old file"), "old");
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_removed_after_an_error_part_way_is_named() {
+        let temporary = crate::db::tests::TempDir::new("staged-not-removed");
+        let folder = temporary.0.to_str().expect("a UTF-8 path");
+        let unit = UnitName::for_job(JOB).expect("a job id");
+        fs::write(format!("{folder}/hs-job-{JOB}.second"), "old").expect("written");
+        let secret = Secret::new("hunter2");
+        let credentials = [
+            UnitCredential {
+                name: "first",
+                secret: &secret,
+            },
+            UnitCredential {
+                name: "second",
+                secret: &secret,
+            },
+        ];
+        let stuck: Remover = |_| Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        let error =
+            StagedCredentials::stage_with(folder, &unit, &credentials, stuck).expect_err("exists");
+        let first = format!("{folder}/hs-job-{JOB}.first");
+        let text = error.to_string();
+        assert!(
+            text.contains(&format!("{first} not removed")) && !text.contains("hunter2"),
+            "{text}"
+        );
+        assert!(Path::new(&first).exists());
     }
 
     #[test]

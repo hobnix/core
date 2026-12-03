@@ -78,7 +78,7 @@ pub fn start_change<C: Change>(
     Ok(Started::New { job: id, problems })
 }
 
-/// `Refused` unless the names of `credentials` are those of `C::CREDENTIALS`, as a set; the passwords are not looked at.
+/// `Refused` unless the names of `credentials` are those of `C::CREDENTIALS`, each once; the passwords are not looked at.
 fn check_credentials<C: Change>(credentials: &[(CredentialName, &Secret)]) -> Result<()> {
     let operation = C::DECLARATION.name;
     let given = || credentials.iter().map(|(name, _)| *name);
@@ -93,6 +93,14 @@ fn check_credentials<C: Change>(credentials: &[(CredentialName, &Secret)]) -> Re
     if let Some(extra) = given().find(|name| !C::CREDENTIALS.contains(name)) {
         return Err(Error::refused(format!(
             "{operation} takes no password {extra}"
+        )));
+    }
+    let twice = given()
+        .enumerate()
+        .find(|(index, name)| given().take(*index).any(|earlier| earlier == *name));
+    if let Some((_, repeated)) = twice {
+        return Err(Error::refused(format!(
+            "{operation} takes the password {repeated} once"
         )));
     }
     Ok(())

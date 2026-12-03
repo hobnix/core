@@ -82,6 +82,25 @@ fn start_refuses_a_missing_or_extra_password() {
 }
 
 #[test]
+fn start_refuses_a_password_given_twice() {
+    let temporary = TemporaryDirectory::new();
+    let store = store_of(&temporary);
+    let book = StoreBook { store: &store };
+    let (host, units, _) = fake_host();
+    let secret = Secret::new(PASSWORD_VALUE);
+    let twice = [(PASSWORD, &secret), (PASSWORD, &secret)];
+    let error = start_change::<PasswordChange>(&NoInput, None, "cli", "", &twice, &host, &book)
+        .expect_err("twice");
+    assert!(matches!(error, Error::Refused(_)), "{error:?}");
+    assert_eq!(
+        error.message(),
+        "test password change takes the password pw once"
+    );
+    assert!(units.calls().is_empty());
+    assert!(record_files(&store).is_empty());
+}
+
+#[test]
 fn details_never_hold_the_password() {
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
