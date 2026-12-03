@@ -722,6 +722,43 @@ were written, the scanner (#1475) and the lock library (#1480) were merged. This
     (Tests: `tests/share-lock.sh` (a script started by a holder does not wait, also share-delete into manage-shares; on its own each
     takes the lock; a busy lock gives the same wait, text and exit code; nothing that stays running keeps the lock) and `tests/ilock.sh`
     (instance then storage is refused, storage then instance is allowed).)
+40. **JR40. How app remove and clean-up take their locks** (#1339, step W15).
+    Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873): every command takes the
+    storage lock first, then the locks of all instances it changes, before its first change; if one is busy nothing changes. A busy storage
+    lock at the start of a job does not refuse it: the job waits for it as before, up to 10 minutes.
+    - `apps-remove.sh run` (also for an app without a ledger) and `apps-recover.sh run cleanup` take the storage lock (`bulk_lock_wait 600`,
+      with the text that `share-delete.sh` gave) when a share on a data pool is to be deleted, then the instances: the containers of the
+      ledger that are to be removed and, with `--delete-data`, every instance that mounts a share to be removed. The set is computed by
+      `scripts/lib/created-remove.sh` from the ledger and the mounts by `share_mounts` of `scripts/lib/sharepath.sh` (the test of
+      `share-delete.sh`: the folder itself or a folder inside it). What `created-remove.sh` changes in an instance goes through `ict`.
+    - `start` (from the web or as a background job) asks for the instance locks before the job starts, keeps nothing (N3, as `ct-change.sh`).
+      It does not ask for the storage lock.
+    - `share-delete.sh` is not changed in this step: it runs under the inherited locks, and its own take of the storage lock and the
+      take in `manage-shares.sh` find the lock held.
+    - Written for this amendment and not asked: the list is read, locked and read again under the locks. A mount that appeared meanwhile is
+      a late take (`ilock_hold --try`, never waited for), refused when busy with the plain `instance.busy`, as `share-delete.sh` does for
+      such a mount (JR41), with nothing changed yet. An instance of the ledger that is back after the second read (Incus could not be
+      asked then) is not locked: its line is left alone with a warning, and the run ends as one that could not remove everything. The
+      owner's decisions do not mention this.
+    - Written for this amendment and not asked: a share is on the data pool when its pool has the role `data`, the test that
+      `manage-shares.sh` makes before its own take, not by the name of a folder. A share that Samba does not know has no mounts and takes
+      no lock; `share-delete.sh` refuses it as before.
+    - Written for this amendment and not asked: when the second read finds a share on a data pool that the first did not, the run ends
+      before its first change ("run it again"): the storage lock cannot be taken once an instance is held (JR39).
+    - Written for this amendment and not asked: only ledger lines whose action is `remove` count. A container that is gone, a share that
+      is kept or a volume (no instance, JR27) is not locked. The lock is taken before the first line, so also for the service and the
+      fixed address that come first.
+    - Written for this amendment and not asked: a person at a terminal who calls the `run` form is refused at once for a busy instance,
+      with one failure line (a job gets the refusal lines and its record the code); a timer waits (N7), as for the other commands.
+
+    (Tests: `tests/apps-remove-lock.sh` and `tests/apps-change.sh`. Per command (remove with the ledger, remove without one, clean-up):
+    with an instance held by another process it is refused with `instance.busy`, the fake Incus logs no change and the ledger is as it
+    was; with all free every change of an instance has `HS_ILOCK_VIA` and the locks are free afterwards; with `--delete-data` and a mount
+    in a second held instance it is refused before the first line; with the storage lock held nothing changes and no instance lock is
+    taken until it is free; a mount that appears at the second read is locked or refused with `instance.busy`; a share on a data pool
+    that only the second read finds ends the run before its first line; an instance that is back after the second read is left alone;
+    the `run` form at a terminal gives one failure line; a data pool that is called fast takes the storage
+    lock and an apps pool does not; a request from the web for a held instance starts no job.)
 42. **JR42. How a share rename and the upload cache take their instance locks** (#1339, step W17).
     Decided by the owner on 2026-12-01 (https://github.com/hobnix/core/issues/1339#issuecomment-7317793873), as for JR39: the storage lock
     first, then the locks of all instances the command changes, all before its first change.
