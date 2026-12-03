@@ -25,7 +25,9 @@ mod timestamp;
 mod transitions;
 
 pub use create::{KINDS, NewJob, SOURCES};
-pub use details::{AfterInterruptNote, DetailTarget, Details};
+pub use details::{
+    AfterInterruptNote, DETAILS_BYTES, DETAILS_VERSION, DetailTarget, Details, DetailsFault,
+};
 pub use job_id::valid_id;
 pub use question::{ASK_KINDS, Question};
 pub use reconcile::Reconciled;

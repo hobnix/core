@@ -178,13 +178,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/hobnix-v0.14.1
-          key: hobnix-bin-v0.14.1-${{ env.NIXPKGS_REV }}
+          # the tag's sources never change; the toolchain and SQLite come from the pin and rust-shell.nix
+          key: hobnix-bin-v0.14.1-${{ env.NIXPKGS_REV }}-${{ hashFiles('scripts/dev/rust-shell.nix', 'rust/rust-toolchain.toml') }}
       - name: Build hobnix of v0.14.1
         if: steps.old-hobnix.outputs.cache-hit != 'true'
         shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
         run: |
           git worktree add --detach "$RUNNER_TEMP/v0.14.1" v0.14.1
-          cargo build --locked --manifest-path "$RUNNER_TEMP/v0.14.1/rust/Cargo.toml" --target-dir "$RUNNER_TEMP/v0.14.1-target"
+          cargo build --locked -p hobnix-cli --manifest-path "$RUNNER_TEMP/v0.14.1/rust/Cargo.toml" --target-dir "$RUNNER_TEMP/v0.14.1-target"
           mkdir -p ~/hobnix-v0.14.1
           cp "$RUNNER_TEMP/v0.14.1-target/debug/hobnix" ~/hobnix-v0.14.1/hobnix
       - name: The job details file is left alone by the writers of v0.14.1 and of today (tests/job-details-compat.sh)

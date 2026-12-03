@@ -10,7 +10,7 @@ use super::store::{Store, remove_leftover};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -132,24 +132,117 @@ impl Store {
     /// Read the details of the job `id`; None when it has none.
     ///
     /// # Errors
-    /// `Failed` for a bad job id, a file that cannot be read, and one that does not hold details.
+    /// `Failed` for a bad job id, a file that cannot be read, and one that does not hold details (see [`DetailsFault`]).
     pub fn load_details(&self, id: &str) -> Result<Option<Details>> {
-        let path = self.details_path(id)?;
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => {
-                return Err(failed(format!(
-                    "cannot read job details {id}: {}",
-                    strerror(&error)
-                ))
-                .because(error));
-            }
+        let Some(bytes) = self.read_details(id)? else {
+            return Ok(None);
         };
-        serde_json::from_slice(&bytes)
+        parse_details(id, &bytes)
             .map(Some)
-            .map_err(|error| failed(format!("job details {id} are not valid JSON")).because(error))
+            .map_err(|fault| failed(fault.to_string()).because(fault))
     }
+
+    /// As [`Store::load_details`], but a file that does not hold details counts as none; one that cannot be read is still an error.
+    pub(super) fn load_valid_details(&self, id: &str) -> Result<Option<Details>> {
+        let Some(bytes) = self.read_details(id)? else {
+            return Ok(None);
+        };
+        Ok(parse_details(id, &bytes).ok())
+    }
+
+    /// The bytes of `<id>.details`, at most [`DETAILS_BYTES`]; None when there is no such file.
+    fn read_details(&self, id: &str) -> Result<Option<Vec<u8>>> {
+        let path = self.details_path(id)?;
+        let cannot_read = |error: std::io::Error| {
+            failed(format!(
+                "cannot read job details {id}: {}",
+                strerror(&error)
+            ))
+            .because(error)
+        };
+        let file = match fs::File::open(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(cannot_read(error)),
+        };
+        // one byte more than allowed tells a file at the limit from a longer one, without reading the rest
+        let mut bytes = Vec::new();
+        file.take(DETAILS_BYTES.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(cannot_read)?;
+        if u64::try_from(bytes.len()).map_or(true, |length| length > DETAILS_BYTES) {
+            let fault = DetailsFault::TooLarge { id: id.to_string() };
+            return Err(failed(fault.to_string()).because(fault));
+        }
+        Ok(Some(bytes))
+    }
+}
+
+/// The largest details file that is read. Input and plan are a few kilobytes; anything near this is not a file this code wrote.
+pub const DETAILS_BYTES: u64 = 1024 * 1024;
+
+/// The layout of the details file this code reads and writes.
+pub const DETAILS_VERSION: i64 = 1;
+
+/// Why a details file does not hold details this code can use.
+#[derive(Debug)]
+pub enum DetailsFault {
+    /// Longer than [`DETAILS_BYTES`].
+    TooLarge {
+        /// The job.
+        id: String,
+    },
+    /// Not JSON, or not the layout of [`Details`].
+    NotJson {
+        /// The job.
+        id: String,
+        /// What the parser said.
+        cause: serde_json::Error,
+    },
+    /// A `version` this code does not know (a newer writer): never guessed at.
+    UnknownVersion {
+        /// The job.
+        id: String,
+        /// The version in the file.
+        version: i64,
+    },
+}
+
+impl std::fmt::Display for DetailsFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DetailsFault::TooLarge { id } => write!(f, "job details {id} are too large"),
+            DetailsFault::NotJson { id, .. } => write!(f, "job details {id} are not valid JSON"),
+            DetailsFault::UnknownVersion { id, version } => {
+                write!(f, "job details {id} have the unknown version {version}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DetailsFault {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            DetailsFault::NotJson { cause, .. } => Some(cause),
+            DetailsFault::TooLarge { .. } | DetailsFault::UnknownVersion { .. } => None,
+        }
+    }
+}
+
+/// The details in `bytes`, when they are JSON of the known version.
+fn parse_details(id: &str, bytes: &[u8]) -> std::result::Result<Details, DetailsFault> {
+    let details: Details =
+        serde_json::from_slice(bytes).map_err(|cause| DetailsFault::NotJson {
+            id: id.to_string(),
+            cause,
+        })?;
+    if details.version != DETAILS_VERSION {
+        return Err(DetailsFault::UnknownVersion {
+            id: id.to_string(),
+            version: details.version,
+        });
+    }
+    Ok(details)
 }
 
 #[cfg(test)]
@@ -363,6 +456,66 @@ mod tests {
         assert_eq!(
             store.load_details("nope").unwrap_err().to_string(),
             "bad job id"
+        );
+    }
+
+    #[test]
+    fn details_of_an_unknown_size_or_version_are_refused() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = new_job(&store, "hs-job-x-1");
+        let path = store.details_path(&id).unwrap();
+        let refused_as = |text: &str, kind: &str| {
+            let error = store.load_details(&id).unwrap_err();
+            assert!(matches!(error, Error::Failed(_)));
+            assert_eq!(error.to_string(), text);
+            let source = std::error::Error::source(&error).unwrap();
+            let fault = source.downcast_ref::<DetailsFault>().unwrap();
+            assert!(format!("{fault:?}").starts_with(kind), "{fault:?}");
+        };
+        let mut newer = sample_details(None, json!({}));
+        newer.version = 2;
+        fs::write(&path, serde_json::to_vec(&newer).unwrap()).unwrap();
+        refused_as(
+            &format!("job details {id} have the unknown version 2"),
+            "UnknownVersion",
+        );
+        assert_eq!(store.load_valid_details(&id).unwrap(), None);
+        let at_the_limit = usize::try_from(DETAILS_BYTES).unwrap();
+        let mut padded = serde_json::to_vec(&sample_details(None, json!({}))).unwrap();
+        padded.resize(at_the_limit, b' ');
+        fs::write(&path, &padded).unwrap();
+        assert!(
+            store.load_details(&id).unwrap().is_some(),
+            "exactly the limit is read"
+        );
+        padded.push(b' ');
+        fs::write(&path, &padded).unwrap();
+        let too_large = format!("job details {id} are too large");
+        refused_as(&too_large, "TooLarge");
+        // a sparse terabyte: only the first bytes beyond the limit are read
+        let huge = fs::File::options().write(true).open(&path).unwrap();
+        huge.set_len(1 << 40).unwrap();
+        drop(huge);
+        refused_as(&too_large, "TooLarge");
+        fs::write(&path, "{oops").unwrap();
+        refused_as(&format!("job details {id} are not valid JSON"), "NotJson");
+        assert_eq!(store.load_valid_details(&id).unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn details_that_cannot_be_read_are_an_error_even_when_valid_ones_are_asked_for() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = new_job(&store, "hs-job-x-1");
+        fs::create_dir(store.details_path(&id).unwrap()).unwrap();
+        let error = store.load_valid_details(&id).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("cannot read job details {id}: ")),
+            "{error}"
         );
     }
 

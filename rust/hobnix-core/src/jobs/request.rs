@@ -66,9 +66,13 @@ impl Store {
     /// Start a core job once per request id: the job that id started within [`REQUEST_ID_SECONDS`], else a new record with its
     /// details.
     ///
+    /// A refused request id makes no record: the refusal comes before `new_record`, so there is no job that could end `failed` with
+    /// the category `refused` (the owner's rule for a refused job applies to a job that has a record, which step 4 starts).
+    ///
     /// # Errors
-    /// `Refused` for a request id that started another request; `Failed` when the directory cannot be locked or the record or its
-    /// details cannot be written (a record without details ends failed).
+    /// `Refused` for a request id that started another request; `Failed` when the directory cannot be locked or read (fails closed:
+    /// no second job for a request id that could not be checked), or the record or its details cannot be written (a record without
+    /// details ends failed).
     pub fn claim_core_job(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
         self.claim_core_job_at(job, details, now_epoch_seconds())
     }
@@ -107,19 +111,20 @@ impl Store {
         Ok(directory)
     }
 
-    /// The job that `request` started within [`REQUEST_ID_SECONDS`] before `now`. A record or details that cannot be read are skipped.
+    /// The job that `request` started within [`REQUEST_ID_SECONDS`] before `now`. Fails closed: a directory, an entry or a details
+    /// file that cannot be read is an error, because the job of this request id might be the one not seen. A record or details file
+    /// that can be read but holds no record or no details of this version is no job of a request id and is passed over.
     fn find_request(
         &self,
         request: &RequestId,
         details: &Details,
         now: i64,
     ) -> Result<Option<String>> {
-        let names = self.record_file_names().unwrap_or_default();
-        for id in names.iter().filter_map(|name| record_id(name)) {
-            if !self.queued_within(id, now) {
+        for id in self.all_record_ids()? {
+            if !self.queued_within(&id, now) {
                 continue;
             }
-            let Ok(Some(earlier)) = self.load_details(id) else {
+            let Some(earlier) = self.load_valid_details(&id)? else {
                 continue;
             };
             if earlier.request_id.as_ref() != Some(request) {
@@ -130,9 +135,29 @@ impl Store {
                     "this request id was used for another request",
                 ));
             }
-            return Ok(Some(id.to_string()));
+            return Ok(Some(id));
         }
         Ok(None)
+    }
+
+    /// The ids of all records. Unlike `record_file_names`, an entry that cannot be read is an error, not a gap.
+    fn all_record_ids(&self) -> Result<Vec<String>> {
+        let cannot_list = |error: std::io::Error| {
+            failed(format!(
+                "cannot read the job directory: {}",
+                strerror(&error)
+            ))
+            .because(error)
+        };
+        let mut ids = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(cannot_list)? {
+            let name = entry.map_err(cannot_list)?.file_name();
+            // a name that is not UTF-8 is no record: `record_file_names` passes it over too
+            if let Some(id) = name.to_str().and_then(record_id) {
+                ids.push(id.to_string());
+            }
+        }
+        Ok(ids)
     }
 
     /// Whether the job `id` was queued less than [`REQUEST_ID_SECONDS`] before `now`.
@@ -254,6 +279,49 @@ mod tests {
         let details = sample_details(Some("click-1"), json!({}));
         let claimed = store.claim_core_job(&web_job(), &details).unwrap();
         assert!(matches!(claimed, Claimed::New(id) if id != without && id != broken));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn details_that_cannot_be_read_stop_the_claim() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let unreadable = store.new_record(&web_job()).unwrap();
+        fs::create_dir(store.details_path(&unreadable).unwrap()).unwrap();
+        let details = sample_details(Some("click-1"), json!({}));
+        let error = store.claim_core_job(&web_job(), &details).unwrap_err();
+        assert!(matches!(error, Error::Failed(_)), "{error:?}");
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("cannot read job details {unreadable}: ")),
+            "{error}"
+        );
+        assert_eq!(store.record_file_names().unwrap().len(), 1, "no second job");
+        let without_request = sample_details(None, json!({}));
+        assert!(matches!(
+            store.claim_core_job(&web_job(), &without_request).unwrap(),
+            Claimed::New(_)
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_that_cannot_be_read_stops_the_claim() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        store.ensure_dir().unwrap();
+        let details = sample_details(Some("click-1"), json!({}));
+        let request = details.request_id.as_ref().unwrap();
+        assert_eq!(store.find_request(request, &details, 0).unwrap(), None);
+        fs::remove_dir(&store.dir).unwrap();
+        let error = store.find_request(request, &details, 0).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with("cannot read the job directory: "),
+            "{error}"
+        );
     }
 
     #[test]
