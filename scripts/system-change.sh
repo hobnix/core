@@ -132,7 +132,9 @@ if [ "$verb" = start ]; then
   esac
   . "$here/lib/job.sh"
   desc="hs pool ${pool:-bulk} $action"; case "$action" in update) desc="hs system update" ;; rebuild) desc="hs rebuild" ;; rollback) desc="hs system rollback" ;; gc) desc="hs system gc $days" ;; esac
-  unit=$(hs_job "system-$action-${pool:-all}" "$desc" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
+  # a repair action (ADR 0038 JR20) starts also when the job list cannot be saved; a parity sync or scrub does not
+  repair=; case "$action" in update|rebuild|rollback|gc) repair=1 ;; esac
+  unit=$(HS_JOB_REPAIR=$repair hs_job "system-$action-${pool:-all}" "$desc" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
   exit 0
 fi
