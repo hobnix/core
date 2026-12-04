@@ -41,4 +41,24 @@ else
 fi
 check_eq "one row per transition" 7 "$(wc -l < "$WORK/rows.tsv" | tr -d ' ')"
 
+echo "-- reconcile: the event follows the state the record got"
+# a stand-in for the Rust writer: only it ends a cut-off core start failed (jobs/reconcile.rs); the other record is interrupted
+cut=20261204-100000-cut-abcd lost=20261204-100000-lost-abcd
+cat > "$WORK/hobnix" <<FIXTURE
+#!/usr/bin/env bash
+case "\$2" in
+  --probe) exit 0 ;;
+  reconcile) printf '%s\tcut\tcut start\n%s\tlost\tlost job\n' "$cut" "$lost" ;;
+  get) if [ "\$3" = "$cut" ]; then printf '{"state": "failed"}\n'; else printf '{"state": "interrupted"}\n'; fi ;;
+esac
+FIXTURE
+chmod +x "$WORK/hobnix"
+HOBNIX_BIN="$WORK/hobnix" HS_JOB_RECORD=rust hr reconcile >/dev/null
+reconciled() {
+  python3 "$SCRIPTS/state-db.py" event-list 100 --source job 2>/dev/null |
+    awk -F'\t' -v id="$1" '$5 == id { print $3 "." $4 "\t" $7 "\t" $8 }'
+}
+check_eq "a cut-off start: job.failed without an exit" "$(printf 'job.failed\tjob could not be started\t-')" "$(reconciled "$cut")"
+check_eq "a job the restart cut off: job.interrupted" "$(printf 'job.interrupted\tlost job did not finish\t-')" "$(reconciled "$lost")"
+
 finish
