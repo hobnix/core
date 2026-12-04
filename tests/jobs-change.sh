@@ -137,6 +137,10 @@ HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=at-safe-point 
 check_eq "core start: status done" "status${T}done" "$out"
 check_eq "core start: hobnix job stop with the caller" "job stop $cid --by carol" "$(tail -n 1 "$WORK/hobnix-calls")"
 [ ! -e "$WORK/sysctl-calls" ] && pass "core start: no systemctl stop of its own" || fail "core start called systemctl"
+# #1565: hobnix writes the one job.cancelled of a core stop, so the shell writes none
+HS_EVENT_NOROOT=1 HS_STATE_DB="$EVDB" HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=now SUDO_USER=carol run start stop hs-job-gc-0360
+check_eq "core stop: status done" "status${T}done" "$out"
+check_eq "core stop: no job.cancelled from the shell" 0 "$(HS_STATE_DB="$EVDB" python3 "$SCRIPTS/state-db.py" event-list 20 2>/dev/null | grep job.cancelled | grep -c "$cid")"
 HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=never run plan stop hs-job-gc-0360
 check_eq "a never step is refused" 1 "$rc"
 check_match "with job.cannot-stop and the reason" $'code\tjob.cannot-stop' "$out"

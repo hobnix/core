@@ -2,8 +2,8 @@
 
 use super::fake::{Action, FailingPlanChange, ScriptedChange};
 use super::fake_desk::{FakeDesk, JOB, fake_host};
-use super::fake_locker::FakeLocker;
 use super::*;
+use super::{fake_events::NoEvents, fake_locker::FakeLocker};
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::jobs::{NewJob, RequestId, Store};
 use crate::locks::InstanceName;
@@ -37,7 +37,7 @@ fn free() -> Locking<'static> {
 fn start(input: &[Action], host: &Host, desk: &dyn JobDesk) -> Result<Started> {
     let free = FakeLocker::default();
     let origin = origin("cli", "alice");
-    start_change::<ScriptedChange>(&input.to_vec(), origin, &[], host, desk, &free)
+    start_change::<ScriptedChange>(&input.to_vec(), origin, &[], host, desk, &free, &NoEvents)
 }
 
 #[test]
@@ -80,9 +80,16 @@ fn the_same_request_id_starts_no_second_unit() {
         ..origin("web", "")
     };
     let free = FakeLocker::default();
-    let started =
-        start_change::<ScriptedChange>(&vec![step("one")], origin, &[], &host, &desk, &free)
-            .expect("started");
+    let started = start_change::<ScriptedChange>(
+        &vec![step("one")],
+        origin,
+        &[],
+        &host,
+        &desk,
+        &free,
+        &NoEvents,
+    )
+    .expect("started");
     assert_eq!(
         started,
         Started::Existing {
@@ -104,9 +111,16 @@ fn a_plan_that_fails_records_nothing() {
     let (host, units, scripts) = fake_host(None);
     let desk = FakeDesk::default();
     let free = FakeLocker::default();
-    let error =
-        start_change::<FailingPlanChange>(&NoInput, origin("cli", ""), &[], &host, &desk, &free)
-            .expect_err("no plan");
+    let error = start_change::<FailingPlanChange>(
+        &NoInput,
+        origin("cli", ""),
+        &[],
+        &host,
+        &desk,
+        &free,
+        &NoEvents,
+    )
+    .expect_err("no plan");
     assert_eq!(error.message(), "no read");
     assert!(desk.calls.borrow().is_empty() && desk.details.borrow().is_none());
     assert!(units.calls().is_empty() && scripts.calls().is_empty());
@@ -141,7 +155,8 @@ fn details_hold_input_plan_targets_and_after_interrupt() {
         ..origin("web", "bob")
     };
     let free = FakeLocker::default();
-    start_change::<ScriptedChange>(&input, origin, &[], &host, &desk, &free).expect("started");
+    start_change::<ScriptedChange>(&input, origin, &[], &host, &desk, &free, &NoEvents)
+        .expect("started");
     let details = desk.details.borrow().clone().expect("claimed with details");
     assert_eq!(details.version, 1);
     assert_eq!(details.operation, "test scripted change");
@@ -205,7 +220,16 @@ fn run_stored_runs_the_stored_plan() {
     assert_eq!(scripts.calls(), ["bump_job_records"; 2]);
     let details = store.load_details(&job).expect("read").expect("details");
     let signals = LiveSignals { host: &host };
-    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
+    let ended = run_stored(
+        &job,
+        &details,
+        &host,
+        &book,
+        NoEvents::with(&signals),
+        None,
+        free(),
+    )
+    .expect("begun");
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
     assert!(ended.problems.is_empty(), "{ended:?}");
     let record = store.load(&job).expect("the record");
@@ -217,8 +241,16 @@ fn run_stored_runs_the_stored_plan() {
     let mut wanted = vec!["bump_job_records"; 6];
     wanted.push("refresh_live instance:*");
     assert_eq!(scripts.calls(), wanted);
-    let again =
-        run_stored(&job, &details, &host, &book, &signals, None, free()).expect_err("ran once");
+    let again = run_stored(
+        &job,
+        &details,
+        &host,
+        &book,
+        NoEvents::with(&signals),
+        None,
+        free(),
+    )
+    .expect_err("ran once");
     assert_eq!(again.message(), format!("job {job} is not queued"));
 }
 
@@ -235,7 +267,16 @@ fn a_stored_input_that_does_not_fit_fails_the_job() {
     let mut details = store.load_details(&job).expect("read").expect("details");
     details.input = serde_json::json!({"not": "a list"});
     let signals = LiveSignals { host: &host };
-    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
+    let ended = run_stored(
+        &job,
+        &details,
+        &host,
+        &book,
+        NoEvents::with(&signals),
+        None,
+        free(),
+    )
+    .expect("begun");
     let Outcome::Failed(error) = &ended.outcome else {
         panic!("{ended:?}");
     };
@@ -361,33 +402,4 @@ fn a_job_that_is_not_queued_does_not_begin() {
         Some("start".to_string())
     );
     assert!(book.begin(&job).is_err());
-}
-
-#[test]
-fn an_instance_stop_job_carries_the_row_key_of_the_script_from_queued_to_its_end() {
-    let temporary = TemporaryDirectory::new();
-    let store = store_of(&temporary);
-    let (host, _) = crate::ops::instance::tests::host(None);
-    let book = StoreBook {
-        store: &store,
-        host: &host,
-    };
-    let input = StopInput {
-        instance: InstanceName::try_from("web".to_string()).expect("a name"),
-        keep_off: true,
-    };
-    let unlocked = FakeLocker::default();
-    let asked = origin("web", "bob");
-    let started = start_change::<InstanceStop>(&input, asked, &[], &host, &book, &unlocked);
-    let job = started_job(started.expect("started"));
-    // the key `hs_job` gives `hs ct web stop`, also with --autostart off (scripts/ct-change.sh)
-    let queued = store.load(&job).expect("the record");
-    assert_eq!(queued.key.as_deref(), Some("ct web stop"));
-    let details = store.load_details(&job).expect("read").expect("details");
-    let signals = LiveSignals { host: &host };
-    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
-    assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
-    let record = store.load(&job).expect("the record");
-    assert_eq!(record.state.as_deref(), Some("ok"));
-    assert_eq!(record.key.as_deref(), Some("ct web stop"));
 }

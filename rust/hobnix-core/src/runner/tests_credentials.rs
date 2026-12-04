@@ -2,9 +2,9 @@
 //! details, and `apply` reads them inside the unit.
 
 use super::fake::{PASSWORD, PASSWORD_VALUE, PasswordChange, ScriptedChange};
-use super::fake_locker::FakeLocker;
 use super::tests_start::origin;
 use super::*;
+use super::{fake_events::FakeEvents, fake_locker::FakeLocker};
 use crate::Secret;
 use crate::db::tests::TempDir;
 use crate::jobs::Store;
@@ -43,7 +43,15 @@ fn start_of<C: Change>(
     book: StoreBook<'_>,
 ) -> Result<Started> {
     let by_cli = origin("cli", "");
-    start_change::<C>(input, by_cli, given, host, &book, &FakeLocker::default())
+    start_change::<C>(
+        input,
+        by_cli,
+        given,
+        host,
+        &book,
+        &FakeLocker::default(),
+        &FakeEvents::default(),
+    )
 }
 
 /// Starts the password change with `secret` as its password; returns the job id.
@@ -168,15 +176,17 @@ fn apply_gets_the_declared_password_and_no_other() {
     assert_eq!(
         scripts.calls(),
         [
-            // the claim, the unit, the begin and the step each count the records up, and the end
-            "bump_job_records",
-            "bump_job_records",
-            "bump_job_records",
-            "bump_job_records",
-            "emit_event other-refused - - info {}",
-            "emit_event password-right - - info {}",
-            "bump_job_records",
-            "refresh_live instance:*",
+            // the claim, the unit, the begin and the step each count the records up, and the end; each job event after its write
+            "bump_job_records".to_string(),
+            "bump_job_records".to_string(),
+            "bump_job_records".to_string(),
+            format!("emit_event job.running {job} job started - -"),
+            "bump_job_records".to_string(),
+            "emit_event other-refused - - info {}".to_string(),
+            "emit_event password-right - - info {}".to_string(),
+            "bump_job_records".to_string(),
+            format!("emit_event job.ok {job} job finished - -"),
+            "refresh_live instance:*".to_string(),
         ]
     );
     let record = store.load(&job).expect("the record");
@@ -212,6 +222,7 @@ fn a_lost_password_fails_the_job_and_changes_nothing() {
         scripts
             .calls()
             .iter()
-            .all(|call| !call.starts_with("emit_event"))
+            // the job's own events are no change of apply
+            .all(|call| !call.starts_with("emit_event") || call.starts_with("emit_event job."))
     );
 }

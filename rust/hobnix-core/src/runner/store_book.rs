@@ -132,8 +132,12 @@ impl StopBook for StoreBook<'_> {
         self.written(self.store.uncancel(job))
     }
 
+    /// Counts up only when a record ended.
     fn stopped(&self, job: &str) -> Result<bool> {
-        self.written(self.store.stopped(job))
+        match self.store.stopped(job) {
+            Ok(false) => Ok(false),
+            ended => self.written(ended),
+        }
     }
 }
 

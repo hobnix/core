@@ -2,9 +2,12 @@
 //! through apply and the end, given back before the signal; a lock that is held ends the job before anything changed.
 
 use super::fake::{Action, FakeBook, FakeSignals, Log, ReadingChange, ScriptedChange, host, lines};
-use super::fake_locker::{FakeLocker, run_with};
 use super::tests_start::origin;
 use super::*;
+use super::{
+    fake_events::NoEvents,
+    fake_locker::{FakeLocker, run_with},
+};
 use crate::db::tests::TempDir;
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::locks::{self, LockKey, LockPaths, Mode, PoolChange};
@@ -206,8 +209,9 @@ fn a_start_with_a_held_lock_makes_no_record() {
     let locker = busy_on(vec![ALL]);
     let input = vec![Action::Step("a".to_string())];
     let by_web = origin("web", "anna");
-    let error = start_change::<ScriptedChange>(&input, by_web, &[], &host, &NoDesk, &locker)
-        .expect_err("refused");
+    let error =
+        start_change::<ScriptedChange>(&input, by_web, &[], &host, &NoDesk, &locker, &NoEvents)
+            .expect_err("refused");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert!(is_busy(&error));
     assert!(lines(&locker.log).is_empty());
@@ -225,14 +229,16 @@ fn a_start_takes_and_gives_back_at_once_and_a_timer_start_waits_in_its_unit() {
     let input = vec![Action::Step("a".to_string())];
     let free = FakeLocker::default();
     let by_cli = origin("cli", "anna");
-    start_change::<ScriptedChange>(&input, by_cli, &[], &host, &book, &free).expect("started");
+    start_change::<ScriptedChange>(&input, by_cli, &[], &host, &book, &free, &NoEvents)
+        .expect("started");
     assert_eq!(
         lines(&free.log),
         ["lock instance-all", "unlock instance-all"]
     );
     let held = busy_on(vec![ALL]);
     let by_timer = origin("timer", "");
-    start_change::<ScriptedChange>(&input, by_timer, &[], &host, &book, &held).expect("started");
+    start_change::<ScriptedChange>(&input, by_timer, &[], &host, &book, &held, &NoEvents)
+        .expect("started");
     assert!(lines(&held.log).is_empty());
 }
 
@@ -253,17 +259,27 @@ fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
         ..origin("web", "anna")
     };
     let free = FakeLocker::default();
-    let first = match start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &free) {
+    let first = match start_change::<ScriptedChange>(
+        &input,
+        asked(),
+        &[],
+        &host,
+        &book,
+        &free,
+        &NoEvents,
+    ) {
         Ok(Started::New { job, .. }) => job,
         other => panic!("a new job was expected: {other:?}"),
     };
     let held = busy_on(vec![ALL]);
-    let again = start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &held)
-        .expect("the same job");
+    let again =
+        start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &held, &NoEvents)
+            .expect("the same job");
     assert_eq!(again, Started::Existing { job: first });
     let other = origin("web", "anna");
-    let refused = start_change::<ScriptedChange>(&input, other, &[], &host, &book, &held)
-        .expect_err("a new request is refused");
+    let refused =
+        start_change::<ScriptedChange>(&input, other, &[], &host, &book, &held, &NoEvents)
+            .expect_err("a new request is refused");
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
 }
 
@@ -284,7 +300,15 @@ fn no_file_of_the_job_stays_after_a_skip_or_a_cancel() {
     ];
     for (outcome, state) in outcomes {
         let by_timer = origin("timer", "");
-        let job = match start_change::<ScriptedChange>(&input, by_timer, &[], &host, &book, &free) {
+        let job = match start_change::<ScriptedChange>(
+            &input,
+            by_timer,
+            &[],
+            &host,
+            &book,
+            &free,
+            &NoEvents,
+        ) {
             Ok(Started::New { job, .. }) => job,
             other => panic!("a new job was expected: {other:?}"),
         };

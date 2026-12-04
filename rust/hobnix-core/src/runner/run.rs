@@ -2,12 +2,16 @@
 //! JR6, JR20, JR23, N3).
 
 use super::context::Context;
-use super::{Credentials, JobBook, Locking, Outcome, Signals, lock_set, refresh_resources};
+use super::{
+    Credentials, JobBook, JobEvent, JobEvents, Locking, Outcome, Signals, lock_set,
+    refresh_resources,
+};
 use crate::locks::{Busy, Label, PoolChange, Wait};
 use crate::ops::{Access, Change, Plan, Resource, Target};
 use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 use std::error::Error as _;
+use std::fmt;
 
 /// What a run is given besides its job: the passwords of its unit and how it takes its locks.
 #[derive(Debug, Clone, Copy)]
@@ -40,39 +44,72 @@ pub fn run_change<C: Change>(
     stored: &Plan<C::Facts>,
     host: &Host,
     book: &dyn JobBook,
-    signals: &dyn Signals,
+    tell: Tell<'_>,
     with: &RunWith<'_>,
 ) -> Result<Ended> {
     book.begin(job)?;
+    let key = C::row_key(input);
+    let mut problems = Vec::new();
+    // ADR 0005 rule 9: the event follows its record write, and one that cannot be written changes nothing of the job
+    if let Err(error) = tell.events.send(&JobEvent::running(job, key.as_deref())) {
+        problems.push(error);
+    }
     let targets = C::targets(input);
     let label = label_of(job, C::DECLARATION.name);
     let locking = with.locking;
-    let (held, outcome, mut problems) =
-        match locking
-            .locker
-            .take(&lock_set(&targets), &label, locking.wait)
-        {
-            Ok(held) => {
-                let parts = (book, with.credentials);
-                let (outcome, problems) = outcome_of::<C>(job, input, stored, host, parts);
-                (Some(held), outcome, problems)
-            }
-            Err(error) => (None, not_locked(error, locking.wait), Vec::new()),
-        };
+    let (held, outcome) = match locking
+        .locker
+        .take(&lock_set(&targets), &label, locking.wait)
+    {
+        Ok(held) => {
+            let parts = (book, with.credentials);
+            let (outcome, applied) = outcome_of::<C>(job, input, stored, host, parts);
+            problems.extend(applied);
+            (Some(held), outcome)
+        }
+        Err(error) => (None, not_locked(error, locking.wait)),
+    };
     // Save first, signal second: a reader that follows the signal finds the end.
-    if let Err(error) = book.end(job, &outcome) {
-        problems.push(error);
-    }
+    let saved = book.end(job, &outcome);
     // the locks go back before the signal: a reader that follows it may take them
     drop(held);
-    if let Err(error) = send_refresh(&targets, signals) {
+    match saved {
+        // no end in the record, no end event (as lib/job.sh)
+        Err(error) => problems.push(error),
+        Ok(()) => {
+            if let Err(error) = tell
+                .events
+                .send(&JobEvent::ended(job, key.as_deref(), &outcome))
+            {
+                problems.push(error);
+            }
+        }
+    }
+    if let Err(error) = send_refresh(&targets, tell.signals) {
         problems.push(error);
     }
     // JR23: a long job that ended well tells the person; last, so the record, the locks and the live state are already right
-    if let Err(error) = push_done::<C>(&outcome, &targets, signals) {
+    if let Err(error) = push_done::<C>(&outcome, &targets, tell.signals) {
         problems.push(error);
     }
     Ok(Ended { outcome, problems })
+}
+
+/// Where a run tells others about itself: the refresh signals ("read this again", never a value) and the job's `job.*` events
+/// (what happened to it).
+#[derive(Clone, Copy)]
+pub struct Tell<'a> {
+    /// The refresh signals and the success push.
+    pub signals: &'a dyn Signals,
+    /// The event log.
+    pub events: &'a dyn JobEvents,
+}
+
+/// Neither part has a debug form.
+impl fmt::Debug for Tell<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tell").finish_non_exhaustive()
+    }
 }
 
 /// The label of the job's locks: its unit and id, and the name of its change, which a refused command names.

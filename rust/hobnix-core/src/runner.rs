@@ -14,6 +14,8 @@ mod fake;
 #[cfg(test)]
 mod fake_desk;
 #[cfg(test)]
+mod fake_events;
+#[cfg(test)]
 mod fake_locker;
 mod interrupt;
 mod live;
@@ -31,6 +33,8 @@ mod tests;
 mod tests_credentials;
 #[cfg(test)]
 mod tests_cut_off;
+#[cfg(test)]
+mod tests_events;
 #[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
@@ -50,7 +54,7 @@ pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
 pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
 pub use lockset::lock_set;
-pub use run::{Ended, RunWith, run_change};
+pub use run::{Ended, RunWith, Tell, run_change};
 pub use signals::refresh_resources;
 pub use start::{Origin, Started, start_change};
 pub use stop::{Stopping, stop_job};

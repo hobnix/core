@@ -2,9 +2,9 @@
 
 use super::fake::{Action, ScriptedChange};
 use super::fake_desk::{FakeDesk, JOB, fake_host, fake_host_with};
-use super::fake_locker::FakeLocker;
 use super::tests_start::{origin, step};
 use super::*;
+use super::{fake_events::FakeEvents, fake_locker::FakeLocker};
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::jobs::{NewJob, Store, format_iso, now_whole_seconds};
 use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
@@ -20,7 +20,15 @@ const GONE: &str = "20261203-100000-test-ijkl";
 fn start(host: &Host, desk: &dyn JobDesk) -> Result<Started> {
     let free = FakeLocker::default();
     let input: Vec<Action> = vec![step("one")];
-    start_change::<ScriptedChange>(&input, origin("cli", "alice"), &[], host, desk, &free)
+    start_change::<ScriptedChange>(
+        &input,
+        origin("cli", "alice"),
+        &[],
+        host,
+        desk,
+        &free,
+        &FakeEvents::default(),
+    )
 }
 
 #[test]
