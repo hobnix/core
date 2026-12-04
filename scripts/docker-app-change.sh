@@ -898,8 +898,8 @@ unit	%s
         apply_pull "$app" "$dir"
         printf 'status\tdone\n'
       else
-        unit=$(hs_job "docker-app-pull-$app" "Pull $app" -- bash "$0" --apply-pull "$app" "$dir")
-        printf 'status\tstarted\nunit\t%s\n' "$unit"
+        unit=$(hs_job "docker-app-pull-$app" "Pull $app" -- bash "$0" --apply-pull "$app" "$dir") || refuse_code job.start-failed "The background job could not be started."
+        printf 'status\tstarted\nunit\t%s\n' "${unit:--}"
       fi
       ;;
   esac
