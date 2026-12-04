@@ -58,3 +58,4 @@ Issue: hobnix/server#<n>
 | [0036](0036-operations-and-system-access.md) | An operation is plain Rust (`Read` or `Change`) in one list; one blocking system layer, system tools first, is the only way to the system | Accepted (2026-11-28) |
 | [0037](0037-web-server.md) | `hobnix-web` takes the web port and replaces `web-serve.py` route group by route group: JSON lines to the daemon, own user, daemon writes sessions, one Rust token store | Accepted (2026-11-28) |
 | [0038](0038-job-runner.md) | The job runner: the core starts its jobs; shared storage lock plus a lock per item; passwords by systemd; stop, update and reboot rules; repair list and push rules | Accepted (2026-11-29) |
+| [0039](0039-core-api-contract.md) | The Core API contract: a small public tier, one `api-level`, coded errors, a resumable event stream, `Idempotency-Key` on starts | Proposed |

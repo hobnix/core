@@ -6,7 +6,7 @@ use super::{
 };
 use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
-use crate::ops::{Change, Plan};
+use crate::ops::{CancelClass, Change, Plan};
 use crate::system::Host;
 use crate::{Error, Result};
 use serde::Deserialize;
@@ -23,33 +23,53 @@ type Runner = fn(
     Locking<'_>,
 ) -> Result<Ended>;
 
+/// One change a core job can run: its operation name, how it is run, and the class of its steps that name none.
+struct Entry {
+    name: &'static str,
+    runner: Runner,
+    cancel: CancelClass,
+}
+
+/// The entry of the change `C`.
+const fn entry<C: Change>() -> Entry {
+    Entry {
+        name: C::DECLARATION.name,
+        runner: run_as::<C>,
+        cancel: C::CHANGE.cancel,
+    }
+}
+
 /// The changes a core job can run, by operation name.
-const CHANGES: &[(&str, Runner)] = &[
-    (InstanceStart::DECLARATION.name, run_as::<InstanceStart>),
-    (InstanceStop::DECLARATION.name, run_as::<InstanceStop>),
-];
+const CHANGES: &[Entry] = &[entry::<InstanceStart>(), entry::<InstanceStop>()];
 
 /// The changes of the runner's tests.
 #[cfg(test)]
-const TEST_CHANGES: &[(&str, Runner)] = &[
-    (
-        super::fake::ScriptedChange::DECLARATION.name,
-        run_as::<super::fake::ScriptedChange>,
-    ),
-    (
-        super::fake::PasswordChange::DECLARATION.name,
-        run_as::<super::fake::PasswordChange>,
-    ),
+const TEST_CHANGES: &[Entry] = &[
+    entry::<super::fake::ScriptedChange>(),
+    entry::<super::fake::PasswordChange>(),
 ];
 
 #[cfg(not(test))]
-fn test_changes() -> &'static [(&'static str, Runner)] {
+fn test_changes() -> &'static [Entry] {
     &[]
 }
 
 #[cfg(test)]
-fn test_changes() -> &'static [(&'static str, Runner)] {
+fn test_changes() -> &'static [Entry] {
     TEST_CHANGES
+}
+
+fn entry_of(operation: &str) -> Option<&'static Entry> {
+    CHANGES
+        .iter()
+        .chain(test_changes())
+        .find(|entry| entry.name == operation)
+}
+
+/// The class a change declares for its steps that name none: what counts before the first step of a job (JR18). None for an
+/// operation that is no change.
+pub fn declared_cancel(operation: &str) -> Option<CancelClass> {
+    entry_of(operation).map(|entry| entry.cancel)
 }
 
 /// Runs a stored job: reads its input and plan from the details (N4) and calls `run_change` of the change its operation names, whose
@@ -75,11 +95,7 @@ pub fn run_stored(
 }
 
 fn runner_of(operation: &str) -> Option<Runner> {
-    CHANGES
-        .iter()
-        .chain(test_changes())
-        .find(|(name, _)| *name == operation)
-        .map(|(_, runner)| *runner)
+    entry_of(operation).map(|entry| entry.runner)
 }
 
 /// What `hobnix job run <id>` does inside the unit of a core job: reads its details from the record files and runs its change with

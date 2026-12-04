@@ -338,6 +338,7 @@ job.not-running	script	Stop was asked for a job that is not running.	This job is
 job.unknown	script	No job has this name.	There is no job with this name.	-
 job.not-scheduled	script	Run now was asked for a unit that is not a scheduled job.	Only scheduled jobs can be run now.	-
 job.systemctl-failed	script	The service manager could not stop or start the job.	The job could not be changed.	-
+job.cannot-stop	script	A core job cannot be stopped now: it has ended, or its running step must not be cut off.	This job cannot be stopped now.	-
 testlab.value-missing	script	An option was given without its value.	The option needs a value.	-
 testlab.stage-invalid	script	The stage is not 1 to 6, a stage name or all.	The stage is 1 to 6, a stage name or all.	-
 testlab.off	script	The test-lab is off.	The test-lab is off.	-
