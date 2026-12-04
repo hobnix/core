@@ -6,7 +6,8 @@
 #   job_guard_unsafe         one plain line per job that must not be cut off, nothing when none: the risky shell units, the core jobs
 #                            in an `at-safe-point` or `never` step (hobnix job unsafe), a pool change that holds the bulk lock. Fails
 #                            closed: a core answer that cannot be read is a line too. A hobnix without `job unsafe` (an update from a
-#                            release before it) or none at all counts only while no core job exists (no details file).
+#                            release before it) or none at all refuses only while a core job has not ended (queued, running,
+#                            waiting, or a record that cannot be read); a kept details file of an ended job does not count.
 #   job_guard_reason         the same lines on one line, joined with "; " (for refuse_code); empty when none
 #   job_guard_switch <verb>  refuses (ui.sh fail_fix, exit 1) while job_guard_unsafe names anything; there is no way past it
 # Test knobs: HS_SYSTEMCTL, HOBNIX_BIN, HS_LOCK_ADMIN (lib/bulklock.sh), HS_JOBS_DIR.
@@ -22,10 +23,15 @@ job_unit_risky() {
   return 1
 }
 
-# whether a details file (a core job, ended or not) is in the jobs directory
+# whether a core job (one with a details file) has not ended: its record says queued, running or waiting, or cannot be read
 _job_guard_core_jobs_exist() {
-  local f
-  for f in "${HS_JOBS_DIR:-/var/lib/hs/jobs}"/*.details; do [ -e "$f" ] && return 0; done
+  local f record
+  for f in "${HS_JOBS_DIR:-/var/lib/hs/jobs}"/*.details; do
+    [ -e "$f" ] || continue
+    record=${f%.details}.json
+    [ -r "$record" ] || return 0
+    grep -Eq '"state": *"(queued|running|waiting)"' "$record" && return 0
+  done
   return 1
 }
 

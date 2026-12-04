@@ -80,6 +80,15 @@ echo "-- a hobnix without job unsafe"
 FAKE_HOBNIX=old bash "$SCRIPTS/rebuild.sh" >/dev/null 2>&1 || true
 check "no core job: not refused" grep -q "^nixos-rebuild switch" "$HS_FAKE_LOG"
 : > "$WORK/jobs/20261203-120000-x-abcd.details"
+printf '{\n  "id": "20261203-120000-x-abcd",\n  "state": "ok"\n}\n' > "$WORK/jobs/20261203-120000-x-abcd.json"
+: > "$HS_FAKE_LOG"
+out=$(FAKE_HOBNIX=old bash "$SCRIPTS/update.sh" 2>&1) || true
+check "an ended core job kept: update is not refused" bash -c '! grep -q "must not be cut off" <<<"$1"' _ "$out"
+FAKE_HOBNIX=old bash "$SCRIPTS/rebuild.sh" >/dev/null 2>&1 || true
+check "an ended core job kept: rebuild reaches nixos-rebuild" grep -q "^nixos-rebuild switch" "$HS_FAKE_LOG"
+printf '{\n  "id": "20261203-120000-x-abcd",\n  "state": "running"\n}\n' > "$WORK/jobs/20261203-120000-x-abcd.json"
+FAKE_HOBNIX=old refused_all "could not be read"
+rm -f "$WORK/jobs/20261203-120000-x-abcd.json"
 FAKE_HOBNIX=old refused_all "could not be read"
 rm -f "$WORK/jobs/20261203-120000-x-abcd.details"
 
