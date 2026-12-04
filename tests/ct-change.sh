@@ -11,7 +11,9 @@ if [ -z "$core_bin" ] && [ "$(uname -s)" = Linux ]; then
   for c in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$c" ] && { core_bin=$c; break; }; done
 fi
 export HS_PLAIN=1 HS_LANG=en
-unset HS_CALLER HS_GUIDED_TTY HOBNIX_BIN HS_REQUEST_ID
+unset HS_CALLER HS_GUIDED_TTY HS_REQUEST_ID
+# a HOBNIX_BIN that is no program: the script takes its own path even where a hobnix is on the PATH; only check_path core names the real one
+export HOBNIX_BIN=$WORK/no-hobnix
 BIN=$WORK/bin; mkdir -p "$BIN"
 cat > "$BIN/systemd-run" <<FAKE
 #!/usr/bin/env bash
@@ -334,10 +336,9 @@ reason${T}Fix: hs ct list"
   : > "$WORK/jobcalls"; : > "$WORK/fail-systemd-run"
   prun start immich stop
   rm -f "$WORK/fail-systemd-run"
-  check_eq "$P: a unit that systemd-run refuses: exit" 1 "$rc"
-  check_eq "$P: a unit that systemd-run refuses: status refused, reasons, code job.start-failed" "status${T}refused|reason|code${T}job.start-failed" \
-    "$(head -n1 <<<"$out")|$(sed '1d;$d' <<<"$out" | cut -f1 | sort -u | paste -sd' ' -)|$(tail -n1 <<<"$out")"
-  check_match "$P: a unit that systemd-run refuses: what systemd-run said is on stderr" 'Failed to start transient service unit: stand-in' "$(cat "$WORK/err")"
+  answer "a unit that systemd-run refuses (stderr: what systemd-run said)" 1 "status${T}refused
+reason${T}the job could not be started
+code${T}job.start-failed" "Failed to start transient service unit: stand-in"
   # a restart stays on bash: its job (manage-ct.sh) holds immich; a start or stop on either path is refused before it starts a job
   if real_flock; then
     hold_instance immich

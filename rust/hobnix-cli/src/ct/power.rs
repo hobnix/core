@@ -7,7 +7,7 @@ use hobnix_core::jobs::RequestId;
 use hobnix_core::locks::Busy;
 use hobnix_core::ops::{self, Plan, Requester};
 use hobnix_core::runner::{KernelLocker, Origin, Started, StoreBook};
-use hobnix_core::system::{Config, Host, UnitName};
+use hobnix_core::system::{Config, Host, SystemError, UnitName};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Value, json};
 use std::error::Error as _;
@@ -153,7 +153,7 @@ pub(super) fn run(request: &Request<'_>, requester: &Requester, config: &Config)
         }
         Err(error) => {
             output::answer(&refused_lines(&error, request.is_start))?;
-            let written = cause_line(&error).map_or(Ok(()), output::error_line);
+            let written = cause_line(&error, request.is_start).map_or(Ok(()), output::error_line);
             Ok(output::exit_with(written, EXIT_REFUSED))
         }
     }
@@ -229,13 +229,18 @@ fn refused_lines(error: &Error, is_start: bool) -> String {
     lines.into_iter().map(|line| line + "\n").collect()
 }
 
-/// What caused a refusal that is not a held lock, for standard error, as the script passes on what systemd-run said.
-fn cause_line(error: &Error) -> Option<String> {
+/// What caused a refusal that is not a held lock, for standard error. A job that could not be started gives what systemd-run said,
+/// as the script passes it on; any other cause is `hobnix: <cause>`.
+fn cause_line(error: &Error, is_start: bool) -> Option<String> {
     let cause = error.source()?;
     if cause.downcast_ref::<Busy>().is_some() {
         return None;
     }
-    Some(format!("hobnix: {cause}"))
+    let said = cause
+        .downcast_ref::<SystemError>()
+        .and_then(SystemError::detail)
+        .filter(|_| is_start && matches!(error, Error::Failed(_)));
+    Some(said.map_or_else(|| format!("hobnix: {cause}"), str::to_string))
 }
 
 /// The lines of a refusal of the words.

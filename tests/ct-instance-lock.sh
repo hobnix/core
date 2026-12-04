@@ -46,11 +46,14 @@ case "$*" in
   "config get "*" volatile.eth0.hwaddr") echo 00:16:3e:00:00:09 ;;
   "config device get "*|"storage volume show "*) exit 1 ;;
   "list -f csv -c n,s,t") printf 'db,RUNNING,CONTAINER\nweb,RUNNING,CONTAINER\n' ;;
+  # what the core path of start and stop reads (HOBNIX_BIN, #1342)
+  "list -f json") echo '[{"name":"db","type":"container","status":"Running","expanded_devices":{}},{"name":"web","type":"container","status":"Running","expanded_devices":{}}]' ;;
   list*|"profile list "*) echo '[]' ;;
 esac
 exit 0
 FAKE
-printf '#!/usr/bin/env bash\necho "systemd-run $*" >> "$LOG"\n' > "$BIN/systemd-run"
+# the log's path is written in: hobnix starts systemd-run with a cleared environment
+printf '#!/usr/bin/env bash\necho "systemd-run $*" >> %q\n' "$LOG" > "$BIN/systemd-run"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/systemctl"
 # the children of manage-ct.sh that change an instance; they write down the state the instance is in while they run
 for child in mac unifi create-share; do
