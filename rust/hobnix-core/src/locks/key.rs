@@ -2,14 +2,17 @@
 
 use super::LockPaths;
 use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::PathBuf;
 
 /// The longest name `ilock_valid_name` accepts.
 const NAME_LIMIT: usize = 63;
 
-/// An instance name as `ilock_valid_name` (`scripts/lib/incus-targets.sh`) accepts it: `^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// An instance name as `ilock_valid_name` (`scripts/lib/incus-targets.sh`) accepts it: `^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`. In JSON it
+/// is a text; reading one that breaks the rule fails.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct InstanceName(String);
 
 impl InstanceName {
@@ -44,6 +47,12 @@ impl TryFrom<String> for InstanceName {
         Err(Error::refused(format!(
             "'{shown}' is not the name of an instance."
         )))
+    }
+}
+
+impl From<InstanceName> for String {
+    fn from(name: InstanceName) -> String {
+        name.0
     }
 }
 

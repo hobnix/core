@@ -192,6 +192,36 @@ fn the_live_state_is_refreshed_for_all_topics() {
     assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(2)));
 }
 
+fn web() -> InstanceName {
+    InstanceName::try_from("web".to_string()).expect("a name")
+}
+
+#[test]
+fn the_users_of_an_instance_are_the_first_field_of_each_line() {
+    let scripted = Scripted::new("users");
+    scripted.write(
+        "manage-ct.sh",
+        "echo \"$*\" > \"$(dirname \"$0\")/users.log\"\nprintf 'immich\\t1000\\t1000\\tnode\\n\\npostgres\\t999\\t999\\tpostgres\\n'\n",
+    );
+    let users = scripted.adapter(&[]).instance_users(&web()).expect("users");
+    assert_eq!(users, ["immich", "postgres"]);
+    let log = scripted.folder.0.join("users.log");
+    assert_eq!(fs::read_to_string(log).expect("log"), "web --users\n");
+    scripted.write(
+        "manage-ct.sh",
+        "echo \"'web' does not exist.\" >&2; exit 1\n",
+    );
+    let error = scripted
+        .adapter(&[])
+        .instance_users(&web())
+        .expect_err("fails");
+    assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+    assert_eq!(
+        error.to_string(),
+        "scripts list the services of web: exited with 1"
+    );
+}
+
 #[test]
 fn without_a_scripts_folder_nothing_runs() {
     let adapter = BashScripts::new(&Config::from_variables([("HS_SCRIPTS", "")]));
@@ -202,4 +232,6 @@ fn without_a_scripts_folder_nothing_runs() {
         .emit_event("remote.x", "-", "info", "{}")
         .expect_err("no folder");
     assert_eq!(*error.kind(), SystemErrorKind::NotFound);
+    let users = adapter.instance_users(&web()).expect_err("no folder");
+    assert_eq!(*users.kind(), SystemErrorKind::NotFound);
 }
