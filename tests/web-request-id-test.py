@@ -147,6 +147,44 @@ class RequestIdTest(unittest.TestCase):
         self.start("mia", "click-1")
         self.assertNotIn("secret", self.start("mia", "click-1")[1])
 
+    def test_at_most_10000_ids_are_kept_and_the_oldest_goes_first(self):
+        r = self.app.requests
+        self.assertEqual(r.MAX, 10000)
+        change = ws.request_change("ct", ["docker", "update"], None, None)
+        for i in range(r.MAX + 1):
+            r.keep(("mia", "id-%d" % i), change, {"status": "started"})
+        self.assertEqual(len(r.items), r.MAX)
+        self.assertNotIn(("mia", "id-0"), r.items)
+        self.assertIn(("mia", "id-1"), r.items)
+        self.assertIn(("mia", "id-%d" % r.MAX), r.items)
+
+    def test_a_repeat_while_the_first_still_runs_waits_for_its_answer(self):
+        go, first_ran = threading.Event(), threading.Event()
+        real = ws._run
+
+        def slow(cmd, stdin=None, timeout=10):
+            first_ran.set()
+            go.wait(10)
+            return real(cmd, stdin, timeout)
+        ws._run = slow
+        self.start("mia", "x")           # signs in (and keeps one id of its own)
+        self.calls.clear()
+        first_ran.clear()
+        got = []
+        t1 = threading.Thread(target=lambda: got.append(self.start("mia", "click-1")))
+        t1.start()
+        self.assertTrue(first_ran.wait(10))
+        t2 = threading.Thread(target=lambda: got.append(self.start("mia", "click-1")))
+        t2.start()
+        t2.join(0.5)
+        self.assertTrue(t2.is_alive())      # the repeat waits for the first send
+        go.set()
+        t1.join(10)
+        t2.join(10)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(got[0], got[1])
+        self.assertEqual(len(self.calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
