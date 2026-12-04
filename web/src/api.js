@@ -210,9 +210,12 @@ export const plan = (area, args, stdin, selection, signal, document) => {
     throw e;
   });
 };
-export const start = (area, args, confirm, stdin, selection, document) => {
+// One request id per click (ADR 0038 JR5): the server answers a resend of the same id within 24 hours with the first answer and runs nothing.
+// 32 hex digits from getRandomValues: crypto.randomUUID exists only in a secure context, and the page is plain HTTP on the home network.
+export const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const start = (area, args, confirm, stdin, selection, document, requestId = newRequestId()) => {
   planned.clear();
   forgetReads();
-  return call('POST', '/api/start', { area, args, ...(confirm ? { confirm } : {}), ...(stdin ? { stdin } : {}), ...(selection ? { selection } : {}), ...(document !== undefined ? { document } : {}) }, undefined, undefined, CHANGE_WAIT_MS)
+  return call('POST', '/api/start', { area, args, ...(confirm ? { confirm } : {}), ...(stdin ? { stdin } : {}), ...(selection ? { selection } : {}), ...(document !== undefined ? { document } : {}), request_id: requestId }, undefined, undefined, CHANGE_WAIT_MS)
     .finally(forgetReads);   // a read that began while the start was on its way may show the old state
 };

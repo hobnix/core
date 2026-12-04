@@ -56,6 +56,14 @@ The command ended without a status line.
 - Text: The server could not do this.
 - Fix: none
 
+### request.reused
+
+The web server refused a Start because its request id was used within 24 hours for another change.
+
+- Layer: run
+- Text: This request id was used for another change.
+- Fix: none
+
 ### vault.locked
 
 The vault is closed and the step needs a secret in it.

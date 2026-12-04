@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "fix"
+title = "A Start in the web runs once, even when it is sent twice"
+body  = """A double send or a retry of Start in the web within a day no longer starts the change twice: the second send gets the answer of the first. A restart of the web interface forgets these answers.
+
+Not tested on hardware yet."""
