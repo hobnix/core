@@ -56,6 +56,30 @@ The command ended without a status line.
 - Text: The server could not do this.
 - Fix: none
 
+### api.unknown-field
+
+A request to a public route named a field the server does not know (ADR 0039 rule 7).
+
+- Layer: run
+- Text: The request has a field this server does not know.
+- Fix: none
+
+### api.request-id-missing
+
+A start came without the Idempotency-Key header (ADR 0039 rule 13, D3).
+
+- Layer: run
+- Text: The request has no Idempotency-Key header.
+- Fix: none
+
+### job.request-id-reused
+
+The Idempotency-Key of a start was used before for another input (ADR 0039 rule 13).
+
+- Layer: run
+- Text: This request id was used for another request.
+- Fix: none
+
 ### vault.locked
 
 The vault is closed and the step needs a secret in it.

@@ -26,6 +26,11 @@ impl RequestId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// An id whose text a stricter check passed already (an `Idempotency-Key`: the same characters, 16 to 64 of them).
+    pub(crate) fn from_checked(text: String) -> RequestId {
+        RequestId(text)
+    }
 }
 
 impl TryFrom<String> for RequestId {

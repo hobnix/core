@@ -6,6 +6,9 @@ run.timeout	run	The time limit of the web server passed before the command ended
 run.not-found	run	The command could not be started	The server could not run the command.	-
 run.killed	run	The command ended because a signal stopped it	The command was stopped before it finished.	-
 run.no-status	run	The command ended without a status line	The server could not do this.	-
+api.unknown-field	run	A request to a public route named a field the server does not know (ADR 0039 rule 7)	The request has a field this server does not know.	-
+api.request-id-missing	run	A start came without the Idempotency-Key header (ADR 0039 rule 13, D3)	The request has no Idempotency-Key header.	-
+job.request-id-reused	run	The Idempotency-Key of a start was used before for another input (ADR 0039 rule 13)	This request id was used for another request.	-
 vault.locked	script	The vault is closed and the step needs a secret in it	The vault is closed: unlock it first.	hs vault open
 docker.off	script	Docker is not on or not running	Docker is not on or not running.	-
 app.unknown	script	No app of that name exists	No such app was found.	-
