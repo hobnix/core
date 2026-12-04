@@ -62,12 +62,25 @@ impl Drop for Held {
     }
 }
 
-/// Takes every lock of `set`, in its order, or none. With [`Wait::UpTo`] it tries again every second, holding nothing in between.
-/// Each exclusive lock gets a label for `label`.
+/// Why a timer job skips: a pool change runs (`/run/hs-bulk.admin` is there) while a lock it needs is taken (`bulk_lock_job`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolChange;
+
+impl fmt::Display for PoolChange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("A pool change (hs pool bulk) is running: nothing is changed this time.")
+    }
+}
+
+impl std::error::Error for PoolChange {}
+
+/// Takes every lock of `set`, in its order, or none. With [`Wait::UpTo`] or [`Wait::Timer`] it tries again every second, holding
+/// nothing in between. Each exclusive lock gets a label for `label`.
 ///
 /// # Errors
-/// `Refused` with the text of the shell when a lock stays taken; its source is the [`Busy`]. `Failed` when the folder of the
-/// instance locks cannot be made, or a lock file cannot be opened or locked.
+/// `Refused` with the text of the shell when a lock stays taken; its source is the [`Busy`]. With [`Wait::Timer`], `Refused` whose
+/// source is [`PoolChange`] as soon as a lock is taken while a pool change runs. `Failed` when the folder of the instance locks
+/// cannot be made, or a lock file cannot be opened or locked.
 pub fn take(
     paths: &LockPaths,
     set: &LockSet,
@@ -83,7 +96,7 @@ pub fn take(
     }
     let limit = match wait {
         Wait::No => Duration::ZERO,
-        Wait::UpTo(limit) => limit,
+        Wait::UpTo(limit) | Wait::Timer(limit) => limit,
     };
     let start = Instant::now();
     loop {
@@ -91,6 +104,10 @@ pub fn take(
             Ok(held) => return Ok(labelled(held, label)),
             Err(key) => key,
         };
+        // checked on every round, so that a pool change that starts while the timer job waits makes it skip
+        if matches!(wait, Wait::Timer(_)) && paths.storage_admin.exists() {
+            return Err(Error::refused(PoolChange.to_string()).because(PoolChange));
+        }
         let left = limit.saturating_sub(start.elapsed());
         if left.is_zero() {
             let busy = Busy::of(busy_key, paths, kernel);

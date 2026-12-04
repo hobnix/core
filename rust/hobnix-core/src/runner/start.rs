@@ -1,13 +1,25 @@
 //! The start of a core job (ADR 0036 OP9, ADR 0038 JR2 to JR5, JR20): plan, claim the job with its details, ask systemd for its unit,
 //! return the job id at once. The facts are compared again inside the unit, not here.
 
-use super::JobDesk;
+use super::{JobDesk, Locker, lock_set};
 use crate::jobs::{
     AfterInterruptNote, Claimed, DETAILS_VERSION, DetailTarget, Details, NewJob, RequestId,
 };
+use crate::locks::{Label, Wait};
 use crate::ops::{Access, AfterInterrupt, Change, CredentialName, Plan, Target};
 use crate::system::{Host, JobUnit, UnitCredential, UnitName};
 use crate::{Error, Result, Secret};
+
+/// Who asked for a job: what the record's `source` and `initiator` and the details' request id get.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Origin<'a> {
+    /// The request id of the caller, which makes a repeated request start no second job (JR5).
+    pub request: Option<RequestId>,
+    /// What started it: `cli`, `web`, `timer` or `extension`.
+    pub source: &'a str,
+    /// The login name of the person who started it.
+    pub initiator: &'a str,
+}
 
 /// What a start gave the caller at once (OP9).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,24 +40,31 @@ pub enum Started {
 }
 
 /// Plans `C` with `input`, claims a job (JR5) and asks systemd for its unit (JR2, JR3), which gets `credentials` (JR16). The
-/// passwords go to the unit only, never into the record or the details.
+/// passwords go to the unit only, never into the record or the details. A job a timer did not start is refused when a lock it needs
+/// is held at that moment (N3); a timer's job waits for its locks in its unit instead (owner answer 3).
 ///
 /// # Errors
 ///
 /// `Refused` when `credentials` are not the passwords `C` declares, before anything else; the plan's error (nothing is recorded);
-/// `Refused` for a reused request id; `Failed` when the record or details cannot be written (JR20: no unit is started) or systemd
-/// refuses the unit (the record then ends `failed`, category `start`).
+/// `Refused` when a lock is held, as [`crate::locks::take`] says (nothing is recorded); `Refused` for a reused request id; `Failed`
+/// when the record or details cannot be written (JR20: no unit is started) or systemd refuses the unit (the record then ends
+/// `failed`, category `start`).
 pub fn start_change<C: Change>(
     input: &C::Input,
-    request: Option<RequestId>,
-    source: &str,
-    initiator: &str,
+    origin: Origin<'_>,
     credentials: &[(CredentialName, &Secret)],
     host: &Host,
     desk: &dyn JobDesk,
+    locker: &dyn Locker,
 ) -> Result<Started> {
     check_credentials::<C>(credentials)?;
     let plan = C::plan(input, host)?;
+    check_locks::<C>(input, origin.source, locker)?;
+    let Origin {
+        request,
+        source,
+        initiator,
+    } = origin;
     let details = details_of::<C>(input, &plan, request)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
     let description = plan
@@ -76,6 +95,21 @@ pub fn start_change<C: Change>(
         }
     };
     Ok(Started::New { job: id, problems })
+}
+
+/// Takes the locks of the targets `C` changes and gives them back at once (N3), unless a timer started the job.
+fn check_locks<C: Change>(input: &C::Input, source: &str, locker: &dyn Locker) -> Result<()> {
+    if source == "timer" {
+        return Ok(());
+    }
+    let label = Label {
+        unit: None,
+        job: None,
+        what: C::DECLARATION.name.to_string(),
+    };
+    locker
+        .take(&lock_set(&C::targets(input)), &label, Wait::No)
+        .map(drop)
 }
 
 /// `Refused` unless the names of `credentials` are those of `C::CREDENTIALS`, each once; the passwords are not looked at.

@@ -10,8 +10,12 @@ mod context;
 mod credentials;
 #[cfg(test)]
 mod fake;
+#[cfg(test)]
+mod fake_locker;
 mod interrupt;
 mod live;
+mod locker;
+mod lockset;
 mod run;
 mod signals;
 mod start;
@@ -22,22 +26,28 @@ mod tests;
 #[cfg(test)]
 mod tests_credentials;
 #[cfg(test)]
+mod tests_locks;
+#[cfg(test)]
 mod tests_start;
 
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
 pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
-pub use run::{Ended, run_change};
+pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
+pub use lockset::lock_set;
+pub use run::{Ended, RunWith, run_change};
 pub use signals::refresh_resources;
-pub use start::{Started, start_change};
+pub use start::{Origin, Started, start_change};
 pub use store_book::StoreBook;
 pub use table::{run_as, run_job, run_stored};
 
 use crate::jobs::{Claimed, Details, NewJob};
+use crate::locks::{Label, LockSet, Wait};
 use crate::ops::{CancelClass, Resource};
 use crate::system::UnitName;
 use crate::{Error, Result};
+use std::fmt;
 
 /// How a job ended.
 #[derive(Debug)]
@@ -48,9 +58,25 @@ pub enum Outcome {
     Failed(Error),
     /// A cancel request ended it at a step or safe point.
     Cancelled,
-    /// The facts differ from the plan: nothing was changed (OP10).
+    /// The facts differ from the plan, or a lock it needs is held (N3): nothing was changed (OP10).
     Refused(Error),
+    /// A timer job found a pool change running (owner answer 3): nothing was changed, and that is no error. The text says why.
+    Skipped(String),
 }
+
+/// The kernel locks of a job's targets (ADR 0038 JR6 to JR11), as the runner sees them: the real [`KernelLocker`] or a test's fake.
+pub trait Locker {
+    /// Change: takes every lock of `set` for the holder `label`, or none, waiting as `wait` says.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::locks::take`]: `Refused` whose source is a [`crate::locks::Busy`] or a [`crate::locks::PoolChange`], `Failed`
+    /// when a lock file cannot be used.
+    fn take(&self, set: &LockSet, label: &Label, wait: Wait) -> Result<Box<dyn Release>>;
+}
+
+/// Locks a job holds; dropping them gives them back.
+pub trait Release: fmt::Debug {}
 
 /// The job store as the runner sees it (JR1): today's record files now, the database later (#1340).
 pub trait JobBook {

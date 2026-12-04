@@ -1,7 +1,8 @@
 //! Which change a stored operation name runs (N4): `hobnix job run <id>` reads the name from the job's details.
 
 use super::{
-    Credentials, Ended, JobBook, JobDesk, LiveSignals, Outcome, Signals, StoreBook, run_change,
+    Credentials, Ended, JobBook, JobDesk, LiveSignals, Locker, Locking, Outcome, RunWith, Signals,
+    StoreBook, run_change, wait_for,
 };
 use crate::jobs::Details;
 use crate::ops::{Change, Plan};
@@ -11,7 +12,15 @@ use serde::Deserialize;
 use std::path::Path;
 
 /// How a stored job of one change is run: [`run_as`] of that change.
-type Runner = fn(&str, &Details, &Host, &dyn JobBook, &dyn Signals, Option<&Path>) -> Result<Ended>;
+type Runner = fn(
+    &str,
+    &Details,
+    &Host,
+    &dyn JobBook,
+    &dyn Signals,
+    Option<&Path>,
+    Locking<'_>,
+) -> Result<Ended>;
 
 /// The changes a core job can run, by operation name. Empty until the first operation is a change.
 const CHANGES: &[(&str, Runner)] = &[];
@@ -40,7 +49,8 @@ fn test_changes() -> &'static [(&'static str, Runner)] {
 }
 
 /// Runs a stored job: reads its input and plan from the details (N4) and calls `run_change` of the change its operation names, whose
-/// passwords are in `credentials` (`$CREDENTIALS_DIRECTORY`; None when the unit got none).
+/// passwords are in `credentials` (`$CREDENTIALS_DIRECTORY`; None when the unit got none) and which takes its locks as `locking`
+/// says.
 ///
 /// # Errors
 ///
@@ -52,11 +62,12 @@ pub fn run_stored(
     book: &dyn JobBook,
     signals: &dyn Signals,
     credentials: Option<&Path>,
+    locking: Locking<'_>,
 ) -> Result<Ended> {
     let operation = details.operation.as_str();
     let runner = runner_of(operation)
         .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?;
-    runner(job, details, host, book, signals, credentials)
+    runner(job, details, host, book, signals, credentials, locking)
 }
 
 fn runner_of(operation: &str) -> Option<Runner> {
@@ -69,7 +80,8 @@ fn runner_of(operation: &str) -> Option<Runner> {
 
 /// What `hobnix job run <id>` does inside the unit of a core job: reads its details from the record files and runs its change with
 /// the scripts' refresh signal. A queued core job that cannot run (no details, an operation that is no change) ends `failed`
-/// before it ran; any other record, such as a shell job's, is left as it is. `credentials` is as in [`run_stored`].
+/// before it ran; any other record, such as a shell job's, is left as it is. `credentials` is as in [`run_stored`]. The locks are
+/// taken by `locker`, waiting as the record's `source` asks ([`wait_for`]).
 ///
 /// # Errors
 ///
@@ -79,6 +91,7 @@ pub fn run_job(
     book: StoreBook<'_>,
     host: &Host,
     credentials: Option<&Path>,
+    locker: &dyn Locker,
 ) -> Result<Ended> {
     let Some(details) = book.store.load_details(job)? else {
         return Err(unstarted(book, job, format!("job {job} has no details")));
@@ -87,8 +100,13 @@ pub fn run_job(
         let text = format!("no change is called {}", details.operation);
         return Err(unstarted(book, job, text));
     }
+    let source = book.store.load(job)?.source;
+    let locking = Locking {
+        locker,
+        wait: wait_for(source.as_deref()),
+    };
     let signals = LiveSignals { host };
-    run_stored(job, &details, host, &book, &signals, credentials)
+    run_stored(job, &details, host, &book, &signals, credentials, locking)
 }
 
 /// The refusal `text`, after the job was ended unstarted when it is a queued core job.
@@ -101,7 +119,7 @@ fn unstarted(book: StoreBook<'_>, job: &str, text: String) -> Error {
 }
 
 /// Runs the stored job `job` of the change `C`, whose details these are. An input or plan that does not fit `C` ends the job `failed`
-/// without running anything. `apply` may read the passwords `C` declares from `credentials`.
+/// without running anything. `apply` may read the passwords `C` declares from `credentials`; the locks are taken as `locking` says.
 ///
 /// # Errors
 ///
@@ -113,6 +131,7 @@ pub fn run_as<C: Change>(
     book: &dyn JobBook,
     signals: &dyn Signals,
     credentials: Option<&Path>,
+    locking: Locking<'_>,
 ) -> Result<Ended> {
     let stored = C::Input::deserialize(&details.input).and_then(|input| {
         let plan = Plan::<C::Facts>::deserialize(&details.plan)?;
@@ -121,7 +140,11 @@ pub fn run_as<C: Change>(
     match stored {
         Ok((input, plan)) => {
             let passwords = Credentials::from_directory(credentials, C::CREDENTIALS);
-            run_change::<C>(job, &input, &plan, host, book, signals, &passwords)
+            let with = RunWith {
+                credentials: &passwords,
+                locking,
+            };
+            run_change::<C>(job, &input, &plan, host, book, signals, &with)
         }
         Err(cause) => {
             book.begin(job)?;

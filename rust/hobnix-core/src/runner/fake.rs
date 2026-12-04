@@ -2,6 +2,7 @@
 //! log, so that a test sees their order.
 
 use super::{JobBook, Outcome, Signals};
+use crate::locks::Wait;
 use crate::ops::{
     Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, CredentialName, Danger,
     Declaration, Field, JobContext, NoInput, Plan, Resource, Role, Target, TimeRule,
@@ -98,6 +99,7 @@ impl JobBook for FakeBook {
             Outcome::Failed(_) => "failed",
             Outcome::Cancelled => "cancelled",
             Outcome::Refused(_) => "refused",
+            Outcome::Skipped(_) => "skipped",
         };
         write(&self.log, format!("end {word}"));
         Ok(())
@@ -336,7 +338,7 @@ impl Change for PasswordChange {
     }
 }
 
-/// Runs the job `job-1` of `C`, which gets no password.
+/// Runs the job `job-1` of `C`, which gets no password and finds its locks free.
 pub(super) fn run<C: Change>(
     input: &C::Input,
     plan: &Plan<C::Facts>,
@@ -344,8 +346,8 @@ pub(super) fn run<C: Change>(
     book: &dyn JobBook,
     signals: &dyn Signals,
 ) -> Result<super::Ended> {
-    let none = super::Credentials::none();
-    super::run_change::<C>("job-1", input, plan, host, book, signals, &none)
+    let free = super::fake_locker::FakeLocker::default();
+    super::fake_locker::run_with::<C>(input, plan, host, (book, signals), &free, Wait::No)
 }
 
 /// A fake host whose systemd has `hs-test` active or not, and its recorded change calls.

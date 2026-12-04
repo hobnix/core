@@ -3,7 +3,7 @@
 //! on standard error, which the journal of the unit keeps (JR20).
 
 use crate::{jobs, output};
-use hobnix_core::runner::{Outcome, StoreBook, run_job};
+use hobnix_core::runner::{KernelLocker, Outcome, StoreBook, run_job};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 
@@ -24,14 +24,25 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let host = Host::from_config(config);
     // the passwords systemd handed to the unit, by the path of their folder; a line never holds one (JR16)
     let credentials = config.credentials_directory();
-    let ended = run_job(job, StoreBook { store: &store }, &host, credentials)?;
+    // the job takes the same kernel locks as the shell commands (ADR 0038 JR6)
+    let locker = KernelLocker {
+        paths: config.lock_paths(),
+        host: &host,
+    };
+    let ended = run_job(
+        job,
+        StoreBook { store: &store },
+        &host,
+        credentials,
+        &locker,
+    )?;
     let mut written = Ok(());
     for problem in &ended.problems {
         // the first line that could not be written decides the exit code; the others are still tried
         written = written.and(output::error_line(format_args!("hobnix: {problem}")));
     }
     let code = match ended.outcome {
-        Outcome::Done | Outcome::Cancelled => EXIT_OK,
+        Outcome::Done | Outcome::Cancelled | Outcome::Skipped(_) => EXIT_OK,
         Outcome::Failed(_) | Outcome::Refused(_) => EXIT_FAILED,
     };
     Ok(output::exit_with(written, code))

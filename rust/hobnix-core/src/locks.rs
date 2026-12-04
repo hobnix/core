@@ -12,7 +12,7 @@ mod tests;
 
 pub use key::{InstanceName, LockKey, LockSet, Mode};
 pub use label::{Busy, Label};
-pub use take::{Held, take};
+pub use take::{Held, PoolChange, take};
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -35,4 +35,7 @@ pub enum Wait {
     No,
     /// Again every second until this is over, holding nothing between the tries.
     UpTo(Duration),
+    /// As a timer job waits (owner answer 3, `bulk_lock_job`): as `UpTo`, but after each busy try it looks for the marker of a pool
+    /// change (`storage_admin`). While one runs, the job skips this time: a pool change that starts during the wait counts too.
+    Timer(Duration),
 }

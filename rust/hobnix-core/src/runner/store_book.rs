@@ -39,6 +39,7 @@ impl JobBook for StoreBook<'_> {
             Outcome::Done => self.store.finish(job, 0),
             Outcome::Failed(error) => self.end_with_error(job, "failed", error),
             Outcome::Refused(error) => self.end_with_error(job, "refused", error),
+            Outcome::Skipped(reason) => self.store.skip(job, reason),
             Outcome::Cancelled => {
                 let request = self.store.load(job)?.cancel;
                 let by = request
