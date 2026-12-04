@@ -1,11 +1,12 @@
-//! The files of the kernel (ADR 0036 SA1), read as they are: `/proc/uptime` and `/dev/urandom`.
+//! The files of the kernel (ADR 0036 SA1), read as they are: `/proc/uptime`, `/dev/urandom` and the lock lines under `/proc/<pid>`.
 
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::flock::{self, FlockMode};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const RANDOM_DEVICE: &str = "/dev/urandom";
 
@@ -22,6 +23,9 @@ pub trait Kernel: fmt::Debug + Send + Sync {
     /// # Errors
     /// `NotFound` when the source cannot give all the bytes; what `buf` holds then must not be used.
     fn fill_random(&self, buf: &mut [u8]) -> Result<(), SystemError>;
+
+    /// Read. The flock mode by which process `pid` holds `file`, None when it holds none or cannot be asked.
+    fn flock_mode(&self, pid: u32, file: &Path) -> Option<FlockMode>;
 }
 
 /// The [`Kernel`] of this machine.
@@ -55,6 +59,10 @@ impl Kernel for ProcKernel {
 
     fn fill_random(&self, buf: &mut [u8]) -> Result<(), SystemError> {
         os_random(buf)
+    }
+
+    fn flock_mode(&self, pid: u32, file: &Path) -> Option<FlockMode> {
+        flock::flock_mode(pid, file)
     }
 }
 

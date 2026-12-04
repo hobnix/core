@@ -16,6 +16,7 @@ mod config;
 mod error;
 #[cfg(test)]
 pub(crate) mod fake;
+mod flock;
 mod incus;
 mod kernel;
 mod process;
@@ -27,6 +28,7 @@ mod systemd;
 
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use flock::FlockMode;
 pub use incus::{Incus, Instance, InstanceType};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
