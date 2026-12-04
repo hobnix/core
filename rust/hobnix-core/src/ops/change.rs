@@ -105,6 +105,10 @@ pub struct ChangeDeclaration {
 pub struct Plan<F> {
     /// The steps in plain English, in order.
     pub steps: Vec<String>,
+    /// What a person should know before the start, in plain English, such as what goes down with it; no step of the job. A plan
+    /// stored without it has none.
+    #[serde(default)]
+    pub notes: Vec<String>,
     /// The name a person must type for a destructive change (the disk, not the pool); None when none is asked.
     pub confirm: Option<String>,
     /// The safety facts the runner reads again before apply.

@@ -152,3 +152,49 @@ fn a_machine_without_incus_has_a_host_and_the_list_is_not_found() {
         "incus list /nonexistent/incus: not found"
     );
 }
+
+fn web() -> InstanceName {
+    InstanceName::try_from("web".to_string()).expect("a name")
+}
+
+#[test]
+fn start_stop_and_unset_give_incus_their_words() {
+    let script = r#"echo "$*" >> "$(dirname "$0")/calls""#;
+    let stand_in = StandIn::new("change", "incus", script);
+    let tool = stand_in.adapter(&[]);
+    tool.start(&web()).expect("started");
+    tool.stop(&web()).expect("stopped");
+    tool.unset_boot_autostart(&web()).expect("unset");
+    let calls = fs::read_to_string(stand_in.folder.join("calls")).expect("calls");
+    assert_eq!(
+        calls,
+        "start web\nstop web\nconfig unset web boot.autostart\n"
+    );
+}
+
+#[test]
+fn a_refused_change_carries_what_incus_said() {
+    let script = "echo 'Error: The instance is already running' >&2; exit 1";
+    let stand_in = StandIn::new("change-refused", "incus", script);
+    let tool = stand_in.adapter(&[]);
+    let error = tool.start(&web()).expect_err("refused");
+    assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+    assert_eq!(
+        error.to_string(),
+        "incus start web: exited with 1: Error: The instance is already running"
+    );
+    let stopped = tool.stop(&web()).expect_err("refused");
+    assert_eq!(
+        stopped.to_string(),
+        "incus stop web: exited with 1: Error: The instance is already running"
+    );
+    let unset = tool.unset_boot_autostart(&web()).expect_err("refused");
+    assert_eq!(*unset.kind(), SystemErrorKind::Exited(Some(1)));
+}
+
+#[test]
+fn a_machine_without_incus_starts_nothing() {
+    let named = Config::from_variables([("HS_INCUS", "/nonexistent/incus")]);
+    let error = IncusTool::new(&named).start(&web()).expect_err("not there");
+    assert_eq!(*error.kind(), SystemErrorKind::NotFound);
+}

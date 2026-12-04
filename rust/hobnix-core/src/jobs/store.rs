@@ -135,6 +135,38 @@ impl Store {
         )
     }
 
+    /// The ids of the core jobs (those with a details file), sorted; none while the directory does not exist. Fails closed: a
+    /// directory or an entry that cannot be read is an error, because the job not seen might be one that must not be cut off.
+    ///
+    /// # Errors
+    /// `Failed` when the directory or one of its entries cannot be read.
+    pub fn core_job_ids(&self) -> Result<Vec<String>> {
+        let cannot_list = |error: std::io::Error| {
+            failed(format!(
+                "cannot read the job directory: {}",
+                strerror(&error)
+            ))
+            .because(error)
+        };
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(cannot_list(error)),
+        };
+        let mut ids = Vec::new();
+        for entry in entries {
+            let name = entry.map_err(cannot_list)?.file_name();
+            // a name that is not UTF-8 is no details file of a job id
+            if let Some(id) = name.to_str().and_then(|text| text.strip_suffix(".details"))
+                && valid_id(id)
+            {
+                ids.push(id.to_string());
+            }
+        }
+        ids.sort();
+        Ok(ids)
+    }
+
     /// Read one record. No lock is taken: a writer replaces the file in one step.
     ///
     /// # Errors

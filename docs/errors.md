@@ -74,10 +74,10 @@ A start came without the Idempotency-Key header (ADR 0039 rule 13, D3).
 
 ### job.request-id-reused
 
-The Idempotency-Key of a start was used before for another input (ADR 0039 rule 13).
+The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change.
 
 - Layer: run
-- Text: This request id was used for another request.
+- Text: This request id was used for another change.
 - Fix: none
 
 ### vault.locked
@@ -1910,6 +1910,14 @@ The storage is locked, so an update or rebuild would refuse.
 
 - Layer: script
 - Text: The storage is locked: unlock it first.
+- Fix: none
+
+### system.job-unsafe
+
+A pool change, a parity sync or scrub, or a core job in a step that must not be cut off runs, so an update, rebuild or rollback would refuse.
+
+- Layer: script
+- Text: Something runs that must not be cut off: wait or stop it first.
 - Fix: none
 
 ### system.power-refused

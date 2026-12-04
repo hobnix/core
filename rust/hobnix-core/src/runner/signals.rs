@@ -7,7 +7,7 @@ pub fn refresh_resources(targets: &[Target]) -> Vec<Resource> {
     let mut resources = Vec::new();
     for target in targets {
         if target.access == Access::Changes && !resources.contains(&target.resource) {
-            resources.push(target.resource);
+            resources.push(target.resource.clone());
         }
     }
     resources

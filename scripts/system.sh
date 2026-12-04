@@ -9,6 +9,7 @@ here=$(dirname "$0")
 . "$here/lib/version.sh"
 . "$here/lib/ilock.sh"
 . "$here/lib/locked.sh"
+. "$here/lib/job-guard.sh"
 
 usage() {
   say "usage: hs system info"
@@ -45,6 +46,7 @@ case "$cmd" in
     ;;
   rollback)
     ilock_hold_for_switch   # before the question: a refusal comes first, and nothing changes while it is open
+    job_guard_switch "system rollback"   # JR19: never beside a job that must not be cut off
     step "Rolling back"
     line "Generations:"
     ls -1t /nix/var/nix/profiles/ 2>/dev/null | grep -E '^system-[0-9]+-link$' | head -n 5 | while IFS= read -r g; do note "$g"; done || true

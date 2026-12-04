@@ -122,6 +122,14 @@ impl Signals for FakeSignals {
         write(&self.log, format!("refresh {}", names.join(" ")));
         Ok(())
     }
+
+    fn pushed_done(&self, description: &str) -> Result<()> {
+        if self.failing {
+            return Err(Error::failed("the signal was not sent"));
+        }
+        write(&self.log, format!("push {description}"));
+        Ok(())
+    }
 }
 
 /// What the scripted change does, in order.
@@ -213,6 +221,7 @@ impl Change for ScriptedChange {
             .collect();
         Ok(Plan {
             steps,
+            notes: Vec::new(),
             confirm: None,
             facts: host.systemd().is_unit_active("hs-test"),
         })
@@ -276,6 +285,7 @@ impl Change for ReadingChange {
     fn plan(_input: &NoInput, _host: &Host) -> Result<Plan<bool>> {
         Ok(Plan {
             steps: Vec::new(),
+            notes: Vec::new(),
             confirm: None,
             facts: true,
         })
@@ -310,6 +320,7 @@ impl Change for PasswordChange {
     fn plan(_input: &NoInput, _host: &Host) -> Result<Plan<bool>> {
         Ok(Plan {
             steps: vec!["Use the password".to_string()],
+            notes: Vec::new(),
             confirm: None,
             facts: true,
         })

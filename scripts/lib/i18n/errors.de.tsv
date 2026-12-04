@@ -7,7 +7,7 @@ run.killed	Der Befehl wurde abgebrochen, bevor er fertig war.
 run.no-status	Der Server konnte das nicht ausführen.
 api.unknown-field	Die Anfrage hat ein Feld, das dieser Server nicht kennt.
 api.request-id-missing	Der Anfrage fehlt der Header Idempotency-Key.
-job.request-id-reused	Diese Anfrage-ID wurde schon für eine andere Anfrage verwendet.
+job.request-id-reused	Diese Anfrage-ID wurde schon für eine andere Änderung verwendet.
 vault.locked	Der Tresor ist geschlossen: Öffne ihn zuerst.
 docker.off	Docker ist nicht eingeschaltet oder läuft nicht.
 app.unknown	Keine solche App gefunden.
@@ -237,6 +237,7 @@ system.not-snapraid	Auf diesem Server gibt es nichts zu synchronisieren.
 system.pool-unknown	Keinen solchen Speicherpool gefunden.
 system.scrub-running	Eine Datenprüfung (Scrub) läuft bereits.
 system.storage-locked	Der Speicher ist gesperrt: Entsperre ihn zuerst.
+system.job-unsafe	Es läuft etwas, das nicht abgebrochen werden darf: warte oder stoppe es zuerst.
 system.power-refused	Der Server kann das gerade nicht tun.
 system.schedule-failed	Es konnte nicht eingeplant werden.
 service.value-missing	Die Option braucht einen Wert.

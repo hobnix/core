@@ -33,9 +33,14 @@ mod tests_cut_off;
 #[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
+mod tests_push;
+#[cfg(test)]
 mod tests_start;
 #[cfg(test)]
 mod tests_stop;
+#[cfg(test)]
+mod tests_unsafe;
+mod unsafe_jobs;
 
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
@@ -49,6 +54,7 @@ pub use start::{Origin, Started, start_change};
 pub use stop::{Stopping, stop_job};
 pub use store_book::StoreBook;
 pub use table::{declared_cancel, run_as, run_job, run_stored};
+pub use unsafe_jobs::{UnsafeJob, unsafe_jobs};
 
 use crate::jobs::{Claimed, Details, NewJob};
 use crate::locks::{Label, LockSet, Wait};
@@ -176,6 +182,13 @@ pub trait StopBook {
     /// When the record or the details cannot be read.
     fn class(&self, job: &str) -> Result<Option<(String, Option<String>, UnitName)>>;
 
+    /// Read: the ids of the core jobs in the store, ended ones too, sorted (an update looks for the running ones, JR19).
+    ///
+    /// # Errors
+    ///
+    /// When the store cannot be read: a job not seen might be one that must not be cut off.
+    fn core_jobs(&self) -> Result<Vec<String>>;
+
     /// Change: `by` asked the job to stop; `safe` says whether it stops at a safe point. The state stays.
     ///
     /// # Errors
@@ -198,7 +211,8 @@ pub trait StopBook {
     fn stopped(&self, job: &str) -> Result<bool>;
 }
 
-/// Where "read this again" goes (PLAN-core-daemon section 7): never a value, may come twice.
+/// Where a run tells others it ended: "read this again" (PLAN-core-daemon section 7, never a value, may come twice) and the success
+/// push of a long job (JR23).
 pub trait Signals {
     /// Change: ask for these resources to be read again.
     ///
@@ -206,4 +220,11 @@ pub trait Signals {
     ///
     /// When the signal cannot be sent.
     fn refresh(&self, resources: &[Resource]) -> Result<()>;
+
+    /// Change: tell the person that the long job `description` ended well (ADR 0038 JR23); sent at most once per run.
+    ///
+    /// # Errors
+    ///
+    /// When the push cannot be sent.
+    fn pushed_done(&self, description: &str) -> Result<()>;
 }

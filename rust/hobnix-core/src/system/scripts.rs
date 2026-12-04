@@ -8,6 +8,7 @@ use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
+use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -22,6 +23,10 @@ const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// live.sh only counts the topics up in the state database, which may be busy as for an event.
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// notify.sh sends at once or holds the message for the quiet hours; a provider that does not answer is cut off here.
+const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// manage-ct.sh asks Incus twice and lists the processes inside the instance.
+const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
 const OUTPUT_LIMIT: usize = 1 << 20;
 
@@ -73,6 +78,25 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// # Errors
     /// When the script cannot run, does not end in time or does not succeed.
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
+
+    /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
+    /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
+    /// line): what goes down with a stop.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
 }
 
 /// The scripts of this installation, run with bash.
@@ -89,6 +113,8 @@ pub(crate) struct BashScripts {
     remote_environment: Environment,
     event_environment: Environment,
     live_environment: Environment,
+    instance_environment: Environment,
+    notify_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -119,6 +145,8 @@ impl BashScripts {
             remote_environment: environment(environment::REMOTE_SCRIPT, Caller::AsGiven),
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
             live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
+            instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
+            notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -276,6 +304,60 @@ impl Scripts for BashScripts {
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
         succeeded(&finished, ACTION, "live.sh")
+    }
+
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "send the push with";
+        let script = self.in_folder("notify.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &["--category", category, title, message],
+            environment: &self.notify_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(NOTIFY_TIME_LIMIT),
+        })?;
+        // the object is the script, never the message
+        succeeded(&finished, ACTION, "notify.sh")
+    }
+
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
+        const ACTION: &str = "list the services of";
+        let script = self.in_folder("manage-ct.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &[name.as_str(), "--users"],
+            environment: &self.instance_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(INSTANCE_USERS_TIME_LIMIT),
+        })?;
+        succeeded(&finished, ACTION, name.as_str())?;
+        let text = whole_text(&finished).ok_or_else(|| {
+            SystemError::new(
+                SystemName::Scripts,
+                ACTION,
+                name.as_str(),
+                SystemErrorKind::Unparsable,
+            )
+        })?;
+        Ok(text
+            .lines()
+            .filter_map(|line| line.split('\t').next())
+            .filter(|user| !user.is_empty())
+            .map(str::to_string)
+            .collect())
     }
 }
 

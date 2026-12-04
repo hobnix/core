@@ -19,9 +19,11 @@ set -euo pipefail
 . "$(dirname "$0")/lib/setting.sh"
 . "$(dirname "$0")/lib/event.sh"
 . "$(dirname "$0")/lib/ilock.sh"
+. "$(dirname "$0")/lib/job-guard.sh"
 
 refuse_if_locked   # before any build (also with --verbose / nixos-rebuild options)
 ilock_hold_for_switch   # also before --verbose; already held when `hs update` started this run
+job_guard_switch rebuild   # JR19: never beside a job that must not be cut off
 
 # A background job (systemd-run, started from the web interface) has no login environment: without NIX_PATH nix-build cannot find
 # <nixpkgs/nixos> and the build ends with "file 'nixpkgs/nixos' was not found in the Nix search path". NixOS writes the value it

@@ -193,6 +193,54 @@ const SHARES: &[&str] = &[
     "HS_ZFS",
 ];
 
+/// manage-ct.sh with lib/instance.sh, lib/sharepath.sh (and lib/pools.sh), lib/ilock.sh (and lib/bulklock.sh, lib/incus-targets.sh).
+const MANAGE_CT: &[&str] = &[
+    "HS_BULK",
+    "HS_BULK_HELD",
+    "HS_BULK_PAUSE",
+    "HS_BULK_TYPE_FILE",
+    "HS_FAST",
+    "HS_IGNORE_PAUSE",
+    "HS_ILOCK_DIR",
+    "HS_ILOCK_HELD",
+    "HS_INCUS",
+    "HS_JOB_ID",
+    "HS_JOB_UNIT",
+    "HS_LOCK",
+    "HS_LOCK_ADMIN",
+    "HS_MOUNTPOINT",
+    "HS_NET",
+    "HS_OWNER",
+    "HS_POOLS_ROOT",
+    "HS_PYTHON",
+    "HS_ZFS",
+    // incus, which manage-ct.sh runs
+    "INCUS_CONF",
+    "INCUS_DIR",
+    "INCUS_PROJECT",
+    "INCUS_REMOTE",
+    "INCUS_SOCKET",
+];
+
+/// notify.sh with what it sources: the channels (lib/channels.sh and the providers in notify/), the routes (lib/notify-route.sh) and
+/// lib/ntfy.sh. The channel addresses (`HS_NOTIFY_URL`, `HS_NOTIFY_URL_SECOND`, `HS_HEARTBEAT_URL`) are in no list: they can hold a
+/// secret, so notify.sh reads them from the settings and the root-only channel files.
+const NOTIFY: &[&str] = &[
+    "HS_HELD_DIR",
+    "HS_HELD_MAX",
+    "HS_NOTIFY_CHANNELS_DIR",
+    "HS_NOTIFY_KEYS",
+    "HS_NOTIFY_NO_SUDO",
+    "HS_NOTIFY_PROVIDERS",
+    "HS_NOTIFY_SECOND_MIN",
+    "HS_NOTIFY_STRICT",
+    "HS_NOTIFY_TIMEOUT",
+    "HS_NOW_HM",
+    "HS_QUIET_HOURS",
+    "NTFY_HOST",
+    "NTFY_TIMEOUT",
+];
+
 /// `vault.sh usage`.
 pub(super) const VAULT_USAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// lib/job-start.sh.
@@ -204,6 +252,10 @@ pub(super) const REMOTE_SCRIPT: &[&[&str]] =
 pub(super) const EMIT_EVENT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 /// live.sh.
 pub(super) const REFRESH_LIVE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// `manage-ct.sh <name> --users`.
+pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
+/// notify.sh (it sources lib/event.sh).
+pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
 
 /// What `HS_CALLER` of a script is.
 #[derive(Debug, Clone, Copy)]
@@ -244,12 +296,13 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 5] = [
+    const ALL: [&[&[&str]]; 6] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
         EMIT_EVENT,
         REFRESH_LIVE,
+        NOTIFY_SCRIPT,
     ];
 
     fn config(names: &[&'static str]) -> Config {
@@ -288,6 +341,9 @@ mod tests {
         let kept_back = [
             "HS_DISK_PASSPHRASE",
             "PASSWD",
+            "HS_NOTIFY_URL",
+            "HS_NOTIFY_URL_SECOND",
+            "HS_HEARTBEAT_URL",
             "HS_GUIDED_TTY",
             "PATH",
             "LC_ALL",

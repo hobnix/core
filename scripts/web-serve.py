@@ -25,6 +25,9 @@ This file is the whole HTTP side of the entry page:
   GET  /theme.css     the colour tokens derived from machine.toml `webAccent`
   GET  /favicon.svg   the logo with that accent (the ring follows light/dark)
   GET  anything else  the built frontend (web/dist), index.html for unknown paths
+  POST /api/plan|start  {area, args, confirm, stdin, ...}: a change from the allowlist CHANGES (validate_change), session + CSRF; /api/start also takes
+                      the header Idempotency-Key (ADR 0039 rule 13; optional until the api level is raised; one per click): the same key again
+                      within 24 h runs nothing and gets the first answer (RequestIds)
 Nothing else. Changes (plan/start) will go through the same session check and their own allowlist.
 
 Who may sign in: members of Domain Admins, hn-app-managers or hn-viewers (checked with winbind after ntlm_auth accepted the password;
@@ -515,7 +518,7 @@ TOKEN_CHANGE_ALLOWED = frozenset(("ct", "backup", "shares", "docker", "docker-ap
 TOKEN_CHANGE_DENIED = frozenset(("token", "users", "secrets", "ssh-key", "pkg", "config", "system", "routes", "net", "dc", "node", "migrate", "incident",
                                  "pool", "disk", "peers", "testlab", "admin", "setup", "preset", "blueprint", "vps", "parts", "release", "gateway", "fm", "ext"))
 
-_actor = threading.local()      # who a command runs for: _run hands it to the command as HS_ACTOR (the audit line, scripts/lib/audit.sh)
+_actor = threading.local()      # who a command runs for: _run hands it to the command as HS_ACTOR (the audit line, scripts/lib/audit.sh); .request = HS_REQUEST_ID
 
 
 def current_actor():
@@ -532,12 +535,17 @@ USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def _command_env():
-    """The environment of a command: ours, plus HS_ACTOR when a person asked for it. A name only, never a secret."""
+    """The environment of a command: ours, plus HS_ACTOR when a person asked for it, plus HS_REQUEST_ID for a Start that carried one
+    (RequestId::from_env in rust/hobnix-core/src/jobs/request.rs). A name and an id only, never a secret."""
     who = current_actor()
     if not who:
         return None
     e = dict(os.environ)
     e["HS_ACTOR"] = who
+    e.pop("HS_REQUEST_ID", None)        # never one left over from our own environment
+    rid = getattr(_actor, "request", "")
+    if rid:
+        e["HS_REQUEST_ID"] = rid
     return e
 
 
@@ -1924,6 +1932,7 @@ def share_name_refusal(body):
 
 
 CHANGE_LIMIT = 60     # seconds a plan or start may take in _change
+REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")      # the Idempotency-Key of a Start (ADR 0039 rule 13); RequestId in rust/hobnix-core/src/jobs/request.rs takes it
 
 
 def no_status_code(rc):
@@ -2046,6 +2055,68 @@ class Plans:
         with self.lock:
             self.items.clear()
             self.gen += 1
+
+
+def request_change(area, args, confirm, stdin):
+    """What a request id stands for: the change, with the sha256 of its stdin (the stdin itself is never kept)."""
+    data = stdin if isinstance(stdin, bytes) else None if stdin is None else stdin.encode()
+    return area, tuple(args), confirm, hashlib.sha256(data).hexdigest() if data is not None else ""
+
+
+def request_key(s, rid):
+    """Keys are scoped per actor (ADR 0039 rule 13): the person, or the person and the token."""
+    return s["user"], s.get("via") or "", rid
+
+
+class RequestIds:
+    """The answer of each Start that carried a request id (ADR 0038 JR5), key request_key (user, token, id), for SECONDS: the same click sent again runs nothing
+    and gets the first answer, the id with another change is refused. In memory only (a restart of hs-web forgets them); at most MAX entries,
+    the oldest goes first. Only a run that printed its own status line is kept (a timeout or crash runs again); never a secret, never stdin."""
+    SECONDS = 24 * 60 * 60
+    MAX = 10000
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.items, self.running = clock, threading.Lock(), {}, {}
+
+    def _drop_old(self):
+        now = self.clock()
+        for key in list(self.items):
+            if now - self.items[key][2] < self.SECONDS:
+                break           # in the order they were kept: the rest is younger
+            del self.items[key]
+
+    def claim(self, key, change):
+        """-> ("repeat", answer), ("reused", None), ("busy", None) when a run of this key is still going after CHANGE_LIMIT, or ("run", None):
+        the caller runs the change and then calls done(key)."""
+        waited = False
+        while True:
+            with self.lock:
+                self._drop_old()
+                hit = self.items.get(key)
+                if hit:
+                    return ("repeat", hit[1]) if hit[0] == change else ("reused", None)
+                ev = self.running.get(key)
+                if ev is None:
+                    self.running[key] = threading.Event()
+                    return "run", None
+            if waited:
+                return "busy", None
+            ev.wait(CHANGE_LIMIT)       # the same id still running: its answer is the answer
+            waited = True
+
+    def keep(self, key, change, answer):
+        with self.lock:
+            self._drop_old()
+            self.items.pop(key, None)
+            while len(self.items) >= self.MAX:
+                self.items.pop(next(iter(self.items)))
+            self.items[key] = (change, {k: v for k, v in answer.items() if k != "secret"}, self.clock())
+
+    def done(self, key):
+        with self.lock:
+            ev = self.running.pop(key, None)
+        if ev:
+            ev.set()
 
 
 def plan_cacheable(area, args, stdin):
@@ -3066,6 +3137,7 @@ class App:
         # looked up at call time: tests swap self.auth methods; a stand-in auth without the method means "no password check" (fail open, as an unreadable shadow)
         self.sessions.fp_of = lambda user, fresh=False: getattr(self.auth, "local_fingerprint", lambda u, fresh=False: "")(user, fresh=fresh)
         self.plans = Plans(self.cfg.plan_ttl)
+        self.requests = RequestIds()
         self.roles = RoleTable(self.cfg.roles_file)
         self.tokens = tk.TokenAuth(tk.Store(), self._token_owner)
         self.sessions.owner_role = self._session_role
@@ -3931,17 +4003,32 @@ def make_handler(app):
                     return self._json(400, {"error": why, "code": "share.name-too-long"})
                 return self._json(400, {"error": "That change is not allowed."})
             area, args, confirm, stdin = ch
+            rid = self.headers.get("Idempotency-Key") if verb == "start" else None      # a plan only reads and ignores it (ADR 0039 rule 13)
+            if rid is not None and not REQUEST_ID_RE.fullmatch(rid):
+                return self._json(400, {"error": "That change is not allowed."})
             if area == "pool" and not pool_change_ok(cfg.hs, args):
                 return self._json(400, {"error": "That change is not allowed."})
             if not self._allowed(s, area.split("/") + [verb] + args, change=True):      # "ext/games" = the words `ext games` (an extension package)
                 return
+            key = request_key(s, rid) if rid is not None else None
+            if key:
+                how, d = app.requests.claim(key, request_change(area, args, confirm, stdin))
+                if how == "repeat":
+                    print("web change repeated: %s: %s (request %s)" % (s["user"], area, rid), flush=True)
+                    return self._json(200, d)
+                if how == "reused":
+                    return self._json(409, {"error": "This request id was used for another change.", "code": "job.request-id-reused"})
+                if how == "busy":
+                    return self._json(200, parse_change("", RC_TIMEOUT))      # the first send still runs: the same answer as a timeout
             _actor.name = actor_name("%s via token %s" % (s["user"], s["via"]) if s.get("via") else s["user"])      # every command below runs for this person (HS_ACTOR, the audit line)
             try:
-                return self._change_run(verb, s, area, args, confirm, stdin)
+                return self._change_run(verb, s, area, args, confirm, stdin, rid)
             finally:
-                _actor.name = ""
+                _actor.name = _actor.request = ""
+                if key:
+                    app.requests.done(key)
 
-        def _change_run(self, verb, s, area, args, confirm, stdin):
+        def _change_run(self, verb, s, area, args, confirm, stdin, rid=None):
             cmd = [cfg.hs, "sys"] + area.split("/") + [verb] + args
             if verb == "start" and confirm:
                 cmd += ["--confirm", confirm]
@@ -3974,8 +4061,12 @@ def make_handler(app):
                     app.plans.put(key, gen, d)
                 _timing("plan", shape, t0, how, rc, d["status"])
                 return self._json(200, d)
+            if rid and verb == "start":
+                _actor.request = rid       # the command gets HS_REQUEST_ID (_command_env), never an argument
             rc, out = _run(cmd, stdin=data, timeout=CHANGE_LIMIT)
             d = parse_change(out, rc)
+            if rid and verb == "start" and rc not in (RC_TIMEOUT, RC_NOT_RUN) and any(line.startswith("status\t") for line in out.splitlines()):
+                app.requests.keep(request_key(s, rid),request_change(area, args, confirm, stdin), d)      # the command ran: a resend gets this answer
             if verb == "start":
                 app.reads.clear()      # what the pages show next is read again, not served from before the change (clears the plan cache too)
                 app.store.request(area_refresh(area))      # the collector reads the topics of the area again

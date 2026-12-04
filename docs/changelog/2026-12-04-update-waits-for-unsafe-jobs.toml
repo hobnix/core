@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "Updates wait for a pool change, parity sync or scrub"
+body  = """hs update, hs rebuild and hs system rollback now refuse while a pool change, parity sync or scrub runs, and name it; the Update button of the web interface says the same. A job that is safe to stop does not hold them up. hs reboot and hs shutdown no longer have --force: wait until the job is done, or stop it first (hs jobs).
+
+Not tested on hardware yet."""
