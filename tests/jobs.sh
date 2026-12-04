@@ -109,7 +109,7 @@ unset HS_JOBS_DIR
 
 echo "-- through the registry (hs job ..., hs sys jobs ...)"
 fake=$WORK/reg; mkdir -p "$fake/lib"
-cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/live.sh "$SCRIPTS"/lib/refuse-code.sh "$SCRIPTS"/lib/error-codes.tsv "$fake/lib/"
+cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/live.sh "$SCRIPTS"/lib/refuse-code.sh "$SCRIPTS"/lib/job-guard.sh "$SCRIPTS"/lib/bulklock.sh "$SCRIPTS"/lib/error-codes.tsv "$fake/lib/"
 cp "$SCRIPTS/lib/registry.tsv" "$fake/lib/"; cp "$SCRIPTS/jobs.sh" "$SCRIPTS/jobs-change.sh" "$fake/"
 F="env HS_CALLER=t HS_COMPLETE_DIR=$WORK/complete bash $fake/lib/hs.sh"
 check_eq "hs job list = the raw list on a pipe" "$out" "$($F job list)"

@@ -4,7 +4,7 @@
 #   job_unit_risky <unit>    true for a shell job that changes disks (a pool change, a parity sync or scrub, setting up the backup disk,
 #                            removing a kept folder): stopping it half way can leave a half-done change behind
 #   job_guard_unsafe         one plain line per job that must not be cut off, nothing when none: the risky shell units, the core jobs
-#                            in an `at-safe-point` or `never` step (hobnix job unsafe), a pool change that holds the bulk lock. Fails
+#                            in an `at-safe-point` or `never` step (hobnix job unsafe), a pool change that holds the pool-change lock. Fails
 #                            closed: a core answer that cannot be read is a line too. A hobnix without `job unsafe` (an update from a
 #                            release before it) or none at all refuses only while a core job has not ended (queued, running,
 #                            waiting, or a record that cannot be read); a kept details file of an ended job does not count.
@@ -60,7 +60,7 @@ job_guard_unsafe() {
     say "$(t 'the steps of the running core jobs could not be read')"
   fi
   rm -f "$err"
-  [ ! -e "$bulk_admin" ] || say "$(t 'a pool change (hs manage-pool) holds the bulk lock')"
+  [ ! -e "$bulk_admin" ] || say "$(t 'a pool change (hs manage-pool) holds the pool-change lock')"
   return 0
 }
 
