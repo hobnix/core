@@ -195,7 +195,7 @@ fn targets() -> Vec<Target> {
 
 fn emit(host: &Host, kind: &str) -> Result<()> {
     host.scripts()
-        .emit_event(kind, "-", "info", "{}")
+        .emit_event(kind, "-", "-", Some("info"), Some("{}"))
         .map_err(Error::from)
 }
 

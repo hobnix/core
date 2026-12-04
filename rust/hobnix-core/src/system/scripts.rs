@@ -206,16 +206,23 @@ impl Scripts for BashScripts {
         &self,
         kind: &str,
         subject: &str,
-        level: &str,
-        payload: &str,
+        text: &str,
+        level: Option<&str>,
+        payload: Option<&str>,
     ) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "write the event";
         let script = self.in_folder("lib/event-emit.sh");
+        let mut args = vec![kind, subject, text];
+        if let Some(level) = level {
+            args.extend(["--level", level]);
+        }
+        if let Some(payload) = payload {
+            args.extend(["--payload", payload]);
+        }
         let finished = self.run(Run {
             action: ACTION,
             script: script.as_deref(),
-            // `-`: the event has no text
-            args: &[kind, subject, "-", "--level", level, "--payload", payload],
+            args: &args,
             environment: &self.event_environment,
             streams: Streams::Unkept {
                 stdin: Stdin::Closed,

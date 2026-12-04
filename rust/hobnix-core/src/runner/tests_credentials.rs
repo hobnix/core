@@ -173,8 +173,8 @@ fn apply_gets_the_declared_password_and_no_other() {
             "bump_job_records",
             "bump_job_records",
             "bump_job_records",
-            "emit_event other-refused - info {}",
-            "emit_event password-right - info {}",
+            "emit_event other-refused - - info {}",
+            "emit_event password-right - - info {}",
             "bump_job_records",
             "refresh_live instance:*",
         ]

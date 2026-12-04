@@ -262,11 +262,15 @@ impl Scripts for FakeScripts {
         &self,
         kind: &str,
         subject: &str,
-        level: &str,
-        payload: &str,
+        text: &str,
+        level: Option<&str>,
+        payload: Option<&str>,
     ) -> std::result::Result<(), SystemError> {
-        self.changes
-            .record(format!("emit_event {kind} {subject} {level} {payload}"));
+        let level = level.unwrap_or("-");
+        let payload = payload.unwrap_or("-");
+        self.changes.record(format!(
+            "emit_event {kind} {subject} {text} {level} {payload}"
+        ));
         self.outcome(kind)
     }
 
@@ -326,7 +330,7 @@ mod tests {
         host.scripts().vault_usage();
         assert_eq!(changes.calls(), Vec::<String>::new());
         host.scripts()
-            .emit_event("a.b", "-", "info", "{}")
+            .emit_event("a.b", "-", "-", Some("info"), Some("{}"))
             .expect("written");
         host.scripts().remote(&["grant"], None);
         let name = UnitName::for_job("20261203-120000-test-abcd").expect("an id");
@@ -339,7 +343,7 @@ mod tests {
         assert_eq!(
             changes.calls(),
             [
-                "emit_event a.b - info {}",
+                "emit_event a.b - - info {}",
                 "remote grant",
                 "start_job_unit hs-job-20261203-120000-test-abcd job run x",
                 "stop_unit hs-job-20261203-120000-test-abcd",

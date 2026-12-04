@@ -82,7 +82,7 @@ impl Change for ProbeChange {
     fn apply(_input: &NoInput, job: &mut dyn JobContext, host: &Host) -> Result<()> {
         job.step("Write a test event", None)?;
         host.scripts()
-            .emit_event("test.change", "-", "info", "{}")
+            .emit_event("test.change", "-", "-", Some("info"), Some("{}"))
             .map_err(Error::from)?;
         job.safe_point()
     }
@@ -233,7 +233,7 @@ fn apply_reports_its_steps_and_makes_its_change() {
     let mut job = RecordingContext::default();
     ProbeChange::apply(&NoInput, &mut job, &host).expect("applied");
     assert_eq!(job.seen, ["step Write a test event", "safe point"]);
-    assert_eq!(changes.calls(), ["emit_event test.change - info {}"]);
+    assert_eq!(changes.calls(), ["emit_event test.change - - info {}"]);
 }
 
 #[test]

@@ -62,9 +62,10 @@ impl Host for system::Host {
     }
 
     fn event(&self, kind: &str, subject: &str, level: &str, payload: &Value) {
-        let emitted = self
-            .scripts()
-            .emit_event(kind, subject, level, &payload.to_string());
+        // `-`: a pairing event has no text
+        let emitted =
+            self.scripts()
+                .emit_event(kind, subject, "-", Some(level), Some(&payload.to_string()));
         if emitted.is_err() {
             // The event log is a side record: what it reports has happened, and failing to report it must neither undo nor refuse a
             // pairing. `Host::event` has no way to hand the error on, and this library writes no output.

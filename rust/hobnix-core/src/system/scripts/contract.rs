@@ -35,7 +35,8 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
 
     /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
-    /// success also when it wrote nothing.
+    /// success also when it wrote nothing. `text` is `-` for an event without one; no `level` takes the level of the kind
+    /// (lib/event-kinds.tsv), no `payload` writes none.
     ///
     /// # Errors
     /// When the script cannot run, does not end in time or does not succeed.
@@ -43,8 +44,9 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         &self,
         kind: &str,
         subject: &str,
-        level: &str,
-        payload: &str,
+        text: &str,
+        level: Option<&str>,
+        payload: Option<&str>,
     ) -> std::result::Result<(), SystemError>;
 
     /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
