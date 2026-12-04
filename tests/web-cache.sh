@@ -11,4 +11,18 @@ echo "-- the pages' first reads are allowlisted reads (prefetch)"
 if have node; then
   if o=$(node "$ROOT/tests/web-prefetch.mjs" 2>&1); then pass "prefetch paths ($(grep -E '^  -> ' <<<"$o"))"; else fail "prefetch: $(tail -n 12 <<<"$o")"; fi
 else skip "node missing"; fi
+# #1431 step 0: the answers a real server gave (tests/fixtures/web-p6, recorded by scripts/dev/web-p6-record.sh) keep their shape
+if have python3; then
+  o=$(python3 -I "$ROOT/tests/web-p6-fixtures.py" reads 2>&1)
+  case $o in none) skip "no recorded answers yet (reads)" ;; ok*) pass "recorded answers keep their shape (reads: $o)" ;; *) fail "recorded answers: $(head -n 8 <<<"$o")" ;; esac
+fi
+# the check itself: a refusal without a reason, a wrong header pair and a token in a recording are found
+mkdir -p "$WORK/p6/reads"
+printf '%s\n' '{"status": 403, "headers": {"Content-Type": "application/json", "X-HS-Status": "fresh"}, "body": {}}' > "$WORK/p6/reads/a.json"
+o=$(python3 -I "$ROOT/tests/web-p6-fixtures.py" reads "$WORK/p6" 2>&1); rc=$?
+check_eq "a bad recording fails" 1 "$rc"
+check_match "the header pair is named" "come together" "$o"
+check_match "a refusal needs a reason" "without error" "$o"
+printf '%s\n' '{"status": 200, "headers": {"Content-Type": "application/json"}, "body": {"t": "hn_abc"}}' > "$WORK/p6/reads/a.json"
+check_match "a token in a recording is found" "holds a token" "$(python3 -I "$ROOT/tests/web-p6-fixtures.py" reads "$WORK/p6" 2>&1)"
 finish
