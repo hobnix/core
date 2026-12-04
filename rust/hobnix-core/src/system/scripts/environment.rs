@@ -193,6 +193,35 @@ const SHARES: &[&str] = &[
     "HS_ZFS",
 ];
 
+/// manage-ct.sh with lib/instance.sh, lib/sharepath.sh (and lib/pools.sh), lib/ilock.sh (and lib/bulklock.sh, lib/incus-targets.sh).
+const MANAGE_CT: &[&str] = &[
+    "HS_BULK",
+    "HS_BULK_HELD",
+    "HS_BULK_PAUSE",
+    "HS_BULK_TYPE_FILE",
+    "HS_FAST",
+    "HS_IGNORE_PAUSE",
+    "HS_ILOCK_DIR",
+    "HS_ILOCK_HELD",
+    "HS_INCUS",
+    "HS_JOB_ID",
+    "HS_JOB_UNIT",
+    "HS_LOCK",
+    "HS_LOCK_ADMIN",
+    "HS_MOUNTPOINT",
+    "HS_NET",
+    "HS_OWNER",
+    "HS_POOLS_ROOT",
+    "HS_PYTHON",
+    "HS_ZFS",
+    // incus, which manage-ct.sh runs
+    "INCUS_CONF",
+    "INCUS_DIR",
+    "INCUS_PROJECT",
+    "INCUS_REMOTE",
+    "INCUS_SOCKET",
+];
+
 /// `vault.sh usage`.
 pub(super) const VAULT_USAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// lib/job-start.sh.
@@ -204,6 +233,8 @@ pub(super) const REMOTE_SCRIPT: &[&[&str]] =
 pub(super) const EMIT_EVENT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 /// live.sh.
 pub(super) const REFRESH_LIVE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// `manage-ct.sh <name> --users`.
+pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 
 /// What `HS_CALLER` of a script is.
 #[derive(Debug, Clone, Copy)]

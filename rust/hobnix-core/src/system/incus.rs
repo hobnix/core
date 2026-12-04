@@ -2,7 +2,7 @@
 //! ADR 0033 D11 (SA9).
 //!
 //! The full list this layer is to cover (SA11) is instances, storage volumes, volume snapshots, devices, exec and files. Only the
-//! methods in use are written: today the list of instances.
+//! methods in use are written: today the list of instances, and the start and stop of one.
 
 mod list;
 #[cfg(test)]
@@ -12,6 +12,7 @@ use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Streams};
 use super::program::Program;
+use crate::locks::InstanceName;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::time::Duration;
@@ -20,6 +21,9 @@ use std::time::Duration;
 /// replaces had no limit), and the client is still stopped here before the collector kills this program, which would leave the
 /// client running. The web server waits only 30 s for this read (scripts/web-serve.py).
 const LIST_TIME_LIMIT: Duration = Duration::from_secs(85);
+/// A stop waits until the instance has shut down cleanly; the time rule of the job is the limit that counts, this one only ends a
+/// client that hangs.
+const CHANGE_TIME_LIMIT: Duration = Duration::from_mins(10);
 /// How much of an answer is kept; a longer one counts as unreadable.
 const OUTPUT_LIMIT: usize = 64 << 20;
 /// What the client reads to find its server, its project and what it keeps about its user.
@@ -41,6 +45,24 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// `NotFound` when the client cannot be started, `TimedOut`, `Exited` with what the client said when it ends without success,
     /// `Unparsable` when its answer is not what Incus documents.
     fn instances(&self) -> Result<Vec<Instance>, SystemError>;
+
+    /// Change. Starts the instance `name` (`incus start`).
+    ///
+    /// # Errors
+    /// As [`Incus::instances`]; `Exited` carries the first line of what the client said, such as an instance that is already running.
+    fn start(&self, name: &InstanceName) -> Result<(), SystemError>;
+
+    /// Change. Stops the instance `name` cleanly (`incus stop`).
+    ///
+    /// # Errors
+    /// As [`Incus::start`].
+    fn stop(&self, name: &InstanceName) -> Result<(), SystemError>;
+
+    /// Change. Takes the instance `name` out of the boot start (`incus config unset <name> boot.autostart`).
+    ///
+    /// # Errors
+    /// As [`Incus::start`].
+    fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError>;
 }
 
 /// What kind of machine an instance is.
@@ -123,13 +145,14 @@ impl IncusTool {
         }
     }
 
-    /// The whole standard output of a read that ended with success. `action` and `object` name the call in an error. Only for a
-    /// read whose error output cannot hold a secret: its first line becomes the detail of the error.
+    /// The whole standard output of a call that ended with success within `time_limit`. `action` and `object` name the call in an
+    /// error. Only for a call whose error output cannot hold a secret: its first line becomes the detail of the error.
     fn read(
         &self,
         action: &'static str,
         object: &str,
         args: &[&str],
+        time_limit: Duration,
     ) -> Result<Vec<u8>, SystemError> {
         let program = self.program.as_ref().ok_or_else(|| {
             let kind = SystemErrorKind::NotFound;
@@ -146,7 +169,7 @@ impl IncusTool {
             search_path: &self.search_path,
             env: &environment,
             streams: Streams::KeptErrors,
-            time_limit: Some(self.time_limit),
+            time_limit: Some(time_limit),
             output_limit: self.output_limit,
         };
         let finished = process::run(&call, SystemName::Incus, action, object)?;
@@ -165,7 +188,35 @@ impl IncusTool {
 
 impl Incus for IncusTool {
     fn instances(&self) -> Result<Vec<Instance>, SystemError> {
-        let answer = self.read("list", "instances", &["list", "-f", "json"])?;
+        let answer = self.read(
+            "list",
+            "instances",
+            &["list", "-f", "json"],
+            self.time_limit,
+        )?;
         list::parse(&answer)
+    }
+
+    fn start(&self, name: &InstanceName) -> Result<(), SystemError> {
+        let args = ["start", name.as_str()];
+        self.read("start", name.as_str(), &args, CHANGE_TIME_LIMIT)?;
+        Ok(())
+    }
+
+    fn stop(&self, name: &InstanceName) -> Result<(), SystemError> {
+        let args = ["stop", name.as_str()];
+        self.read("stop", name.as_str(), &args, CHANGE_TIME_LIMIT)?;
+        Ok(())
+    }
+
+    fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError> {
+        let args = ["config", "unset", name.as_str(), "boot.autostart"];
+        self.read(
+            "unset boot.autostart of",
+            name.as_str(),
+            &args,
+            CHANGE_TIME_LIMIT,
+        )?;
+        Ok(())
     }
 }
