@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The job.* rows of lib/job.sh against tests/fixtures/job-events.tsv (#1565): the core runner (rust/hobnix-core/src/runner/events.rs)
+# builds its rows from the same file, so a change of kind, text or payload on either side fails one of the two tests. python3 only, no root.
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/lib.sh"
+export HS_PLAIN=1 HS_LANG=en
+export HS_EVENT_NOROOT=1 HS_STATE_DB="$WORK/ev.db" HS_JOB_RECORD=python HS_JOB_NOBUMP=1 HS_JOBS_DIR="$WORK/jobs" HS_STATE_DIR="$WORK/state"
+mkdir -p "$HS_JOBS_DIR" "$HS_STATE_DIR"
+hr() { bash -c '. "$1/lib/job.sh"; shift; hs_job_record "$@"' _ "$SCRIPTS" "$@"; }
+new() { hr new --slug "$1" --desc "shape $1" --unit "hs-job-$1-1" --source cli; }
+
+echo "-- the rows of each transition"
+export HS_JOB_KEY="ct web stop"
+done_id=$(new ok); hr run "$done_id"; hr finish "$done_id" 0
+failed_id=$(new failed); hr run "$failed_id"; hr finish "$failed_id" 1
+skipped_id=$(new skipped); hr skip "$skipped_id" "Already running"
+cancelled_id=$(new cancelled); hr run "$cancelled_id"
+hr request-cancel "$cancelled_id" --by alice --safe yes; hr finish "$cancelled_id" 0
+unset HS_JOB_KEY
+plain_id=$(new plain); hr run "$plain_id"
+
+# row <transition> <job id> <kind>: the transition with that job's row of that kind, as the fixture has it
+row() {
+  python3 "$SCRIPTS/state-db.py" event-list 100 --source job 2>/dev/null |
+    awk -F'\t' -v t="$1" -v id="$2" -v k="$3" '$5 == id && ($3 "." $4 == k || $4 == k) { print t "\t" k "\t" $7 "\t" $8 }'
+}
+{
+  row queued "$done_id" job.queued
+  row running "$done_id" job.running
+  row running-no-key "$plain_id" job.running
+  row ok "$done_id" job.ok
+  row failed "$failed_id" job.failed
+  row skipped "$skipped_id" job.skipped
+  row cancelled "$cancelled_id" job.cancelled
+} > "$WORK/rows.tsv"
+grep -v '^#' "$ROOT/tests/fixtures/job-events.tsv" > "$WORK/want.tsv"
+if diff "$WORK/want.tsv" "$WORK/rows.tsv" > "$WORK/diff.txt"; then
+  pass "lib/job.sh writes the rows of the fixture"
+else
+  fail "lib/job.sh and the fixture differ: $(tr '\n' ' ' < "$WORK/diff.txt")"
+fi
+check_eq "one row per transition" 7 "$(wc -l < "$WORK/rows.tsv" | tr -d ' ')"
+
+finish
