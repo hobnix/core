@@ -23,6 +23,8 @@ const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// live.sh only counts the topics up in the state database, which may be busy as for an event.
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// notify.sh sends at once or holds the message for the quiet hours; a provider that does not answer is cut off here.
+const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
@@ -77,6 +79,18 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// When the script cannot run, does not end in time or does not succeed.
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
 
+    /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
+    /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError>;
+
     /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
     /// line): what goes down with a stop.
     ///
@@ -100,6 +114,7 @@ pub(crate) struct BashScripts {
     event_environment: Environment,
     live_environment: Environment,
     instance_environment: Environment,
+    notify_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -131,6 +146,7 @@ impl BashScripts {
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
             live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
+            notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -288,6 +304,29 @@ impl Scripts for BashScripts {
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
         succeeded(&finished, ACTION, "live.sh")
+    }
+
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "send the push with";
+        let script = self.in_folder("notify.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &["--category", category, title, message],
+            environment: &self.notify_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(NOTIFY_TIME_LIMIT),
+        })?;
+        // the object is the script, never the message
+        succeeded(&finished, ACTION, "notify.sh")
     }
 
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {

@@ -276,6 +276,17 @@ impl Scripts for FakeScripts {
         self.outcome("live.sh")
     }
 
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("notify {category} {title}: {message}"));
+        self.outcome("notify.sh")
+    }
+
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
         self.outcome(name.as_str())?;
         Ok(self

@@ -192,6 +192,30 @@ fn the_live_state_is_refreshed_for_all_topics() {
     assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(2)));
 }
 
+#[test]
+fn a_push_goes_to_notify_with_its_category_title_and_message() {
+    let scripted = Scripted::new("notify");
+    let log = scripted.folder.0.join("notify.log");
+    scripted.write(
+        "notify.sh",
+        "printf '%s|' \"$@\" > \"$(dirname \"$0\")/notify.log\"\n",
+    );
+    let adapter = scripted.adapter(&[]);
+    adapter
+        .notify("ok", "hs", "Start web finished")
+        .expect("sent");
+    assert_eq!(
+        fs::read_to_string(log).expect("log"),
+        "--category|ok|hs|Start web finished|"
+    );
+    scripted.write("notify.sh", "exit 3\n");
+    let error = adapter
+        .notify("ok", "hs", "Start web finished")
+        .expect_err("failed");
+    assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(3)));
+    assert!(!error.to_string().contains("Start web"));
+}
+
 fn web() -> InstanceName {
     InstanceName::try_from("web".to_string()).expect("a name")
 }
@@ -234,4 +258,8 @@ fn without_a_scripts_folder_nothing_runs() {
     assert_eq!(*error.kind(), SystemErrorKind::NotFound);
     let users = adapter.instance_users(&web()).expect_err("no folder");
     assert_eq!(*users.kind(), SystemErrorKind::NotFound);
+    let push = adapter
+        .notify("ok", "hs", "x finished")
+        .expect_err("no folder");
+    assert_eq!(*push.kind(), SystemErrorKind::NotFound);
 }
