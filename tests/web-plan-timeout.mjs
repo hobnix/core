@@ -27,15 +27,18 @@ let e2 = null; try { await pr; } catch (e) { e2 = e; }
 check('an abort by the caller is still an AbortError, not a timeout', e2 && e2.name === 'AbortError' && !e2.timeout);
 globalThis.setTimeout = realSet;
 
-// every start carries one request id (ADR 0038 JR5): the rule of scripts/web-serve.py REQUEST_ID_RE, a new one per call, a given one kept
+// every start carries one request id in the header Idempotency-Key (ADR 0039 rule 13): 16 to 64 of A-Z a-z 0-9 - _, a new one per call,
+// a given one kept, never in the body
 const sent = [];
-globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, headers: new Headers(), json: async () => ({ status: 'started' }) }; };
+globalThis.fetch = async (url, init) => { sent.push(init); return { ok: true, headers: new Headers(), json: async () => ({ status: 'started' }) }; };
 await api.start('apps', ['x']);
 await api.start('apps', ['x']);
-await api.start('apps', ['x'], '', undefined, undefined, undefined, 'click-1');
-check('a start sends a request id of 1 to 64 letters, digits, - and _', /^[A-Za-z0-9_-]{1,64}$/.test(sent[0].request_id));
-check('two starts send two request ids', sent[0].request_id !== sent[1].request_id);
-check('a request id the caller gives is sent as it is', sent[2].request_id === 'click-1');
+await api.start('apps', ['x'], '', undefined, undefined, undefined, 'click-0123456789ab');
+const key = (i) => sent[i].headers['Idempotency-Key'];
+check('a start sends an Idempotency-Key of 16 to 64 letters, digits, - and _', /^[A-Za-z0-9_-]{16,64}$/.test(key(0)));
+check('two starts send two keys', key(0) !== key(1));
+check('a key the caller gives is sent as it is', key(2) === 'click-0123456789ab');
+check('the body of a start has no request id', !('request_id' in JSON.parse(sent[0].body)));
 
 console.log(`  -> ${ok} ok, ${bad} failed`);
 process.exit(bad ? 1 : 0);

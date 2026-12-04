@@ -26,7 +26,8 @@ This file is the whole HTTP side of the entry page:
   GET  /favicon.svg   the logo with that accent (the ring follows light/dark)
   GET  anything else  the built frontend (web/dist), index.html for unknown paths
   POST /api/plan|start  {area, args, confirm, stdin, ...}: a change from the allowlist CHANGES (validate_change), session + CSRF; /api/start also takes
-                      request_id (optional, one per click): the same id again within 24 h runs nothing and gets the first answer (RequestIds)
+                      the header Idempotency-Key (ADR 0039 rule 13; optional until the api level is raised; one per click): the same key again
+                      within 24 h runs nothing and gets the first answer (RequestIds)
 Nothing else. Changes (plan/start) will go through the same session check and their own allowlist.
 
 Who may sign in: members of Domain Admins, hn-app-managers or hn-viewers (checked with winbind after ntlm_auth accepted the password;
@@ -1931,7 +1932,7 @@ def share_name_refusal(body):
 
 
 CHANGE_LIMIT = 60     # seconds a plan or start may take in _change
-REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")      # the request id of a Start: the same rule as RequestId in rust/hobnix-core/src/jobs/request.rs
+REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")      # the Idempotency-Key of a Start (ADR 0039 rule 13); RequestId in rust/hobnix-core/src/jobs/request.rs takes it
 
 
 def no_status_code(rc):
@@ -2062,8 +2063,13 @@ def request_change(area, args, confirm, stdin):
     return area, tuple(args), confirm, hashlib.sha256(data).hexdigest() if data is not None else ""
 
 
+def request_key(s, rid):
+    """Keys are scoped per actor (ADR 0039 rule 13): the person, or the person and the token."""
+    return s["user"], s.get("via") or "", rid
+
+
 class RequestIds:
-    """The answer of each Start that carried a request id (ADR 0038 JR5), key (user, id), for SECONDS: the same click sent again runs nothing
+    """The answer of each Start that carried a request id (ADR 0038 JR5), key request_key (user, token, id), for SECONDS: the same click sent again runs nothing
     and gets the first answer, the id with another change is refused. In memory only (a restart of hs-web forgets them); at most MAX entries,
     the oldest goes first. Only a run that printed its own status line is kept (a timeout or crash runs again); never a secret, never stdin."""
     SECONDS = 24 * 60 * 60
@@ -3997,21 +4003,21 @@ def make_handler(app):
                     return self._json(400, {"error": why, "code": "share.name-too-long"})
                 return self._json(400, {"error": "That change is not allowed."})
             area, args, confirm, stdin = ch
-            rid = body.get("request_id") if verb == "start" else None      # a plan ignores it
-            if rid is not None and (not isinstance(rid, str) or not REQUEST_ID_RE.fullmatch(rid)):
+            rid = self.headers.get("Idempotency-Key") if verb == "start" else None      # a plan only reads and ignores it (ADR 0039 rule 13)
+            if rid is not None and not REQUEST_ID_RE.fullmatch(rid):
                 return self._json(400, {"error": "That change is not allowed."})
             if area == "pool" and not pool_change_ok(cfg.hs, args):
                 return self._json(400, {"error": "That change is not allowed."})
             if not self._allowed(s, area.split("/") + [verb] + args, change=True):      # "ext/games" = the words `ext games` (an extension package)
                 return
-            key = (s["user"], rid) if rid is not None else None
+            key = request_key(s, rid) if rid is not None else None
             if key:
                 how, d = app.requests.claim(key, request_change(area, args, confirm, stdin))
                 if how == "repeat":
                     print("web change repeated: %s: %s (request %s)" % (s["user"], area, rid), flush=True)
                     return self._json(200, d)
                 if how == "reused":
-                    return self._json(409, {"error": "This request id was used for another change.", "code": "request.reused"})
+                    return self._json(409, {"error": "This request id was used for another change.", "code": "job.request-id-reused"})
                 if how == "busy":
                     return self._json(200, parse_change("", RC_TIMEOUT))      # the first send still runs: the same answer as a timeout
             _actor.name = actor_name("%s via token %s" % (s["user"], s["via"]) if s.get("via") else s["user"])      # every command below runs for this person (HS_ACTOR, the audit line)
@@ -4060,7 +4066,7 @@ def make_handler(app):
             rc, out = _run(cmd, stdin=data, timeout=CHANGE_LIMIT)
             d = parse_change(out, rc)
             if rid and verb == "start" and rc not in (RC_TIMEOUT, RC_NOT_RUN) and any(line.startswith("status\t") for line in out.splitlines()):
-                app.requests.keep((s["user"], rid), request_change(area, args, confirm, stdin), d)      # the command ran: a resend gets this answer
+                app.requests.keep(request_key(s, rid),request_change(area, args, confirm, stdin), d)      # the command ran: a resend gets this answer
             if verb == "start":
                 app.reads.clear()      # what the pages show next is read again, not served from before the change (clears the plan cache too)
                 app.store.request(area_refresh(area))      # the collector reads the topics of the area again

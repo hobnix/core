@@ -260,7 +260,9 @@ mod tests {
     fn the_request_id_from_the_web_is_read_from_its_variable() {
         assert_eq!(RequestId::from_env_value(None).unwrap(), None);
         assert_eq!(RequestId::from_env_value(Some("")).unwrap(), None);
-        let id = RequestId::from_env_value(Some("0b6f-Click_1")).unwrap().unwrap();
+        let id = RequestId::from_env_value(Some("0b6f-Click_1"))
+            .unwrap()
+            .unwrap();
         assert_eq!(id.as_str(), "0b6f-Click_1");
         let too_long = "x".repeat(65);
         for bad in ["a b", too_long.as_str()] {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """scripts/web-serve.py: the request id of a Start (ADR 0038 JR5). The same id sent again within 24 hours runs nothing and gets the first answer,
-the id with another change is refused (request.reused), another user's id is another request, a bad id is a 400, no id runs every time, a
+the id with another change is refused (job.request-id-reused), another user's id is another request, a bad id is a 400, no id runs every time, a
 timed-out run is not kept, and the command gets the id as HS_REQUEST_ID. Real HTTP server on a free port, fake _run, no domain controller."""
 import http.client
 import importlib.util
@@ -89,27 +89,26 @@ class RequestIdTest(unittest.TestCase):
             r = c.getresponse()
             self.sessions[user] = {"Cookie": (r.getheader("Set-Cookie") or "").split(";")[0], "X-CSRF-Token": json.loads(r.read())["csrf"]}
             c.close()
-        b = dict(body, **({"request_id": rid} if rid is not None else {}))
-        return self.req("/api/start", b, self.sessions[user])
+        return self.req("/api/start", body, dict(self.sessions[user], **({"Idempotency-Key": rid} if rid is not None else {})))
 
     def test_the_same_id_twice_runs_once_with_one_answer(self):
-        a = self.start("mia", "click-1")
-        b = self.start("mia", "click-1")
+        a = self.start("mia", "click-0123456789ab")
+        b = self.start("mia", "click-0123456789ab")
         self.assertEqual(a, b)
         self.assertEqual((a[0], a[1]["unit"], len(self.calls)), (200, "job-1", 1))
 
     def test_the_same_id_with_another_change_is_refused(self):
-        self.start("mia", "click-1")
-        s, d = self.start("mia", "click-1", {"area": "ct", "args": ["docker", "update"], "confirm": "docker"})
-        self.assertEqual((s, d["code"], len(self.calls)), (409, "request.reused", 1))
+        self.start("mia", "click-0123456789ab")
+        s, d = self.start("mia", "click-0123456789ab", {"area": "ct", "args": ["docker", "update"], "confirm": "docker"})
+        self.assertEqual((s, d["code"], len(self.calls)), (409, "job.request-id-reused", 1))
 
     def test_another_user_with_the_same_id_runs(self):
-        self.start("mia", "click-1")
-        self.start("anna", "click-1")
+        self.start("mia", "click-0123456789ab")
+        self.start("anna", "click-0123456789ab")
         self.assertEqual(len(self.calls), 2)
 
     def test_a_bad_id_is_refused_and_runs_nothing(self):
-        for bad in ("a b", "x" * 65, "", 7):
+        for bad in ("a b c d e f g h i j", "x" * 65, "x" * 15, ""):
             s, _ = self.start("mia", bad)
             self.assertEqual(s, 400, bad)
         self.assertEqual(self.calls, [])
@@ -120,32 +119,42 @@ class RequestIdTest(unittest.TestCase):
         self.assertEqual((len(self.calls), self.envs), (2, [None, None]))
 
     def test_an_id_older_than_a_day_runs_again(self):
-        self.start("mia", "click-1")
+        self.start("mia", "click-0123456789ab")
         self.now[0] += ws.RequestIds.SECONDS
-        self.start("mia", "click-1")
+        self.start("mia", "click-0123456789ab")
         self.assertEqual(len(self.calls), 2)
 
     def test_a_timed_out_run_is_not_kept(self):
         self.answer = (ws.RC_TIMEOUT, "")
-        self.start("mia", "click-1")
+        self.start("mia", "click-0123456789ab")
         self.answer = None
-        s, d = self.start("mia", "click-1")
+        s, d = self.start("mia", "click-0123456789ab")
         self.assertEqual((s, d["status"], len(self.calls)), (200, "started", 2))
 
     def test_the_command_gets_the_id_in_its_environment(self):
-        self.start("mia", "click-1")
-        self.assertEqual(self.envs, ["click-1"])
-        self.assertNotIn("click-1", self.calls[0])      # never an argument
+        self.start("mia", "click-0123456789ab")
+        self.assertEqual(self.envs, ["click-0123456789ab"])
+        self.assertNotIn("click-0123456789ab", self.calls[0])      # never an argument
         self.assertEqual(getattr(ws._actor, "request", ""), "")
 
     def test_a_plan_ignores_the_id(self):
-        s, _ = self.req("/api/plan", dict(START, request_id="a b"), self.sessions.get("mia") or (self.start("mia", "x") and self.sessions["mia"]))
+        self.start("mia", "signin-0123456789")
+        s, _ = self.req("/api/plan", START, dict(self.sessions["mia"], **{"Idempotency-Key": "a b"}))
         self.assertEqual(s, 200)
+
+    def test_a_body_field_is_no_request_id(self):
+        self.start("mia", body=dict(START, request_id="click-0123456789ab"))
+        self.start("mia", body=dict(START, request_id="click-0123456789ab"))
+        self.assertEqual((len(self.calls), self.envs), (2, [None, None]))
+
+    def test_keys_are_per_token(self):
+        k = ws.request_key
+        self.assertNotEqual(k({"user": "mia"}, "click-0123456789ab"), k({"user": "mia", "via": "t1"}, "click-0123456789ab"))
 
     def test_no_secret_is_kept(self):
         self.answer = (0, "status\tok\nsecret\ttoken\tabc\n")
-        self.start("mia", "click-1")
-        self.assertNotIn("secret", self.start("mia", "click-1")[1])
+        self.start("mia", "click-0123456789ab")
+        self.assertNotIn("secret", self.start("mia", "click-0123456789ab")[1])
 
     def test_at_most_10000_ids_are_kept_and_the_oldest_goes_first(self):
         r = self.app.requests
@@ -167,14 +176,14 @@ class RequestIdTest(unittest.TestCase):
             go.wait(10)
             return real(cmd, stdin, timeout)
         ws._run = slow
-        self.start("mia", "x")           # signs in (and keeps one id of its own)
+        self.start("mia", "signin-0123456789")           # signs in (and keeps one id of its own)
         self.calls.clear()
         first_ran.clear()
         got = []
-        t1 = threading.Thread(target=lambda: got.append(self.start("mia", "click-1")))
+        t1 = threading.Thread(target=lambda: got.append(self.start("mia", "click-0123456789ab")))
         t1.start()
         self.assertTrue(first_ran.wait(10))
-        t2 = threading.Thread(target=lambda: got.append(self.start("mia", "click-1")))
+        t2 = threading.Thread(target=lambda: got.append(self.start("mia", "click-0123456789ab")))
         t2.start()
         t2.join(0.5)
         self.assertTrue(t2.is_alive())      # the repeat waits for the first send
