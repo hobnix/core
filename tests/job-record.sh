@@ -199,6 +199,30 @@ check "hs_job_cancelled is 1 without HS_JOB_ID" "1" "$(hjc HS_JOBS_DIR="$HS_JOBS
 check "hs_job_cancelled is 1 for a running job" "1" "$(hjc HS_JOBS_DIR="$HS_JOBS_DIR" HS_JOB_ID="$cx")"
 $W cancel "$cx" --by x --safe yes
 check "hs_job_cancelled is 0 for a cancelled job" "0" "$(hjc HS_JOBS_DIR="$HS_JOBS_DIR" HS_JOB_ID="$cx")"
+# ADR 0038 JR18: a stop request leaves the state; the job ends cancelled once it has stopped
+rq=$($W new --slug cj --desc "rq" --unit hs-job-cj-300000); $W run "$rq"
+check "hs_job_cancelled is 1 for a running job without a request" "1" "$(hjc HS_JOBS_DIR="$HS_JOBS_DIR" HS_JOB_ID="$rq")"
+$W request-cancel "$rq" --by alice --safe no
+check "request-cancel keeps running" "running null" "$(jf "$rq" state) $(jf "$rq" ended)"
+check "request-cancel stores who and safe" "alice False" "$(jf "$rq" cancel.requested_by) $(jf "$rq" cancel.safe)"
+check "cancelled exits 0 for a request" "0" "$($W cancelled "$rq"; echo $?)"
+check "hs_job_cancelled is 0 for a running job with a request" "0" "$(hjc HS_JOBS_DIR="$HS_JOBS_DIR" HS_JOB_ID="$rq")"
+at=$(jf "$rq" cancel.at); sleep 1
+$W request-cancel "$rq" --by bob --safe yes
+check "a second request keeps the first" "alice $at" "$(jf "$rq" cancel.requested_by) $(jf "$rq" cancel.at)"
+$W finish "$rq" 143
+check "finish 143 after a request ends cancelled" "cancelled 143 null alice" "$(jf "$rq" state) $(jf "$rq" exit) $(jf "$rq" error) $(jf "$rq" cancel.requested_by)"
+$W request-cancel "$rq" --by bob --safe yes 2>"$T/rq.err"; rc=$?
+check "request-cancel of an ended job exits 1" "1 job already finished" "$rc $(sed 's/^[a-z-]*: //' "$T/rq.err")"
+r0=$($W new --slug cj --desc "r0" --unit hs-job-cj-300010); $W run "$r0"; $W request-cancel "$r0" --by alice --safe yes; $W finish "$r0" 0
+check "finish 0 after a request ends cancelled" "cancelled 0" "$(jf "$r0" state) $(jf "$r0" exit)"
+st=$($W new --slug cj --desc "st" --unit hs-job-cj-300020); $W run "$st"
+check "stopped on a running job prints cancelled" "cancelled" "$($W stopped "$st")"
+check "stopped writes a request of nobody, not safe" "cancelled null False" "$(jf "$st" state) $(jf "$st" cancel.requested_by) $(jf "$st" cancel.safe)"
+check "stopped on an ended job prints nothing" "" "$($W stopped "$st")"
+check "stopped on an ended job exits 0" "0" "$($W stopped "$st" >/dev/null; echo $?)"
+uq=$($W new --slug cj --desc "uq" --unit hs-job-cj-300030); $W run "$uq"; $W request-cancel "$uq" --by alice --safe yes; $W uncancel "$uq"
+check "uncancel takes a request back" "running null" "$(jf "$uq" state) $(jf "$uq" cancel)"
 
 # an older binary (no `job-record`) must not swallow the records: hs_job falls back to Python
 mkdir -p "$T/oldbin"
@@ -233,6 +257,9 @@ uid=$(hr new --slug evu --desc "kept job" --unit hs-job-evu-1 --source cli); hr 
 hr cancel "$uid" --by alice --safe yes; hr uncancel "$uid"
 check "uncancel puts running back" "running" "$(jf "$uid" state)"
 check "uncancel clears the cancel block and ended" "null null" "$(jf "$uid" cancel) $(jf "$uid" ended)"
+qid=$(hr new --slug evq --desc "asked job" --unit hs-job-evq-1 --source cli); hr run "$qid"
+hr request-cancel "$qid" --by alice --safe yes; hr finish "$qid" 143
+check "finish after a request emits job.cancelled once" "1 0" "$(evs | grep "$qid" | grep -c 'job.cancelled') $(evs | grep "$qid" | grep -c 'job.failed')"
 # ADR 0018: parent, kind, waiting; state waiting; job.waiting / job.resumed
 check "a plain job has no parent, kind or waiting" "null null null" "$(jf "$id" parent) $(jf "$id" kind) $(jf "$id" waiting)"
 oid=$(hr new --slug orch --desc "orchestrator" --unit hs-job-orch-1 --source web --initiator alice --kind orchestration); hr run "$oid"

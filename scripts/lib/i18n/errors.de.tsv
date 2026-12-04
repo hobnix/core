@@ -332,6 +332,7 @@ job.not-running	Dieser Auftrag läuft nicht.
 job.unknown	Es gibt keinen Auftrag mit diesem Namen.
 job.not-scheduled	Nur geplante Aufträge können jetzt gestartet werden.
 job.systemctl-failed	Der Auftrag konnte nicht geändert werden.
+job.cannot-stop	Dieser Auftrag kann jetzt nicht gestoppt werden.
 testlab.value-missing	Die Option braucht einen Wert.
 testlab.stage-invalid	Die Stufe ist 1 bis 6, ein Stufenname oder all.
 testlab.off	Das Testlabor ist ausgeschaltet.

@@ -208,7 +208,7 @@ run_unit_bg "$UNIT"
 mark
 as_web sys jobs plan stop "$UNIT"
 check_eq "cancel plan" "$(lines "status|ok" "heading|stop Stop zz-hstest-arr" "step|stop the unit hs-job-docker-app-stop-zz-hstest-arr-HHMMSS.service" \
-  "note|What the job did already stays done." "note|The job record will say cancelled by root" \
+  "note|What the job did already stays done." "note|The job shows as running with the stop request until it has stopped." \
   "command|systemctl stop hs-job-docker-app-stop-zz-hstest-arr-HHMMSS.service" "long|no")" "$(norm <<<"$OUT")"
 as_web sys jobs start stop "$UNIT"
 check_run "cancel" 0 "$(lines "status|done")"

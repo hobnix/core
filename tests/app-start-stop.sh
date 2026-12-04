@@ -325,7 +325,7 @@ mark
 as_web sys jobs plan stop "$UNIT"
 check_eq "cancel plan: exit 0" 0 "$RC"
 check_eq "cancel plan: stdout" "$(lines "status|ok" "heading|stop hs ct zz-hstest-app stop" "step|stop the unit hs-job-ct-stop-zz-hstest-app-HHMMSS.service" \
-  "note|What the job did already stays done." "note|The job record will say cancelled by root" \
+  "note|What the job did already stays done." "note|The job shows as running with the stop request until it has stopped." \
   "command|systemctl stop hs-job-ct-stop-zz-hstest-app-HHMMSS.service" "long|no")" "$(norm <<<"$OUT")"
 check_events "cancel plan"
 check_signals "cancel plan"
@@ -383,25 +383,25 @@ cancel_setup; mark
 as_web sys jobs stop "$UNIT"
 check_run "sys jobs stop" 0 "  ✓ Stopped $UNIT"
 wait_unit
-# LOOKS WRONG: no cancel in the record and no job.cancelled event: the record says running until a reboot reconciles it
-check_eq "LOOKS WRONG: sys jobs stop leaves the record running" '"running" null' "$(field "$(record "$ID")" state) $(field "$(record "$ID")" ended)"
-check_events "sys jobs stop"
+# ADR 0038 JR18 (#1339 step 7): the same checks and record writes as sys jobs start stop
+check_eq "sys jobs stop ends the record cancelled" '"cancelled" "T"' "$(field "$(record "$ID")" state) $(field "$(record "$ID")" ended)"
+check_events "sys jobs stop" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by root|-"
 check_signals "sys jobs stop" event:job.stopped
 
 cancel_setup; mark
 as_person job stop "$UNIT"
 check_run "hs job stop (a person)" 0 "  ✓ Stopped $UNIT"
 wait_unit
-check_eq "LOOKS WRONG: hs job stop leaves the record running" '"running"' "$(field "$(record "$ID")" state)"
-# LOOKS WRONG: no audit line either: the row has the flag nohelp, which also switches the audit off (scripts/lib/audit.sh)
-check_events "hs job stop"
+check_eq "hs job stop ends the record cancelled" '"cancelled"' "$(field "$(record "$ID")" state)"
+# LOOKS WRONG: no audit line: the row has the flag nohelp, which also switches the audit off (scripts/lib/audit.sh)
+check_events "hs job stop" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by tester|-"
 check_signals "hs job stop" event:job.stopped event:area.jobs
 
 reset_fakes
 as_web sys jobs stop zz-hstest-nounit
-# LOOKS WRONG: no check that the unit is a job of hobnix (sys jobs start stop has one). No page calls this row.
-check_run "LOOKS WRONG: sys jobs stop takes any unit" 0 "  ✓ Stopped zz-hstest-nounit"
-check_eq "LOOKS WRONG: sys jobs stop zz-hstest-nounit reaches systemd" "stop zz-hstest-nounit" "$(cat "$FAKE/systemctl.log")"
+# the same check as sys jobs start stop: only hs-* units
+check_eq "sys jobs stop refuses a unit that is no job" 1 "$RC"
+check_eq "sys jobs stop zz-hstest-nounit does not reach systemd" "" "$(cat "$FAKE/systemctl.log" 2>/dev/null)"
 as_web sys jobs start stop zz-hstest-nounit
 check_run "sys jobs start stop refuses a unit that is no job" 1 "$(lines 'status|refused' 'reason|that is not a job of this server (hs-*)' 'code|job.unit-invalid')"
 
