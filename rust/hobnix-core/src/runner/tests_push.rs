@@ -83,7 +83,8 @@ fn pushes(log: &[String]) -> Vec<&str> {
 fn a_long_job_that_ends_well_pushes_once() {
     let (ended, log) = run_plain::<LongChange>(&[step("a")]);
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
-    assert_eq!(pushes(&log), ["push a"]);
+    // its targets are all instances, which name none: the summary alone
+    assert_eq!(pushes(&log), ["push A change for tests"]);
     assert_eq!(
         log,
         [
@@ -91,11 +92,9 @@ fn a_long_job_that_ends_well_pushes_once() {
             "step 1/1 at-safe-point a",
             "end done",
             "refresh instance:*",
-            "push a"
+            "push A change for tests"
         ]
     );
-    let (_, without_steps) = run_plain::<LongChange>(&[Action::Emit("x".to_string())]);
-    assert_eq!(pushes(&without_steps), ["push A change for tests"]);
 }
 
 #[test]
@@ -188,5 +187,5 @@ fn a_failed_end_write_still_pushes() {
             .iter()
             .any(|problem| problem.message() == "the end not written")
     );
-    assert_eq!(pushes(&lines(&log)), ["push a"]);
+    assert_eq!(pushes(&lines(&log)), ["push A change for tests"]);
 }

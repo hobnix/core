@@ -30,3 +30,28 @@ impl Signals for LiveSignals<'_> {
             .map_err(Error::from)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+
+    #[test]
+    fn the_push_of_an_instance_start_names_what_finished() {
+        let scripts = FakeScripts::default();
+        let changes = scripts.changes.clone();
+        let host = Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(scripts),
+        );
+        // the text run_change gives for `instance start web` (runner/table/tests.rs)
+        LiveSignals { host: &host }
+            .pushed_done("Start an instance: web")
+            .expect("sent");
+        assert_eq!(
+            changes.calls(),
+            ["notify ok hs: Start an instance: web finished"]
+        );
+    }
+}

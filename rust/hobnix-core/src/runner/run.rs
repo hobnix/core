@@ -4,7 +4,7 @@
 use super::context::Context;
 use super::{Credentials, JobBook, Locking, Outcome, Signals, lock_set, refresh_resources};
 use crate::locks::{Busy, Label, PoolChange, Wait};
-use crate::ops::{Change, Plan, Target};
+use crate::ops::{Access, Change, Plan, Resource, Target};
 use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 use std::error::Error as _;
@@ -69,7 +69,7 @@ pub fn run_change<C: Change>(
         problems.push(error);
     }
     // JR23: a long job that ended well tells the person; last, so the record, the locks and the live state are already right
-    if let Err(error) = push_done::<C>(&outcome, stored, signals) {
+    if let Err(error) = push_done::<C>(&outcome, &targets, signals) {
         problems.push(error);
     }
     Ok(Ended { outcome, problems })
@@ -149,18 +149,29 @@ fn send_refresh(targets: &[Target], signals: &dyn Signals) -> Result<()> {
     signals.refresh(&resources)
 }
 
-/// The success push: only `Done` of a change that declares it (JR23); quick jobs and every other outcome send none.
+/// The success push: only `Done` of a change that declares it (JR23); quick jobs and every other outcome send none. It names what
+/// finished: the change's summary and the instances it changed, the summary alone when it names none.
 fn push_done<C: Change>(
     outcome: &Outcome,
-    stored: &Plan<C::Facts>,
+    targets: &[Target],
     signals: &dyn Signals,
 ) -> Result<()> {
     if !C::CHANGE.push_on_success || !matches!(outcome, Outcome::Done) {
         return Ok(());
     }
-    let description = stored
-        .steps
-        .first()
-        .map_or(C::DECLARATION.summary, String::as_str);
-    signals.pushed_done(description)
+    let mut names: Vec<&str> = targets
+        .iter()
+        .filter(|target| target.access == Access::Changes)
+        .filter_map(|target| match &target.resource {
+            Resource::Instance(name) => Some(name.as_str()),
+            Resource::Instances => None,
+        })
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let summary = C::DECLARATION.summary;
+    if names.is_empty() {
+        return signals.pushed_done(summary);
+    }
+    signals.pushed_done(&format!("{summary}: {}", names.join(", ")))
 }
