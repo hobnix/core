@@ -27,6 +27,11 @@ impl RequestId {
         &self.0
     }
 
+    /// An id whose text a stricter check passed already (an `Idempotency-Key`: the same characters, 16 to 64 of them).
+    pub(crate) fn from_checked(text: String) -> RequestId {
+        RequestId(text)
+    }
+
     /// The request id the web passed to this command (`HS_REQUEST_ID`, set by `scripts/web-serve.py` for a Start), if any (JR5).
     /// A caller of [`crate::runner::start_change`] passes it on as `request`. An empty variable counts as none.
     ///

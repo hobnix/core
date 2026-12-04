@@ -11,4 +11,14 @@ echo "-- the pages' first reads are allowlisted reads (prefetch)"
 if have node; then
   if o=$(node "$ROOT/tests/web-prefetch.mjs" 2>&1); then pass "prefetch paths ($(grep -E '^  -> ' <<<"$o"))"; else fail "prefetch: $(tail -n 12 <<<"$o")"; fi
 else skip "node missing"; fi
+# #1431 step 0: tests/web-p6-fixtures.py checks the answers scripts/dev/web-p6-record.sh records on a real server; the tests take those
+# cases with the recordings (tests/fixtures/web-p6). Until then the check itself: a refusal without a reason, a wrong header pair and a token in a recording are found
+mkdir -p "$WORK/p6/reads"
+printf '%s\n' '{"status": 403, "headers": {"Content-Type": "application/json", "X-HS-Status": "fresh"}, "body": {}}' > "$WORK/p6/reads/a.json"
+o=$(python3 -I "$ROOT/tests/web-p6-fixtures.py" reads "$WORK/p6" 2>&1); rc=$?
+check_eq "a bad recording fails" 1 "$rc"
+check_match "the header pair is named" "come together" "$o"
+check_match "a refusal needs a reason" "without error" "$o"
+printf '%s\n' '{"status": 200, "headers": {"Content-Type": "application/json"}, "body": {"t": "hn_abc"}}' > "$WORK/p6/reads/a.json"
+check_match "a token in a recording is found" "holds a token" "$(python3 -I "$ROOT/tests/web-p6-fixtures.py" reads "$WORK/p6" 2>&1)"
 finish

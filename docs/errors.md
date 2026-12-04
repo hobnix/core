@@ -56,6 +56,22 @@ The command ended without a status line.
 - Text: The server could not do this.
 - Fix: none
 
+### api.unknown-field
+
+A request to a public route named a field the server does not know (ADR 0039 rule 7).
+
+- Layer: run
+- Text: The request has a field this server does not know.
+- Fix: none
+
+### api.request-id-missing
+
+A start came without the Idempotency-Key header (ADR 0039 rule 13, D3).
+
+- Layer: run
+- Text: The request has no Idempotency-Key header.
+- Fix: none
+
 ### job.request-id-reused
 
 The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change.
