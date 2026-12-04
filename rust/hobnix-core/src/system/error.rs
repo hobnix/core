@@ -137,6 +137,11 @@ impl SystemError {
     pub fn kind(&self) -> &SystemErrorKind {
         &self.kind
     }
+
+    /// What the system said, one short line, when the adapter kept it.
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref()
+    }
 }
 
 /// `<system> <action> <object>: <kind>`, then `: <detail>` when there is one; the cause is not part of the line.

@@ -276,6 +276,11 @@ impl Scripts for FakeScripts {
         self.outcome("live.sh")
     }
 
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError> {
+        self.changes.record("bump_job_records".to_string());
+        self.outcome("lib/job-bump.sh")
+    }
+
     fn notify(
         &self,
         category: &str,

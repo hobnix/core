@@ -1,0 +1,86 @@
+//! What the core asks of the bash scripts: the trait [`Scripts`] and the job it starts ([`JobSpec`]).
+
+use super::super::error::SystemError;
+use crate::locks::InstanceName;
+use crate::{Result, Secret};
+use std::fmt;
+
+/// A background job: what `hs_job` gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobSpec {
+    /// The short name that the unit and the record are named after.
+    pub slug: String,
+    /// What the job does, as the job list shows it.
+    pub description: String,
+    /// The command to run, program first. Names only: no secret goes into an argument.
+    pub argv: Vec<String>,
+}
+
+/// The bash scripts.
+pub trait Scripts: fmt::Debug + Send + Sync {
+    /// Read. What `vault.sh usage` prints, whatever its exit status; "" when it cannot run or does not end in time.
+    fn vault_usage(&self) -> String;
+
+    /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
+    /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
+    ///
+    /// # Errors
+    /// `Failed` when the job cannot be started or the start does not end in time. At the time-out the shell that ran `hs_job` is
+    /// stopped with what it started; the job may still have been recorded, or handed to systemd, which then runs it.
+    fn start_job(&self, job: &JobSpec) -> Result<String>;
+
+    /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
+    /// printed. None when it cannot run or does not end in time; then it is stopped with what it started, in the middle of its
+    /// work.
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
+
+    /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
+    /// success also when it wrote nothing.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        level: &str,
+        payload: &str,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
+    /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`. No resource, a kind without a
+    /// row or a name that is no instance name asks for every topic (`--all`, as `hs_job` does).
+    /// The last two are also an error (`Refused`, naming only the kinds) after the refresh, so the caller logs it once.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused` after a refresh of every topic for a
+    /// resource that could not be named (see above).
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
+
+    /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
+    /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Counts the change counter `reads:jobs-records` up after a job record was written (ADR 0005 rule 5), so that the web
+    /// interface reads the records again: `_hs_job_bump` of lib/job.sh (lib/job-bump.sh), which is best effort, does nothing with
+    /// `HS_JOB_NOBUMP` set and ends with success also when it counted nothing.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError>;
+
+    /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
+    /// line): what goes down with a stop.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
+}

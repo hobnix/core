@@ -78,6 +78,7 @@ pub fn start_change<C: Change>(
         .steps
         .first()
         .map_or(C::DECLARATION.summary, String::as_str);
+    let key = C::row_key(input).unwrap_or_default();
     let job = NewJob {
         slug: &slug,
         description,
@@ -85,6 +86,7 @@ pub fn start_change<C: Change>(
         unit: "-",
         source,
         initiator,
+        key: &key,
         ..NewJob::default()
     };
     let id = match desk.claim(&job, &details)? {

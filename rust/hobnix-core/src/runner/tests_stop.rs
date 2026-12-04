@@ -204,7 +204,7 @@ fn queued_job(store: &Store, host: &Host, input: &[Action]) -> String {
         source: "cli",
         initiator: "alice",
     };
-    let book = StoreBook { store };
+    let book = StoreBook { store, host };
     match start_change::<ScriptedChange>(&input.to_vec(), origin, &[], host, &book, &free)
         .expect("started")
     {
@@ -221,7 +221,7 @@ fn run_it(store: &Store, host: &Host, job: &str) -> Ended {
     };
     let details = store.load_details(job).expect("read").expect("details");
     let signals = LiveSignals { host };
-    let book = StoreBook { store };
+    let book = StoreBook { store, host };
     run_stored(job, &details, host, &book, &signals, None, locking).expect("begun")
 }
 
@@ -237,7 +237,10 @@ fn a_request_before_a_safe_point_ends_the_record_cancelled() {
         Action::Step("two".to_string()),
     ];
     let job = queued_job(&store, &host, &input);
-    let book = StoreBook { store: &store };
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     assert_eq!(
         stop_job(&job, "bob", true, &host, &book).expect("asked"),
         Stopping::AtNextSafePoint
@@ -270,7 +273,10 @@ fn a_job_that_ends_done_after_a_request_stays_ok_with_the_request() {
     store.rate = 0.0;
     let (host, _) = host_with(None);
     let job = queued_job(&store, &host, &[Action::Step("one".to_string())]);
-    let book = StoreBook { store: &store };
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     stop_job(&job, "bob", true, &host, &book).expect("asked");
     let ended = run_it(&store, &host, &job);
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");

@@ -41,6 +41,12 @@ unset HS_LIVE_LOG
 check_eq "live_refresh" "2" "$(q "SELECT gen FROM topics WHERE topic='ct'")"
 HS_LIVE_LOG=$WORK/log bash -c ". '$SCRIPTS/lib/live.sh'; live_refresh ct"
 check_eq "test knob does not count" "2" "$(q "SELECT gen FROM topics WHERE topic='ct'")"
+echo "-- lib/job-bump.sh (hobnix after a core job record write) counts reads:jobs-records up, not with HS_JOB_NOBUMP"
+unset HS_JOB_NOBUMP
+check_eq "job-bump: exit 0" "0" "$(bash "$SCRIPTS/lib/job-bump.sh" >/dev/null 2>&1; echo $?)"
+check_eq "job-bump counts up" "1" "$(q "SELECT gen FROM topics WHERE topic='reads:jobs-records'")"
+HS_JOB_NOBUMP=1 bash "$SCRIPTS/lib/job-bump.sh"
+check_eq "HS_JOB_NOBUMP: no count" "1" "$(q "SELECT gen FROM topics WHERE topic='reads:jobs-records'")"
 echo "-- push socket (D11): a datagram after every bump, never a failure without a listener"
 export HS_LIVE_SOCK=$WORK/nobody.sock
 sdb topic-bump ct >/dev/null; check_eq "no socket: the bump works" "3" "$(q "SELECT gen FROM topics WHERE topic='ct'")"

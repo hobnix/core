@@ -115,7 +115,7 @@ fn an_unknown_instance_is_refused_with_the_words_of_the_dry_run() {
     ] {
         let error = outcome.expect_err("refused");
         assert!(matches!(error, Error::Refused(_)), "{error:?}");
-        assert_eq!(error.message(), "'ghost' does not exist.");
+        assert_eq!(error.message(), "'ghost' does not exist.\nFix: hs ct list");
     }
 }
 

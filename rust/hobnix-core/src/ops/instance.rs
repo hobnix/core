@@ -47,7 +47,8 @@ fn changes(instance: &InstanceName) -> Vec<Target> {
     }]
 }
 
-/// The facts of `instance`; refused with the words of the dry run (`manage-ct.sh`) when Incus does not know it.
+/// The facts of `instance`; refused with the two lines of the dry run (`manage-ct.sh`) when Incus does not know it, which
+/// `hs sys ct plan` shows as two `reason` lines.
 fn facts(instance: &InstanceName, host: &Host) -> Result<PowerFacts> {
     let found = host
         .incus()
@@ -55,7 +56,9 @@ fn facts(instance: &InstanceName, host: &Host) -> Result<PowerFacts> {
         .into_iter()
         .find(|known| known.name == instance.as_str());
     let Some(known) = found else {
-        return Err(Error::refused(format!("'{instance}' does not exist.")));
+        return Err(Error::refused(format!(
+            "'{instance}' does not exist.\nFix: hs ct list"
+        )));
     };
     let kind = match known.instance_type {
         InstanceType::VirtualMachine => "virtual-machine",

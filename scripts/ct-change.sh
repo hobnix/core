@@ -144,6 +144,17 @@ if [ ${#needs[@]} -gt 0 ]; then
   exit 2
 fi
 
+# start and stop run as core jobs (#1342): hobnix ct plan|start answers the same lines. Found as hs.sh finds it for a rust: row
+# (HOBNIX_BIN, else hobnix on the PATH); without it the bash path below runs, until the beta box of #1342 is ticked.
+if [ "$action" = start ] || [ "$action" = stop ]; then
+  hobnix=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)}
+  if [ -n "$hobnix" ] && [ -x "$hobnix" ]; then
+    hopts=(); [ -z "$autostart" ] || hopts=(--autostart "$autostart")
+    export HS_SCRIPTS=${HS_SCRIPTS:-$(cd "$here" && pwd)} HS_CALLER=${HS_CALLER:-ui}
+    exec "$hobnix" ct "$verb" "$ct" "$action" ${hopts[@]+"${hopts[@]}"}
+  fi
+fi
+
 # the command line of manage-ct.sh for this change
 margs=("$ct")
 case "$action" in

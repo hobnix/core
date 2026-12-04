@@ -24,19 +24,26 @@ fn parse_flat_result(json: &str) -> Result<serde_json::Map<String, serde_json::V
     Ok(map)
 }
 
+/// A row key (web/src/jobkey.js) as a record holds it. Same cleaning as job-record.py: only A-Za-z0-9 and space . _ : / = @ , + -,
+/// trimmed, 200 characters at most; None when nothing is left.
+pub(super) fn clean_key(key: &str) -> Option<String> {
+    let allowed: String = key
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || " ._:/=@,+-".contains(*c))
+        .collect();
+    let clean: String = allowed.trim().chars().take(200).collect();
+    (!clean.is_empty()).then_some(clean)
+}
+
 impl Store {
     /// `key`: the row key (web/src/jobkey.js). Same cleaning as job-record.py: only A-Za-z0-9 and space . _ : / = @ , + -, trimmed, 200 characters at most.
     ///
     /// # Errors
     /// `Failed` when the record cannot be locked, read or written back (for example a bad id or no such record).
     pub fn set_key(&self, id: &str, key: &str) -> Result<()> {
-        let allowed: String = key
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric() || " ._:/=@,+-".contains(*c))
-            .collect();
-        let clean: String = allowed.trim().chars().take(200).collect();
+        let clean = clean_key(key);
         self.update(id, |record| {
-            record.key = (!clean.is_empty()).then_some(clean);
+            record.key = clean;
             Ok(())
         })
     }

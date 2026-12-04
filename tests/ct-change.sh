@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # hs sys ct plan|start (scripts/ct-change.sh): the plan of an instance change as data, and the change as a background job.
 # Fake manage-ct.sh (dry run only), fake ct-bindings and fake systemd-run: no root, no Incus.
+# start and stop run twice (check_path at the end): on the script alone, and on the built hobnix the script hands them to (#1342). The binary:
+# HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/); without one that part is not run (CI runs it in the job rust).
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 flock_standin   # start and apply-create take the instance lock (Git Bash has no flock); tests/ct-instance-lock.sh has the exclusion
+core_bin=${HOBNIX_BIN:-}
+if [ -z "$core_bin" ] && [ "$(uname -s)" = Linux ]; then
+  for c in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$c" ] && { core_bin=$c; break; }; done
+fi
 export HS_PLAIN=1 HS_LANG=en
-unset HS_CALLER HS_GUIDED_TTY
+unset HS_CALLER HS_GUIDED_TTY HS_REQUEST_ID
+# a HOBNIX_BIN that is no program: the script takes its own path even where a hobnix is on the PATH; only check_path core names the real one
+export HOBNIX_BIN=$WORK/no-hobnix
 BIN=$WORK/bin; mkdir -p "$BIN"
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/jobcalls"\n' "$WORK" > "$BIN/systemd-run"; chmod +x "$BIN/systemd-run"
+cat > "$BIN/systemd-run" <<FAKE
+#!/usr/bin/env bash
+printf "%s\\n" "\$*" >> "$WORK/jobcalls"
+[ ! -e "$WORK/fail-systemd-run" ] || { echo "Failed to start transient service unit: stand-in" >&2; exit 1; }
+FAKE
+chmod +x "$BIN/systemd-run"
 export PATH="$BIN:$PATH"
 
 cat > "$WORK/manage-ct" <<'FAKE'
@@ -15,6 +28,7 @@ cat > "$WORK/manage-ct" <<'FAKE'
 echo "mc $*" >> "$(dirname "$0")/mccalls"
 ct=$1; shift
 if [ "$ct" = --create ]; then echo "  incus init images:debian/13 $1"; exit 0; fi
+if [ "$ct" = nope ]; then echo "  ✗ '$ct' does not exist."; echo "    Fix: hs ct list"; exit 1; fi
 dry=false; a=()
 for x in "$@"; do if [ "$x" = --dry-run ]; then dry=true; else a+=("$x"); fi; done
 case "${a[0]}" in
@@ -26,7 +40,7 @@ case "${a[0]}" in
     echo "  incus snapshot restore $ct ${a[1]}" ;;
   --delete-snapshot) echo "  incus snapshot delete $ct ${a[1]}" ;;
   --snapshot) echo "  incus snapshot create $ct ${a[1]:-manual-x}" ;;
-  --start|--stop|--restart) echo "  incus ${a[0]#--} $ct" ;;
+  --start|--stop|--restart) echo "  incus ${a[0]#--} $ct"; [ "${a[1]:-}" != --keep-off ] || echo "  incus config unset $ct boot.autostart" ;;
   --remove-storage) echo "  incus config device remove $ct ${a[1]}" ;;
   --set) echo "  incus config set $ct limits.memory=${a[1]#ram=}MiB" ;;
   --update) echo "  incus snapshot create $ct before-update-x"; echo "  incus exec $ct -- update" ;;
@@ -244,6 +258,130 @@ check_eq "--pool only for create" 1 "$rc"
 : > "$WORK/jobcalls"
 run start vm1 create --type vm --pool bulk1 --iso deb.iso
 grep -q -- "manage-ct --create vm1 --vm --pool bulk1 --iso $HS_ISO_DIR/deb.iso" "$WORK/jobcalls" && pass "the job is manage-ct.sh with pool and image" || fail "job: $(cat "$WORK/jobcalls")"
+
+# check_path bash|core: start and stop as the web sees them, the same on both paths: the lines and their order, the exit code, standard error.
+# What happens behind them (records, events, the form of the unit name) is not compared; the unit printed is the one systemd-run was given.
+# core: a stand-in Incus that knows immich only, this manage-ct.sh stand-in for the services that go down, the systemd-run stand-in above.
+mkdir -p "$WORK/core-scripts" "$WORK/state"
+cp "$WORK/manage-ct" "$WORK/core-scripts/manage-ct.sh"
+# lib/job-bump.sh stand-in: one line per count of reads:jobs-records (tests/change-counters.sh runs the real one)
+mkdir -p "$WORK/core-scripts/lib"
+printf '#!/usr/bin/env bash\necho bump >> "%s"\n' "$WORK/bumps" > "$WORK/core-scripts/lib/job-bump.sh"
+fake_incus "$BIN/incus-core" <<'FAKE'
+case "$1" in list) echo '[{"name":"immich","type":"container","status":"Stopped","expanded_devices":{}}]' ;; esac
+FAKE
+printf '#!/usr/bin/env bash\necho inactive\nexit 3\n' > "$BIN/systemctl-core"; chmod +x "$BIN/systemctl-core"
+prun() {   # prun <ct-change.sh arguments>: rc, stdout in $out and $WORK/out, stderr in $WORK/err
+  rc=0
+  env ${penv[@]+"${penv[@]}"} timeout 20 bash "$SCRIPTS/ct-change.sh" "$@" </dev/null >"$WORK/out" 2>"$WORK/err" || rc=$?
+  out=$(cat "$WORK/out")
+}
+answer() {   # answer "what" <exit> <stdout> [<stderr>]
+  check_eq "$P: $1: exit" "$2" "$rc"
+  check_eq "$P: $1: stdout" "$3" "$out"
+  check_eq "$P: $1: stderr" "${4:-}" "$(cat "$WORK/err")"
+}
+started() {   # started "what": status started and the unit that systemd-run was given, nothing on stderr
+  local unit
+  unit=$(sed -n 's/^unit\t//p' <<<"$out")
+  check_eq "$P: $1: exit" 0 "$rc"
+  check_eq "$P: $1: status started, then the unit" "status${T}started
+unit${T}$unit" "$out"
+  check_match "$P: $1: the unit is a job unit" '^hs-job-[a-z0-9-]+$' "$unit"
+  check_eq "$P: $1: stderr" "" "$(cat "$WORK/err")"
+  check_eq "$P: $1: one unit, the one printed" "--unit=$unit" "$(grep -o -- '--unit=[^ ]*' "$WORK/jobcalls" | paste -sd' ' -)"
+}
+T=$'\t'
+check_path() {
+  P=$1
+  penv=()
+  [ "$P" = bash ] || penv=(HOBNIX_BIN="$core_bin" HS_SCRIPTS="$WORK/core-scripts" HS_INCUS="$BIN/incus-core" HS_SYSTEMCTL="$BIN/systemctl-core"
+    HS_STATE_DIR="$WORK/state" HS_STATE_DB="$WORK/state/state.db" HS_EVENT_NOROOT=1 HS_JOB_NOBUMP=1 HS_LIVE_LOG="$WORK/live.log"
+    HS_RUN_DIR="$WORK/run" HS_LOCK="$WORK/run/storage.lock" HS_LOCK_ADMIN="$WORK/run/storage-admin.lock")
+  prun plan immich start
+  answer "plan start" 0 "status${T}ok
+heading${T}start immich
+step${T}start the instance
+command${T}incus start immich
+long${T}no"
+  prun plan immich stop
+  answer "plan stop" 0 "status${T}ok
+heading${T}stop immich
+step${T}stop the instance
+note${T}Services that go down: immich, postgres
+command${T}incus stop immich
+long${T}no"
+  for off in off no; do
+    prun plan immich stop --autostart "$off"
+    answer "plan stop --autostart $off" 0 "status${T}ok
+heading${T}stop immich
+step${T}stop the instance
+step${T}keep it off at boot
+note${T}Services that go down: immich, postgres
+command${T}incus stop immich
+command${T}incus config unset immich boot.autostart
+long${T}no"
+  done
+  for verb in plan start; do
+    : > "$WORK/jobcalls"
+    prun "$verb" nope start
+    answer "$verb of an unknown instance" 1 "status${T}refused
+reason${T}'nope' does not exist.
+reason${T}Fix: hs ct list"
+    check_eq "$P: $verb of an unknown instance: no job" "" "$(cat "$WORK/jobcalls")"
+  done
+  for a in start stop "stop --autostart off"; do
+    : > "$WORK/jobcalls"
+    rm -f "$HS_JOBS_DIR"/*.json   # a bash unit is named to the second: the record of the run before may have the same one
+    : > "$WORK/bumps"
+    read -ra words <<<"$a"
+    prun start immich "${words[@]}"
+    started "start $a"
+    # core: the record is written twice (the claim, then its unit), and each write counts reads:jobs-records up (the web reads the records again)
+    [ "$P" = bash ] || check_eq "$P: start $a: reads:jobs-records counted up per record write" 2 "$(wc -l < "$WORK/bumps" | tr -d ' ')"
+    # the row key of the record (web/src/pages/instances/pending.js), found by the unit printed
+    record=$(grep -l -- "\"unit\": \"$(sed -n 's/^unit\t//p' <<<"$out")\"" "$HS_JOBS_DIR"/*.json)
+    check_eq "$P: start $a: the record's key" "\"key\": \"ct immich ${words[0]}\"" "$(grep -o '"key": [^,]*' "$record")"
+  done
+  : > "$WORK/jobcalls"; : > "$WORK/fail-systemd-run"
+  prun start immich stop
+  rm -f "$WORK/fail-systemd-run"
+  answer "a unit that systemd-run refuses (stderr: what systemd-run said)" 1 "status${T}refused
+reason${T}the job could not be started
+code${T}job.start-failed" "Failed to start transient service unit: stand-in"
+  # a restart stays on bash: its job (manage-ct.sh) holds immich; a start or stop on either path is refused before it starts a job
+  if real_flock; then
+    hold_instance immich
+    HOLDER_BUSY=${HOLDER_BUSY_JOB/\'web\'/\'immich\'}
+    for a in stop start; do
+      : > "$WORK/jobcalls"
+      prun start immich "$a"
+      check_busy "$P: $a while a bash restart holds immich: refused"
+      check_eq "$P: $a while a bash restart holds immich: no job" "" "$(cat "$WORK/jobcalls")"
+    done
+    prun plan immich stop
+    check_eq "$P: a plan while it is held takes nothing" 0 "$rc"
+    release_instance
+  else
+    skip "$P: no flock (Linux only): a held instance not checked"
+  fi
+}
+echo "-- start and stop on the script alone (hobnix not found)"
+check_path bash
+if [ -n "$core_bin" ]; then
+  echo "-- start and stop handed to hobnix ($core_bin)"
+  [ -x "$core_bin" ] || { fail "HOBNIX_BIN is not a program: $core_bin"; finish; exit 1; }
+  check_path core
+  echo "-- core: a request id that was sent twice names the job of the first"
+  : > "$WORK/jobcalls"
+  penv+=(HS_REQUEST_ID=click-1342)
+  prun start immich start; first=$out
+  prun start immich start
+  check_eq "core: the same answer twice" "$first" "$out"
+  check_eq "core: one job" 1 "$(grep -c -- '--unit=' "$WORK/jobcalls")"
+else
+  echo "  note  the core path of start and stop is not run here: no hobnix binary (cargo build in rust/, or HOBNIX_BIN)"
+fi
 
 echo "-- the registry rows"
 check_out "hs sys ct plan runs it" "status	ok" env HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys ct plan immich start
