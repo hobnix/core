@@ -53,9 +53,35 @@ fn a_lookahead_becomes_a_check() {
         r"^a(?!.*(^|/)\.\.(/|$))b$",
         r"^(?<!a)b$",
         r"^(?!.*\.\.)a(?!b)$",
+        // inside a group: Python takes none of "ac", "ab.." and "../a/" (#1562)
+        r"^(a(?!.*\.\.)b|c)$",
+        r"^(a(?!.*\.\.)b)[.]*$",
+        r"^((?!.*\.\.)[a-z.]+/)+$",
     ] {
         assert!(Pattern::new(bad).is_err(), "{bad}");
     }
+    let class = Pattern::new(r"^[()\]](?!.*\.\.)[a-z.]*$").unwrap();
+    assert!(class.is_match("(a.b"), "brackets in a class are no group");
+    assert!(!class.is_match("]a..b"));
+}
+
+#[test]
+fn perl_classes_are_the_ones_of_python() {
+    let word = Pattern::new(r"^\w+$").unwrap();
+    for taken in ["a_1", "é", "Ⅻ", "²", "中"] {
+        assert!(word.is_match(taken), "{taken}");
+    }
+    for refused in ["a\u{200D}", "e\u{301}", "a\u{203F}", "a-b"] {
+        assert!(!word.is_match(refused), "{refused:?}");
+    }
+    assert!(Pattern::new(r"^[\W]$").unwrap().is_match("\u{301}"));
+    assert!(Pattern::new(r"^\\w$").unwrap().is_match(r"\w"));
+    let digit = Pattern::new(r"^\d\D$").unwrap();
+    assert!(digit.is_match("٣x"));
+    assert!(!digit.is_match("²x"));
+    let space = Pattern::new(r"^\s\S$").unwrap();
+    assert!(space.is_match("\u{1C}x"));
+    assert!(!space.is_match("\u{180E}x"));
 }
 
 #[test]

@@ -25,7 +25,8 @@ ws.ext_refresh(force=True)
 # values tried for every argument; the first one a pattern takes builds a request that should pass, all of them probe refusals
 CANDIDATES = ["x", "x1", "1", "12", "a.b", "web", "media", "disk:x", "share:media", "x:x", "xx-1", "data-1", "hs-x.service", "on", "off", "/a",
               "/a/b", "shares/a", "a=b", "x=read", "", "..", "a..b", "/a/../b", "shares/../x", "a b", "A", "-x", "--x", "20261204-120000-backup-abcd",
-              "shares:media:/a", "shares:media:/a/../b", "sda", "sda,sdb", "aa:bb:cc:dd:ee:ff", "ext4", "2026-12-04", "abc1234", "é", "x\ny"]
+              "shares:media:/a", "shares:media:/a/../b", "sda", "sda,sdb", "aa:bb:cc:dd:ee:ff", "ext4", "2026-12-04", "abc1234", "é", "x\ny",
+              "a‍", "é", "a‿", "x²", "x٣", "x　y", "x\x1cy"]   # \w, \d, \s: marks and joiners are no word
 LITERAL = re.compile(r"\^\(?(-{0,2}[a-z][a-z0-9-]*(?:\|-{0,2}[a-z][a-z0-9-]*)*)\)?\$")
 
 

@@ -1,7 +1,11 @@
 //! One pattern of the allowlists, written as scripts/web-serve.py writes it and matched as Python's `re.fullmatch` matches it.
 //!
 //! The `regex` crate has no lookahead. The two lookaheads the allowlists use become a capture group and a check in Rust:
-//! `(?!.*\.\.)` (no `..` from here on) and, at the start only, `(?!.*(^|/)\.\.(/|$))` (no path segment `..`). Any other lookaround is refused.
+//! `(?!.*\.\.)` (no `..` from here on) and, at the start only, `(?!.*(^|/)\.\.(/|$))` (no path segment `..`). Either only at the top level:
+//! inside a group the check would not cover what Python's covers. Any other lookaround is refused.
+//!
+//! `\w`, `\d`, `\s` and their negations become the classes Python's `re` uses for a str pattern (`\w` = Unicode letters, numbers and `_`,
+//! no marks or joiners); the `regex` crate's Perl classes are wider and are not built in.
 
 use crate::{Error, Result};
 use regex::{Regex, RegexBuilder};
@@ -12,6 +16,8 @@ const NO_DOTS: &str = r"(?!.*\.\.)";
 const NO_DOT_SEGMENT: &str = r"(?!.*(^|/)\.\.(/|$))";
 /// Lookarounds other than the two above.
 const LOOKAROUNDS: [&str; 4] = ["(?!", "(?=", "(?<=", "(?<!"];
+/// What `\s` matches in Python: `str.isspace`.
+const SPACE: &str = r"\t\n\x0B\x0C\r\x1C-\x20\x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}";
 /// The longest pattern a package may declare (`_pattern` of `scripts/hs_ext.py`).
 pub(super) const PATTERN_MAX: usize = 400;
 /// Room for the compiled program: a path pattern repeats a Unicode class a few thousand times.
@@ -41,6 +47,7 @@ impl Pattern {
     /// `Refused` when the text is not a pattern the `regex` crate takes after the lookaheads were turned into checks.
     pub fn new(text: &str) -> Result<Pattern> {
         let (source, guard) = translate(text)?;
+        let source = python_classes(&source);
         let regex = RegexBuilder::new(&format!("^(?:{source})$"))
             .size_limit(SIZE_LIMIT)
             .build()
@@ -85,7 +92,7 @@ impl Eq for Pattern {}
 fn translate(text: &str) -> Result<(String, Option<Guard>)> {
     let refuse = || {
         Error::refused(format!(
-            "bad pattern {text}: only (?!.*\\.\\.) and a leading (?!.*(^|/)\\.\\.(/|$)) are taken"
+            "bad pattern {text}: only (?!.*\\.\\.) at the top level and a leading (?!.*(^|/)\\.\\.(/|$)) are taken"
         ))
     };
     let found = [(NO_DOT_SEGMENT, Guard::DotSegment), (NO_DOTS, Guard::Dots)]
@@ -109,6 +116,11 @@ fn translate(text: &str) -> Result<(String, Option<Guard>)> {
     let Some(rest) = rest.filter(|_| guard == Guard::Dots || at_start) else {
         return Err(refuse());
     };
+    // inside a group Python checks the rest of the value from where the group stands, the guard would check something else
+    let top_level = Some((0, 0));
+    if group_depth(before) != top_level || group_depth(rest) != top_level {
+        return Err(refuse());
+    }
     if LOOKAROUNDS
         .iter()
         .any(|lookaround| before.contains(lookaround) || rest.contains(lookaround))
@@ -116,4 +128,69 @@ fn translate(text: &str) -> Result<(String, Option<Guard>)> {
         return Err(refuse());
     }
     Ok((format!("{before}(?P<guard>{rest})$"), Some(guard)))
+}
+
+/// The lowest group depth `part` reaches and the depth at its end, counted from 0 at its start; brackets in a class or after a
+/// backslash do not count. `None` when a class or an escape is left open.
+fn group_depth(part: &str) -> Option<(isize, isize)> {
+    let (mut depth, mut lowest) = (0_isize, 0_isize);
+    let mut chars = part.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next()?;
+            }
+            '[' => {
+                // as in Python: `]` right after `[` or `[^` is a member, not the end
+                chars.next_if_eq(&'^');
+                chars.next_if_eq(&']');
+                loop {
+                    match chars.next()? {
+                        '\\' => {
+                            chars.next()?;
+                        }
+                        ']' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                lowest = lowest.min(depth);
+            }
+            _ => {}
+        }
+    }
+    Some((lowest, depth))
+}
+
+/// `source` with `\w`, `\d`, `\s` and their negations written as the classes of Python's `re` (the comparison is in tests/web-allow-parity.sh).
+/// A class is nested where it stands inside another class, which the `regex` crate takes.
+fn python_classes(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('w') => out.push_str(r"[\p{L}\p{N}_]"),
+            Some('W') => out.push_str(r"[^\p{L}\p{N}_]"),
+            Some('d') => out.push_str(r"[\p{Nd}]"),
+            Some('D') => out.push_str(r"[^\p{Nd}]"),
+            Some(class @ ('s' | 'S')) => {
+                out.push_str(if class == 's' { "[" } else { "[^" });
+                out.push_str(SPACE);
+                out.push(']');
+            }
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
 }
