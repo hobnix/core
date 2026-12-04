@@ -6,9 +6,6 @@ use super::*;
 use super::{fake_events::NoEvents, fake_locker::FakeLocker};
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::jobs::{NewJob, RequestId, Store};
-use crate::locks::InstanceName;
-use crate::ops::instance::InstanceStop;
-use crate::ops::instance::stop::StopInput;
 use crate::ops::{Change, NoInput, Plan};
 use crate::system::{Host, SystemErrorKind};
 use serde::Deserialize;
@@ -196,6 +193,20 @@ fn started_job(started: Started) -> String {
     }
 }
 
+/// `run_stored` with live signals, no events to look at and free locks.
+fn stored(job: &str, details: &Details, host: &Host, book: &dyn JobBook) -> Result<Ended> {
+    let signals = LiveSignals { host };
+    run_stored(
+        job,
+        details,
+        host,
+        book,
+        NoEvents::with(&signals),
+        None,
+        free(),
+    )
+}
+
 #[test]
 fn run_stored_runs_the_stored_plan() {
     let temporary = TemporaryDirectory::new();
@@ -219,17 +230,7 @@ fn run_stored_runs_the_stored_plan() {
     // each record write counts `reads:jobs-records` up: the claim and the unit
     assert_eq!(scripts.calls(), ["bump_job_records"; 2]);
     let details = store.load_details(&job).expect("read").expect("details");
-    let signals = LiveSignals { host: &host };
-    let ended = run_stored(
-        &job,
-        &details,
-        &host,
-        &book,
-        NoEvents::with(&signals),
-        None,
-        free(),
-    )
-    .expect("begun");
+    let ended = stored(&job, &details, &host, &book).expect("begun");
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
     assert!(ended.problems.is_empty(), "{ended:?}");
     let record = store.load(&job).expect("the record");
@@ -241,16 +242,7 @@ fn run_stored_runs_the_stored_plan() {
     let mut wanted = vec!["bump_job_records"; 6];
     wanted.push("refresh_live instance:*");
     assert_eq!(scripts.calls(), wanted);
-    let again = run_stored(
-        &job,
-        &details,
-        &host,
-        &book,
-        NoEvents::with(&signals),
-        None,
-        free(),
-    )
-    .expect_err("ran once");
+    let again = stored(&job, &details, &host, &book).expect_err("ran once");
     assert_eq!(again.message(), format!("job {job} is not queued"));
 }
 
@@ -266,17 +258,7 @@ fn a_stored_input_that_does_not_fit_fails_the_job() {
     let job = started_job(start(&[step("one")], &host, &book).expect("started"));
     let mut details = store.load_details(&job).expect("read").expect("details");
     details.input = serde_json::json!({"not": "a list"});
-    let signals = LiveSignals { host: &host };
-    let ended = run_stored(
-        &job,
-        &details,
-        &host,
-        &book,
-        NoEvents::with(&signals),
-        None,
-        free(),
-    )
-    .expect("begun");
+    let ended = stored(&job, &details, &host, &book).expect("begun");
     let Outcome::Failed(error) = &ended.outcome else {
         panic!("{ended:?}");
     };

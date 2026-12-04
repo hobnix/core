@@ -7,6 +7,7 @@ use super::fake_events::FakeEvents;
 use super::fake_locker::{FakeLocker, run_told};
 use super::tests_start::origin;
 use super::*;
+use crate::jobs::test_support::TemporaryDirectory;
 use crate::locks::{InstanceName, LockKey, Mode, Wait};
 use crate::ops::instance::InstanceStop;
 use crate::ops::instance::stop::StopInput;
@@ -284,6 +285,52 @@ fn a_start_cut_off_earlier_is_ended_with_its_event() {
         [
             "event job.failed job could not be started -",
             "event job.queued job queued -"
+        ]
+    );
+}
+
+#[test]
+fn an_instance_stop_job_carries_the_row_key_of_the_script_from_queued_to_its_end() {
+    let temporary = TemporaryDirectory::new();
+    let mut store = temporary.store();
+    store.rate = 0.0;
+    let (host, _) = crate::ops::instance::tests::host(None);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
+    let input = StopInput {
+        instance: InstanceName::try_from("web".to_string()).expect("a name"),
+        keep_off: true,
+    };
+    let free = FakeLocker::default();
+    let events = FakeEvents::default();
+    let asked = origin("web", "bob");
+    let started = start_change::<InstanceStop>(&input, asked, &[], &host, &book, &free, &events);
+    let Started::New { job, .. } = started.expect("started") else {
+        panic!("a new job was expected");
+    };
+    // the key `hs_job` gives `hs ct web stop`, also with --autostart off (scripts/ct-change.sh)
+    let queued = store.load(&job).expect("the record");
+    assert_eq!(queued.key.as_deref(), Some("ct web stop"));
+    let details = store.load_details(&job).expect("read").expect("details");
+    let signals = LiveSignals { host: &host };
+    let locking = Locking {
+        locker: &free,
+        wait: Wait::No,
+    };
+    let tell = events.with(&signals);
+    let ended = run_stored(&job, &details, &host, &book, tell, None, locking).expect("begun");
+    assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
+    let record = store.load(&job).expect("the record");
+    assert_eq!(record.state.as_deref(), Some("ok"));
+    assert_eq!(record.key.as_deref(), Some("ct web stop"));
+    assert_eq!(
+        events.sent(),
+        [
+            "event job.queued job queued -",
+            "event job.running job started {\"key\":\"ct web stop\"}",
+            "event job.ok job finished {\"key\":\"ct web stop\"}"
         ]
     );
 }
