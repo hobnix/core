@@ -59,6 +59,11 @@ impl Change for InstanceStop {
         changes(&input.instance)
     }
 
+    /// The key `hs_job` gives `hs ct <ct> stop`, also with `--autostart off` (scripts/ct-change.sh).
+    fn row_key(input: &StopInput) -> Option<String> {
+        Some(format!("ct {} stop", input.instance))
+    }
+
     fn plan(input: &StopInput, host: &Host) -> Result<Plan<PowerFacts>> {
         let facts = facts(&input.instance, host)?;
         let mut steps = vec![STOP.to_string()];

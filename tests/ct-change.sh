@@ -329,9 +329,13 @@ reason${T}Fix: hs ct list"
   done
   for a in start stop "stop --autostart off"; do
     : > "$WORK/jobcalls"
+    rm -f "$HS_JOBS_DIR"/*.json   # a bash unit is named to the second: the record of the run before may have the same one
     read -ra words <<<"$a"
     prun start immich "${words[@]}"
     started "start $a"
+    # the row key of the record (web/src/pages/instances/pending.js), found by the unit printed
+    record=$(grep -l -- "\"unit\": \"$(sed -n 's/^unit\t//p' <<<"$out")\"" "$HS_JOBS_DIR"/*.json)
+    check_eq "$P: start $a: the record's key" "\"key\": \"ct immich ${words[0]}\"" "$(grep -o '"key": [^,]*' "$record")"
   done
   : > "$WORK/jobcalls"; : > "$WORK/fail-systemd-run"
   prun start immich stop

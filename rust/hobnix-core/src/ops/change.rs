@@ -181,6 +181,12 @@ pub trait Change {
     /// The resources a call with `input` touches (OP5); locks and refresh signals come from the `changes` ones.
     fn targets(input: &Self::Input) -> Vec<Target>;
 
+    /// The row key of a job of a call with `input` (web/src/jobkey.js, such as `ct web stop`): the record's `key`, by which the web
+    /// interface shows the row as busy or failed. None by default: the record gets no key.
+    fn row_key(_input: &Self::Input) -> Option<String> {
+        None
+    }
+
     /// Reads the system and changes nothing (OP7).
     ///
     /// # Errors

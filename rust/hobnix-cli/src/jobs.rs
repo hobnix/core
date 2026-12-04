@@ -149,6 +149,8 @@ fn new_record(store: &Store, words: &[String]) -> Result<()> {
         initiator: arguments.option("--initiator").unwrap_or(""),
         parent: arguments.option("--parent").unwrap_or(""),
         kind: arguments.option("--kind").unwrap_or(""),
+        // `key` is a command of its own, as in job-record.py
+        key: "",
     })?;
     write_out(format!("{id}\n").as_bytes())
 }

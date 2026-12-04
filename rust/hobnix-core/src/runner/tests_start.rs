@@ -6,6 +6,9 @@ use super::fake_locker::FakeLocker;
 use super::*;
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::jobs::{NewJob, RequestId, Store};
+use crate::locks::InstanceName;
+use crate::ops::instance::InstanceStop;
+use crate::ops::instance::stop::StopInput;
 use crate::ops::{Change, NoInput, Plan};
 use crate::system::{Host, SystemErrorKind};
 use serde::Deserialize;
@@ -189,6 +192,8 @@ fn run_stored_runs_the_stored_plan() {
     let queued = store.load(&job).expect("the record");
     assert_eq!(queued.unit, Some(format!("hs-job-{job}")));
     assert_eq!(queued.state.as_deref(), Some("queued"));
+    // a change without a row key leaves the record's key empty
+    assert_eq!(queued.key, None);
     assert_eq!(
         units.calls(),
         [format!("start_job_unit hs-job-{job} job run {job}")]
@@ -338,4 +343,30 @@ fn a_job_that_is_not_queued_does_not_begin() {
         Some("start".to_string())
     );
     assert!(book.begin(&job).is_err());
+}
+
+#[test]
+fn an_instance_stop_job_carries_the_row_key_of_the_script_from_queued_to_its_end() {
+    let temporary = TemporaryDirectory::new();
+    let store = store_of(&temporary);
+    let book = StoreBook { store: &store };
+    let (host, _) = crate::ops::instance::tests::host(None);
+    let input = StopInput {
+        instance: InstanceName::try_from("web".to_string()).expect("a name"),
+        keep_off: true,
+    };
+    let unlocked = FakeLocker::default();
+    let asked = origin("web", "bob");
+    let started = start_change::<InstanceStop>(&input, asked, &[], &host, &book, &unlocked);
+    let job = started_job(started.expect("started"));
+    // the key `hs_job` gives `hs ct web stop`, also with --autostart off (scripts/ct-change.sh)
+    let queued = store.load(&job).expect("the record");
+    assert_eq!(queued.key.as_deref(), Some("ct web stop"));
+    let details = store.load_details(&job).expect("read").expect("details");
+    let signals = LiveSignals { host: &host };
+    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
+    assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
+    let record = store.load(&job).expect("the record");
+    assert_eq!(record.state.as_deref(), Some("ok"));
+    assert_eq!(record.key.as_deref(), Some("ct web stop"));
 }

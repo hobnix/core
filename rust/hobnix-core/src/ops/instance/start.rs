@@ -46,6 +46,11 @@ impl Change for InstanceStart {
         changes(&input.instance)
     }
 
+    /// The key `hs_job` gives `hs ct <ct> start` (scripts/ct-change.sh).
+    fn row_key(input: &StartInput) -> Option<String> {
+        Some(format!("ct {} start", input.instance))
+    }
+
     fn plan(input: &StartInput, host: &Host) -> Result<Plan<PowerFacts>> {
         Ok(Plan {
             steps: vec![STEP.to_string()],

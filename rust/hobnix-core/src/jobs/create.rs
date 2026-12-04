@@ -3,6 +3,7 @@
 use super::failure::failed;
 use super::job_id::{clean_slug, new_id};
 use super::record::{Record, non_empty};
+use super::report::clean_key;
 use super::store::{Claim, Store};
 use super::timestamp::{format_iso, now_whole_seconds};
 use crate::Result;
@@ -32,6 +33,8 @@ pub struct NewJob<'a> {
     pub parent: &'a str,
     /// One of [`KINDS`], for the jobs of an orchestration.
     pub kind: &'a str,
+    /// The row key (web/src/jobkey.js), cleaned as [`Store::set_key`] cleans it.
+    pub key: &'a str,
 }
 
 impl Store {
@@ -49,6 +52,7 @@ impl Store {
             initiator,
             parent,
             kind,
+            key,
         } = *job;
         if !SOURCES.contains(&source) {
             return Err(failed(format!("bad source: {source}")));
@@ -73,6 +77,7 @@ impl Store {
             version: Some(1),
             parent: non_empty(parent),
             kind: non_empty(kind),
+            key: clean_key(key),
             ..Record::default()
         };
         let id = self.save_under_free_id(record, || new_id(queued, &slug))?;
@@ -271,6 +276,30 @@ mod tests {
         assert!(text.contains(
             "\"version\": 1,\n  \"parent\": null,\n  \"kind\": null,\n  \"waiting\": null,\n  \"key\": null\n}\n"
         ));
+    }
+
+    #[test]
+    fn new_writes_the_cleaned_row_key_and_an_old_record_without_one_still_reads() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = store
+            .new_record(&NewJob {
+                slug: "ct-stop-web",
+                description: "stop the instance",
+                source: "web",
+                key: " ct web stop;$(x) ",
+                ..NewJob::default()
+            })
+            .unwrap();
+        assert_eq!(
+            store.load(&id).unwrap().key.as_deref(),
+            Some("ct web stopx")
+        );
+        let path = store.dir.join(format!("{id}.json"));
+        let text = read_file(&store, &id).replace(",\n  \"key\": \"ct web stopx\"", "");
+        assert!(!text.contains("\"key\""), "{text}");
+        fs::write(&path, text).unwrap();
+        assert_eq!(store.load(&id).unwrap().key, None);
     }
 
     #[cfg(unix)]
