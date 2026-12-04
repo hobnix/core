@@ -8,7 +8,7 @@
 mod change;
 mod declaration;
 mod input;
-mod instance;
+pub(crate) mod instance;
 mod requester;
 
 pub use change::{
@@ -127,6 +127,38 @@ impl Operation {
             },
         }
     }
+
+    fn of_change<C: Change>() -> Operation {
+        Operation {
+            declaration: C::DECLARATION,
+            fields: C::FIELDS,
+            call: refuse_change::<C>,
+            targets: |input| Ok(C::targets(&change_input::<C>(input)?)),
+            change: Some(C::CHANGE),
+            #[cfg(test)]
+            credentials: C::CREDENTIALS,
+            #[cfg(test)]
+            round_trip: |input| {
+                serde_json::to_value(change_input::<C>(input)?)
+                    .map_err(|error| Error::failed(error.to_string()).because(error))
+            },
+        }
+    }
+}
+
+/// A change is never called directly: it runs as a job (OP1), which `runner::start_change` starts.
+fn refuse_change<C: Change>(requester: &Requester, input: &Value, _host: &Host) -> Result<Answer> {
+    requester::check(requester, &C::DECLARATION)?;
+    change_input::<C>(input)?;
+    let name = C::DECLARATION.name;
+    Err(Error::refused(format!(
+        "{name} is a change: it runs as a job"
+    )))
+}
+
+/// The input of `C` from `value`; refused with what serde says when it is not one.
+fn change_input<C: Change>(value: &Value) -> Result<C::Input> {
+    C::Input::deserialize(value).map_err(|error| Error::refused(error.to_string()).because(error))
 }
 
 fn run_read<R: Read>(requester: &Requester, input: &Value, host: &Host) -> Result<Answer> {
@@ -145,7 +177,11 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 
 /// Every operation, in one hand-written list (OP2).
 pub fn all() -> Vec<Operation> {
-    vec![Operation::read::<instance::InstanceList>()]
+    vec![
+        Operation::read::<instance::InstanceList>(),
+        Operation::of_change::<instance::InstanceStart>(),
+        Operation::of_change::<instance::InstanceStop>(),
+    ]
 }
 
 /// The operation called `name`.
@@ -306,7 +342,11 @@ mod tests {
     }
 
     /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
-    const SYS_ROWS: &[(&str, &str)] = &[("instance list", "ct list")];
+    const SYS_ROWS: &[(&str, &str)] = &[
+        ("instance list", "ct list"),
+        ("instance start", "ct start <ct> <action>"),
+        ("instance stop", "ct start <ct> <action>"),
+    ];
 
     #[test]
     fn a_sys_row_asks_for_the_role_its_operation_declares() {

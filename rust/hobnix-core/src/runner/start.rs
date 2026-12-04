@@ -224,14 +224,14 @@ fn details_of<C: Change>(
         operation: operation.to_string(),
         input: serde_json::to_value(input).map_err(as_json)?,
         plan: serde_json::to_value(plan).map_err(as_json)?,
-        targets: C::targets(input).into_iter().map(target_of).collect(),
+        targets: C::targets(input).iter().map(target_of).collect(),
         request_id,
         after_interrupt: note_of(C::CHANGE.after_interrupt),
         extra: serde_json::Map::new(),
     })
 }
 
-fn target_of(target: Target) -> DetailTarget {
+fn target_of(target: &Target) -> DetailTarget {
     let access = match target.access {
         Access::Reads => "reads",
         Access::Changes => "changes",
