@@ -2,6 +2,7 @@
 //! write secrets, so no error takes in anything a script read or wrote (SA8).
 
 mod environment;
+mod refresh;
 
 use self::environment::{Caller, Environment};
 use super::config::Config;
@@ -295,13 +296,7 @@ impl Scripts for BashScripts {
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "refresh the live state with";
         let script = self.in_folder("live.sh");
-        let unknown = unknown_refresh_kinds(resources);
-        let mut args = vec!["refresh"];
-        if resources.is_empty() || !unknown.is_empty() {
-            args.push("--all");
-        } else {
-            args.extend(resources.iter().map(String::as_str));
-        }
+        let (args, unknown) = refresh::arguments(resources);
         let finished = self.run(Run {
             action: ACTION,
             script: script.as_deref(),
@@ -314,16 +309,7 @@ impl Scripts for BashScripts {
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
         succeeded(&finished, ACTION, "live.sh")?;
-        if unknown.is_empty() {
-            return Ok(());
-        }
-        // every topic was asked for; the caller logs this as one problem of the job (one journal line)
-        Err(SystemError::new(
-            SystemName::Scripts,
-            "refresh every topic, as no row resource.<kind> names its topics, for",
-            unknown.join(","),
-            SystemErrorKind::Refused,
-        ))
+        refresh::unnamed(&unknown)
     }
 
     fn notify(
@@ -396,33 +382,6 @@ fn succeeded(
             SystemErrorKind::Exited(code),
         )),
     }
-}
-
-/// The resource kinds that lib/event-topics.tsv gives a row `resource.<kind>` (tests check it). state-db.py reads `<kind>:<name>`
-/// only for these; any other word with a colon is a counter of its own (`reads:jobs-records`), so another kind is never sent.
-const REFRESH_KINDS: &[&str] = &["instance"];
-
-/// The kinds of the words in `resources` that cannot be sent as they are: a kind without a row, or a name that is not `*` nor an
-/// instance name. Each kind once, in order; a kind that is not a plain word is `?`, so no caller text reaches the journal.
-fn unknown_refresh_kinds(resources: &[String]) -> Vec<String> {
-    let mut unknown: Vec<String> = Vec::new();
-    for word in resources {
-        let (kind, name) = word.split_once(':').unwrap_or((word.as_str(), ""));
-        let named = name == "*" || InstanceName::try_from(name.to_string()).is_ok();
-        if REFRESH_KINDS.contains(&kind) && named {
-            continue;
-        }
-        let plain = !kind.is_empty()
-            && kind.len() <= 32
-            && kind
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        let shown = if plain { kind } else { "?" }.to_string();
-        if !unknown.contains(&shown) {
-            unknown.push(shown);
-        }
-    }
-    unknown
 }
 
 #[cfg(test)]

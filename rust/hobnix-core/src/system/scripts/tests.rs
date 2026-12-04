@@ -219,7 +219,7 @@ fn every_kind_that_is_sent_has_its_row_in_event_topics() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/event-topics.tsv"),
     )
     .expect("event-topics.tsv");
-    for kind in REFRESH_KINDS {
+    for kind in refresh::REFRESH_KINDS {
         let row = format!("resource.{kind}\t");
         assert!(table.lines().any(|line| line.starts_with(&row)), "{kind}");
     }
