@@ -39,6 +39,10 @@ impl JobBook for StoreBook<'_> {
             Outcome::Done => self.store.finish(job, 0),
             Outcome::Failed(error) => self.end_with_error(job, "failed", error),
             Outcome::Refused(error) => self.end_with_error(job, "refused", error),
+            Outcome::Skipped(reason) => {
+                self.store.skip(job, reason)?;
+                self.end_kept(job)
+            }
             Outcome::Cancelled => {
                 let request = self.store.load(job)?.cancel;
                 let by = request
@@ -46,13 +50,20 @@ impl JobBook for StoreBook<'_> {
                     .and_then(|cancel| cancel.requested_by.clone())
                     .unwrap_or_else(|| "-".to_string());
                 let safe = request.is_some_and(|cancel| cancel.safe);
-                self.store.cancel(job, &by, safe)
+                self.store.cancel(job, &by, safe)?;
+                self.end_kept(job)
             }
         }
     }
 }
 
 impl StoreBook<'_> {
+    /// Exit 0 for a job that was skipped or cancelled: `finish` keeps that state and removes the stamps and the lock file, as at
+    /// every other end.
+    fn end_kept(self, job: &str) -> Result<()> {
+        self.store.finish(job, 0)
+    }
+
     /// Exit 1, then the error: `finish` writes the error of the exit status, which this one replaces.
     fn end_with_error(self, job: &str, category: &str, error: &Error) -> Result<()> {
         self.store.finish(job, 1)?;
@@ -62,6 +73,10 @@ impl StoreBook<'_> {
 }
 
 impl JobDesk for StoreBook<'_> {
+    fn existing(&self, details: &Details) -> Result<Option<String>> {
+        self.store.find_core_job(details)
+    }
+
     fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
         self.store.claim_core_job(job, details)
     }

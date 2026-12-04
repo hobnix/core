@@ -2,11 +2,14 @@
 //! details, and `apply` reads them inside the unit.
 
 use super::fake::{PASSWORD, PASSWORD_VALUE, PasswordChange, ScriptedChange};
+use super::fake_locker::FakeLocker;
+use super::tests_start::origin;
 use super::*;
 use crate::Secret;
 use crate::db::tests::TempDir;
 use crate::jobs::Store;
 use crate::jobs::test_support::TemporaryDirectory;
+use crate::ops::Change;
 use crate::ops::{CredentialName, NoInput};
 use crate::system::Host;
 use crate::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
@@ -32,10 +35,21 @@ fn fake_host() -> (Host, Changes, Changes) {
     (host, units, script_calls)
 }
 
+/// Starts `C` from the command line, with its locks free.
+fn start_of<C: Change>(
+    input: &C::Input,
+    given: &[(CredentialName, &Secret)],
+    host: &Host,
+    book: StoreBook<'_>,
+) -> Result<Started> {
+    let by_cli = origin("cli", "");
+    start_change::<C>(input, by_cli, given, host, &book, &FakeLocker::default())
+}
+
 /// Starts the password change with `secret` as its password; returns the job id.
 fn start_with(secret: &Secret, host: &Host, book: StoreBook<'_>) -> String {
     let given = [(PASSWORD, secret)];
-    match start_change::<PasswordChange>(&NoInput, None, "cli", "", &given, host, &book) {
+    match start_of::<PasswordChange>(&NoInput, &given, host, book) {
         Ok(Started::New { job, problems }) if problems.is_empty() => job,
         other => panic!("a new job was expected: {other:?}"),
     }
@@ -58,8 +72,7 @@ fn start_refuses_a_missing_or_extra_password() {
     let store = store_of(&temporary);
     let book = StoreBook { store: &store };
     let (host, units, _) = fake_host();
-    let missing = start_change::<PasswordChange>(&NoInput, None, "cli", "", &[], &host, &book)
-        .expect_err("no password");
+    let missing = start_of::<PasswordChange>(&NoInput, &[], &host, book).expect_err("no password");
     assert!(matches!(missing, Error::Refused(_)), "{missing:?}");
     assert_eq!(
         missing.message(),
@@ -67,15 +80,15 @@ fn start_refuses_a_missing_or_extra_password() {
     );
     let secret = Secret::new(PASSWORD_VALUE);
     let other = [(PASSWORD, &secret), (CredentialName("other"), &secret)];
-    let extra = start_change::<PasswordChange>(&NoInput, None, "cli", "", &other, &host, &book)
-        .expect_err("one too many");
+    let extra =
+        start_of::<PasswordChange>(&NoInput, &other, &host, book).expect_err("one too many");
     assert_eq!(
         extra.message(),
         "test password change takes no password other"
     );
     let given = [(PASSWORD, &secret)];
-    let none = start_change::<ScriptedChange>(&Vec::new(), None, "cli", "", &given, &host, &book)
-        .expect_err("takes none");
+    let none =
+        start_of::<ScriptedChange>(&Vec::new(), &given, &host, book).expect_err("takes none");
     assert_eq!(none.message(), "test scripted change takes no password pw");
     assert!(units.calls().is_empty());
     assert!(record_files(&store).is_empty());
@@ -89,8 +102,7 @@ fn start_refuses_a_password_given_twice() {
     let (host, units, _) = fake_host();
     let secret = Secret::new(PASSWORD_VALUE);
     let twice = [(PASSWORD, &secret), (PASSWORD, &secret)];
-    let error = start_change::<PasswordChange>(&NoInput, None, "cli", "", &twice, &host, &book)
-        .expect_err("twice");
+    let error = start_of::<PasswordChange>(&NoInput, &twice, &host, book).expect_err("twice");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert_eq!(
         error.message(),
@@ -138,7 +150,8 @@ fn apply_gets_the_declared_password_and_no_other() {
     let job = start_with(&secret, &host, book);
     let folder = TempDir::new("runner-apply-password");
     std::fs::write(folder.0.join("pw"), PASSWORD_VALUE).expect("written");
-    let ended = run_job(&job, book, &host, Some(&folder.0)).expect("begun");
+    let free = FakeLocker::default();
+    let ended = run_job(&job, book, &host, Some(&folder.0), &free).expect("begun");
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
     assert_eq!(
         scripts.calls(),
@@ -164,7 +177,9 @@ fn a_lost_password_fails_the_job_and_changes_nothing() {
     let text = "pw: the password is gone (the server restarted?); start it again";
     for folder in [Some(empty.0.as_path()), None] {
         let job = start_with(&secret, &host, book);
-        let ended = run_job(&job, StoreBook { store: &store }, &host, folder).expect("begun");
+        let free = FakeLocker::default();
+        let ended =
+            run_job(&job, StoreBook { store: &store }, &host, folder, &free).expect("begun");
         let Outcome::Failed(error) = &ended.outcome else {
             panic!("{ended:?}");
         };

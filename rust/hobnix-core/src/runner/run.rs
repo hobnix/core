@@ -1,10 +1,22 @@
-//! One run of a queued job: begin, read the facts again, apply, end, signal (OP10, OP12, JR20).
+//! One run of a queued job: begin, take the locks, read the facts again, apply, end, give the locks back, signal (OP10, OP12, JR6,
+//! JR20, N3).
 
 use super::context::Context;
-use super::{Credentials, JobBook, Outcome, Signals, refresh_resources};
+use super::{Credentials, JobBook, Locking, Outcome, Signals, lock_set, refresh_resources};
+use crate::locks::{Busy, Label, PoolChange, Wait};
 use crate::ops::{Change, Plan, Target};
-use crate::system::Host;
+use crate::system::{Host, UnitName};
 use crate::{Error, Result};
+use std::error::Error as _;
+
+/// What a run is given besides its job: the passwords of its unit and how it takes its locks.
+#[derive(Debug, Clone, Copy)]
+pub struct RunWith<'a> {
+    /// The passwords `apply` may read.
+    pub credentials: &'a Credentials,
+    /// The locker and the wait.
+    pub locking: Locking<'a>,
+}
 
 /// What a run did: the outcome, and the writes or signals that failed on the way (JR20: they stop no job; the caller logs them).
 #[derive(Debug)]
@@ -15,11 +27,13 @@ pub struct Ended {
     pub problems: Vec<Error>,
 }
 
-/// Runs the queued job `job` of change `C` with `input` and the plan stored at its start; `apply` may read `credentials`.
+/// Runs the queued job `job` of change `C` with `input` and the plan stored at its start. Once begun, the job takes the locks of the
+/// targets it changes (JR6) and holds them through apply and its end; a lock that stays taken ends it before anything changed (N3).
+/// `apply` may read the passwords of `with`.
 ///
 /// # Errors
 ///
-/// Only when the job cannot begin (`JobBook::begin`): then nothing ran and no signal went out.
+/// Only when the job cannot begin (`JobBook::begin`): then nothing ran, no lock was taken and no signal went out.
 pub fn run_change<C: Change>(
     job: &str,
     input: &C::Input,
@@ -27,18 +41,59 @@ pub fn run_change<C: Change>(
     host: &Host,
     book: &dyn JobBook,
     signals: &dyn Signals,
-    credentials: &Credentials,
+    with: &RunWith<'_>,
 ) -> Result<Ended> {
     book.begin(job)?;
-    let (outcome, mut problems) = outcome_of::<C>(job, input, stored, host, (book, credentials));
+    let targets = C::targets(input);
+    let label = label_of(job, C::DECLARATION.name);
+    let locking = with.locking;
+    let (held, outcome, mut problems) =
+        match locking
+            .locker
+            .take(&lock_set(&targets), &label, locking.wait)
+        {
+            Ok(held) => {
+                let parts = (book, with.credentials);
+                let (outcome, problems) = outcome_of::<C>(job, input, stored, host, parts);
+                (Some(held), outcome, problems)
+            }
+            Err(error) => (None, not_locked(error, locking.wait), Vec::new()),
+        };
     // Save first, signal second: a reader that follows the signal finds the end.
     if let Err(error) = book.end(job, &outcome) {
         problems.push(error);
     }
-    if let Err(error) = send_refresh(&C::targets(input), signals) {
+    // the locks go back before the signal: a reader that follows it may take them
+    drop(held);
+    if let Err(error) = send_refresh(&targets, signals) {
         problems.push(error);
     }
     Ok(Ended { outcome, problems })
+}
+
+/// The label of the job's locks: its unit and id, and the name of its change, which a refused command names.
+fn label_of(job: &str, what: &str) -> Label {
+    Label {
+        unit: UnitName::for_job(job)
+            .ok()
+            .map(|unit| unit.as_str().to_string()),
+        job: Some(job.to_string()),
+        what: what.to_string(),
+    }
+}
+
+/// The end of a job whose locks could not be taken, decided by the type of the cause and never by its text: a pool change skips a
+/// timer job; a lock still taken refuses a person's job at once (N3) and fails a timer job after its wait; anything else failed.
+fn not_locked(error: Error, wait: Wait) -> Outcome {
+    let cause = error.source();
+    if cause.is_some_and(<dyn std::error::Error + 'static>::is::<PoolChange>) {
+        return Outcome::Skipped(error.message().to_string());
+    }
+    let is_busy = cause.is_some_and(<dyn std::error::Error + 'static>::is::<Busy>);
+    if is_busy && !matches!(wait, Wait::Timer(_)) {
+        return Outcome::Refused(error);
+    }
+    Outcome::Failed(error)
 }
 
 /// Plans again and applies when the facts still hold.

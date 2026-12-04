@@ -3,7 +3,7 @@
 //! on standard error, which the journal of the unit keeps (JR20).
 
 use crate::{jobs, output};
-use hobnix_core::runner::{Outcome, StoreBook, run_job};
+use hobnix_core::runner::{KernelLocker, Outcome, StoreBook, run_job};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 
@@ -24,7 +24,18 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let host = Host::from_config(config);
     // the passwords systemd handed to the unit, by the path of their folder; a line never holds one (JR16)
     let credentials = config.credentials_directory();
-    let ended = run_job(job, StoreBook { store: &store }, &host, credentials)?;
+    // the job takes the same kernel locks as the shell commands (ADR 0038 JR6)
+    let locker = KernelLocker {
+        paths: config.lock_paths(),
+        host: &host,
+    };
+    let ended = run_job(
+        job,
+        StoreBook { store: &store },
+        &host,
+        credentials,
+        &locker,
+    )?;
     let mut written = Ok(());
     for problem in &ended.problems {
         // the first line that could not be written decides the exit code; the others are still tried
@@ -33,10 +44,11 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     Ok(output::exit_with(written, exit_code(&ended.outcome)))
 }
 
-/// The exit code of the unit (ADR 0038 JR23): not 0 makes systemd push the failure, so a cancel ends with 0.
+/// The exit code of the unit (ADR 0038 JR23): not 0 makes systemd push the failure, so a cancel and a skip (no push, owner answer
+/// 3 of #1339) end with 0.
 fn exit_code(outcome: &Outcome) -> u8 {
     match outcome {
-        Outcome::Done | Outcome::Cancelled => EXIT_OK,
+        Outcome::Done | Outcome::Cancelled | Outcome::Skipped(_) => EXIT_OK,
         Outcome::Failed(_) | Outcome::Refused(_) => EXIT_FAILED,
     }
 }
@@ -68,6 +80,7 @@ mod tests {
     fn a_cancel_ends_with_0_and_a_failure_with_1() {
         assert_eq!(exit_code(&Outcome::Done), 0);
         assert_eq!(exit_code(&Outcome::Cancelled), 0);
+        assert_eq!(exit_code(&Outcome::Skipped("a pool change".to_string())), 0);
         assert_eq!(exit_code(&Outcome::Failed(Error::failed("x"))), 1);
         assert_eq!(exit_code(&Outcome::Refused(Error::refused("x"))), 1);
     }

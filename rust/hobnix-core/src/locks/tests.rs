@@ -242,6 +242,72 @@ fn wait_gives_up() {
     assert!(start.elapsed() >= Duration::from_secs(1));
 }
 
+fn is_pool_change(error: &Error) -> bool {
+    error
+        .source()
+        .is_some_and(|source| source.downcast_ref::<PoolChange>().is_some())
+}
+
+#[test]
+fn a_timer_job_skips_at_once_while_a_pool_change_runs() {
+    let folder = TempDir::new("locks-timer-admin");
+    let paths = paths(&folder);
+    let _storage = take_now(&paths, [LockKey::Storage]).expect("storage");
+    fs::write(&paths.storage_admin, "").expect("the marker");
+    let set = LockSet::new([LockKey::Storage]);
+    let wait = Wait::Timer(Duration::from_secs(30));
+    let start = Instant::now();
+    let error = take(&paths, &set, &job(), wait, &FakeKernel::default()).expect_err("skipped");
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(is_pool_change(&error), "{error:?}");
+    assert!(matches!(error, Error::Refused(_)));
+    assert_eq!(
+        error.message(),
+        "A pool change (hs pool bulk) is running: nothing is changed this time."
+    );
+}
+
+#[test]
+fn a_timer_job_skips_when_a_pool_change_starts_while_it_waits() {
+    // review of 5a: the marker is looked for on every round of the wait, not only at the first
+    let folder = TempDir::new("locks-timer-later");
+    let paths = paths(&folder);
+    let _web = take_now(&paths, [instance("web")]).expect("web");
+    let marker = paths.storage_admin.clone();
+    let marking = thread::spawn(move || {
+        thread::sleep(Duration::from_secs(1));
+        fs::write(marker, "").expect("the marker");
+    });
+    let set = LockSet::new([instance("web")]);
+    let wait = Wait::Timer(Duration::from_secs(30));
+    let start = Instant::now();
+    let error = take(&paths, &set, &job(), wait, &FakeKernel::default()).expect_err("skipped");
+    marking.join().expect("marked");
+    assert!(start.elapsed() < Duration::from_secs(10));
+    assert!(is_pool_change(&error), "{error:?}");
+}
+
+#[test]
+fn a_timer_job_takes_a_free_lock_even_while_a_pool_change_runs() {
+    let folder = TempDir::new("locks-timer-free");
+    let paths = paths(&folder);
+    fs::write(&paths.storage_admin, "").expect("the marker");
+    let set = LockSet::new([LockKey::Storage]);
+    let wait = Wait::Timer(Duration::from_secs(1));
+    assert!(take(&paths, &set, &job(), wait, &FakeKernel::default()).is_ok());
+}
+
+#[test]
+fn a_timer_job_without_a_pool_change_gives_up_busy() {
+    let folder = TempDir::new("locks-timer-busy");
+    let paths = paths(&folder);
+    let _web = take_now(&paths, [instance("web")]).expect("web");
+    let set = LockSet::new([instance("web")]);
+    let wait = Wait::Timer(Duration::from_secs(1));
+    let error = take(&paths, &set, &job(), wait, &FakeKernel::default()).expect_err("busy");
+    assert_eq!(busy_of(&error).key, instance("web"));
+}
+
 #[test]
 fn bad_names_are_refused_before_a_path_is_built() {
     let (long, one_too_many) = ("a".repeat(1024 * 1024), "a".repeat(64));

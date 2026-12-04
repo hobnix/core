@@ -1,6 +1,7 @@
 //! The start of a core job and its run from the stored details.
 
 use super::fake::{Action, FailingPlanChange, ScriptedChange};
+use super::fake_locker::FakeLocker;
 use super::*;
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::jobs::{Claimed, Details, NewJob, RequestId, Store};
@@ -21,6 +22,12 @@ struct FakeDesk {
 }
 
 impl JobDesk for FakeDesk {
+    fn existing(&self, details: &Details) -> Result<Option<String>> {
+        self.calls.borrow_mut().push("existing".to_string());
+        let found = self.existing && details.request_id.is_some();
+        Ok(found.then(|| JOB.to_string()))
+    }
+
     fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
         self.calls.borrow_mut().push(format!(
             "claim {} {} {} {}",
@@ -71,8 +78,27 @@ fn step(text: &str) -> Action {
     Action::Step(text.to_string())
 }
 
+pub(super) fn origin<'a>(source: &'a str, initiator: &'a str) -> Origin<'a> {
+    Origin {
+        request: None,
+        source,
+        initiator,
+    }
+}
+
+/// Locks that are all free, as the runs here take them.
+fn free() -> Locking<'static> {
+    static FREE: std::sync::LazyLock<FakeLocker> = std::sync::LazyLock::new(FakeLocker::default);
+    Locking {
+        locker: &*FREE,
+        wait: Wait::No,
+    }
+}
+
 fn start(input: &[Action], host: &Host, desk: &dyn JobDesk) -> Result<Started> {
-    start_change::<ScriptedChange>(&input.to_vec(), None, "cli", "alice", &[], host, desk)
+    let free = FakeLocker::default();
+    let origin = origin("cli", "alice");
+    start_change::<ScriptedChange>(&input.to_vec(), origin, &[], host, desk, &free)
 }
 
 #[test]
@@ -95,6 +121,7 @@ fn a_start_asks_systemd_for_hs_job_id_and_runs_no_script() {
     assert_eq!(
         *desk.calls.borrow(),
         [
+            "existing".to_string(),
             "claim test-scripted-change - cli one".to_string(),
             format!("set_unit {JOB} hs-job-{JOB}"),
         ]
@@ -109,16 +136,14 @@ fn the_same_request_id_starts_no_second_unit() {
         ..FakeDesk::default()
     };
     let request = RequestId::try_from("click-1".to_string()).expect("a request id");
-    let started = start_change::<ScriptedChange>(
-        &vec![step("one")],
-        Some(request),
-        "web",
-        "",
-        &[],
-        &host,
-        &desk,
-    )
-    .expect("started");
+    let origin = Origin {
+        request: Some(request),
+        ..origin("web", "")
+    };
+    let free = FakeLocker::default();
+    let started =
+        start_change::<ScriptedChange>(&vec![step("one")], origin, &[], &host, &desk, &free)
+            .expect("started");
     assert_eq!(
         started,
         Started::Existing {
@@ -126,15 +151,17 @@ fn the_same_request_id_starts_no_second_unit() {
         }
     );
     assert!(units.calls().is_empty());
-    assert_eq!(desk.calls.borrow().len(), 1);
+    assert_eq!(*desk.calls.borrow(), ["existing"]);
 }
 
 #[test]
 fn a_plan_that_fails_records_nothing() {
     let (host, units, scripts) = fake_host(None);
     let desk = FakeDesk::default();
-    let error = start_change::<FailingPlanChange>(&NoInput, None, "cli", "", &[], &host, &desk)
-        .expect_err("no plan");
+    let free = FakeLocker::default();
+    let error =
+        start_change::<FailingPlanChange>(&NoInput, origin("cli", ""), &[], &host, &desk, &free)
+            .expect_err("no plan");
     assert_eq!(error.message(), "no read");
     assert!(desk.calls.borrow().is_empty() && desk.details.borrow().is_none());
     assert!(units.calls().is_empty() && scripts.calls().is_empty());
@@ -164,16 +191,12 @@ fn details_hold_input_plan_targets_and_after_interrupt() {
         Action::Fail,
     ];
     let request = RequestId::try_from("click-2".to_string()).expect("a request id");
-    start_change::<ScriptedChange>(
-        &input,
-        Some(request.clone()),
-        "web",
-        "bob",
-        &[],
-        &host,
-        &desk,
-    )
-    .expect("started");
+    let origin = Origin {
+        request: Some(request.clone()),
+        ..origin("web", "bob")
+    };
+    let free = FakeLocker::default();
+    start_change::<ScriptedChange>(&input, origin, &[], &host, &desk, &free).expect("started");
     let details = desk.details.borrow().clone().expect("claimed with details");
     assert_eq!(details.version, 1);
     assert_eq!(details.operation, "test scripted change");
@@ -230,7 +253,7 @@ fn run_stored_runs_the_stored_plan() {
     );
     let details = store.load_details(&job).expect("read").expect("details");
     let signals = LiveSignals { host: &host };
-    let ended = run_stored(&job, &details, &host, &book, &signals, None).expect("begun");
+    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
     assert!(ended.problems.is_empty(), "{ended:?}");
     let record = store.load(&job).expect("the record");
@@ -239,7 +262,8 @@ fn run_stored_runs_the_stored_plan() {
     assert_eq!((last.n, last.of, last.text.as_str()), (2, 2, "two"));
     assert_eq!(last.extra.get("cancel"), Some(&serde_json::json!("now")));
     assert_eq!(scripts.calls(), ["refresh_live instance:*"]);
-    let again = run_stored(&job, &details, &host, &book, &signals, None).expect_err("ran once");
+    let again =
+        run_stored(&job, &details, &host, &book, &signals, None, free()).expect_err("ran once");
     assert_eq!(again.message(), format!("job {job} is not queued"));
 }
 
@@ -253,7 +277,7 @@ fn a_stored_input_that_does_not_fit_fails_the_job() {
     let mut details = store.load_details(&job).expect("read").expect("details");
     details.input = serde_json::json!({"not": "a list"});
     let signals = LiveSignals { host: &host };
-    let ended = run_stored(&job, &details, &host, &book, &signals, None).expect("begun");
+    let ended = run_stored(&job, &details, &host, &book, &signals, None, free()).expect("begun");
     let Outcome::Failed(error) = &ended.outcome else {
         panic!("{ended:?}");
     };
@@ -275,7 +299,7 @@ fn an_unknown_operation_is_refused() {
     let mut details = store.load_details(&job).expect("read").expect("details");
     details.operation = "pool destroy".to_string();
     store.save_details(&job, &details).expect("written");
-    let error = run_job(&job, book, &host, None).expect_err("no such change");
+    let error = run_job(&job, book, &host, None, free().locker).expect_err("no such change");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert_eq!(error.message(), "no change is called pool destroy");
     let record = store.load(&job).expect("the record");
@@ -302,8 +326,14 @@ fn job_run_of_a_shell_job_changes_nothing() {
     for job in [queued, running] {
         let path = store.dir.join(format!("{job}.json"));
         let before = std::fs::read(&path).expect("the record");
-        let error =
-            run_job(&job, StoreBook { store: &store }, &host, None).expect_err("no details");
+        let error = run_job(
+            &job,
+            StoreBook { store: &store },
+            &host,
+            None,
+            free().locker,
+        )
+        .expect_err("no details");
         assert_eq!(error.message(), format!("job {job} has no details"));
         assert_eq!(std::fs::read(&path).expect("the record"), before);
     }
