@@ -72,8 +72,9 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         payload: &str,
     ) -> std::result::Result<(), SystemError>;
 
-    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh`). live.sh knows topics, not
-    /// resources, so this asks for all of them (`--all`, as `hs_job` does) until the core sends its own signals (P6).
+    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
+    /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`, every topic for a kind without
+    /// a row (with one journal line). No resource asks for every topic (`--all`, as `hs_job` does).
     ///
     /// # Errors
     /// When the script cannot run, does not end in time or does not succeed.
@@ -289,13 +290,18 @@ impl Scripts for BashScripts {
         succeeded(&finished, ACTION, kind)
     }
 
-    fn refresh_live(&self, _resources: &[String]) -> std::result::Result<(), SystemError> {
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "refresh the live state with";
         let script = self.in_folder("live.sh");
+        let mut args = vec!["refresh"];
+        if resources.is_empty() {
+            args.push("--all");
+        }
+        args.extend(resources.iter().map(String::as_str));
         let finished = self.run(Run {
             action: ACTION,
             script: script.as_deref(),
-            args: &["refresh", "--all"],
+            args: &args,
             environment: &self.live_environment,
             streams: Streams::Unkept {
                 stdin: Stdin::Closed,

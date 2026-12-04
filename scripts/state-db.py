@@ -26,7 +26,7 @@ Commands (machine readable output; scripts/state.sh makes the pretty version for
   usage <key> [days]         the readings of the last N days (default 60): time TAB used TAB size, oldest first (scripts/forecast.py reads them)
   read-get <key>             the kept output (nothing and exit 1 when there is none)
   live-sample <topic> <ms>            a browser sample of the delay of a live topic (#486; the web interface calls it)
-  topic-bump <topic|event:kind|@group|--all>...  count one change up in the table `topics` (docs/adr/0005-events.md rule 5): live_refresh and the collector call it
+  topic-bump <topic|event:kind|kind:name|@group|--all>...  count one change up in the table `topics` (docs/adr/0005-events.md rule 5): live_refresh and the collector call it
   read-fail <key> --err TEXT [--ms N] [--rc N]  a run with no output: keeps the old output, records err and ts_err (#324)
   reads                      key TAB age in seconds (-1 = never read well) TAB milliseconds TAB exit code TAB bytes TAB status TAB gen TAB err TAB err age, oldest first
   live_open, live_load, live_put, live_fail, live_delete, live_beat: in-process only, used by live-collect.py
@@ -1426,9 +1426,11 @@ def event_topic_rows():
     return out
 
 
-def expand_topics(args):
-    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); @group = every live topic of that change area and of `any`; --all or * = every live topic
-    (scripts/lib/live-topics.tsv, column 6 = groups). Without the list the names stay as given."""
+def expand_topics(args, unknown=None):
+    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); <kind>:<name> = a resource a core change touched
+    (instance:web, OP5): the topics of the row resource.<kind> (event-topics.tsv), an unknown kind every live topic and the word goes to the list
+    `unknown`; @group = every live topic of that change area and of `any`; --all or * = every live topic (scripts/lib/live-topics.tsv, column 6
+    = groups). Without the list the names stay as given. A topic name has no colon (tests/event-topics.sh)."""
     rows = []
     try:
         with open(os.environ.get("HS_LIVE_TOPICS", os.path.join(HERE, "lib", "live-topics.tsv")), encoding="utf-8") as f:
@@ -1445,6 +1447,16 @@ def expand_topics(args):
             if kinds is None:
                 kinds = event_topic_rows()
             out += expand_topics(kinds.get(a[6:]) or ["@system"])      # a kind may list topics and @groups; an unknown kind: @system
+        elif ":" in a:
+            if kinds is None:
+                kinds = event_topic_rows()
+            words = kinds.get("resource." + a.split(":", 1)[0])
+            if words:
+                out += expand_topics(words)
+            else:                                                       # a kind the table does not know: a wrong refresh is cheap, a missed one is not
+                out += [r[0] for r in rows]
+                if unknown is not None:
+                    unknown.append(a)
         elif a in ("--all", "*"):
             out += [r[0] for r in rows]
         elif a.startswith("@"):
@@ -1456,7 +1468,15 @@ def expand_topics(args):
 
 def cmd_topic_bump(args):
     """Best effort and silent: no database folder (a test box), not root, a busy database: nothing happens and the exit code is 0."""
-    names = [n for n in expand_topics(args) if re.fullmatch(r"[A-Za-z0-9_:. -]{1,64}", n)]
+    unknown = []
+    names = [n for n in expand_topics(args, unknown) if re.fullmatch(r"[A-Za-z0-9_:. -]{1,64}", n)]
+    if unknown:      # one journal line per call: a change sends a resource kind that event-topics.tsv has no resource.<kind> row for
+        try:
+            subprocess.run(["logger", "-t", "hs-live", "-p", "user.warning", "--",
+                            "refresh of unknown resource kinds %s: every topic is read again" % " ".join(unknown[:8])],
+                           capture_output=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
     wl = os.environ.get("HS_LIVE_WAKE_LOG")
     if wl and names:      # test knob and measure: how many topics each change wakes
         try:

@@ -175,7 +175,7 @@ fn an_event_goes_to_the_script_with_its_words() {
 }
 
 #[test]
-fn the_live_state_is_refreshed_for_all_topics() {
+fn the_live_state_is_refreshed_for_the_resources_it_names() {
     let scripted = Scripted::new("live");
     let log = scripted.folder.0.join("live.log");
     scripted.write(
@@ -184,8 +184,14 @@ fn the_live_state_is_refreshed_for_all_topics() {
     );
     let adapter = scripted.adapter(&[]);
     adapter
-        .refresh_live(&["instance:web".to_string()])
+        .refresh_live(&["instance:web".to_string(), "instance:db".to_string()])
         .expect("refreshed");
+    assert_eq!(
+        fs::read_to_string(&log).expect("log"),
+        "refresh|instance:web|instance:db|"
+    );
+    // no resource: every topic, as hs_job asks
+    adapter.refresh_live(&[]).expect("refreshed");
     assert_eq!(fs::read_to_string(log).expect("log"), "refresh|--all|");
     scripted.write("live.sh", "exit 2\n");
     let error = adapter.refresh_live(&[]).expect_err("failed");
