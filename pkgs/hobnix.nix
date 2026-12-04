@@ -36,6 +36,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../scripts/lib/i18n.sh} ../scripts/lib/i18n.sh
     install -D -m644 ${../scripts/lib/setting.sh} ../scripts/lib/setting.sh
     install -D -m644 ${../scripts/lib/refuse-code.sh} ../scripts/lib/refuse-code.sh
+    install -D -m644 ${../scripts/lib/event-topics.tsv} ../scripts/lib/event-topics.tsv
   '';
   meta.mainProgram = "hobnix";
 }

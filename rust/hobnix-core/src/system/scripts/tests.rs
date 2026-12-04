@@ -175,7 +175,7 @@ fn an_event_goes_to_the_script_with_its_words() {
 }
 
 #[test]
-fn the_live_state_is_refreshed_for_all_topics() {
+fn the_live_state_is_refreshed_for_the_resources_it_names() {
     let scripted = Scripted::new("live");
     let log = scripted.folder.0.join("live.log");
     scripted.write(
@@ -184,12 +184,45 @@ fn the_live_state_is_refreshed_for_all_topics() {
     );
     let adapter = scripted.adapter(&[]);
     adapter
-        .refresh_live(&["instance:web".to_string()])
+        .refresh_live(&["instance:web".to_string(), "instance:db".to_string()])
         .expect("refreshed");
-    assert_eq!(fs::read_to_string(log).expect("log"), "refresh|--all|");
+    assert_eq!(
+        fs::read_to_string(&log).expect("log"),
+        "refresh|instance:web|instance:db|"
+    );
+    // no resource: every topic, as hs_job asks
+    adapter.refresh_live(&[]).expect("refreshed");
+    assert_eq!(fs::read_to_string(&log).expect("log"), "refresh|--all|");
+    // a kind without a row, or a name that is no instance name: every topic, then one error that names only the kinds
+    let words = [
+        "instance:web",
+        "dataset:tank/secret",
+        "instance:../x y",
+        "Bad Kind:z",
+        "dataset:other",
+    ];
+    let words: Vec<String> = words.iter().map(ToString::to_string).collect();
+    let unnamed = adapter.refresh_live(&words).expect_err("refused");
+    assert_eq!(fs::read_to_string(&log).expect("log"), "refresh|--all|");
+    assert_eq!(*unnamed.kind(), SystemErrorKind::Refused);
+    let text = unnamed.to_string();
+    assert!(text.contains("dataset,instance,?"), "{text}");
+    assert!(!text.contains("tank") && !text.contains("../x"), "{text}");
     scripted.write("live.sh", "exit 2\n");
     let error = adapter.refresh_live(&[]).expect_err("failed");
     assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(2)));
+}
+
+#[test]
+fn every_kind_that_is_sent_has_its_row_in_event_topics() {
+    let table = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/event-topics.tsv"),
+    )
+    .expect("event-topics.tsv");
+    for kind in refresh::REFRESH_KINDS {
+        let row = format!("resource.{kind}\t");
+        assert!(table.lines().any(|line| line.starts_with(&row)), "{kind}");
+    }
 }
 
 #[test]

@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "A core job on an instance refreshes only the instance pages"
+body  = """When a core job starts or stops an instance, the web interface now reads again only what shows instances (apps, services, the instance list, the status), not every page. Other pages keep their data and their own interval.
+
+Not tested on hardware yet."""

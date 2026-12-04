@@ -26,7 +26,7 @@ Commands (machine readable output; scripts/state.sh makes the pretty version for
   usage <key> [days]         the readings of the last N days (default 60): time TAB used TAB size, oldest first (scripts/forecast.py reads them)
   read-get <key>             the kept output (nothing and exit 1 when there is none)
   live-sample <topic> <ms>            a browser sample of the delay of a live topic (#486; the web interface calls it)
-  topic-bump <topic|event:kind|@group|--all>...  count one change up in the table `topics` (docs/adr/0005-events.md rule 5): live_refresh and the collector call it
+  topic-bump <topic|event:kind|kind:name|@group|--all>...  count one change up in the table `topics` (docs/adr/0005-events.md rule 5): live_refresh and the collector call it
   read-fail <key> --err TEXT [--ms N] [--rc N]  a run with no output: keeps the old output, records err and ts_err (#324)
   reads                      key TAB age in seconds (-1 = never read well) TAB milliseconds TAB exit code TAB bytes TAB status TAB gen TAB err TAB err age, oldest first
   live_open, live_load, live_put, live_fail, live_delete, live_beat: in-process only, used by live-collect.py
@@ -1427,8 +1427,11 @@ def event_topic_rows():
 
 
 def expand_topics(args):
-    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); @group = every live topic of that change area and of `any`; --all or * = every live topic
-    (scripts/lib/live-topics.tsv, column 6 = groups). Without the list the names stay as given."""
+    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); <kind>:<name> whose kind has a row
+    resource.<kind> in event-topics.tsv = a resource a core change touched (instance:web, OP5): the topics of that row; any other word with a
+    colon is a counter of its own (reads:jobs-records, live:probe) and stays as given; @group = every live topic of that change area and of
+    `any`; --all or * = every live topic (scripts/lib/live-topics.tsv, column 6 = groups). Without the list the names stay as given. The core
+    sends only kinds that have a row (system/scripts.rs REFRESH_KINDS) and asks for --all otherwise."""
     rows = []
     try:
         with open(os.environ.get("HS_LIVE_TOPICS", os.path.join(HERE, "lib", "live-topics.tsv")), encoding="utf-8") as f:
@@ -1445,6 +1448,11 @@ def expand_topics(args):
             if kinds is None:
                 kinds = event_topic_rows()
             out += expand_topics(kinds.get(a[6:]) or ["@system"])      # a kind may list topics and @groups; an unknown kind: @system
+        elif ":" in a:
+            if kinds is None:
+                kinds = event_topic_rows()
+            words = kinds.get("resource." + a.split(":", 1)[0])
+            out += expand_topics(words) if words else [a]      # no resource.<kind> row: a counter of its own (reads:jobs-records), as given
         elif a in ("--all", "*"):
             out += [r[0] for r in rows]
         elif a.startswith("@"):

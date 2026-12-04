@@ -2,6 +2,7 @@
 //! write secrets, so no error takes in anything a script read or wrote (SA8).
 
 mod environment;
+mod refresh;
 
 use self::environment::{Caller, Environment};
 use super::config::Config;
@@ -72,11 +73,14 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         payload: &str,
     ) -> std::result::Result<(), SystemError>;
 
-    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh`). live.sh knows topics, not
-    /// resources, so this asks for all of them (`--all`, as `hs_job` does) until the core sends its own signals (P6).
+    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
+    /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`. No resource, a kind without a
+    /// row or a name that is no instance name asks for every topic (`--all`, as `hs_job` does).
+    /// The last two are also an error (`Refused`, naming only the kinds) after the refresh, so the caller logs it once.
     ///
     /// # Errors
-    /// When the script cannot run, does not end in time or does not succeed.
+    /// When the script cannot run, does not end in time or does not succeed; `Refused` after a refresh of every topic for a
+    /// resource that could not be named (see above).
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
 
     /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
@@ -289,13 +293,14 @@ impl Scripts for BashScripts {
         succeeded(&finished, ACTION, kind)
     }
 
-    fn refresh_live(&self, _resources: &[String]) -> std::result::Result<(), SystemError> {
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "refresh the live state with";
         let script = self.in_folder("live.sh");
+        let (args, unknown) = refresh::arguments(resources);
         let finished = self.run(Run {
             action: ACTION,
             script: script.as_deref(),
-            args: &["refresh", "--all"],
+            args: &args,
             environment: &self.live_environment,
             streams: Streams::Unkept {
                 stdin: Stdin::Closed,
@@ -303,7 +308,8 @@ impl Scripts for BashScripts {
             },
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
-        succeeded(&finished, ACTION, "live.sh")
+        succeeded(&finished, ACTION, "live.sh")?;
+        refresh::unnamed(&unknown)
     }
 
     fn notify(
