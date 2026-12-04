@@ -5,6 +5,8 @@ run.timeout	Der Server hat nicht länger gewartet. Ein Start läuft vielleicht n
 run.not-found	Der Server konnte den Befehl nicht ausführen.
 run.killed	Der Befehl wurde abgebrochen, bevor er fertig war.
 run.no-status	Der Server konnte das nicht ausführen.
+api.unknown-field	Die Anfrage hat ein Feld, das dieser Server nicht kennt.
+api.request-id-missing	Der Anfrage fehlt der Header Idempotency-Key.
 job.request-id-reused	Diese Anfrage-ID wurde schon für eine andere Änderung verwendet.
 vault.locked	Der Tresor ist geschlossen: Öffne ihn zuerst.
 docker.off	Docker ist nicht eingeschaltet oder läuft nicht.

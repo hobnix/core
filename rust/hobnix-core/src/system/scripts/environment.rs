@@ -222,6 +222,25 @@ const MANAGE_CT: &[&str] = &[
     "INCUS_SOCKET",
 ];
 
+/// notify.sh with what it sources: the channels (lib/channels.sh and the providers in notify/), the routes (lib/notify-route.sh) and
+/// lib/ntfy.sh. The channel addresses (`HS_NOTIFY_URL`, `HS_NOTIFY_URL_SECOND`, `HS_HEARTBEAT_URL`) are in no list: they can hold a
+/// secret, so notify.sh reads them from the settings and the root-only channel files.
+const NOTIFY: &[&str] = &[
+    "HS_HELD_DIR",
+    "HS_HELD_MAX",
+    "HS_NOTIFY_CHANNELS_DIR",
+    "HS_NOTIFY_KEYS",
+    "HS_NOTIFY_NO_SUDO",
+    "HS_NOTIFY_PROVIDERS",
+    "HS_NOTIFY_SECOND_MIN",
+    "HS_NOTIFY_STRICT",
+    "HS_NOTIFY_TIMEOUT",
+    "HS_NOW_HM",
+    "HS_QUIET_HOURS",
+    "NTFY_HOST",
+    "NTFY_TIMEOUT",
+];
+
 /// `vault.sh usage`.
 pub(super) const VAULT_USAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// lib/job-start.sh.
@@ -237,6 +256,8 @@ pub(super) const REFRESH_LIVE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 pub(super) const BUMP_JOB_RECORDS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JOB];
 /// `manage-ct.sh <name> --users`.
 pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
+/// notify.sh (it sources lib/event.sh).
+pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
 
 /// What `HS_CALLER` of a script is.
 #[derive(Debug, Clone, Copy)]
@@ -277,13 +298,14 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 6] = [
+    const ALL: [&[&[&str]]; 7] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
         EMIT_EVENT,
         REFRESH_LIVE,
         BUMP_JOB_RECORDS,
+        NOTIFY_SCRIPT,
     ];
 
     fn config(names: &[&'static str]) -> Config {
@@ -322,6 +344,9 @@ mod tests {
         let kept_back = [
             "HS_DISK_PASSPHRASE",
             "PASSWD",
+            "HS_NOTIFY_URL",
+            "HS_NOTIFY_URL_SECOND",
+            "HS_HEARTBEAT_URL",
             "HS_GUIDED_TTY",
             "PATH",
             "LC_ALL",

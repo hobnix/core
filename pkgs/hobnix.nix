@@ -26,9 +26,12 @@ rustPlatform.buildRustPackage {
   # file runs the tests again:
   # - the generated role table, against the roles the operations declare (ADR 0036 OP13);
   # - the lock libraries that tests/locks_with_bash.rs runs in bash (ADR 0038 JR6, JR11): ilock.sh, bulklock.sh, and what they source in
-  #   turn: incus-targets.sh, ui.sh, i18n.sh, setting.sh and refuse-code.sh.
+  #   turn: incus-targets.sh, ui.sh, i18n.sh, setting.sh and refuse-code.sh;
+  # - api-level and the error catalogue, against the contract types of hobnix-core (ADR 0039 rule 17).
   preCheck = ''
     install -D -m644 ${../scripts/lib/sys-roles.tsv} ../scripts/lib/sys-roles.tsv
+    install -D -m644 ${../scripts/lib/api-level} ../scripts/lib/api-level
+    install -D -m644 ${../scripts/lib/error-codes.tsv} ../scripts/lib/error-codes.tsv
     install -D -m644 ${../scripts/lib/ilock.sh} ../scripts/lib/ilock.sh
     install -D -m644 ${../scripts/lib/bulklock.sh} ../scripts/lib/bulklock.sh
     install -D -m644 ${../scripts/lib/incus-targets.sh} ../scripts/lib/incus-targets.sh
@@ -36,6 +39,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../scripts/lib/i18n.sh} ../scripts/lib/i18n.sh
     install -D -m644 ${../scripts/lib/setting.sh} ../scripts/lib/setting.sh
     install -D -m644 ${../scripts/lib/refuse-code.sh} ../scripts/lib/refuse-code.sh
+    install -D -m644 ${../scripts/lib/event-topics.tsv} ../scripts/lib/event-topics.tsv
   '';
   meta.mainProgram = "hobnix";
 }

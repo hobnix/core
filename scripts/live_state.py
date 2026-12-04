@@ -5,8 +5,9 @@ Shared by scripts/live-collect.py (the one writer, through state-db.py) and scri
 says the collector runs. Here a document is a dict {out, rc, gen, ts (= updated), err, ts_err, ttl, src}.
   python3 live_state.py refresh <topic>|@<group>...|--all   ask the collector to read again (exit 0 always): counts the topics up in the table
                                                      `topics` (state-db.py topic-bump); @<group> = every topic of that change area (and of `any`),
-                                                     see live-topics.tsv columns 5 and 6
-  python3 live_state.py status                       topic, interval, age (-1 none), gen, rc, err or -, ts_err or -, needs (comma list or -;
+                                                     see live-topics.tsv columns 5 and 6; <kind>:<name> = a resource (instance:web), the
+                                                     topics of the row resource.<kind> of event-topics.tsv
+  python3 live_state.py status                      topic, interval, age (-1 none), gen, rc, err or -, ts_err or -, needs (comma list or -;
                                                      the 8th field, since #153, see live-topics.tsv column 7), status (fresh|stale|error|expired
                                                      or -; the 9th field, since #322, status_of)
   python3 live_state.py inspect   JSON: every topic with words, interval, lock, cap, groups and its stored state (the inspector page)

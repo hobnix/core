@@ -1,8 +1,11 @@
 //! The bash scripts the core still calls while they exist (ADR 0036 SA2). Their answers are lines of text. A script can read and
 //! write secrets, so no error takes in anything a script read or wrote (SA8).
 
+mod contract;
 mod environment;
+mod refresh;
 
+pub use self::contract::{JobSpec, Scripts};
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -11,7 +14,6 @@ use super::program::Program;
 use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
 use std::ffi::{OsStr, OsString};
-use std::fmt;
 use std::time::Duration;
 
 const VAULT_USAGE_TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -25,75 +27,12 @@ const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// `_hs_job_bump` gives state-db.py 5 s, as job-record.py does.
 const BUMP_JOB_RECORDS_TIME_LIMIT: Duration = Duration::from_secs(10);
+/// notify.sh sends at once or holds the message for the quiet hours; a provider that does not answer is cut off here.
+const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
 const OUTPUT_LIMIT: usize = 1 << 20;
-
-/// A background job: what `hs_job` gets.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JobSpec {
-    /// The short name that the unit and the record are named after.
-    pub slug: String,
-    /// What the job does, as the job list shows it.
-    pub description: String,
-    /// The command to run, program first. Names only: no secret goes into an argument.
-    pub argv: Vec<String>,
-}
-
-/// The bash scripts.
-pub trait Scripts: fmt::Debug + Send + Sync {
-    /// Read. What `vault.sh usage` prints, whatever its exit status; "" when it cannot run or does not end in time.
-    fn vault_usage(&self) -> String;
-
-    /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
-    /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
-    ///
-    /// # Errors
-    /// `Failed` when the job cannot be started or the start does not end in time. At the time-out the shell that ran `hs_job` is
-    /// stopped with what it started; the job may still have been recorded, or handed to systemd, which then runs it.
-    fn start_job(&self, job: &JobSpec) -> Result<String>;
-
-    /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
-    /// printed. None when it cannot run or does not end in time; then it is stopped with what it started, in the middle of its
-    /// work.
-    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
-
-    /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
-    /// success also when it wrote nothing.
-    ///
-    /// # Errors
-    /// When the script cannot run, does not end in time or does not succeed.
-    fn emit_event(
-        &self,
-        kind: &str,
-        subject: &str,
-        level: &str,
-        payload: &str,
-    ) -> std::result::Result<(), SystemError>;
-
-    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh`). live.sh knows topics, not
-    /// resources, so this asks for all of them (`--all`, as `hs_job` does) until the core sends its own signals (P6).
-    ///
-    /// # Errors
-    /// When the script cannot run, does not end in time or does not succeed.
-    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
-
-    /// Change. Counts the change counter `reads:jobs-records` up after a job record was written (ADR 0005 rule 5), so that the web
-    /// interface reads the records again: `_hs_job_bump` of lib/job.sh (lib/job-bump.sh), which is best effort, does nothing with
-    /// `HS_JOB_NOBUMP` set and ends with success also when it counted nothing.
-    ///
-    /// # Errors
-    /// When the script cannot run, does not end in time or does not succeed.
-    fn bump_job_records(&self) -> std::result::Result<(), SystemError>;
-
-    /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
-    /// line): what goes down with a stop.
-    ///
-    /// # Errors
-    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
-    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
-}
 
 /// The scripts of this installation, run with bash.
 #[derive(Debug)]
@@ -111,6 +50,7 @@ pub(crate) struct BashScripts {
     live_environment: Environment,
     bump_environment: Environment,
     instance_environment: Environment,
+    notify_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -143,6 +83,7 @@ impl BashScripts {
             live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
+            notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -285,13 +226,14 @@ impl Scripts for BashScripts {
         succeeded(&finished, ACTION, kind)
     }
 
-    fn refresh_live(&self, _resources: &[String]) -> std::result::Result<(), SystemError> {
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "refresh the live state with";
         let script = self.in_folder("live.sh");
+        let (args, unknown) = refresh::arguments(resources);
         let finished = self.run(Run {
             action: ACTION,
             script: script.as_deref(),
-            args: &["refresh", "--all"],
+            args: &args,
             environment: &self.live_environment,
             streams: Streams::Unkept {
                 stdin: Stdin::Closed,
@@ -299,7 +241,31 @@ impl Scripts for BashScripts {
             },
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
-        succeeded(&finished, ACTION, "live.sh")
+        succeeded(&finished, ACTION, "live.sh")?;
+        refresh::unnamed(&unknown)
+    }
+
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "send the push with";
+        let script = self.in_folder("notify.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &["--category", category, title, message],
+            environment: &self.notify_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(NOTIFY_TIME_LIMIT),
+        })?;
+        // the object is the script, never the message
+        succeeded(&finished, ACTION, "notify.sh")
     }
 
     fn bump_job_records(&self) -> std::result::Result<(), SystemError> {

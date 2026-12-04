@@ -33,6 +33,10 @@ mod tests {
             "sha2",
             "the hash under hkdf and the fingerprint of a host key (PLAN-remote-shares D4)",
         ),
+        (
+            "regex",
+            "the patterns of the web allowlists READS and CHANGES (ADR 0037 rule 17, #1431)",
+        ),
     ];
 
     fn listed() -> Vec<&'static str> {
