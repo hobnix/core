@@ -19,6 +19,7 @@ pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use requester::{FrontEnd, Requester, Trigger};
 
+use crate::runner::{JobDesk, Locker, Origin, Started, start_change};
 use crate::system::Host;
 use crate::{Error, Result};
 use serde::de::DeserializeOwned;
@@ -60,6 +61,13 @@ impl Answer {
     }
 }
 
+/// How the plan of a change is made, with its facts as JSON.
+type PlanOf = fn(&Requester, &Value, &Host) -> Result<Plan<Value>>;
+
+/// How a change is started as a core job.
+type StartOf =
+    fn(&Requester, &Value, Origin<'_>, &Host, &dyn JobDesk, &dyn Locker) -> Result<Started>;
+
 /// One operation of [`all`], with the types of its input and output out of sight.
 #[derive(Debug)]
 pub struct Operation {
@@ -69,6 +77,8 @@ pub struct Operation {
     targets: fn(&Value) -> Result<Vec<Target>>,
     /// The change half of the declaration; None for a read.
     change: Option<ChangeDeclaration>,
+    /// The plan and the start of a change; None for a read.
+    job: Option<(PlanOf, StartOf)>,
     /// The passwords of a change, which the test of OP3 checks; none for a read.
     #[cfg(test)]
     credentials: &'static [CredentialName],
@@ -111,6 +121,42 @@ impl Operation {
         (self.targets)(input)
     }
 
+    /// Checks that `requester` may call the change (OP6), reads `input` and makes its plan on `host`; changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for a read, when the requester may not call it or `input` is not its input; otherwise what the plan reports.
+    pub fn plan(&self, requester: &Requester, input: &Value, host: &Host) -> Result<Plan<Value>> {
+        let (plan, _) = self.job()?;
+        plan(requester, input, host)
+    }
+
+    /// Checks that `requester` may call the change (OP6), reads `input` and starts it as a core job, as
+    /// [`start_change`] does without passwords: a change that declares some is refused there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for a read, when the requester may not call it or `input` is not its input; otherwise as
+    /// [`start_change`].
+    pub fn start(
+        &self,
+        requester: &Requester,
+        input: &Value,
+        origin: Origin<'_>,
+        host: &Host,
+        desk: &dyn JobDesk,
+        locker: &dyn Locker,
+    ) -> Result<Started> {
+        let (_, start) = self.job()?;
+        start(requester, input, origin, host, desk, locker)
+    }
+
+    fn job(&self) -> Result<(PlanOf, StartOf)> {
+        let name = self.declaration.name;
+        self.job
+            .ok_or_else(|| Error::refused(format!("{name} is a read: it runs no job")))
+    }
+
     fn read<R: Read>() -> Operation {
         Operation {
             declaration: R::DECLARATION,
@@ -118,6 +164,7 @@ impl Operation {
             call: run_read::<R>,
             targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
             change: None,
+            job: None,
             #[cfg(test)]
             credentials: &[],
             #[cfg(test)]
@@ -135,6 +182,7 @@ impl Operation {
             call: refuse_change::<C>,
             targets: |input| Ok(C::targets(&change_input::<C>(input)?)),
             change: Some(C::CHANGE),
+            job: Some((plan_change::<C>, start_job::<C>)),
             #[cfg(test)]
             credentials: C::CREDENTIALS,
             #[cfg(test)]
@@ -154,6 +202,41 @@ fn refuse_change<C: Change>(requester: &Requester, input: &Value, _host: &Host) 
     Err(Error::refused(format!(
         "{name} is a change: it runs as a job"
     )))
+}
+
+fn plan_change<C: Change>(
+    requester: &Requester,
+    input: &Value,
+    host: &Host,
+) -> Result<Plan<Value>> {
+    requester::check(requester, &C::DECLARATION)?;
+    let plan = C::plan(&change_input::<C>(input)?, host)?;
+    let facts = serde_json::to_value(&plan.facts).map_err(|error| {
+        Error::failed(format!(
+            "{}: the facts cannot be written",
+            C::DECLARATION.name
+        ))
+        .because(error)
+    })?;
+    Ok(Plan {
+        steps: plan.steps,
+        notes: plan.notes,
+        confirm: plan.confirm,
+        facts,
+    })
+}
+
+fn start_job<C: Change>(
+    requester: &Requester,
+    input: &Value,
+    origin: Origin<'_>,
+    host: &Host,
+    desk: &dyn JobDesk,
+    locker: &dyn Locker,
+) -> Result<Started> {
+    requester::check(requester, &C::DECLARATION)?;
+    let input = change_input::<C>(input)?;
+    start_change::<C>(&input, origin, &[], host, desk, locker)
 }
 
 /// The input of `C` from `value`; refused with what serde says when it is not one.
@@ -474,6 +557,37 @@ mod tests {
                 refusal(outcome),
                 format!("{name} is a change: it runs as a job")
             );
+        }
+    }
+
+    #[test]
+    fn a_change_is_planned_through_its_operation() {
+        let (host, changes) = instance::tests::host(None);
+        let admin = person(Role::Admin, FrontEnd::Web);
+        let operation = find("instance stop").expect("instance stop");
+        let plan = operation
+            .plan(&admin, &json!({"instance": "web", "keep_off": true}), &host)
+            .expect("a plan");
+        assert_eq!(plan.steps, ["stop the instance", "keep it off at boot"]);
+        assert_eq!(plan.facts, json!({"exists": true, "kind": "container"}));
+        assert_eq!(changes.calls(), Vec::<String>::new());
+        let viewer = person(Role::Viewer, FrontEnd::Web);
+        let refused = operation.plan(&viewer, &json!({"instance": "web"}), &host);
+        assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+        let unknown = operation.plan(&admin, &json!({"name": "web"}), &host);
+        assert!(matches!(unknown, Err(Error::Refused(_))), "{unknown:?}");
+    }
+
+    #[test]
+    fn a_read_has_no_plan() {
+        let (host, _) = instance::tests::host(None);
+        let admin = person(Role::Admin, FrontEnd::Cli);
+        let operation = find("instance list").expect("instance list");
+        match operation.plan(&admin, &json!({}), &host) {
+            Err(error @ Error::Refused(_)) => {
+                assert_eq!(error.message(), "instance list is a read: it runs no job");
+            }
+            other => panic!("not refused: {other:?}"),
         }
     }
 
