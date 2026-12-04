@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "Starting or stopping an instance sends a \"finished\" push again, now from the core"
+body  = """When you start or stop an instance from the web and the job ends well, you get the push "Start an instance: web finished" (or "Stop an instance: ..."), as before the move to the core, with the instance name. It goes through the same channels as other pushes, is held in the quiet hours, and comes only once per job. A job that fails sends only its failure push, not this one; a failed push does not change how the job ended.
+
+Not tested on hardware yet."""
