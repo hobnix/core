@@ -36,7 +36,7 @@ _job_guard_core_jobs_exist() {
 }
 
 job_guard_unsafe() {
-  local systemctl=${HS_SYSTEMCTL:-systemctl} bin=${HOBNIX_BIN:-hobnix} unit out id operation
+  local systemctl=${HS_SYSTEMCTL:-systemctl} bin=${HOBNIX_BIN:-hobnix} unit out err id operation
   while read -r unit; do
     [ -n "$unit" ] && job_unit_risky "$unit" && say "$(t '%s (a pool or parity change)' "$unit")"
   done < <("$systemctl" list-units 'hs-job-*.service' --state=active,activating --no-legend --no-pager 2>/dev/null | awk '{ print $1 }' || true)
@@ -45,18 +45,21 @@ job_guard_unsafe() {
       active|activating) say "$(t '%s (a pool or parity change)' "$unit")" ;;
     esac
   done
+  # standard error apart: only standard output holds job lines; standard error only tells an old hobnix apart (it holds no secret)
+  err=$(mktemp) || { say "$(t 'the steps of the running core jobs could not be read')"; return 0; }
   if ! command -v "$bin" >/dev/null 2>&1; then
     ! _job_guard_core_jobs_exist || say "$(t 'the steps of the running core jobs could not be read')"
-  elif out=$("$bin" job unsafe 2>&1); then
+  elif out=$("$bin" job unsafe 2>"$err"); then
     while IFS=$'\t' read -r id operation _; do
       [ -n "$id" ] && say "$(t 'core job %s (%s)' "$id" "$operation")"
     done <<<"$out"
-  elif grep -Eq '^hobnix: (usage: |unknown subcommand: )' <<<"$out"; then
+  elif grep -Eq '^hobnix: (usage: |unknown subcommand: )' "$err"; then
     # a hobnix from before `job unsafe`
     ! _job_guard_core_jobs_exist || say "$(t 'the steps of the running core jobs could not be read')"
   else
     say "$(t 'the steps of the running core jobs could not be read')"
   fi
+  rm -f "$err"
   [ ! -e "$bulk_admin" ] || say "$(t 'a pool change (hs manage-pool) holds the bulk lock')"
   return 0
 }

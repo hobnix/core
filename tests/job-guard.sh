@@ -23,6 +23,7 @@ cat > "$BIN/hobnix" <<'EOS'
 [ "$1 $2" = "job unsafe" ] || { echo "hobnix: unknown subcommand: $1" >&2; exit 1; }
 case "${FAKE_HOBNIX:-none}" in
   none) ;;
+  chatty) echo "hobnix: debug: reading the job directory" >&2 ;;
   never) printf 'j1\tpool-add\tnever\n' ;;
   broken) echo "hobnix: cannot read the job directory" >&2; exit 1 ;;
   old) echo "hobnix: usage: hobnix job run <id>" >&2; exit 1 ;;
@@ -68,6 +69,12 @@ check "rebuild reaches nixos-rebuild" grep -q "^nixos-rebuild switch" "$HS_FAKE_
 out=$(bash "$SCRIPTS/system.sh" rollback 2>&1) || true
 check "rollback is not refused by the guard" bash -c '! grep -q "must not be cut off" <<<"$1"' _ "$out"
 unset FAKE_UNIT
+
+echo "-- a line on standard error is no job"
+out=$(FAKE_HOBNIX=chatty bash "$SCRIPTS/update.sh" 2>&1) || true
+check "update is not refused" bash -c '! grep -q "must not be cut off" <<<"$1"' _ "$out"
+out=$(FAKE_HOBNIX=chatty bash "$SCRIPTS/system-change.sh" plan update 2>&1) || true
+check "plan update has no job-unsafe code" bash -c '! grep -q "system.job-unsafe" <<<"$1"' _ "$out"
 
 echo "-- a core job in a never step"
 FAKE_HOBNIX=never refused_all "core job j1 (pool-add)"
