@@ -138,7 +138,8 @@ check_eq "a pipe is not" "args:--info" "$(env -u HS_CALLER $F sys pool info)"
 echo "-- long commands"
 mkdir -p "$WORK/bin"
 printf '#!/bin/sh\necho "systemd-run $*" > "%s/job.log"\n' "$WORK" > "$WORK/bin/systemd-run"; chmod +x "$WORK/bin/systemd-run"
-out=$(printf 'y\n' | PATH="$WORK/bin:$PATH" env -u HS_CALLER HS_FORCE_TTY=1 $F slow thing --x 2>&1)
+cp "$SCRIPTS"/job-record.py "$fake/"   # a job starts only with its record (ADR 0038 JR20)
+out=$(printf 'y\n' | PATH="$WORK/bin:$PATH" env -u HS_CALLER HS_FORCE_TTY=1 HS_JOBS_DIR="$WORK/jobs" HS_JOB_RECORD=python HS_JOB_NOBUMP=1 $F slow thing --x 2>&1)
 check_out "asks before a long command" "take long" echo "$out"
 check_out "and starts it as a job" "Started as job hs-job-slow-thing-" echo "$out"
 check_out "with the caller marker and the failure hook" "HS_CALLER=job.*OnFailure|OnFailure.*HS_CALLER" cat "$WORK/job.log"

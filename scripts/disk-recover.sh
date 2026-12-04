@@ -159,7 +159,7 @@ fi
 [ "$confirm" = "$member" ] || refuse_code confirm.missing "type the name to confirm: $member"
 if [ "$now" != yes ]; then
   . "$here/lib/job.sh"
-  unit=$(hs_job "disk-recover-$member" "recover deleted files from $member" -- bash "$here/disk-recover.sh" start "$member" --to "$to" --types "$types" --confirm "$confirm" --now) || refuse_code job.start-failed "the job could not be started"
+  unit=$(HS_JOB_REPAIR=1 hs_job "disk-recover-$member" "recover deleted files from $member" -- bash "$here/disk-recover.sh" start "$member" --to "$to" --types "$types" --confirm "$confirm" --now) || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
   exit 0
 fi

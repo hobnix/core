@@ -1,80 +1,16 @@
 //! The start of a core job and its run from the stored details.
 
 use super::fake::{Action, FailingPlanChange, ScriptedChange};
+use super::fake_desk::{FakeDesk, JOB, fake_host};
 use super::fake_locker::FakeLocker;
 use super::*;
 use crate::jobs::test_support::TemporaryDirectory;
-use crate::jobs::{Claimed, Details, NewJob, RequestId, Store};
+use crate::jobs::{NewJob, RequestId, Store};
 use crate::ops::{Change, NoInput, Plan};
-use crate::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
-use crate::system::{Host, SystemErrorKind, UnitName};
+use crate::system::{Host, SystemErrorKind};
 use serde::Deserialize;
-use std::cell::RefCell;
 
-const JOB: &str = "20261203-120000-test-abcd";
-
-/// A job desk that claims the job `JOB`, new or already there, and keeps its calls and the details it was given.
-#[derive(Default)]
-struct FakeDesk {
-    existing: bool,
-    calls: RefCell<Vec<String>>,
-    details: RefCell<Option<Details>>,
-}
-
-impl JobDesk for FakeDesk {
-    fn existing(&self, details: &Details) -> Result<Option<String>> {
-        self.calls.borrow_mut().push("existing".to_string());
-        let found = self.existing && details.request_id.is_some();
-        Ok(found.then(|| JOB.to_string()))
-    }
-
-    fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
-        self.calls.borrow_mut().push(format!(
-            "claim {} {} {} {}",
-            job.slug, job.unit, job.source, job.description
-        ));
-        *self.details.borrow_mut() = Some(details.clone());
-        Ok(if self.existing {
-            Claimed::Existing(JOB.to_string())
-        } else {
-            Claimed::New(JOB.to_string())
-        })
-    }
-
-    fn set_unit(&self, job: &str, unit: &UnitName) -> Result<()> {
-        self.calls
-            .borrow_mut()
-            .push(format!("set_unit {job} {}", unit.as_str()));
-        Ok(())
-    }
-
-    fn end_unstarted(&self, job: &str, error: &Error) -> Result<()> {
-        self.calls
-            .borrow_mut()
-            .push(format!("end_unstarted {job} {error}"));
-        Ok(())
-    }
-}
-
-/// A host where `hs-test` is active, with the change calls of its systemd and of its scripts.
-fn fake_host(start_failure: Option<SystemErrorKind>) -> (Host, Changes, Changes) {
-    let systemd = FakeSystemd {
-        active: vec!["hs-test"],
-        start_failure,
-        ..FakeSystemd::default()
-    };
-    let units = systemd.changes.clone();
-    let scripts = FakeScripts::default();
-    let script_calls = scripts.changes.clone();
-    let host = Host::with(
-        Box::new(systemd),
-        Box::new(FakeKernel::default()),
-        Box::new(scripts),
-    );
-    (host, units, script_calls)
-}
-
-fn step(text: &str) -> Action {
+pub(super) fn step(text: &str) -> Action {
     Action::Step(text.to_string())
 }
 
@@ -151,7 +87,13 @@ fn the_same_request_id_starts_no_second_unit() {
         }
     );
     assert!(units.calls().is_empty());
-    assert_eq!(*desk.calls.borrow(), ["existing"]);
+    assert_eq!(
+        *desk.calls.borrow(),
+        [
+            "existing".to_string(),
+            format!("end_if_cut_off {JOB} false")
+        ]
+    );
 }
 
 #[test]

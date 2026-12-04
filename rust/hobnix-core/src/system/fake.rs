@@ -33,11 +33,21 @@ pub(crate) struct FakeSystemd {
     pub(crate) changes: Changes,
     /// When set, a start of a unit fails this way: refused by systemd, say.
     pub(crate) start_failure: Option<SystemErrorKind>,
+    /// When set, asking whether a unit is active fails this way: systemctl timed out, say.
+    pub(crate) read_failure: Option<SystemErrorKind>,
 }
 
 impl Systemd for FakeSystemd {
-    fn is_unit_active(&self, unit: &str) -> bool {
-        self.active.contains(&unit)
+    fn unit_activity(&self, unit: &str) -> std::result::Result<bool, SystemError> {
+        match self.read_failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Systemd,
+                "is-active",
+                unit,
+                kind,
+            )),
+            None => Ok(self.active.contains(&unit)),
+        }
     }
 
     /// A credential is recorded as `LoadCredential=<name>:<file name>`, as systemd is asked for it, never with its value.

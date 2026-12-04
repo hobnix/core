@@ -41,7 +41,9 @@ pub enum Started {
 
 /// Plans `C` with `input`, claims a job (JR5) and asks systemd for its unit (JR2, JR3), which gets `credentials` (JR16). The
 /// passwords go to the unit only, never into the record or the details. A job a timer did not start is refused when a lock it needs
-/// is held at that moment (N3); a timer's job waits for its locks in its unit instead (owner answer 3).
+/// is held at that moment (N3); a timer's job waits for its locks in its unit instead (owner answer 3). A repeated request whose
+/// job's start was cut off before its unit (more than [`crate::jobs::START_GRACE_SECONDS`] ago, no unit running) ends that job
+/// `failed` and still gets its id; every start also ends any other job whose start was cut off that way.
 ///
 /// # Errors
 ///
@@ -65,9 +67,10 @@ pub fn start_change<C: Change>(
         initiator,
     } = origin;
     let details = details_of::<C>(input, &plan, request)?;
+    end_cut_off_starts(host, desk);
     // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
     if let Some(id) = desk.existing(&details)? {
-        return Ok(Started::Existing { job: id });
+        return Ok(existing(id, host, desk));
     }
     check_locks::<C>(input, source, locker)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
@@ -86,7 +89,7 @@ pub fn start_change<C: Change>(
     };
     let id = match desk.claim(&job, &details)? {
         Claimed::New(id) => id,
-        Claimed::Existing(id) => return Ok(Started::Existing { job: id }),
+        Claimed::Existing(id) => return Ok(existing(id, host, desk)),
     };
     let problems = match launch(&id, description, credentials, host, desk) {
         Ok(problems) => problems,
@@ -99,6 +102,37 @@ pub fn start_change<C: Change>(
         }
     };
     Ok(Started::New { job: id, problems })
+}
+
+/// The job this request id started already (JR5). A job whose start was cut off between its claim and its unit, long enough ago and
+/// with no unit running, ends `failed` first, so that the same request id names a job that says "start it again" (step 8).
+fn existing(id: String, host: &Host, desk: &dyn JobDesk) -> Started {
+    if desk.end_if_cut_off(&id, unit_alive(&id, host)).is_err() {
+        // The caller still gets the job id; a record that could not be ended stays queued, and the next start looks at it again.
+    }
+    Started::Existing { job: id }
+}
+
+/// Whether the unit of the job `id` may run: a name that cannot be made or a read that fails counts as a live unit, so that a job
+/// that might run is never ended.
+fn unit_alive(id: &str, host: &Host) -> bool {
+    UnitName::for_job(id)
+        .ok()
+        .is_none_or(|unit| host.systemd().unit_activity(unit.as_str()).unwrap_or(true))
+}
+
+/// Ends every job whose start was cut off long enough ago and whose unit does not run (step 8), also one that no retry finds.
+/// Nothing of it stops this start.
+fn end_cut_off_starts(host: &Host, desk: &dyn JobDesk) {
+    let Ok(overdue) = desk.overdue_starts() else {
+        // a store that cannot be read: the claim of this start says so
+        return;
+    };
+    for id in overdue {
+        if desk.end_if_cut_off(&id, unit_alive(&id, host)).is_err() {
+            // left queued: the next start or reconcile looks at it again
+        }
+    }
 }
 
 /// Takes the locks of the targets `C` changes and gives them back at once (N3), unless a timer started the job.

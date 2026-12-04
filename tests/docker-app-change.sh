@@ -129,6 +129,12 @@ rc=0; out=$($D start arr pull </dev/null 2>&1) || rc=$?
 check_eq "start pull exit 0" 0 "$rc"
 echo "$out" | grep -qx "status${T}started" && pass "start pull status started" || fail "start pull status: $out"
 echo "$out" | grep -qE "^unit${T}hs-job-docker-app-pull-arr" && pass "start pull unit" || fail "start pull unit: $out"
+# the job list cannot be saved (#1554): refused, never "started" with an empty unit
+: > "$WORK/no-jobs-dir"
+rc=0; out=$(HS_JOBS_DIR="$WORK/no-jobs-dir/jobs" $D start arr pull </dev/null 2>&1) || rc=$?
+check_eq "start pull without a job record: exit 1" 1 "$rc"
+echo "$out" | grep -q "status${T}started" && fail "start pull without a record says started: $out" || pass "start pull without a record is refused"
+echo "$out" | grep -q "cannot be saved" && pass "and says why" || fail "start pull refusal reason: $out"
 
 echo "-- HS_DOCKER_NO_JOB pulls inline"
 on webui

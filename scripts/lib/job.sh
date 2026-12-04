@@ -127,11 +127,25 @@ hs_job() {
   while IFS= read -r kv; do [[ "$kv" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && extra+=(-E "$kv"); done <<<"${HS_JOB_ENV:-}"
   [ -z "${HS_DISK_PASSPHRASE_FILE:-}" ] || extra=(-E "HS_DISK_PASSPHRASE_FILE=$HS_DISK_PASSPHRASE_FILE")   # a path, not the secret
   [ -z "${HS_UNRAID_PASSPHRASE_FILE:-}" ] || extra+=(-E "HS_UNRAID_PASSPHRASE_FILE=$HS_UNRAID_PASSPHRASE_FILE")   # the Unraid passphrase of hs migrate unraid: a path too
-  # job record (docs/adr/0004-job-record.md): best effort, the job runs without one
-  local src=cli jid=
+  # job record (docs/adr/0004-job-record.md). JR20: no record, no normal change; a repair action runs and logs
+  # (the caller marks it: HS_JOB_REPAIR=1 on its hs_job call; not passed into the unit)
+  local src=cli errf werr='' jid=
   case "${HS_CALLER:-}" in web|ui) src=web ;; ext) src=extension ;; timer) src=timer ;; esac
+  errf=$(mktemp 2>/dev/null) || errf=
   jid=$(hs_job_record new --slug "$slug" --desc "$desc" --unit "$unit" --source "$src" \
-          --initiator "${HS_JOB_INITIATOR:-${SUDO_USER:-${USER:-}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>/dev/null) || jid=
+          --initiator "${HS_JOB_INITIATOR:-${SUDO_USER:-${USER:-}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>"${errf:-/dev/null}") || jid=
+  if [ -n "$errf" ]; then
+    werr=$(awk 'NF { l = $0 } END { print l }' "$errf" 2>/dev/null | tr -d '\r'); rm -f "$errf"
+  fi
+  if [ -z "$jid" ]; then
+    werr=${werr:-the job record writer gave no job id}
+    if [ "${HS_JOB_REPAIR:-}" != 1 ]; then
+      # shellcheck source=scripts/lib/ui.sh
+      ( . "${BASH_SOURCE[0]%/*}/ui.sh"; fail "$(t 'The job list cannot be saved (%s), so this change does not start. Free space or repair the system disk first; repair actions still run (hs unlock, hs update, hs rebuild, hs system rollback, hs system gc, hs disk ... recover, hs jobs reconcile).' "$werr")" ) >&2 || true   # fail exits: only the subshell
+      return 1
+    fi
+    logger -t hs-job -p user.warning "repair action $desc runs without a job record: $werr" 2>/dev/null || true
+  fi
   [ -z "$jid" ] || extra+=(-E "HS_JOB_ID=$jid")
   # the row key (web/src/jobkey.js): HS_JOB_KEY from the caller, else the description of a plain `hs ...` command without the leading "hs "; the web interface
   # follows the key of a job started in a terminal as well as one it started itself

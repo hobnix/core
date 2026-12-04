@@ -97,7 +97,7 @@ cleanup)
     . "${HS_JOB_LIB:-$here/lib/job.sh}"
     export HS_JOB_ENV=${HS_JOB_ENV:-} HS_JOB_KIND=orchestration HS_JOB_INITIATOR=${by:-${SUDO_USER:-${USER:-}}}
     dargs=(); [ "$delete_data" = no ] || dargs=(--delete-data)
-    unit=$(hs_job "app-cleanup-$inst" "hs apps cleanup $inst" -- bash "$here/apps-recover.sh" run cleanup "$job" ${dargs[@]+"${dargs[@]}"}) || refuse_code job.start-failed "the job could not be started"
+    unit=$(HS_JOB_REPAIR=1 hs_job "app-cleanup-$inst" "hs apps cleanup $inst" -- bash "$here/apps-recover.sh" run cleanup "$job" ${dargs[@]+"${dargs[@]}"}) || refuse_code job.start-failed "the job could not be started"
     jid=$(hs_job_record find-unit "$unit" 2>/dev/null) || jid=""
     printf 'status\tstarted\nunit\t%s\njob\t%s\n' "$unit" "${jid:--}"
     exit 0
