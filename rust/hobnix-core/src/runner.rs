@@ -8,6 +8,7 @@
 mod cancel;
 mod context;
 mod credentials;
+mod events;
 #[cfg(test)]
 mod fake;
 #[cfg(test)]
@@ -44,6 +45,7 @@ mod unsafe_jobs;
 
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
+pub use events::{JobEvent, JobEvents, LogEvents};
 pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
 pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
