@@ -234,6 +234,7 @@ system.not-snapraid	Auf diesem Server gibt es nichts zu synchronisieren.
 system.pool-unknown	Keinen solchen Speicherpool gefunden.
 system.scrub-running	Eine Datenprüfung (Scrub) läuft bereits.
 system.storage-locked	Der Speicher ist gesperrt: Entsperre ihn zuerst.
+system.job-unsafe	Es läuft etwas, das nicht abgebrochen werden darf: warte oder stoppe es zuerst.
 system.power-refused	Der Server kann das gerade nicht tun.
 system.schedule-failed	Es konnte nicht eingeplant werden.
 service.value-missing	Die Option braucht einen Wert.

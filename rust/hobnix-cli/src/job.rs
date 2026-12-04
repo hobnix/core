@@ -4,17 +4,21 @@
 //!
 //! `hobnix job stop <id> --by <name>` stops a core job by the class of its running step (JR18); `--plan` only answers. One line on
 //! standard output: `stopped` or `at-safe-point`; a refusal is `hobnix: <reason>` on standard error and exit 1.
+//!
+//! `hobnix job unsafe` lists the running core jobs an update must not cut off (JR19): one line `<id>\t<operation>\t<class>` each
+//! (an empty field is `-`), nothing when none; a store that cannot be read is `hobnix: <reason>` on standard error and exit 1.
 
 use crate::{jobs, output};
-use hobnix_core::runner::{KernelLocker, Outcome, Stopping, StoreBook, run_job, stop_job};
+use hobnix_core::runner::{
+    KernelLocker, Outcome, Stopping, StoreBook, UnsafeJob, run_job, stop_job, unsafe_jobs,
+};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 
 /// The exit code of a job that failed or was refused.
 const EXIT_FAILED: u8 = 1;
 
-const USAGE: &str =
-    "usage: hobnix job run <id> | hobnix job stop <id> --by <name> | hobnix job stop <id> --plan";
+const USAGE: &str = "usage: hobnix job run <id> | hobnix job stop <id> --by <name> | hobnix job stop <id> --plan | hobnix job unsafe";
 
 /// What the words ask for.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,11 +27,14 @@ enum Command<'a> {
     Run(&'a str),
     /// `stop <id> --by <name>` (Some) or `stop <id> --plan` (None).
     Stop(&'a str, Option<&'a str>),
+    /// `unsafe`.
+    Unsafe,
 }
 
 fn command_of(args: &[String]) -> Result<Command<'_>> {
     match args {
         [run, id] if run == "run" => Ok(Command::Run(id)),
+        [word] if word == "unsafe" => Ok(Command::Unsafe),
         [stop, id, by, name] if stop == "stop" && by == "--by" => Ok(Command::Stop(id, Some(name))),
         [stop, id, plan] if stop == "stop" && plan == "--plan" => Ok(Command::Stop(id, None)),
         _ => Err(Error::refused(USAGE)),
@@ -38,7 +45,34 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match command_of(args)? {
         Command::Run(job) => run_one(job, config),
         Command::Stop(job, by) => stop_one(job, by, config),
+        Command::Unsafe => list_unsafe(config),
     }
+}
+
+/// A field of a tab-separated line: `-` when empty.
+fn field(text: &str) -> &str {
+    if text.is_empty() { "-" } else { text }
+}
+
+/// The line of one job: `<id>\t<operation>\t<class>`.
+fn unsafe_line(job: &UnsafeJob) -> String {
+    format!(
+        "{}\t{}\t{}",
+        field(&job.job),
+        field(&job.operation),
+        field(job.class)
+    )
+}
+
+fn list_unsafe(config: &Config) -> Result<u8> {
+    let store = jobs::open_store()?;
+    let host = Host::from_config(config);
+    let found = unsafe_jobs(&host, &StoreBook { store: &store })?;
+    let mut written = Ok(());
+    for job in &found {
+        written = written.and_then(|()| output::line(unsafe_line(job)));
+    }
+    Ok(output::exit_with(written, EXIT_OK))
 }
 
 fn stop_one(job: &str, by: Option<&str>, config: &Config) -> Result<u8> {
@@ -114,6 +148,7 @@ mod tests {
             command_of(&words("stop 20261203-120000-x-abcd --plan")).unwrap(),
             Command::Stop("20261203-120000-x-abcd", None)
         );
+        assert_eq!(command_of(&words("unsafe")).unwrap(), Command::Unsafe);
         for bad in [
             "",
             "run",
@@ -124,6 +159,7 @@ mod tests {
             "stop a --by",
             "stop a --as bob",
             "stop a --plan x",
+            "unsafe x",
         ] {
             let error = command_of(&words(bad)).unwrap_err();
             assert!(matches!(error, Error::Refused(_)), "{bad}");
@@ -140,5 +176,15 @@ mod tests {
         assert_eq!(exit_code(&Outcome::Skipped("a pool change".to_string())), 0);
         assert_eq!(exit_code(&Outcome::Failed(Error::failed("x"))), 1);
         assert_eq!(exit_code(&Outcome::Refused(Error::refused("x"))), 1);
+    }
+
+    #[test]
+    fn an_unsafe_line_has_three_fields_and_an_empty_one_is_a_dash() {
+        let job = UnsafeJob {
+            job: "20261203-120000-x-abcd".to_string(),
+            operation: String::new(),
+            class: "never",
+        };
+        assert_eq!(unsafe_line(&job), "20261203-120000-x-abcd\t-\tnever");
     }
 }

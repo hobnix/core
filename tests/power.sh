@@ -53,7 +53,12 @@ check_out "a job running" "hs-job-pool-bulk.service" env FAKE_JOB=hs-job-pool-bu
 check_out "its own unit is no job" "Running: " env FAKE_JOB=hs-job-system-reboot-101010.service HS_POWER_SELF=hs-job-system-reboot-101010.service $P reboot --yes
 : > "$LOG"
 check_out "a backup running" "hs-backup.service is running" env FAKE_ACTIVE=hs-backup.service $P reboot --yes
-check_out "the answer says how to go on" " --force" env FAKE_ACTIVE=hs-backup.service $P reboot --yes
+check_out "the answer says how to go on" "Fix: hs jobs" env FAKE_ACTIVE=hs-backup.service $P reboot --yes
+out=$(env FAKE_ACTIVE=hs-backup.service $P reboot --yes 2>&1) || true
+check "no line offers --force" bash -c '! grep -q -- --force <<<"$1"' _ "$out"
+check_out "--dry-run still lists" "hs-backup.service is running" env FAKE_ACTIVE=hs-backup.service $P reboot --dry-run
+env FAKE_ACTIVE=hs-backup.service $P reboot --dry-run >/dev/null 2>&1 && rc=0 || rc=$?
+check_eq "--dry-run exits 0 while busy" 0 "$rc"
 check_out "nothing ran" "^$" calls
 : > "$HS_LOCK_ADMIN"
 check_out "a pool change" "pool change" $P shutdown --yes
@@ -64,6 +69,11 @@ if have flock; then
 sleep 1
 check_out "the bulk lock" "bulk lock" $P shutdown --yes
 fi
-check_out "--force goes ahead" "poweroff" env FAKE_ACTIVE=hs-backup.service $P shutdown --yes --force
 wait 2>/dev/null || true
+echo "-- no --force"
+: > "$LOG"
+check_out "--force is refused" "has no --force any more" env FAKE_ACTIVE=hs-backup.service $P shutdown --yes --force
+check_out "--force is refused when nothing runs too" "has no --force any more" $P reboot --yes --force
+check_out "the usage has no --force" "usage: hs shutdown \[--yes\] \[--dry-run\]" $P
+check_out "nothing ran after --force" "^$" calls
 finish

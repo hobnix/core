@@ -16,6 +16,7 @@ set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/job.sh"   # hs_job_record
 . "$here/lib/ui.sh"    # refuse_code
+. "$here/lib/job-guard.sh"   # job_unit_risky
 jobs=${HS_JOBS:-$here/jobs.sh}
 systemctl=${HS_SYSTEMCTL:-systemctl}
 
@@ -61,11 +62,10 @@ case "$action" in
       }
       cmd=("${HOBNIX_BIN:-hobnix}" job stop "$rec_id" --by "${who:-unknown}")
     else
-      case "$unit" in
-        hs-job-pool-*|hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service|hs-job-backup-init*|hs-job-share-purge-*)
-          danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
-          safe=no ;;
-      esac
+      if job_unit_risky "$unit"; then
+        danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
+        safe=no
+      fi
     fi ;;
   run)
     [ "$state" != running ] || refuse_code job.busy "$desc is running already."

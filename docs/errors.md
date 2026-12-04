@@ -1888,6 +1888,14 @@ The storage is locked, so an update or rebuild would refuse.
 - Text: The storage is locked: unlock it first.
 - Fix: none
 
+### system.job-unsafe
+
+A pool change, a parity sync or scrub, or a core job in a step that must not be cut off runs, so an update, rebuild or rollback would refuse.
+
+- Layer: script
+- Text: Something runs that must not be cut off: wait or stop it first.
+- Fix: none
+
 ### system.power-refused
 
 The reboot or shutdown check refused.
