@@ -928,8 +928,9 @@ run_job() {
     if [ -n "${HS_FM_PARITY_CMD:-}" ]; then bash -c "$HS_FM_PARITY_CMD" >/dev/null 2>&1 || prc=$?
     else . "$here/lib/job.sh"; hs_job "pool-bulk-sync" "update the parity after the file manager" -- bash "$here/bulk-sync.sh" >/dev/null || prc=$?; fi
     if [ "$prc" -ne 0 ]; then   # hs_job said why on stderr (the job list cannot be saved, say): the files are done, the parity is not
-      ( . "$here/lib/ui.sh"; warn "The files are done, but the parity update could not be started: run hs pool bulk sync." ) >&2
-      phase="finished; the parity update could not be started: run hs pool bulk sync"; st_write
+      local sync_cmd; sync_cmd="hs pool $(fm_snapraid_pool 2>/dev/null || printf '<pool>') sync"
+      ( . "$here/lib/ui.sh"; warn "$(t 'The files are done, but the parity update could not be started: run %s.' "$sync_cmd")" ) >&2
+      phase="finished; the parity update could not be started: run $sync_cmd"; st_write
       return 1
     fi
   fi
