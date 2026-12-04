@@ -45,7 +45,7 @@ case "$1" in
       hs-job-bad.service:Result) echo exit-code ;;
       hs-job-bad.service:ExecMainStatus) echo 3 ;;
       hs-job-gc.service:ActiveEnterTimestamp) echo "Mon 2026-10-05 03:15:00 UTC" ;;
-      hs-job-pool-x.service:ActiveState) echo active ;;
+      hs-job-pool-x.service:ActiveState|hs-job-core-x.service:ActiveState) echo active ;;
       hs-job-gc.service:ActiveState) [ -z "${GC_ACTIVE:-}" ] || echo active ;;   # running for the stop tests, not for follow (it waits while a unit runs)
       hs-job-pool-x.service:Description) echo "Replace a disk" ;;
     esac ;;
@@ -97,6 +97,15 @@ check_eq "nothing was stopped without the word" "" "$(grep 'systemctl stop' "$CA
 $J stop hs-job-pool-x.service --confirm stop >/dev/null
 check_eq "the word stops it" "systemctl stop hs-job-pool-x.service" "$(tail -n1 "$CALLS")"
 check_eq "a job that does not run is refused" "1" "$($J stop hs-backup.service >/dev/null 2>&1; echo $?)"
+# a core job in a step that stops at a safe point: only the request is written, so the line says so and not "Stopped"
+printf '#!/usr/bin/env bash\n[ "$1 $2" = "job stop" ] || exit 1\necho at-safe-point\n' > "$BIN/hobnix-fake"; chmod +x "$BIN/hobnix-fake"
+export HS_JOBS_DIR=$WORK/jobsdir
+cid=$(python3 "$SCRIPTS/job-record.py" new --slug core --desc "A core job" --unit hs-job-core-x --initiator alice); python3 "$SCRIPTS/job-record.py" run "$cid"
+: > "$HS_JOBS_DIR/$cid.details"
+said=$(HOBNIX_BIN=$BIN/hobnix-fake $J stop hs-job-core-x.service 2>&1)
+check_out "a safe-point stop says it is requested" "Stop requested for hs-job-core-x.service: it ends at its next safe point" echo "$said"
+grep -q "Stopped" <<<"$said" && fail "a safe-point stop does not say Stopped" || pass "a safe-point stop does not say Stopped"
+unset HS_JOBS_DIR
 
 echo "-- through the registry (hs job ..., hs sys jobs ...)"
 fake=$WORK/reg; mkdir -p "$fake/lib"

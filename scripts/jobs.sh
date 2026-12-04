@@ -196,7 +196,7 @@ pick_running() {   # the one running job, or ask
 # stop_job <unit> [--confirm stop]: ADR 0038 JR18, the same checks and record writes as the web interface (jobs-change.sh). A job that
 # changes disks needs the word `stop`: asked at a terminal, else given with --confirm stop.
 stop_job() {
-  local unit=$1 confirm="" plan rc=0 risk reason
+  local unit=$1 confirm="" plan asked rc=0 risk reason
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -209,6 +209,7 @@ stop_job() {
     reason=$(awk -F'\t' '$1 == "reason" { print $2; exit }' <<<"$plan")
     fail "${reason:-$(t 'The job %s cannot be stopped.' "$unit")}"
   fi
+  asked=$plan
   risk=$(awk -F'\t' '$1 == "danger" { print $2; exit }' <<<"$plan")
   if [ -n "$risk" ] && [ "$confirm" != stop ]; then
     case "${HS_CALLER:-}" in web|job) fail "type the word to confirm: stop" ;; esac
@@ -224,7 +225,12 @@ stop_job() {
     fail "${reason:-$(t 'The job %s could not be stopped.' "$unit")}"
   fi
   live_refresh event:job.stopped
-  ok "$(t 'Stopped %s' "$unit")"
+  # a core job in a step that stops at a safe point is still running: only the request is written (the plan's note says so)
+  if grep -q "^note"$'\t'"It stops at its next safe point" <<<"$asked"; then
+    note "$(t 'Stop requested for %s: it ends at its next safe point and shows as running until then.' "$unit")"
+  else
+    ok "$(t 'Stopped %s' "$unit")"
+  fi
 }
 
 case "${1:-}" in
