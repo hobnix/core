@@ -2,8 +2,8 @@
 # scripts/lib/live-topics.tsv), how, note. how = `log` (the kind is also written to the event log: it must be in scripts/lib/event-kinds.tsv) or
 # `refresh` (a name for a refresh only: it must NOT be in event-kinds.tsv, so the log keeps only real events). A script, a watcher or a hook says `live_refresh event:<kind>` (scripts/lib/live.sh); the same word works for
 # `hs sys live refresh` and for the collector. Only the topics listed are read again; the broad groups (`@instances`, `@disks`, ...) stay as aliases
-# for one release. A row resource.<kind> names the topics of a resource `<kind>:<name>` that a core change refreshes (OP5); a resource kind without
-# such a row wakes every topic and writes one journal line. A kind the table does not list wakes the group `@system` (a wrong refresh is
+# for one release. A row resource.<kind> names the topics of a resource `<kind>:<name>` that a core change refreshes (OP5); a word with a colon and no
+# such row stays a counter of its own (reads:jobs-records). The core sends only kinds with a row, --all otherwise. A kind the table does not list wakes the group `@system` (a wrong refresh is
 # cheap, a missed one is what a page notices). Checked by tests/event-topics.sh. Every topic keeps its interval as the safety net.
 ct.created	status,deck,ct-list,ct-pools,services-list,services-app,services-routes,services-local-routes,services-tiles,apps-list,apps-health	log	a container or VM appeared
 ct.started	status,deck,ct-list,services-list,services-app,services-routes,services-tiles,apps-list,apps-health	log	an instance started

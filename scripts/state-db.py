@@ -1426,11 +1426,12 @@ def event_topic_rows():
     return out
 
 
-def expand_topics(args, unknown=None):
-    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); <kind>:<name> = a resource a core change touched
-    (instance:web, OP5): the topics of the row resource.<kind> (event-topics.tsv), an unknown kind every live topic and the word goes to the list
-    `unknown`; @group = every live topic of that change area and of `any`; --all or * = every live topic (scripts/lib/live-topics.tsv, column 6
-    = groups). Without the list the names stay as given. A topic name has no colon (tests/event-topics.sh)."""
+def expand_topics(args):
+    """topic names as given; event:<kind> = the topics of that named event (event-topics.tsv); <kind>:<name> whose kind has a row
+    resource.<kind> in event-topics.tsv = a resource a core change touched (instance:web, OP5): the topics of that row; any other word with a
+    colon is a counter of its own (reads:jobs-records, live:probe) and stays as given; @group = every live topic of that change area and of
+    `any`; --all or * = every live topic (scripts/lib/live-topics.tsv, column 6 = groups). Without the list the names stay as given. The core
+    sends only kinds that have a row (system/scripts.rs REFRESH_KINDS) and asks for --all otherwise."""
     rows = []
     try:
         with open(os.environ.get("HS_LIVE_TOPICS", os.path.join(HERE, "lib", "live-topics.tsv")), encoding="utf-8") as f:
@@ -1451,12 +1452,7 @@ def expand_topics(args, unknown=None):
             if kinds is None:
                 kinds = event_topic_rows()
             words = kinds.get("resource." + a.split(":", 1)[0])
-            if words:
-                out += expand_topics(words)
-            else:                                                       # a kind the table does not know: a wrong refresh is cheap, a missed one is not
-                out += [r[0] for r in rows]
-                if unknown is not None:
-                    unknown.append(a)
+            out += expand_topics(words) if words else [a]      # no resource.<kind> row: a counter of its own (reads:jobs-records), as given
         elif a in ("--all", "*"):
             out += [r[0] for r in rows]
         elif a.startswith("@"):
@@ -1468,15 +1464,7 @@ def expand_topics(args, unknown=None):
 
 def cmd_topic_bump(args):
     """Best effort and silent: no database folder (a test box), not root, a busy database: nothing happens and the exit code is 0."""
-    unknown = []
-    names = [n for n in expand_topics(args, unknown) if re.fullmatch(r"[A-Za-z0-9_:. -]{1,64}", n)]
-    if unknown:      # one journal line per call: a change sends a resource kind that event-topics.tsv has no resource.<kind> row for
-        try:
-            subprocess.run(["logger", "-t", "hs-live", "-p", "user.warning", "--",
-                            "refresh of unknown resource kinds %s: every topic is read again" % " ".join(unknown[:8])],
-                           capture_output=True, timeout=5)
-        except (OSError, subprocess.SubprocessError):
-            pass
+    names = [n for n in expand_topics(args) if re.fullmatch(r"[A-Za-z0-9_:. -]{1,64}", n)]
     wl = os.environ.get("HS_LIVE_WAKE_LOG")
     if wl and names:      # test knob and measure: how many topics each change wakes
         try:
