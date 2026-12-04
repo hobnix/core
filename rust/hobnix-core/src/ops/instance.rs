@@ -24,7 +24,8 @@ const POWER: ChangeDeclaration = ChangeDeclaration {
     danger: Danger::Normal,
     cancel: CancelClass::AtSafePoint,
     push_on_success: true,
-    time_rule: TimeRule::Limit { seconds: 60 },
+    // 10 minutes: bash waits without a limit and a VM can take minutes to shut down; this only ends a hung Incus call and its lock
+    time_rule: TimeRule::Limit { seconds: 600 },
     after_interrupt: AfterInterrupt::SafeToRepeat,
 };
 
