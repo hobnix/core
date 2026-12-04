@@ -23,6 +23,8 @@ const START_JOB_TIME_LIMIT: Duration = Duration::from_mins(1);
 const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// live.sh only counts the topics up in the state database, which may be busy as for an event.
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
+/// `_hs_job_bump` gives state-db.py 5 s, as job-record.py does.
+const BUMP_JOB_RECORDS_TIME_LIMIT: Duration = Duration::from_secs(10);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
@@ -77,6 +79,14 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// When the script cannot run, does not end in time or does not succeed.
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
 
+    /// Change. Counts the change counter `reads:jobs-records` up after a job record was written (ADR 0005 rule 5), so that the web
+    /// interface reads the records again: `_hs_job_bump` of lib/job.sh (lib/job-bump.sh), which is best effort, does nothing with
+    /// `HS_JOB_NOBUMP` set and ends with success also when it counted nothing.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError>;
+
     /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
     /// line): what goes down with a stop.
     ///
@@ -99,6 +109,7 @@ pub(crate) struct BashScripts {
     remote_environment: Environment,
     event_environment: Environment,
     live_environment: Environment,
+    bump_environment: Environment,
     instance_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
@@ -130,6 +141,7 @@ impl BashScripts {
             remote_environment: environment(environment::REMOTE_SCRIPT, Caller::AsGiven),
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
             live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
+            bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
@@ -288,6 +300,23 @@ impl Scripts for BashScripts {
             time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
         })?;
         succeeded(&finished, ACTION, "live.sh")
+    }
+
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "count the job records up with";
+        let script = self.in_folder("lib/job-bump.sh");
+        let finished = self.run(Run {
+            action: ACTION,
+            script: script.as_deref(),
+            args: &[],
+            environment: &self.bump_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(BUMP_JOB_RECORDS_TIME_LIMIT),
+        })?;
+        succeeded(&finished, ACTION, "lib/job-bump.sh")
     }
 
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {

@@ -67,7 +67,11 @@ fn unsafe_line(job: &UnsafeJob) -> String {
 fn list_unsafe(config: &Config) -> Result<u8> {
     let store = jobs::open_store()?;
     let host = Host::from_config(config);
-    let found = unsafe_jobs(&host, &StoreBook { store: &store })?;
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
+    let found = unsafe_jobs(&host, &book)?;
     let mut written = Ok(());
     for job in &found {
         written = written.and_then(|()| output::line(unsafe_line(job)));
@@ -83,7 +87,10 @@ fn stop_one(job: &str, by: Option<&str>, config: &Config) -> Result<u8> {
         by.unwrap_or(""),
         by.is_some(),
         &host,
-        &StoreBook { store: &store },
+        &StoreBook {
+            store: &store,
+            host: &host,
+        },
     )?;
     let word = match stopping {
         Stopping::Stopped => "stopped",
@@ -104,7 +111,10 @@ fn run_one(job: &str, config: &Config) -> Result<u8> {
     };
     let ended = run_job(
         job,
-        StoreBook { store: &store },
+        StoreBook {
+            store: &store,
+            host: &host,
+        },
         &host,
         credentials,
         &locker,

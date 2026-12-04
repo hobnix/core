@@ -3,14 +3,27 @@
 use super::{JobBook, JobDesk, Outcome, StopBook};
 use crate::jobs::{Claimed, Details, NewJob, Store, now_whole_seconds};
 use crate::ops::CancelClass;
-use crate::system::UnitName;
+use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 
-/// The record files as the runner's [`JobBook`] and [`JobDesk`].
+/// The record files as the runner's [`JobBook`] and [`JobDesk`]. Every write counts the change counter `reads:jobs-records` up
+/// through the scripts of `host`, as job-record.py and lib/job.sh do, so that the web interface reads the records again.
 #[derive(Debug, Clone, Copy)]
 pub struct StoreBook<'a> {
     /// Where the records are.
     pub store: &'a Store,
+    /// Whose scripts count the change counter up.
+    pub host: &'a Host,
+}
+
+impl StoreBook<'_> {
+    /// Counts `reads:jobs-records` up after a write that succeeded, as job-record.py does, and returns what the write gave.
+    fn written<T>(self, result: Result<T>) -> Result<T> {
+        if result.is_ok() && self.host.scripts().bump_job_records().is_err() {
+            // best effort, as job-record.py: a counter that was not counted up stops no job; the next read finds the record
+        }
+        result
+    }
 }
 
 impl JobBook for StoreBook<'_> {
@@ -21,12 +34,17 @@ impl JobBook for StoreBook<'_> {
         if record.state.as_deref() != Some("queued") {
             return Err(Error::refused(format!("job {job} is not queued")));
         }
-        self.store.run(job)
+        self.written(self.store.run(job))
     }
 
     fn step(&self, job: &str, number: u32, of: u32, cancel: CancelClass, text: &str) -> Result<()> {
-        self.store
-            .step_of_class(job, i64::from(number), i64::from(of), text, cancel.word())
+        self.written(self.store.step_of_class(
+            job,
+            i64::from(number),
+            i64::from(of),
+            text,
+            cancel.word(),
+        ))
     }
 
     /// The request is the record's `cancel` key (N4).
@@ -35,6 +53,13 @@ impl JobBook for StoreBook<'_> {
     }
 
     fn end(&self, job: &str, outcome: &Outcome) -> Result<()> {
+        self.written(self.end_as(job, outcome))
+    }
+}
+
+impl StoreBook<'_> {
+    /// The end of `job` as `outcome` says, without the count.
+    fn end_as(self, job: &str, outcome: &Outcome) -> Result<()> {
         match outcome {
             // a job that ended well before it reached the point where it would stop is `ok`; the request stays in the record
             Outcome::Done => self.store.finish_keeping_request(job, 0),
@@ -56,9 +81,7 @@ impl JobBook for StoreBook<'_> {
             }
         }
     }
-}
 
-impl StoreBook<'_> {
     /// Exit 0 for a job that was skipped or cancelled: `finish` keeps that state and removes the stamps and the lock file, as at
     /// every other end.
     fn end_kept(self, job: &str) -> Result<()> {
@@ -102,15 +125,15 @@ impl StopBook for StoreBook<'_> {
     }
 
     fn request(&self, job: &str, by: &str, safe: bool) -> Result<()> {
-        self.store.request_cancel(job, by, safe)
+        self.written(self.store.request_cancel(job, by, safe))
     }
 
     fn withdraw(&self, job: &str) -> Result<()> {
-        self.store.uncancel(job)
+        self.written(self.store.uncancel(job))
     }
 
     fn stopped(&self, job: &str) -> Result<bool> {
-        self.store.stopped(job)
+        self.written(self.store.stopped(job))
     }
 }
 
@@ -119,23 +142,35 @@ impl JobDesk for StoreBook<'_> {
         self.store.find_core_job(details)
     }
 
+    /// A claim that found the job of its request id wrote nothing and counts nothing up.
     fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
-        self.store.claim_core_job(job, details)
+        match self.store.claim_core_job(job, details) {
+            Ok(Claimed::Existing(id)) => Ok(Claimed::Existing(id)),
+            claimed => self.written(claimed),
+        }
     }
 
     fn set_unit(&self, job: &str, unit: &UnitName) -> Result<()> {
-        self.store.set_unit(job, unit.as_str())
+        self.written(self.store.set_unit(job, unit.as_str()))
     }
 
     /// The record says only that the job could not be started; the caller has the error itself.
     fn end_unstarted(&self, job: &str, _error: &Error) -> Result<()> {
-        self.store
-            .end_unstarted(job, "the job could not be started")
+        self.written(
+            self.store
+                .end_unstarted(job, "the job could not be started"),
+        )
     }
 
+    /// Counts up only when a record ended.
     fn end_if_cut_off(&self, job: &str, unit_alive: bool) -> Result<bool> {
-        self.store
+        match self
+            .store
             .end_cut_off_start(job, unit_alive, now_whole_seconds())
+        {
+            Ok(false) => Ok(false),
+            ended => self.written(ended),
+        }
     }
 
     fn overdue_starts(&self) -> Result<Vec<String>> {

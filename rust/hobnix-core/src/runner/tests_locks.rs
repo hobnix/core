@@ -217,8 +217,11 @@ fn a_start_with_a_held_lock_makes_no_record() {
 fn a_start_takes_and_gives_back_at_once_and_a_timer_start_waits_in_its_unit() {
     let temporary = TemporaryDirectory::new();
     let store = temporary.store();
-    let book = StoreBook { store: &store };
     let (host, _) = host(true);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let input = vec![Action::Step("a".to_string())];
     let free = FakeLocker::default();
     let by_cli = origin("cli", "anna");
@@ -238,8 +241,11 @@ fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
     // JR5 before N3: the job of the first request may be the holder; the second request is the same request, not a new one
     let temporary = TemporaryDirectory::new();
     let store = temporary.store();
-    let book = StoreBook { store: &store };
     let (host, _) = host(true);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let input = vec![Action::Step("a".to_string())];
     let request = crate::jobs::RequestId::try_from("click-7".to_string()).expect("a request id");
     let asked = || Origin {
@@ -265,8 +271,11 @@ fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
 fn no_file_of_the_job_stays_after_a_skip_or_a_cancel() {
     let temporary = TemporaryDirectory::new();
     let store = temporary.store();
-    let book = StoreBook { store: &store };
     let (host, _) = host(true);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let input = vec![Action::Step("a".to_string())];
     let free = FakeLocker::default();
     let outcomes = [

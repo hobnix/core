@@ -128,8 +128,11 @@ fn a_start_ends_a_claim_cut_off_before_its_details() {
     record.queued = Some(format_iso(now_whole_seconds() - 300));
     let path = store.dir.join(format!("{old}.json"));
     std::fs::write(&path, serde_json::to_vec(&record).expect("json")).expect("written");
-    let book = StoreBook { store: &store };
     let (host, _, _) = fake_host(None);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     start(&host, &book).expect("started");
     let ended = store.load(&old).expect("the record");
     assert_eq!(ended.state.as_deref(), Some("failed"));
@@ -147,8 +150,11 @@ fn a_store_that_cannot_be_written_starts_no_unit() {
     // a path under a regular file: no record can be made there, not even by root
     std::fs::write(base.join("file"), "").expect("a file");
     let store = Store::new(base.join("file").join("jobs"));
-    let book = StoreBook { store: &store };
     let (host, units, scripts) = fake_host(None);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let error = start(&host, &book).expect_err("not started");
     assert!(matches!(error, Error::Failed(_)), "{error:?}");
     assert!(units.calls().is_empty() && scripts.calls().is_empty());

@@ -192,6 +192,22 @@ fn the_live_state_is_refreshed_for_all_topics() {
     assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(2)));
 }
 
+#[test]
+fn the_job_records_are_counted_up_by_the_script_with_the_switch_of_the_job_library() {
+    let scripted = Scripted::new("bump");
+    scripted.write(
+        "lib/job-bump.sh",
+        "printf '%s|%s' \"$#\" \"${HS_JOB_NOBUMP:-}\" > \"$(dirname \"$0\")/../bump.log\"\n",
+    );
+    let adapter = scripted.adapter(&[("HS_JOB_NOBUMP", "1")]);
+    adapter.bump_job_records().expect("counted");
+    let log = scripted.folder.0.join("bump.log");
+    assert_eq!(fs::read_to_string(log).expect("log"), "0|1");
+    scripted.write("lib/job-bump.sh", "exit 3\n");
+    let error = adapter.bump_job_records().expect_err("failed");
+    assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(3)));
+}
+
 fn web() -> InstanceName {
     InstanceName::try_from("web".to_string()).expect("a name")
 }

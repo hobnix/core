@@ -264,6 +264,9 @@ grep -q -- "manage-ct --create vm1 --vm --pool bulk1 --iso $HS_ISO_DIR/deb.iso" 
 # core: a stand-in Incus that knows immich only, this manage-ct.sh stand-in for the services that go down, the systemd-run stand-in above.
 mkdir -p "$WORK/core-scripts" "$WORK/state"
 cp "$WORK/manage-ct" "$WORK/core-scripts/manage-ct.sh"
+# lib/job-bump.sh stand-in: one line per count of reads:jobs-records (tests/change-counters.sh runs the real one)
+mkdir -p "$WORK/core-scripts/lib"
+printf '#!/usr/bin/env bash\necho bump >> "%s"\n' "$WORK/bumps" > "$WORK/core-scripts/lib/job-bump.sh"
 fake_incus "$BIN/incus-core" <<'FAKE'
 case "$1" in list) echo '[{"name":"immich","type":"container","status":"Stopped","expanded_devices":{}}]' ;; esac
 FAKE
@@ -330,9 +333,12 @@ reason${T}Fix: hs ct list"
   for a in start stop "stop --autostart off"; do
     : > "$WORK/jobcalls"
     rm -f "$HS_JOBS_DIR"/*.json   # a bash unit is named to the second: the record of the run before may have the same one
+    : > "$WORK/bumps"
     read -ra words <<<"$a"
     prun start immich "${words[@]}"
     started "start $a"
+    # core: the record is written twice (the claim, then its unit), and each write counts reads:jobs-records up (the web reads the records again)
+    [ "$P" = bash ] || check_eq "$P: start $a: reads:jobs-records counted up per record write" 2 "$(wc -l < "$WORK/bumps" | tr -d ' ')"
     # the row key of the record (web/src/pages/instances/pending.js), found by the unit printed
     record=$(grep -l -- "\"unit\": \"$(sed -n 's/^unit\t//p' <<<"$out")\"" "$HS_JOBS_DIR"/*.json)
     check_eq "$P: start $a: the record's key" "\"key\": \"ct immich ${words[0]}\"" "$(grep -o '"key": [^,]*' "$record")"

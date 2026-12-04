@@ -180,7 +180,10 @@ fn start(
         paths: config.lock_paths(),
         host,
     };
-    let desk = StoreBook { store: &store };
+    let desk = StoreBook {
+        store: &store,
+        host,
+    };
     let (job, problems) = match operation.start(requester, input, origin, host, &desk, &locker)? {
         Started::New { job, problems } => (job, problems),
         Started::Existing { job } => (job, Vec::new()),

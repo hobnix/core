@@ -70,8 +70,11 @@ fn record_files(store: &Store) -> Vec<std::path::PathBuf> {
 fn start_refuses_a_missing_or_extra_password() {
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
-    let book = StoreBook { store: &store };
     let (host, units, _) = fake_host();
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let missing = start_of::<PasswordChange>(&NoInput, &[], &host, book).expect_err("no password");
     assert!(matches!(missing, Error::Refused(_)), "{missing:?}");
     assert_eq!(
@@ -98,8 +101,11 @@ fn start_refuses_a_missing_or_extra_password() {
 fn start_refuses_a_password_given_twice() {
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
-    let book = StoreBook { store: &store };
     let (host, units, _) = fake_host();
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let secret = Secret::new(PASSWORD_VALUE);
     let twice = [(PASSWORD, &secret), (PASSWORD, &secret)];
     let error = start_of::<PasswordChange>(&NoInput, &twice, &host, book).expect_err("twice");
@@ -116,8 +122,11 @@ fn start_refuses_a_password_given_twice() {
 fn details_never_hold_the_password() {
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
-    let book = StoreBook { store: &store };
     let (host, units, _) = fake_host();
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let secret = Secret::new(PASSWORD_VALUE);
     let job = start_with(&secret, &host, book);
     let unit = format!("hs-job-{job}");
@@ -144,8 +153,11 @@ fn details_never_hold_the_password() {
 fn apply_gets_the_declared_password_and_no_other() {
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
-    let book = StoreBook { store: &store };
     let (host, _, scripts) = fake_host();
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let secret = Secret::new(PASSWORD_VALUE);
     let job = start_with(&secret, &host, book);
     let folder = TempDir::new("runner-apply-password");
@@ -156,8 +168,14 @@ fn apply_gets_the_declared_password_and_no_other() {
     assert_eq!(
         scripts.calls(),
         [
+            // the claim, the unit, the begin and the step each count the records up, and the end
+            "bump_job_records",
+            "bump_job_records",
+            "bump_job_records",
+            "bump_job_records",
             "emit_event other-refused - info {}",
             "emit_event password-right - info {}",
+            "bump_job_records",
             "refresh_live instance:*",
         ]
     );
@@ -170,16 +188,18 @@ fn a_lost_password_fails_the_job_and_changes_nothing() {
     // JR17: after a restart the copy of systemd is gone; nothing starts the job again
     let temporary = TemporaryDirectory::new();
     let store = store_of(&temporary);
-    let book = StoreBook { store: &store };
     let (host, _, scripts) = fake_host();
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
     let secret = Secret::new(PASSWORD_VALUE);
     let empty = TempDir::new("runner-lost-password");
     let text = "pw: the password is gone (the server restarted?); start it again";
     for folder in [Some(empty.0.as_path()), None] {
         let job = start_with(&secret, &host, book);
         let free = FakeLocker::default();
-        let ended =
-            run_job(&job, StoreBook { store: &store }, &host, folder, &free).expect("begun");
+        let ended = run_job(&job, book, &host, folder, &free).expect("begun");
         let Outcome::Failed(error) = &ended.outcome else {
             panic!("{ended:?}");
         };

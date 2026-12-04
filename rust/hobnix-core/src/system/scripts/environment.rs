@@ -233,6 +233,8 @@ pub(super) const REMOTE_SCRIPT: &[&[&str]] =
 pub(super) const EMIT_EVENT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 /// live.sh.
 pub(super) const REFRESH_LIVE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// lib/job-bump.sh: lib/job.sh and state-db.py.
+pub(super) const BUMP_JOB_RECORDS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JOB];
 /// `manage-ct.sh <name> --users`.
 pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 
@@ -275,12 +277,13 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 5] = [
+    const ALL: [&[&[&str]]; 6] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
         EMIT_EVENT,
         REFRESH_LIVE,
+        BUMP_JOB_RECORDS,
     ];
 
     fn config(names: &[&'static str]) -> Config {
