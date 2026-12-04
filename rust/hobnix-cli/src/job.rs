@@ -30,11 +30,15 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         // the first line that could not be written decides the exit code; the others are still tried
         written = written.and(output::error_line(format_args!("hobnix: {problem}")));
     }
-    let code = match ended.outcome {
+    Ok(output::exit_with(written, exit_code(&ended.outcome)))
+}
+
+/// The exit code of the unit (ADR 0038 JR23): not 0 makes systemd push the failure, so a cancel ends with 0.
+fn exit_code(outcome: &Outcome) -> u8 {
+    match outcome {
         Outcome::Done | Outcome::Cancelled => EXIT_OK,
         Outcome::Failed(_) | Outcome::Refused(_) => EXIT_FAILED,
-    };
-    Ok(output::exit_with(written, code))
+    }
 }
 
 #[cfg(test)]
@@ -58,5 +62,13 @@ mod tests {
         }
         let config = Config::from_env();
         assert!(run(&words("run"), &config).is_err());
+    }
+
+    #[test]
+    fn a_cancel_ends_with_0_and_a_failure_with_1() {
+        assert_eq!(exit_code(&Outcome::Done), 0);
+        assert_eq!(exit_code(&Outcome::Cancelled), 0);
+        assert_eq!(exit_code(&Outcome::Failed(Error::failed("x"))), 1);
+        assert_eq!(exit_code(&Outcome::Refused(Error::refused("x"))), 1);
     }
 }

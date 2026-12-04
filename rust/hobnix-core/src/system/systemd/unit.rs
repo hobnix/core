@@ -4,8 +4,11 @@ use crate::{Error, Result, Secret, jobs};
 use std::fmt;
 
 const PREFIX: &str = "hs-job-";
-/// systemd takes unit names of up to 255 bytes, `.service` included.
-const NAME_LIMIT: usize = 255 - ".service".len();
+/// The unit systemd starts when a job's unit fails (ADR 0038 JR23): the one shell jobs name (configuration.nix, lib/job.sh). It
+/// pushes "<host>: <unit> failed" through notify.sh, outside this program.
+const FAILURE_PUSH: &str = "hs-notify-failure@";
+/// systemd takes unit names of up to 255 bytes, `.service` included; the failure push `hs-notify-failure@<name>.service` too.
+const NAME_LIMIT: usize = 255 - ".service".len() - FAILURE_PUSH.len();
 
 /// A unit name `hs-job-<job id>` (JR3); built only from a valid job id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,7 +159,12 @@ pub(super) fn systemd_run_arguments(
     if staged.is_empty() {
         words.push("--no-block".to_string());
     }
-    words.extend(["--collect".to_string(), "--property=Type=exec".to_string()]);
+    words.extend([
+        "--collect".to_string(),
+        "--property=Type=exec".to_string(),
+        // JR23: a failure pushes as a shell job's does; a clean end and a cancel (exit 0, SIGTERM) do not
+        format!("--property=OnFailure={FAILURE_PUSH}{name}.service"),
+    ]);
     words.extend(
         staged
             .iter()
@@ -193,6 +201,33 @@ mod tests {
             assert!(matches!(error, Error::Refused(_)), "{error:?}");
             assert!(!error.message().contains("../x"));
         }
+        let fits = format!("20261203-120000-{}-abcd", "a".repeat(201));
+        let longest = UnitName::for_job(&fits).expect("229 bytes fit");
+        assert_eq!(longest.as_str().len(), 229);
+        let over = format!("20261203-120000-{}-abcd", "a".repeat(202));
+        let error = UnitName::for_job(&over).expect_err("230 bytes do not");
+        assert!(matches!(error, Error::Refused(_)), "{error:?}");
+    }
+
+    #[test]
+    fn the_failure_push_names_the_unit() {
+        let name = UnitName::for_job("20261203-120000-test-abcd").expect("a job id");
+        let unit = JobUnit::new(&name, "test", &[]).expect("a unit");
+        let words = systemd_run_arguments(&unit, &[], "/x/hobnix", &[]);
+        let pushes: Vec<usize> = words
+            .iter()
+            .enumerate()
+            .filter(|(_, word)| word.starts_with("--property=OnFailure="))
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(pushes.len(), 1, "{words:?}");
+        let push = pushes.first().copied().expect("one push");
+        assert_eq!(
+            words.get(push).map(String::as_str),
+            Some("--property=OnFailure=hs-notify-failure@hs-job-20261203-120000-test-abcd.service")
+        );
+        let end = words.iter().position(|word| word == "--").expect("--");
+        assert!(push < end, "{words:?}");
     }
 
     #[test]
