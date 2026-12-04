@@ -5,6 +5,7 @@ use super::{
     StoreBook, run_change, wait_for,
 };
 use crate::jobs::Details;
+use crate::ops::instance::{InstanceStart, InstanceStop};
 use crate::ops::{CancelClass, Change, Plan};
 use crate::system::Host;
 use crate::{Error, Result};
@@ -29,8 +30,7 @@ struct Entry {
     cancel: CancelClass,
 }
 
-/// The entry of the change `C`. Only the tests' list has entries yet; the first real change drops the `cfg`.
-#[cfg(test)]
+/// The entry of the change `C`.
 const fn entry<C: Change>() -> Entry {
     Entry {
         name: C::DECLARATION.name,
@@ -39,8 +39,8 @@ const fn entry<C: Change>() -> Entry {
     }
 }
 
-/// The changes a core job can run, by operation name. Empty until the first operation is a change.
-const CHANGES: &[Entry] = &[];
+/// The changes a core job can run, by operation name.
+const CHANGES: &[Entry] = &[entry::<InstanceStart>(), entry::<InstanceStop>()];
 
 /// The changes of the runner's tests.
 #[cfg(test)]
@@ -179,3 +179,6 @@ pub fn run_as<C: Change>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

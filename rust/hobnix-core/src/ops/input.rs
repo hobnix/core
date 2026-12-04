@@ -1,5 +1,6 @@
 //! What goes into an operation: the description of its input fields (ADR 0036 OP4) and what it reads or changes (OP5).
 
+use crate::locks::InstanceName;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use std::fmt;
@@ -77,22 +78,25 @@ pub enum Access {
 }
 
 /// Something on the machine that operations read or change, written `<kind>:<name>` (OP5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resource {
     /// All instances, containers and virtual machines: `instance:*`. No instance can be called `*`.
     Instances,
+    /// One instance: `instance:<name>`.
+    Instance(InstanceName),
 }
 
 impl fmt::Display for Resource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Resource::Instances => "instance:*",
-        })
+        match self {
+            Resource::Instances => f.write_str("instance:*"),
+            Resource::Instance(name) => write!(f, "instance:{name}"),
+        }
     }
 }
 
 /// One resource an operation touches with a given input, and how.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
     /// What is touched.
     pub resource: Resource,

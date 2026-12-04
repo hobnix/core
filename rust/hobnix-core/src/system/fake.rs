@@ -5,6 +5,7 @@ use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{
     FlockMode, Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, StartReport, Systemd, UnitName,
 };
+use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -139,26 +140,47 @@ impl Kernel for FakeLockKernel {
     }
 }
 
-/// An Incus with these instances, or one that fails. It has no change call to record.
+/// An Incus with these instances, or one that fails.
 #[derive(Debug, Default)]
 pub(crate) struct FakeIncus {
     instances: Vec<Instance>,
     /// When set, every call fails this way: a time-out, say.
     failure: Option<SystemErrorKind>,
+    /// When set, only the change calls fail this way; they are still recorded.
+    pub(crate) change_failure: Option<SystemErrorKind>,
+    pub(crate) changes: Changes,
 }
 
 impl FakeIncus {
     pub(crate) fn with(instances: Vec<Instance>) -> FakeIncus {
         FakeIncus {
             instances,
-            failure: None,
+            ..FakeIncus::default()
         }
     }
 
     pub(crate) fn failing(kind: SystemErrorKind) -> FakeIncus {
         FakeIncus {
-            instances: Vec::new(),
             failure: Some(kind),
+            ..FakeIncus::default()
+        }
+    }
+
+    /// Records the change `action` of `name`, which then fails as told.
+    fn change(
+        &self,
+        action: &'static str,
+        name: &InstanceName,
+    ) -> std::result::Result<(), SystemError> {
+        self.changes.record(format!("incus {action} {name}"));
+        match self.failure.or(self.change_failure) {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Incus,
+                action,
+                name.as_str(),
+                kind,
+            )),
+            None => Ok(()),
         }
     }
 }
@@ -175,6 +197,18 @@ impl Incus for FakeIncus {
             None => Ok(self.instances.clone()),
         }
     }
+
+    fn start(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+        self.change("start", name)
+    }
+
+    fn stop(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+        self.change("stop", name)
+    }
+
+    fn unset_boot_autostart(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+        self.change("unset boot.autostart", name)
+    }
 }
 
 /// Scripts that answer as told.
@@ -184,6 +218,8 @@ pub(crate) struct FakeScripts {
     pub(crate) vault_usage: &'static str,
     /// What remote.sh answers.
     pub(crate) remote: Option<(i32, &'static str)>,
+    /// What `manage-ct.sh <name> --users` names: the services of every instance.
+    pub(crate) instance_users: Vec<&'static str>,
     /// When set, every script fails this way: a time-out, say.
     pub(crate) failure: Option<SystemErrorKind>,
     pub(crate) changes: Changes,
@@ -238,6 +274,15 @@ impl Scripts for FakeScripts {
         self.changes
             .record(format!("refresh_live {}", resources.join(" ")));
         self.outcome("live.sh")
+    }
+
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
+        self.outcome(name.as_str())?;
+        Ok(self
+            .instance_users
+            .iter()
+            .map(ToString::to_string)
+            .collect())
     }
 }
 
@@ -368,6 +413,32 @@ mod tests {
             .instances()
             .expect_err("told to fail");
         assert_eq!(*error.kind(), SystemErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn the_fake_incus_records_its_changes_and_fails_them_as_told() {
+        let web = InstanceName::try_from("web".to_string()).expect("a name");
+        let incus = FakeIncus::default();
+        incus.start(&web).expect("started");
+        incus.stop(&web).expect("stopped");
+        incus.unset_boot_autostart(&web).expect("unset");
+        incus.instances().expect("a list");
+        assert_eq!(
+            incus.changes.calls(),
+            [
+                "incus start web",
+                "incus stop web",
+                "incus unset boot.autostart web"
+            ]
+        );
+        let refusing = FakeIncus {
+            change_failure: Some(SystemErrorKind::Exited(Some(1))),
+            ..FakeIncus::default()
+        };
+        let error = refusing.stop(&web).expect_err("told to fail");
+        assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+        assert_eq!(refusing.changes.calls(), ["incus stop web"]);
+        assert!(refusing.instances().is_ok());
     }
 
     #[test]

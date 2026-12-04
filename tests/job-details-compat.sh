@@ -135,8 +135,13 @@ the_stop() {   # jobs-change.sh of both trees stops a running job
     id=$(new_job "$writer" "hs-job-stop-$tree-1")
     rec "$writer" run "$id" >/dev/null; add_details "$id"
     rc=0; shell_as "$writer" bash "$(tree_of "$tree")/scripts/jobs-change.sh" start stop "hs-job-stop-$tree-1" > /dev/null 2>&1 < /dev/null || rc=$?
-    check_eq "$writer: $tree jobs-change.sh stop exits 0" 0 "$rc"
-    if state_is "$id" cancelled; then pass "$writer: $tree stop cancelled the job"; else fail "$writer: $tree stop did not cancel the job"; fi
+    if [ "$tree" = old ]; then
+      check_eq "$writer: $tree jobs-change.sh stop exits 0" 0 "$rc"
+      if state_is "$id" cancelled; then pass "$writer: $tree stop cancelled the job"; else fail "$writer: $tree stop did not cancel the job"; fi
+    else   # #1339 step 7: a record with details is a core job, stopped by `hobnix job stop`, which refuses details it cannot read
+      check_eq "$writer: $tree jobs-change.sh stop of a core job with unreadable details is refused" 1 "$rc"
+      if state_is "$id" running; then pass "$writer: $tree a refused stop leaves the job running"; else fail "$writer: $tree a refused stop changed the job"; fi
+    fi
     kept_all "$writer: $tree jobs-change.sh stop"
   done
 }

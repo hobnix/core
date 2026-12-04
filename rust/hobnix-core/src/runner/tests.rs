@@ -129,6 +129,7 @@ fn a_plan_that_fails_ends_failed_and_signals() {
     let (host, changes) = host(true);
     let plan = Plan {
         steps: Vec::new(),
+        notes: Vec::new(),
         confirm: None,
         facts: true,
     };
