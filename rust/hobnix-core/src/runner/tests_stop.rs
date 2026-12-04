@@ -45,6 +45,10 @@ impl StopBook for FakeStopBook {
         )))
     }
 
+    fn core_jobs(&self) -> Result<Vec<String>> {
+        Ok(vec![JOB.to_string()])
+    }
+
     fn request(&self, job: &str, by: &str, safe: bool) -> Result<()> {
         self.push(format!("request {job} {by} {safe}"));
         Ok(())

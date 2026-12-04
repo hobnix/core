@@ -97,6 +97,10 @@ impl StopBook for StoreBook<'_> {
         Ok(Some((details.operation, word, UnitName::for_job(job)?)))
     }
 
+    fn core_jobs(&self) -> Result<Vec<String>> {
+        self.store.core_job_ids()
+    }
+
     fn request(&self, job: &str, by: &str, safe: bool) -> Result<()> {
         self.store.request_cancel(job, by, safe)
     }

@@ -66,6 +66,13 @@ fi
 case "$verb:$action" in
   start:update|start:rebuild|start:rollback) . "$here/lib/ilock.sh"; ilock_check_switch ;;
 esac
+# ADR 0038 JR19: never beside a job that must not be cut off; the plan says so too, before anything is fetched
+case "$verb:$action" in
+  start:update|start:rebuild|start:rollback|plan:update|plan:rebuild|plan:rollback)
+    . "$here/lib/job-guard.sh"
+    why=$(job_guard_reason)
+    [ -z "$why" ] || refuse_code system.job-unsafe "Not now, this must not be cut off: $why. Wait until it is done, or stop it first." ;;
+esac
 
 snapraid=false
 { [ "$bulk_type" = snapraid ] && [ "$pool" = bulk ]; } && snapraid=true

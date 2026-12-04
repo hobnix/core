@@ -239,6 +239,7 @@ system.not-snapraid	script	A sync was asked on a server whose data is not on Sna
 system.pool-unknown	script	A storage pool that does not exist was named.	No such storage pool was found.	-
 system.scrub-running	script	A scrub of the pool is running already.	A scrub is running already.	-
 system.storage-locked	script	The storage is locked, so an update or rebuild would refuse.	The storage is locked: unlock it first.	-
+system.job-unsafe	script	A pool change, a parity sync or scrub, or a core job in a step that must not be cut off runs, so an update, rebuild or rollback would refuse.	Something runs that must not be cut off: wait or stop it first.	-
 system.power-refused	script	The reboot or shutdown check refused.	The server cannot do this now.	-
 system.schedule-failed	script	The reboot, update or rebuild could not be scheduled.	It could not be scheduled.	-
 service.value-missing	script	An option was given without its value.	The option needs a value.	-
