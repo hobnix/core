@@ -1,8 +1,8 @@
 //! Which change a stored operation name runs (N4): `hobnix job run <id>` reads the name from the job's details.
 
 use super::{
-    Credentials, Ended, JobBook, JobDesk, LiveSignals, Locker, Locking, Outcome, RunWith, Signals,
-    StoreBook, run_change, wait_for,
+    Credentials, Ended, JobBook, JobDesk, JobEvent, JobEvents, LiveSignals, Locker, Locking,
+    LogEvents, Outcome, RunWith, StoreBook, Tell, run_change, wait_for,
 };
 use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
@@ -13,15 +13,8 @@ use serde::Deserialize;
 use std::path::Path;
 
 /// How a stored job of one change is run: [`run_as`] of that change.
-type Runner = fn(
-    &str,
-    &Details,
-    &Host,
-    &dyn JobBook,
-    &dyn Signals,
-    Option<&Path>,
-    Locking<'_>,
-) -> Result<Ended>;
+type Runner =
+    fn(&str, &Details, &Host, &dyn JobBook, Tell<'_>, Option<&Path>, Locking<'_>) -> Result<Ended>;
 
 /// One change a core job can run: its operation name, how it is run, and the class of its steps that name none.
 struct Entry {
@@ -84,14 +77,14 @@ pub fn run_stored(
     details: &Details,
     host: &Host,
     book: &dyn JobBook,
-    signals: &dyn Signals,
+    tell: Tell<'_>,
     credentials: Option<&Path>,
     locking: Locking<'_>,
 ) -> Result<Ended> {
     let operation = details.operation.as_str();
     let runner = runner_of(operation)
         .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?;
-    runner(job, details, host, book, signals, credentials, locking)
+    runner(job, details, host, book, tell, credentials, locking)
 }
 
 fn runner_of(operation: &str) -> Option<Runner> {
@@ -113,27 +106,40 @@ pub fn run_job(
     credentials: Option<&Path>,
     locker: &dyn Locker,
 ) -> Result<Ended> {
+    let events = LogEvents { host };
     let Some(details) = book.store.load_details(job)? else {
-        return Err(unstarted(book, job, format!("job {job} has no details")));
+        return Err(unstarted(
+            book,
+            &events,
+            job,
+            format!("job {job} has no details"),
+        ));
     };
     if runner_of(&details.operation).is_none() {
         let text = format!("no change is called {}", details.operation);
-        return Err(unstarted(book, job, text));
+        return Err(unstarted(book, &events, job, text));
     }
     let source = book.store.load(job)?.source;
     let locking = Locking {
         locker,
         wait: wait_for(source.as_deref()),
     };
-    let signals = LiveSignals { host };
-    run_stored(job, &details, host, &book, &signals, credentials, locking)
+    let tell = Tell {
+        signals: &LiveSignals { host },
+        events: &events,
+    };
+    run_stored(job, &details, host, &book, tell, credentials, locking)
 }
 
 /// The refusal `text`, after the job was ended unstarted when it is a queued core job.
-fn unstarted(book: StoreBook<'_>, job: &str, text: String) -> Error {
+fn unstarted(book: StoreBook<'_>, events: &dyn JobEvents, job: &str, text: String) -> Error {
     let error = Error::refused(text);
-    if book.end_unstarted(job, &error).is_err() {
-        // Not a queued core job, or its record cannot be written: the refusal is the line to show, and the record stays as it is.
+    // Not a queued core job, or its record cannot be written: the refusal is the line to show, the record stays as it is and no
+    // event is written. The key is in the input, which cannot be read here.
+    if book.end_unstarted(job, &error).is_ok()
+        && events.send(&JobEvent::unstarted(job, None)).is_err()
+    {
+        // an event that cannot be written changes nothing: the refusal is still the line to show
     }
     error
 }
@@ -149,7 +155,7 @@ pub fn run_as<C: Change>(
     details: &Details,
     host: &Host,
     book: &dyn JobBook,
-    signals: &dyn Signals,
+    tell: Tell<'_>,
     credentials: Option<&Path>,
     locking: Locking<'_>,
 ) -> Result<Ended> {
@@ -164,17 +170,30 @@ pub fn run_as<C: Change>(
                 credentials: &passwords,
                 locking,
             };
-            run_change::<C>(job, &input, &plan, host, book, signals, &with)
+            run_change::<C>(job, &input, &plan, host, book, tell, &with)
         }
         Err(cause) => {
             book.begin(job)?;
+            // the key is in the input, which does not fit
+            let events = tell.events;
+            let mut problems: Vec<Error> = events
+                .send(&JobEvent::running(job, None))
+                .err()
+                .into_iter()
+                .collect();
             let error = Error::failed(format!(
                 "job {job}: the stored input does not fit {}",
                 C::DECLARATION.name
             ))
             .because(cause);
             let outcome = Outcome::Failed(error);
-            let problems = book.end(job, &outcome).err().into_iter().collect();
+            match book.end(job, &outcome) {
+                Ok(state) => {
+                    let event = JobEvent::ended_in(job, None, &outcome, &state);
+                    problems.extend(events.send(&event).err());
+                }
+                Err(not_ended) => problems.push(not_ended),
+            }
             Ok(Ended { outcome, problems })
         }
     }

@@ -2,7 +2,8 @@
 //! has, as the real one does.
 
 use super::fake::Log;
-use super::{Credentials, Ended, JobBook, Locker, Locking, Release, RunWith, Signals};
+use super::fake_events::FakeEvents;
+use super::{Credentials, Ended, JobBook, Locker, Locking, Release, RunWith, Signals, Tell};
 use crate::locks::{Busy, Held, Label, LockKey, LockSet, Mode, PoolChange, Wait};
 use crate::ops::{Change, Plan};
 use crate::system::Host;
@@ -85,10 +86,30 @@ pub(super) fn run_with<C: Change>(
     locker: &dyn Locker,
     wait: Wait,
 ) -> Result<Ended> {
+    let events = FakeEvents::default();
+    run_told::<C>(
+        input,
+        plan,
+        host,
+        (book, events.with(signals)),
+        locker,
+        wait,
+    )
+}
+
+/// [`run_with`], whose events go to the fake of `tell`.
+pub(super) fn run_told<C: Change>(
+    input: &C::Input,
+    plan: &Plan<C::Facts>,
+    host: &Host,
+    (book, tell): (&dyn JobBook, Tell<'_>),
+    locker: &dyn Locker,
+    wait: Wait,
+) -> Result<Ended> {
     let none = Credentials::none();
     let with = RunWith {
         credentials: &none,
         locking: Locking { locker, wait },
     };
-    super::run_change::<C>("job-1", input, plan, host, book, signals, &with)
+    super::run_change::<C>("job-1", input, plan, host, book, tell, &with)
 }

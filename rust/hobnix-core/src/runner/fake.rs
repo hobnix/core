@@ -90,19 +90,21 @@ impl JobBook for FakeBook {
             .is_some_and(|steps| self.steps_written() >= usize::try_from(steps).expect("a count")))
     }
 
-    fn end(&self, _job: &str, outcome: &Outcome) -> Result<()> {
+    /// The state as the store's `finish` leaves it: exit 1 with a stop request ends `cancelled`.
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<String> {
         if self.failing_writes {
             return Err(Error::failed("the end not written"));
         }
-        let word = match outcome {
-            Outcome::Done => "done",
-            Outcome::Failed(_) => "failed",
-            Outcome::Cancelled => "cancelled",
-            Outcome::Refused(_) => "refused",
-            Outcome::Skipped(_) => "skipped",
+        let (word, state) = match outcome {
+            Outcome::Done => ("done", "ok"),
+            Outcome::Failed(_) => ("failed", "failed"),
+            Outcome::Cancelled => ("cancelled", "cancelled"),
+            Outcome::Refused(_) => ("refused", "failed"),
+            Outcome::Skipped(_) => ("skipped", "skipped"),
         };
         write(&self.log, format!("end {word}"));
-        Ok(())
+        let requested = state == "failed" && self.cancel_requested(job).unwrap_or(false);
+        Ok(if requested { "cancelled" } else { state }.to_string())
     }
 }
 
@@ -195,7 +197,7 @@ fn targets() -> Vec<Target> {
 
 fn emit(host: &Host, kind: &str) -> Result<()> {
     host.scripts()
-        .emit_event(kind, "-", "info", "{}")
+        .emit_event(kind, "-", "-", Some("info"), Some("{}"))
         .map_err(Error::from)
 }
 

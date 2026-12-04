@@ -105,7 +105,7 @@ fn same_facts_apply_and_end_done() {
         "{:?}",
         ended.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(calls, ["emit_event x - - info {}"]);
     assert_eq!(
         log,
         [
@@ -152,7 +152,7 @@ fn cancel_now_stops_at_the_next_step() {
         "{:?}",
         ended.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(calls, ["emit_event x - - info {}"]);
     assert_eq!(
         log,
         [
@@ -174,7 +174,7 @@ fn the_running_now_step_decides_and_not_the_next_one() {
         "{:?}",
         ended.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(calls, ["emit_event x - - info {}"]);
     assert_eq!(
         log,
         [
@@ -202,7 +202,10 @@ fn cancel_at_safe_point_waits_for_it() {
         "{:?}",
         ended.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}", "emit_event y - info {}"]);
+    assert_eq!(
+        calls,
+        ["emit_event x - - info {}", "emit_event y - - info {}"]
+    );
     assert_eq!(
         log,
         [
@@ -230,7 +233,7 @@ fn never_runs_to_the_end() {
         "{:?}",
         ended.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(calls, ["emit_event x - - info {}"]);
 }
 
 #[test]
@@ -255,7 +258,7 @@ fn an_error_after_a_cancel_is_cancelled_and_one_without_is_failed() {
         "{:?}",
         flagged.outcome
     );
-    assert_eq!(calls, ["emit_event x - info {}"]);
+    assert_eq!(calls, ["emit_event x - - info {}"]);
 }
 
 #[test]
@@ -299,7 +302,7 @@ fn failed_writes_stop_no_job() {
             "{:?}",
             ended.outcome
         );
-        assert_eq!(calls, ["emit_event x - info {}"]);
+        assert_eq!(calls, ["emit_event x - - info {}"]);
         let mut expected = vec![
             "step 1 not written",
             "the cancel request could not be read",

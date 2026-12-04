@@ -113,7 +113,14 @@ hs_job_record() {
       fi ;;
     reconcile)
       while IFS=$'	' read -r line _ text; do
-        [ -z "$line" ] || event_emit job.interrupted "$line" "${text:-job} did not finish" || true
+        [ -n "$line" ] || continue
+        # a core start cut off before its unit ran ends failed, not interrupted (ADR 0038 step 8): the event says what the record
+        # says, as the core runner's (rust/hobnix-core/src/runner/events.rs `unstarted`, no exit status, the key is not read)
+        if grep -Eq '"state": *"failed"' <<<"$(_hs_job_record_write get "$line" 2>/dev/null)"; then
+          event_emit job.failed "$line" "job could not be started" || true
+        else
+          event_emit job.interrupted "$line" "${text:-job} did not finish" || true
+        fi
       done <<<"$out" ;;
     uncancel) ;;
   esac

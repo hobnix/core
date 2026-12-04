@@ -10,7 +10,8 @@
 
 use crate::{jobs, output};
 use hobnix_core::runner::{
-    KernelLocker, Outcome, Stopping, StoreBook, UnsafeJob, run_job, stop_job, unsafe_jobs,
+    KernelLocker, LogEvents, Outcome, Stopping, StoreBook, UnsafeJob, run_job, stop_job,
+    unsafe_jobs,
 };
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
@@ -91,6 +92,7 @@ fn stop_one(job: &str, by: Option<&str>, config: &Config) -> Result<u8> {
             store: &store,
             host: &host,
         },
+        &LogEvents { host: &host },
     )?;
     let word = match stopping {
         Stopping::Stopped => "stopped",

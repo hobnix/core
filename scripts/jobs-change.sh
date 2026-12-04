@@ -81,13 +81,11 @@ if [ "$verb" = start ]; then
   # say cancelled (`stopped`); best effort. If the stop fails the job still runs: the request is taken back (uncancel) and no event is
   # written (#135). The unit's own finish may have ended the record already; then it emitted job.cancelled and `stopped` prints nothing.
   if [ -n "$core_how" ]; then   # a core job: hobnix writes the request, stops the unit or leaves it to the next safe point
+    # hobnix also writes the one job.cancelled of the stop (#1565), so none is written here
     core_out=$("${cmd[@]}" 2>&1) || {
       why=$(sed -n 's/^hobnix: //p' <<<"$core_out" | tail -n 1)
       refuse_code job.cannot-stop "${why:-$desc could not be stopped.}"
     }
-    if [ "$core_out" = stopped ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
-      . "$here/lib/event.sh"; event_emit job.cancelled "$rec_id" "job stopped by ${who:-unknown}" || true
-    fi
     printf 'status\tdone\n'
     exit 0
   fi

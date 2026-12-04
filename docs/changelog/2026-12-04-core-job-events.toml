@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "fix"
+title = "Core jobs show in the event log and update live"
+body  = """App start and stop jobs that run as core jobs now write the same job events as every other job: queued, started, finished, failed, skipped and stopped, with the job's key. The Events page lists them, and the Jobs page follows them live without a reload. Stopping such a job writes one "job stopped by <name>" event, as before.
+
+Not tested on hardware yet."""

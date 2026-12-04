@@ -2,7 +2,7 @@
 //! `at-safe-point` leaves a request the runner honours at its next safe point, `never` is refused with the reason. No force stop
 //! exists.
 
-use super::{CancelVerdict, StopBook, declared_cancel, verdict};
+use super::{CancelVerdict, JobEvent, JobEvents, StopBook, declared_cancel, verdict};
 use crate::ops::CancelClass;
 use crate::system::Host;
 use crate::{Error, Result};
@@ -29,7 +29,8 @@ fn class_of(job: &str, word: &str) -> Result<CancelClass> {
 }
 
 /// Stops the core job `job` for `by`, or asks it to stop at its next safe point. `apply == false` only answers (the plan): nothing
-/// is written and nothing is stopped.
+/// is written and nothing is stopped. A stop that ended the record writes its one `job.cancelled` (`job stopped by <by>`) to
+/// `events`.
 ///
 /// # Errors
 ///
@@ -41,6 +42,7 @@ pub fn stop_job(
     apply: bool,
     host: &Host,
     book: &dyn StopBook,
+    events: &dyn JobEvents,
 ) -> Result<Stopping> {
     let Some((operation, word, unit)) = book.class(job)? else {
         return Err(Error::refused(format!(
@@ -72,7 +74,10 @@ pub fn stop_job(
                 }
                 return Err(Error::failed("the job did not stop").because(cause));
             }
-            book.stopped(job)?;
+            // the one job.cancelled of this stop; none when the job's own end came first and wrote its event (ADR 0005 rule 9)
+            if book.stopped(job)? && events.send(&JobEvent::stopped_by(job, by)).is_err() {
+                // best effort: the record says cancelled, and the web interface follows its counter
+            }
             Ok(Stopping::Stopped)
         }
     }

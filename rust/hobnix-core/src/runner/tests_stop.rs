@@ -2,8 +2,8 @@
 
 use super::fake::{Action, ScriptedChange};
 use super::fake_desk::JOB;
-use super::fake_locker::FakeLocker;
 use super::*;
+use super::{fake_events::FakeEvents, fake_locker::FakeLocker};
 use crate::jobs::Store;
 use crate::jobs::test_support::TemporaryDirectory;
 use crate::ops::Change;
@@ -85,11 +85,29 @@ fn stop_unit() -> String {
 }
 
 #[test]
+fn a_stop_writes_one_job_cancelled_after_the_record_and_a_plan_none() {
+    let (host, log) = host_with(None);
+    let book = FakeStopBook::new(Some("now"), &log);
+    let events = FakeEvents::default();
+    stop_job(JOB, "bob", false, &host, &book, &events).expect("answered");
+    assert!(events.sent().is_empty());
+    stop_job(JOB, "bob", true, &host, &book, &events).expect("stopped");
+    assert_eq!(events.sent(), ["event job.cancelled job stopped by bob -"]);
+    // an event that cannot be written changes nothing of the stop
+    let failing = FakeEvents {
+        fail: true,
+        ..FakeEvents::default()
+    };
+    let stopped = stop_job(JOB, "bob", true, &host, &book, &failing).expect("stopped");
+    assert_eq!(stopped, Stopping::Stopped);
+}
+
+#[test]
 fn a_now_step_stops_the_unit_then_marks_cancelled() {
     let (host, log) = host_with(None);
     let book = FakeStopBook::new(Some("now"), &log);
     assert_eq!(
-        stop_job(JOB, "bob", true, &host, &book).expect("stopped"),
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect("stopped"),
         Stopping::Stopped
     );
     assert_eq!(
@@ -107,7 +125,7 @@ fn a_safe_point_step_only_requests() {
     let (host, log) = host_with(None);
     let book = FakeStopBook::new(Some("at-safe-point"), &log);
     assert_eq!(
-        stop_job(JOB, "bob", true, &host, &book).expect("asked"),
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect("asked"),
         Stopping::AtNextSafePoint
     );
     assert_eq!(log.calls(), [format!("request {JOB} bob true")]);
@@ -117,7 +135,8 @@ fn a_safe_point_step_only_requests() {
 fn a_never_step_is_refused_with_the_reason_and_writes_nothing() {
     let (host, log) = host_with(None);
     let book = FakeStopBook::new(Some("never"), &log);
-    let error = stop_job(JOB, "bob", true, &host, &book).expect_err("refused");
+    let error =
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect_err("refused");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert_eq!(
         error.message(),
@@ -131,7 +150,7 @@ fn before_the_first_step_the_declared_class_counts() {
     let (host, log) = host_with(None);
     let book = FakeStopBook::new(None, &log);
     assert_eq!(
-        stop_job(JOB, "bob", true, &host, &book).expect("asked"),
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect("asked"),
         Stopping::AtNextSafePoint
     );
     assert_eq!(log.calls(), [format!("request {JOB} bob true")]);
@@ -146,7 +165,8 @@ fn before_the_first_step_the_declared_class_counts() {
 fn an_unknown_class_word_fails() {
     let (host, log) = host_with(None);
     let book = FakeStopBook::new(Some("later"), &log);
-    let error = stop_job(JOB, "bob", true, &host, &book).expect_err("unknown");
+    let error =
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect_err("unknown");
     assert_eq!(
         error.message(),
         format!("job {JOB}: unknown stop class later")
@@ -158,7 +178,8 @@ fn an_unknown_class_word_fails() {
 fn a_failed_stop_takes_the_request_back() {
     let (host, log) = host_with(Some(SystemErrorKind::Exited(Some(1))));
     let book = FakeStopBook::new(Some("now"), &log);
-    let error = stop_job(JOB, "bob", true, &host, &book).expect_err("not stopped");
+    let error =
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect_err("not stopped");
     assert_eq!(error.message(), "the job did not stop");
     assert_eq!(
         log.calls(),
@@ -179,7 +200,7 @@ fn the_plan_writes_nothing() {
         let (host, log) = host_with(None);
         let book = FakeStopBook::new(Some(word), &log);
         assert_eq!(
-            stop_job(JOB, "bob", false, &host, &book).expect("answered"),
+            stop_job(JOB, "bob", false, &host, &book, &FakeEvents::default()).expect("answered"),
             answer
         );
         assert!(log.calls().is_empty());
@@ -191,7 +212,8 @@ fn an_ended_job_is_refused() {
     let (host, log) = host_with(None);
     let mut book = FakeStopBook::new(Some("now"), &log);
     book.ended = true;
-    let error = stop_job(JOB, "bob", true, &host, &book).expect_err("ended");
+    let error =
+        stop_job(JOB, "bob", true, &host, &book, &FakeEvents::default()).expect_err("ended");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
     assert!(log.calls().is_empty());
 }
@@ -205,8 +227,16 @@ fn queued_job(store: &Store, host: &Host, input: &[Action]) -> String {
         initiator: "alice",
     };
     let book = StoreBook { store, host };
-    match start_change::<ScriptedChange>(&input.to_vec(), origin, &[], host, &book, &free)
-        .expect("started")
+    match start_change::<ScriptedChange>(
+        &input.to_vec(),
+        origin,
+        &[],
+        host,
+        &book,
+        &free,
+        &FakeEvents::default(),
+    )
+    .expect("started")
     {
         Started::New { job, .. } => job,
         Started::Existing { .. } => panic!("a new job was expected"),
@@ -222,7 +252,16 @@ fn run_it(store: &Store, host: &Host, job: &str) -> Ended {
     let details = store.load_details(job).expect("read").expect("details");
     let signals = LiveSignals { host };
     let book = StoreBook { store, host };
-    run_stored(job, &details, host, &book, &signals, None, locking).expect("begun")
+    run_stored(
+        job,
+        &details,
+        host,
+        &book,
+        FakeEvents::default().with(&signals),
+        None,
+        locking,
+    )
+    .expect("begun")
 }
 
 #[test]
@@ -242,7 +281,7 @@ fn a_request_before_a_safe_point_ends_the_record_cancelled() {
         host: &host,
     };
     assert_eq!(
-        stop_job(&job, "bob", true, &host, &book).expect("asked"),
+        stop_job(&job, "bob", true, &host, &book, &FakeEvents::default()).expect("asked"),
         Stopping::AtNextSafePoint
     );
     assert_eq!(
@@ -277,7 +316,7 @@ fn a_job_that_ends_done_after_a_request_stays_ok_with_the_request() {
         store: &store,
         host: &host,
     };
-    stop_job(&job, "bob", true, &host, &book).expect("asked");
+    stop_job(&job, "bob", true, &host, &book, &FakeEvents::default()).expect("asked");
     let ended = run_it(&store, &host, &job);
     assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
     let record = store.load(&job).expect("the record");

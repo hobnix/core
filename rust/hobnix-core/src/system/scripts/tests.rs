@@ -147,7 +147,7 @@ fn scripts_errors_carry_nothing_a_script_wrote() {
     );
     let error = scripted
         .adapter(&[])
-        .emit_event("remote.x", "-", "info", "{}")
+        .emit_event("remote.x", "-", "-", Some("info"), Some("{}"))
         .expect_err("fails");
     assert_eq!(
         error.to_string(),
@@ -164,13 +164,21 @@ fn an_event_goes_to_the_script_with_its_words() {
         "lib/event-emit.sh",
         "printf '%s|' \"$@\" > \"$(dirname \"$0\")/../event.log\"\n",
     );
-    scripted
-        .adapter(&[])
-        .emit_event("remote.x", "media", "warn", "{\"a\":1}")
+    let adapter = scripted.adapter(&[]);
+    adapter
+        .emit_event("remote.x", "media", "-", Some("warn"), Some("{\"a\":1}"))
         .expect("written");
     assert_eq!(
-        fs::read_to_string(log).expect("log"),
+        fs::read_to_string(&log).expect("log"),
         "remote.x|media|-|--level|warn|--payload|{\"a\":1}|"
+    );
+    // no level and no payload: neither option is passed, so the kind's level is taken and no payload is written
+    adapter
+        .emit_event("job.queued", "j-1", "job queued", None, None)
+        .expect("written");
+    assert_eq!(
+        fs::read_to_string(&log).expect("log"),
+        "job.queued|j-1|job queued|"
     );
 }
 
@@ -302,7 +310,7 @@ fn without_a_scripts_folder_nothing_runs() {
     assert_eq!(adapter.remote(&["grant"], None), None);
     assert!(adapter.start_job(&job()).is_err());
     let error = adapter
-        .emit_event("remote.x", "-", "info", "{}")
+        .emit_event("remote.x", "-", "-", Some("info"), Some("{}"))
         .expect_err("no folder");
     assert_eq!(*error.kind(), SystemErrorKind::NotFound);
     let users = adapter.instance_users(&web()).expect_err("no folder");

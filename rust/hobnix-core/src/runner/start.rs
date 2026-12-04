@@ -1,7 +1,7 @@
 //! The start of a core job (ADR 0036 OP9, ADR 0038 JR2 to JR5, JR20): plan, claim the job with its details, ask systemd for its unit,
 //! return the job id at once. The facts are compared again inside the unit, not here.
 
-use super::{JobDesk, Locker, lock_set};
+use super::{JobDesk, JobEvent, JobEvents, Locker, lock_set};
 use crate::jobs::{
     AfterInterruptNote, Claimed, DETAILS_VERSION, DetailTarget, Details, NewJob, RequestId,
 };
@@ -58,6 +58,7 @@ pub fn start_change<C: Change>(
     host: &Host,
     desk: &dyn JobDesk,
     locker: &dyn Locker,
+    events: &dyn JobEvents,
 ) -> Result<Started> {
     check_credentials::<C>(credentials)?;
     let plan = C::plan(input, host)?;
@@ -67,10 +68,10 @@ pub fn start_change<C: Change>(
         initiator,
     } = origin;
     let details = details_of::<C>(input, &plan, request)?;
-    end_cut_off_starts(host, desk);
+    end_cut_off_starts(host, desk, events);
     // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
     if let Some(id) = desk.existing(&details)? {
-        return Ok(existing(id, host, desk));
+        return Ok(existing(id, host, desk, events));
     }
     check_locks::<C>(input, source, locker)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
@@ -91,14 +92,17 @@ pub fn start_change<C: Change>(
     };
     let id = match desk.claim(&job, &details)? {
         Claimed::New(id) => id,
-        Claimed::Existing(id) => return Ok(existing(id, host, desk)),
+        Claimed::Existing(id) => return Ok(existing(id, host, desk, events)),
     };
+    // ADR 0005 rule 9: after the record write; an event that cannot be written changes nothing of the start
+    sent(events, &JobEvent::queued(&id));
     let problems = match launch(&id, description, credentials, host, desk) {
         Ok(problems) => problems,
         Err(error) => {
-            if desk.end_unstarted(&id, &error).is_err() {
-                // The error of the start is the one to report, as `save_details_or_end` does. A record that could not be ended stays
-                // queued, and no unit runs it.
+            // The error of the start is the one to report, as `save_details_or_end` does. A record that could not be ended stays
+            // queued, and no unit runs it: no event then.
+            if desk.end_unstarted(&id, &error).is_ok() {
+                sent(events, &JobEvent::unstarted(&id, Some(key.as_str())));
             }
             return Err(error);
         }
@@ -106,13 +110,27 @@ pub fn start_change<C: Change>(
     Ok(Started::New { job: id, problems })
 }
 
+/// Sends `event`; one that cannot be written is left out, as the shell's `event_emit ... || true`.
+fn sent(events: &dyn JobEvents, event: &JobEvent) {
+    if events.send(event).is_err() {
+        // best effort (ADR 0005 rule 9): the record is right, the web interface follows its counter
+    }
+}
+
 /// The job this request id started already (JR5). A job whose start was cut off between its claim and its unit, long enough ago and
 /// with no unit running, ends `failed` first, so that the same request id names a job that says "start it again" (step 8).
-fn existing(id: String, host: &Host, desk: &dyn JobDesk) -> Started {
-    if desk.end_if_cut_off(&id, unit_alive(&id, host)).is_err() {
-        // The caller still gets the job id; a record that could not be ended stays queued, and the next start looks at it again.
-    }
+fn existing(id: String, host: &Host, desk: &dyn JobDesk, events: &dyn JobEvents) -> Started {
+    end_cut_off(&id, host, desk, events);
     Started::Existing { job: id }
+}
+
+/// Ends the job `id` when its start was cut off, with its event; nothing of it stops the caller. A record that could not be ended
+/// stays queued, and the next start or reconcile looks at it again.
+fn end_cut_off(id: &str, host: &Host, desk: &dyn JobDesk, events: &dyn JobEvents) {
+    if matches!(desk.end_if_cut_off(id, unit_alive(id, host)), Ok(true)) {
+        // the key is in the details, which are not read here
+        sent(events, &JobEvent::unstarted(id, None));
+    }
 }
 
 /// Whether the unit of the job `id` may run: a name that cannot be made or a read that fails counts as a live unit, so that a job
@@ -125,15 +143,13 @@ fn unit_alive(id: &str, host: &Host) -> bool {
 
 /// Ends every job whose start was cut off long enough ago and whose unit does not run (step 8), also one that no retry finds.
 /// Nothing of it stops this start.
-fn end_cut_off_starts(host: &Host, desk: &dyn JobDesk) {
+fn end_cut_off_starts(host: &Host, desk: &dyn JobDesk, events: &dyn JobEvents) {
     let Ok(overdue) = desk.overdue_starts() else {
         // a store that cannot be read: the claim of this start says so
         return;
     };
     for id in overdue {
-        if desk.end_if_cut_off(&id, unit_alive(&id, host)).is_err() {
-            // left queued: the next start or reconcile looks at it again
-        }
+        end_cut_off(&id, host, desk, events);
     }
 }
 

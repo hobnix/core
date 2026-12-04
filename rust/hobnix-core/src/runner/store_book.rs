@@ -52,8 +52,10 @@ impl JobBook for StoreBook<'_> {
         Ok(self.store.load(job)?.cancel.is_some())
     }
 
-    fn end(&self, job: &str, outcome: &Outcome) -> Result<()> {
-        self.written(self.end_as(job, outcome))
+    /// The state is read back: `finish` with exit 1 honours a stop request, so only the record knows whether it says `cancelled`.
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<String> {
+        self.written(self.end_as(job, outcome))?;
+        Ok(self.store.load(job)?.state.unwrap_or_default())
     }
 }
 
@@ -132,8 +134,12 @@ impl StopBook for StoreBook<'_> {
         self.written(self.store.uncancel(job))
     }
 
+    /// Counts up only when a record ended.
     fn stopped(&self, job: &str) -> Result<bool> {
-        self.written(self.store.stopped(job))
+        match self.store.stopped(job) {
+            Ok(false) => Ok(false),
+            ended => self.written(ended),
+        }
     }
 }
 

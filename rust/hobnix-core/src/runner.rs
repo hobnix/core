@@ -8,10 +8,13 @@
 mod cancel;
 mod context;
 mod credentials;
+mod events;
 #[cfg(test)]
 mod fake;
 #[cfg(test)]
 mod fake_desk;
+#[cfg(test)]
+mod fake_events;
 #[cfg(test)]
 mod fake_locker;
 mod interrupt;
@@ -31,6 +34,8 @@ mod tests_credentials;
 #[cfg(test)]
 mod tests_cut_off;
 #[cfg(test)]
+mod tests_events;
+#[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
 mod tests_push;
@@ -44,11 +49,12 @@ mod unsafe_jobs;
 
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
+pub use events::{JobEvent, JobEvents, LogEvents};
 pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
 pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
 pub use lockset::lock_set;
-pub use run::{Ended, RunWith, run_change};
+pub use run::{Ended, RunWith, Tell, run_change};
 pub use signals::refresh_resources;
 pub use start::{Origin, Started, start_change};
 pub use stop::{Stopping, stop_job};
@@ -116,12 +122,13 @@ pub trait JobBook {
     /// When the record cannot be read.
     fn cancel_requested(&self, job: &str) -> Result<bool>;
 
-    /// Change: how the job ended.
+    /// Change: how the job ended. Returns the state the record ended in, which its `job.*` event follows: a failed job with a stop
+    /// request ends `cancelled`, as lib/job.sh's `finish` does.
     ///
     /// # Errors
     ///
-    /// When the record cannot be written.
-    fn end(&self, job: &str, outcome: &Outcome) -> Result<()>;
+    /// When the record cannot be written or read back.
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<String>;
 }
 
 /// The job store as a start sees it (JR4, JR5): a job is claimed with its details, then gets its unit, or ends before it ran.

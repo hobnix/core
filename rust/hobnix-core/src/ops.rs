@@ -19,7 +19,7 @@ pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use requester::{FrontEnd, Requester, Trigger};
 
-use crate::runner::{JobDesk, Locker, Origin, Started, start_change};
+use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, start_change};
 use crate::system::Host;
 use crate::{Error, Result};
 use serde::de::DeserializeOwned;
@@ -236,7 +236,9 @@ fn start_job<C: Change>(
 ) -> Result<Started> {
     requester::check(requester, &C::DECLARATION)?;
     let input = change_input::<C>(input)?;
-    start_change::<C>(&input, origin, &[], host, desk, locker)
+    // the job's events go to the event log through the scripts of `host`, as a shell job's do
+    let events = LogEvents { host };
+    start_change::<C>(&input, origin, &[], host, desk, locker, &events)
 }
 
 /// The input of `C` from `value`; refused with what serde says when it is not one.

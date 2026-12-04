@@ -27,7 +27,8 @@ rustPlatform.buildRustPackage {
   # - the generated role table, against the roles the operations declare (ADR 0036 OP13);
   # - the lock libraries that tests/locks_with_bash.rs runs in bash (ADR 0038 JR6, JR11): ilock.sh, bulklock.sh, and what they source in
   #   turn: incus-targets.sh, ui.sh, i18n.sh, setting.sh and refuse-code.sh;
-  # - api-level and the error catalogue, against the contract types of hobnix-core (ADR 0039 rule 17).
+  # - api-level and the error catalogue, against the contract types of hobnix-core (ADR 0039 rule 17);
+  # - the job.* rows of tests/fixtures/job-events.tsv, which the shell test tests/job-events-shape.sh reads too (#1565).
   preCheck = ''
     install -D -m644 ${../scripts/lib/sys-roles.tsv} ../scripts/lib/sys-roles.tsv
     install -D -m644 ${../scripts/lib/api-level} ../scripts/lib/api-level
@@ -40,6 +41,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../scripts/lib/setting.sh} ../scripts/lib/setting.sh
     install -D -m644 ${../scripts/lib/refuse-code.sh} ../scripts/lib/refuse-code.sh
     install -D -m644 ${../scripts/lib/event-topics.tsv} ../scripts/lib/event-topics.tsv
+    install -D -m644 ${../tests/fixtures/job-events.tsv} ../tests/fixtures/job-events.tsv
   '';
   meta.mainProgram = "hobnix";
 }
