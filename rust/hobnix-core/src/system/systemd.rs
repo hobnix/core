@@ -63,6 +63,9 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// `/run/hs/credentials` by default) through `LoadCredential=`; it is started without `--no-block`, so that systemd has copied
     /// the files when `systemd-run` returns, and the files are removed then, whatever the result.
     ///
+    /// When the unit fails, systemd starts `hs-notify-failure@<unit>.service`, which pushes a message (ADR 0038 JR23); a clean end
+    /// and a stop by SIGTERM do not.
+    ///
     /// # Errors
     /// `not-found` without `systemd-run` or this program; `exited` when systemd refused the unit (a unit of that name exists, a bad
     /// property); `time-out`; `refused` when a password file cannot be written. A staged file that cannot be removed after a failed
@@ -320,6 +323,7 @@ mod tests {
             "--no-block".to_string(),
             "--collect".to_string(),
             "--property=Type=exec".to_string(),
+            format!("--property=OnFailure=hs-notify-failure@{unit}.service"),
             format!("--setenv=HS_JOB_ID={JOB}"),
             format!("--setenv=HS_JOB_UNIT={unit}"),
             "--setenv=HS_CALLER=job".to_string(),
@@ -333,10 +337,11 @@ mod tests {
             JOB.to_string(),
         ];
         assert_eq!(written.lines().collect::<Vec<_>>(), expected);
+        // the failure push argument (79 bytes) is the longest; still no room for a hidden payload
         assert!(
             written
                 .lines()
-                .all(|arg| arg.len() <= DESCRIPTION.len() + 16)
+                .all(|arg| arg.len() <= DESCRIPTION.len() + 32)
         );
     }
 
