@@ -65,8 +65,19 @@ impl Change for InstanceStop {
         if input.keep_off {
             steps.push(KEEP_OFF.to_string());
         }
+        // as the dry run: no note when nothing runs inside or the list cannot be read
+        let users = host
+            .scripts()
+            .instance_users(&input.instance)
+            .unwrap_or_default();
+        let notes = if users.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("Services that go down: {}", users.join(", "))]
+        };
         Ok(Plan {
             steps,
+            notes,
             confirm: None,
             facts,
         })

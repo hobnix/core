@@ -49,6 +49,7 @@ impl Change for InstanceStart {
     fn plan(input: &StartInput, host: &Host) -> Result<Plan<PowerFacts>> {
         Ok(Plan {
             steps: vec![STEP.to_string()],
+            notes: Vec::new(),
             confirm: None,
             facts: facts(&input.instance, host)?,
         })

@@ -73,6 +73,7 @@ impl Change for ProbeChange {
     fn plan(_input: &NoInput, host: &Host) -> Result<Plan<bool>> {
         Ok(Plan {
             steps: vec!["Write a test event".to_string()],
+            notes: Vec::new(),
             confirm: None,
             facts: host.systemd().is_unit_active("hs-test"),
         })
@@ -239,6 +240,7 @@ fn apply_reports_its_steps_and_makes_its_change() {
 fn a_plan_survives_a_round_trip_as_json() {
     let plan = Plan {
         steps: vec!["Grow the pool".to_string()],
+        notes: Vec::new(),
         confirm: Some("sdb".to_string()),
         facts: true,
     };
@@ -249,7 +251,7 @@ fn a_plan_survives_a_round_trip_as_json() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys, ["steps", "confirm", "facts"]);
+    assert_eq!(keys, ["steps", "notes", "confirm", "facts"]);
     let back: Plan<bool> = serde_json::from_value(value).expect("a plan");
     assert_eq!(back, plan);
 }

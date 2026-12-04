@@ -203,3 +203,35 @@ fn the_input_is_the_name_and_a_bad_name_or_key_is_refused() {
 }
 
 type StopInputResult = serde_json::Result<stop::StopInput>;
+
+#[test]
+fn the_stop_plan_names_the_services_that_go_down_when_it_can() {
+    let with_scripts = |scripts: FakeScripts| {
+        Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(scripts),
+        )
+        .with_incus(Box::new(FakeIncus::with(vec![instance(
+            "web",
+            InstanceType::Container,
+        )])))
+    };
+    let users = FakeScripts {
+        instance_users: vec!["immich", "postgres"],
+        ..FakeScripts::default()
+    };
+    let named = InstanceStop::plan(&stop("web", true), &with_scripts(users)).expect("a plan");
+    assert_eq!(named.notes, ["Services that go down: immich, postgres"]);
+    assert_eq!(named.steps, ["stop the instance", "keep it off at boot"]);
+    let failing = FakeScripts {
+        instance_users: vec!["immich"],
+        failure: Some(SystemErrorKind::TimedOut),
+        ..FakeScripts::default()
+    };
+    let unread = InstanceStop::plan(&stop("web", false), &with_scripts(failing)).expect("a plan");
+    assert_eq!(unread.notes, Vec::<String>::new());
+    let (host, _) = host(None);
+    let started = InstanceStart::plan(&start("web"), &host).expect("a plan");
+    assert_eq!(started.notes, Vec::<String>::new());
+}
