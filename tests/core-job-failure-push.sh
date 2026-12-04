@@ -51,7 +51,7 @@ ended() {   # ended <unit>: waits up to 15 s for the unit to be gone or inactive
   done
   return 1
 }
-pushes() { grep -cxF -- "$1.service" "$WORK/pushes"; }   # pushes <unit>: how many pushes named it
+pushes() { grep -cxF -- "$1" "$WORK/pushes"; }   # pushes <unit>: how many pushes named it
 running() {   # running <unit>: waits up to 5 s for the unit to run
   for _ in $(seq 1 10); do
     [ "$(systemctl show -p ActiveState --value "$1" 2>/dev/null)" = active ] && return 0
