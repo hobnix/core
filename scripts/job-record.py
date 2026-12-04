@@ -9,7 +9,10 @@ Never stores argv or environment, only the description the caller gives.
   new ... [--parent ID] [--kind orchestration|step]   (ADR 0018: a sub-job names its orchestration, both are optional)
   run ID | wait ID --seq N --key K --label L --kind text|secret|choice [--default D --pattern P --choices a,b --error E --attempt N]
   resume ID   (waiting -> running) | step ID N OF TEXT | progress ID DONE TOTAL UNIT | finish ID EXIT | get ID
-  find-unit UNIT | cancel ID --by NAME --safe yes|no | cancelled ID (exit 0 when cancelled)
+  find-unit UNIT | cancelled ID (exit 0 when cancelled or a stop was requested)
+  request-cancel ID --by NAME --safe yes|no   (ADR 0038 JR18: a stop request; the state stays until the job has stopped)
+  stopped ID   (the unit is gone: an active record ends cancelled; prints "cancelled" when it changed the state)
+  uncancel ID   (the stop of the unit failed: the request is taken back) | cancel ID --by NAME --safe yes|no   (old word)
   error ID --category C --message M   (name why an ended job ended: input_timeout, input_rejected)
   result ID --json OBJECT   (what a job made, for the last screen of the Install dialog: one JSON object of at most 4 KB, flat strings and numbers)
   key ID KEY   (the row key of a job, "apps remove nextcloud": the area and arguments the buttons of the web interface use)
@@ -314,6 +317,10 @@ def cmd_finish(a):
         rec["waiting"] = None
         if rec.get("state") == "cancelled":   # a cancel stays cancelled; the earlier end time and cancel block stay
             rec["ended"] = rec.get("ended") or now_iso()
+        elif rec.get("state") in ACTIVE and rec.get("cancel"):   # JR18: a job that ends after a stop request ends cancelled, whatever its exit
+            rec["ended"] = now_iso()
+            rec["state"] = "cancelled"
+            rec["error"] = None
         elif rec.get("state") == "skipped":   # a skip stays skipped (exit 0, no error)
             rec["ended"] = rec.get("ended") or now_iso()
         elif a.exit == 0:
@@ -405,7 +412,37 @@ def cmd_find_unit(a):
     raise Fail("no running job record for %s" % a.unit)
 
 
+def cmd_request_cancel(a):
+    """ADR 0038 JR18: somebody asked the job to stop. Only the request is written; state, ended and error stay until the job has
+    stopped (finish or stopped). A second request keeps the first one's time and name."""
+    with locked(a.id):
+        rec = load(a.id)
+        if rec.get("state") not in ACTIVE:
+            raise Fail("job already finished")
+        if not rec.get("cancel"):
+            rec["cancel"] = {"requested_by": a.by or None, "at": now_iso(), "safe": a.safe == "yes"}
+            save(rec)
+
+
+def cmd_stopped(a):
+    """The unit of the job is gone: an active record ends cancelled (a request is written when there was none). Prints "cancelled" when
+    it changed the state; an ended record stays as it is."""
+    with locked(a.id):
+        rec = load(a.id)
+        if rec.get("state") not in ACTIVE:
+            return
+        rec["state"] = "cancelled"
+        rec["waiting"] = None
+        rec["ended"] = now_iso()
+        rec["error"] = None
+        if not rec.get("cancel"):
+            rec["cancel"] = {"requested_by": None, "at": rec["ended"], "safe": False}
+        save(rec)
+    sys.stdout.write("cancelled\n")
+
+
 def cmd_cancel(a):
+    """Old word, nothing in this repo calls it after #1339 step 7 (kept one release, ADR 0001): marks the record cancelled at once."""
     with locked(a.id):
         rec = load(a.id)
         if rec.get("state") not in ACTIVE:
@@ -420,9 +457,14 @@ def cmd_cancel(a):
 
 
 def cmd_uncancel(a):
-    """The stop of the unit failed after the record was marked cancelled: the job still runs, so the record says running again."""
+    """The stop of the unit failed: the job still runs, so its stop request is taken back. A record an older release marked cancelled
+    (no exit yet) says running again."""
     with locked(a.id):
         rec = load(a.id)
+        if rec.get("exit") is None and rec.get("state") in ACTIVE and rec.get("cancel"):
+            rec["cancel"] = None
+            save(rec)
+            return
         if rec.get("state") != "cancelled" or rec.get("exit") is not None:
             raise Fail("job is not cancelled, or it ended already")
         rec["state"] = "running" if rec.get("started") else "queued"
@@ -432,7 +474,9 @@ def cmd_uncancel(a):
 
 
 def cmd_cancelled(a):
-    if load(a.id).get("state") != "cancelled":
+    """Exit 0 when the record says cancelled, or a stop was requested of the active job (JR18: a long job polls this)."""
+    rec = load(a.id)
+    if rec.get("state") != "cancelled" and not (rec.get("state") in ACTIVE and rec.get("cancel")):
         sys.exit(1)
 
 
@@ -559,6 +603,9 @@ def main():
     s = sub.add_parser("find-unit"); s.add_argument("unit"); s.set_defaults(fn=cmd_find_unit)
     s = sub.add_parser("cancel"); s.add_argument("id"); s.add_argument("--by", default="")
     s.add_argument("--safe", choices=("yes", "no"), required=True); s.set_defaults(fn=cmd_cancel)
+    s = sub.add_parser("request-cancel"); s.add_argument("id"); s.add_argument("--by", default="")
+    s.add_argument("--safe", choices=("yes", "no"), required=True); s.set_defaults(fn=cmd_request_cancel)
+    s = sub.add_parser("stopped"); s.add_argument("id"); s.set_defaults(fn=cmd_stopped)
     s = sub.add_parser("uncancel"); s.add_argument("id"); s.set_defaults(fn=cmd_uncancel)
     s = sub.add_parser("cancelled"); s.add_argument("id"); s.set_defaults(fn=cmd_cancelled)
     try:

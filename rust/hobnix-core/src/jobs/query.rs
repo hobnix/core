@@ -29,12 +29,15 @@ impl Store {
             .ok_or_else(|| failed(format!("no running job record for {unit}")))
     }
 
-    /// `cancelled`: true when the record says cancelled.
+    /// `cancelled`: true when the record says cancelled, or a stop was requested of the active job (ADR 0038 JR18: a long job polls
+    /// this at its safe points).
     ///
     /// # Errors
     /// Those of [`Store::load`].
     pub fn is_cancelled(&self, id: &str) -> Result<bool> {
-        Ok(self.load(id)?.state.as_deref() == Some("cancelled"))
+        let record = self.load(id)?;
+        Ok(record.state.as_deref() == Some("cancelled")
+            || (record.is_active() && record.cancel.is_some()))
     }
 
     /// `get`: the file as it is (after it was checked to be a record).

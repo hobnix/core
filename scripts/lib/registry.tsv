@@ -286,7 +286,7 @@ sys	sys logs units	logs.sh	units	what the journal can be filtered by (key and la
 sys	sys logs show	logs.sh	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-
 sys	sys jobs tail <unit>	jobs.sh	tail {1} {rest}	state and new journal lines of a job since line N (state, exit, line, next)	-
-sys	sys jobs stop <unit>	jobs.sh	stop {1}	stop a running background job	-
+sys	sys jobs stop <unit>	jobs.sh	stop {1} {rest}	stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop)	-
 sys	sys jobs record <id>	jobs.sh	--record {1}	one job record as JSON (ADR 0004): state, step, progress, times, exit, error, result	-	reads,topic:jobs
 sys	sys jobs children <id>	jobs.sh	--children {1}	the sub-jobs of an orchestration job (ADR 0018), oldest first, the columns of jobs records; empty: none	-	reads,topic:jobs
 sys	sys jobs records	jobs.sh	--records {rest}	the job records, newest first, tab separated (hs sys jobs records [--state S] [N], N up to 500, default 50)	-	reads,topic:jobs

@@ -45,6 +45,8 @@ case "$1" in
       hs-job-bad.service:Result) echo exit-code ;;
       hs-job-bad.service:ExecMainStatus) echo 3 ;;
       hs-job-gc.service:ActiveEnterTimestamp) echo "Mon 2026-10-05 03:15:00 UTC" ;;
+      hs-job-gc.service:ActiveState|hs-job-pool-x.service:ActiveState) echo active ;;
+      hs-job-pool-x.service:Description) echo "Replace a disk" ;;
     esac ;;
   list-units) echo "hs-job-gc.service loaded active running Clean up old generations" ;;
   stop) echo "systemctl $*" >> "$CALLS" ;;
@@ -86,11 +88,19 @@ $J stop hs-job-gc.service
 check_eq "stop stops the unit" "systemctl stop hs-job-gc.service" "$(tail -n1 "$CALLS")"
 check_out "stop without a unit explains" "usage: hs job stop" $J stop
 check_eq "stop without a unit fails" "1" "$($J stop >/dev/null 2>&1; echo $?)"
+# ADR 0038 JR18: the same checks as the web interface; a job that changes disks needs the word stop
+: > "$CALLS"
+check_eq "a disk job without the word: exit 1" "1" "$($J stop hs-job-pool-x.service </dev/null >/dev/null 2>&1; echo $?)"
+check_out "says which word" "type the word to confirm: stop" $J stop hs-job-pool-x.service
+check_eq "nothing was stopped without the word" "" "$(grep 'systemctl stop' "$CALLS")"
+$J stop hs-job-pool-x.service --confirm stop >/dev/null
+check_eq "the word stops it" "systemctl stop hs-job-pool-x.service" "$(tail -n1 "$CALLS")"
+check_eq "a job that does not run is refused" "1" "$($J stop hs-backup.service >/dev/null 2>&1; echo $?)"
 
 echo "-- through the registry (hs job ..., hs sys jobs ...)"
 fake=$WORK/reg; mkdir -p "$fake/lib"
-cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/live.sh "$fake/lib/"
-cp "$SCRIPTS/lib/registry.tsv" "$fake/lib/"; cp "$SCRIPTS/jobs.sh" "$fake/"
+cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/live.sh "$SCRIPTS"/lib/refuse-code.sh "$SCRIPTS"/lib/error-codes.tsv "$fake/lib/"
+cp "$SCRIPTS/lib/registry.tsv" "$fake/lib/"; cp "$SCRIPTS/jobs.sh" "$SCRIPTS/jobs-change.sh" "$fake/"
 F="env HS_CALLER=t HS_COMPLETE_DIR=$WORK/complete bash $fake/lib/hs.sh"
 check_eq "hs job list = the raw list on a pipe" "$out" "$($F job list)"
 check_eq "hs job running" $'hs-job-gc.service\tClean up old generations\t05.10. 03:15' "$($F job running)"
@@ -99,6 +109,12 @@ $F job follow hs-job-gc.service >/dev/null
 check_eq "hs job follow <unit>" "journalctl -fu hs-job-gc.service -n 40 --no-pager -o short-iso" "$(tail -n1 "$CALLS")"
 $F job stop hs-job-gc.service
 check_eq "hs job stop <unit>" "systemctl stop hs-job-gc.service" "$(tail -n1 "$CALLS")"
+: > "$CALLS"
+check_eq "hs sys jobs stop of a disk job without the word: exit 1" "1" "$($F sys jobs stop hs-job-pool-x.service </dev/null >/dev/null 2>&1; echo $?)"
+check_eq "hs job stop of a disk job without the word: exit 1" "1" "$($F job stop hs-job-pool-x.service </dev/null >/dev/null 2>&1; echo $?)"
+check_eq "nothing was stopped through the registry" "" "$(grep 'systemctl stop' "$CALLS")"
+$F sys jobs stop hs-job-pool-x.service --confirm stop >/dev/null 2>&1
+check_eq "hs sys jobs stop <unit> --confirm stop" "systemctl stop hs-job-pool-x.service" "$(tail -n1 "$CALLS")"
 check_eq "hs sys jobs list" "$out" "$($F sys jobs list)"
 check_eq "hs sys jobs running" $'hs-job-gc.service\tClean up old generations\t05.10. 03:15' "$($F sys jobs running)"
 echo "-- show and log (the interface's job page)"

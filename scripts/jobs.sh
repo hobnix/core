@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: scheduled jobs (hs-* timers): when they run next, when they ran last, and whether that worked
 # help.de: geplante Aufgaben (hs-*-Timer): wann sie als Nächstes laufen, wann zuletzt, und ob es geklappt hat
-# args: [--list | --running | --record <id> | --records [--state S] [N] | --children <id> | --show <unit> | --log <unit> [N] | tail <unit> [N] | stop <unit> | <unit> [--follow]]
+# args: [--list | --running | --record <id> | --records [--state S] [N] | --children <id> | --show <unit> | --log <unit> [N] | tail <unit> [N] | stop <unit> [--confirm stop] | <unit> [--follow]]
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/live.sh"
@@ -193,6 +193,40 @@ pick_running() {   # the one running job, or ask
   echo "${choice%% *}"
 }
 
+# stop_job <unit> [--confirm stop]: ADR 0038 JR18, the same checks and record writes as the web interface (jobs-change.sh). A job that
+# changes disks needs the word `stop`: asked at a terminal, else given with --confirm stop.
+stop_job() {
+  local unit=$1 confirm="" plan rc=0 risk reason
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --confirm) confirm=${2:-}; shift 2 || shift ;;
+      *) fail "$(t 'Unknown option %s' "$1")" ;;
+    esac
+  done
+  plan=$(bash "$(dirname "$0")/jobs-change.sh" plan stop "$unit" 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason=$(awk -F'\t' '$1 == "reason" { print $2; exit }' <<<"$plan")
+    fail "${reason:-$(t 'The job %s cannot be stopped.' "$unit")}"
+  fi
+  risk=$(awk -F'\t' '$1 == "danger" { print $2; exit }' <<<"$plan")
+  if [ -n "$risk" ] && [ "$confirm" != stop ]; then
+    case "${HS_CALLER:-}" in web|job) fail "type the word to confirm: stop" ;; esac
+    [ -t 0 ] && [ -t 1 ] || fail "type the word to confirm: stop"
+    danger "$risk"
+    confirm_name stop "$(t 'the word')" || fail "$(t 'Nothing was stopped.')"
+    confirm=stop
+  fi
+  rc=0
+  plan=$(bash "$(dirname "$0")/jobs-change.sh" start stop "$unit" ${confirm:+--confirm "$confirm"} 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason=$(awk -F'\t' '$1 == "reason" { print $2; exit }' <<<"$plan")
+    fail "${reason:-$(t 'The job %s could not be stopped.' "$unit")}"
+  fi
+  live_refresh event:job.stopped
+  ok "$(t 'Stopped %s' "$unit")"
+}
+
 case "${1:-}" in
   --list) list ;;
   "")  # a person gets a table, the interface and pipes the raw lines
@@ -214,8 +248,8 @@ case "${1:-}" in
   --show) [ $# -ge 2 ] || exit 1; show_unit "$2" ;;
   --log) [ $# -ge 2 ] || exit 1; log_unit "$2" "${3:-200}" ;;
   tail) [ $# -ge 2 ] || exit 1; tail_job "$2" "${3:-0}" ;;
-  stop) [ $# -ge 2 ] || { say "usage: hs job stop <unit>"; exit 1; }; systemctl stop "$2"; live_refresh event:job.stopped; ok "$(t 'Stopped %s' "$2")" ;;
-  -h|--help) say "usage: hs job list | running | log <unit> | follow <unit> | stop <unit>"; exit 0 ;;
+  stop) [ $# -ge 2 ] || { say "usage: hs job stop <unit> [--confirm stop]"; exit 1; }; shift; stop_job "$@" ;;
+  -h|--help) say "usage: hs job list | running | log <unit> | follow <unit> | stop <unit> [--confirm stop]"; exit 0 ;;
   --follow) follow "$(pick_running)" ;;
   *) if [ "${2:-}" = --follow ]; then follow "$1"; else journalctl -u "$1" -n 40 --no-pager | nosudo | trail; fi ;;
 esac

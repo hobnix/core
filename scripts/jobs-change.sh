@@ -68,17 +68,18 @@ esac
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != stop ]; then refuse_code confirm.missing "type the word to confirm: stop"; fi
-  # the record says cancelled before the unit (and the wrapper that would write the end) is killed; best effort.
-  # If the stop fails the job still runs: the record goes back (uncancel) and no event is written (#135).
+  # ADR 0038 JR18: the record gets a stop request first (the state stays running), the unit is stopped, and only then does the record
+  # say cancelled (`stopped`); best effort. If the stop fails the job still runs: the request is taken back (uncancel) and no event is
+  # written (#135). The unit's own finish may have ended the record already; then it emitted job.cancelled and `stopped` prints nothing.
   marked=""
   if [ "$action" = stop ] && [ -n "$rec_id" ]; then
-    hs_job_record cancel "$rec_id" --by "$who" --safe "$safe" 2>/dev/null && marked=yes
+    hs_job_record request-cancel "$rec_id" --by "$who" --safe "$safe" 2>/dev/null && marked=yes
   fi
   if ! "${cmd[@]}"; then
     [ -z "$marked" ] || hs_job_record uncancel "$rec_id" 2>/dev/null || true
     refuse_code job.systemctl-failed "systemctl failed"
   fi
-  if [ -n "$marked" ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
+  if [ -n "$rec_id" ] && [ "$(hs_job_record stopped "$rec_id" 2>/dev/null)" = cancelled ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
     . "$here/lib/event.sh"; event_emit job.cancelled "$rec_id" "job stopped by ${who:-unknown}" || true
   fi
   if [ "$action" = stop ]; then printf 'status\tdone\n'; else printf 'status\tstarted\nunit\t%s\n' "$unit"; fi
@@ -91,7 +92,7 @@ case "$action" in
     printf 'heading\tstop %s\n' "$desc"
     printf 'step\tstop the unit %s\n' "$unit"
     printf 'note\tWhat the job did already stays done.\n'
-    [ -z "$rec_id" ] || printf 'note\tThe job record will say cancelled by %s\n' "${who:-unknown}"
+    [ -z "$rec_id" ] || printf 'note\tThe job shows as running with the stop request until it has stopped.\n'
     case "$unit" in
       hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service) printf 'note\tThe next scheduled run does the work again from where the data is now.\n' ;;
     esac ;;

@@ -76,6 +76,8 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         "error" => set_error(&store, words),
         "result" => set_result(&store, words),
         "cancel" => cancel(&store, words),
+        "request-cancel" => request_cancel(&store, words),
+        "stopped" => stopped(&store, words),
         "get" => get(&store, words),
         "find-unit" => find_unit(&store, words),
         other => change_record(&store, other, words),
@@ -185,7 +187,8 @@ fn set_result(store: &Store, words: &[String]) -> Result<()> {
     store.set_result(id, arguments.required("--json")?)
 }
 
-fn cancel(store: &Store, words: &[String]) -> Result<()> {
+/// The id, `--by` (empty: nobody named) and `--safe yes|no` of `cancel` and `request-cancel`.
+fn cancel_words(words: &[String]) -> Result<(String, String, bool)> {
     let arguments = Arguments::parse(words, CANCEL_OPTIONS)?;
     let [id] = arguments.positionals()?;
     let safe = match arguments.option("--safe") {
@@ -193,7 +196,29 @@ fn cancel(store: &Store, words: &[String]) -> Result<()> {
         Some("no") => false,
         _ => return Err(bad()),
     };
-    store.cancel(id, arguments.option("--by").unwrap_or(""), safe)
+    let by = arguments.option("--by").unwrap_or("");
+    Ok((id.to_string(), by.to_string(), safe))
+}
+
+/// The old word: nothing in this repo calls it after #1339 step 7 (kept one release, ADR 0001).
+fn cancel(store: &Store, words: &[String]) -> Result<()> {
+    let (id, by, safe) = cancel_words(words)?;
+    store.cancel(&id, &by, safe)
+}
+
+fn request_cancel(store: &Store, words: &[String]) -> Result<()> {
+    let (id, by, safe) = cancel_words(words)?;
+    store.request_cancel(&id, &by, safe)
+}
+
+/// `cancelled` on stdout when the record changed; nothing for a record that had ended.
+fn stopped(store: &Store, words: &[String]) -> Result<()> {
+    let arguments = Arguments::parse(words, &[])?;
+    let [id] = arguments.positionals()?;
+    if store.stopped(id)? {
+        write_out(b"cancelled\n")?;
+    }
+    Ok(())
 }
 
 /// One line per record marked interrupted on stdout, one per failure on stderr; exit 1 when there was a failure.

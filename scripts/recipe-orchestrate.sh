@@ -139,9 +139,12 @@ for phase in "${phase_list[@]}"; do
     if [ "$w" -eq 124 ]; then
       stop_sub
       hs_job_record finish "$sub" 1 >/dev/null 2>&1 || true
-      hs_job_record cancel "$orch" --by timer --safe yes >/dev/null 2>&1 || true
+      # ADR 0038 JR18: a stop request, then the end: finish of a record with a request ends it cancelled and emits job.cancelled. The
+      # orchestrator ends its own record here, so that the reason can be written (error takes only an ended record); the wrapper's
+      # finish then leaves it as it is.
+      hs_job_record request-cancel "$orch" --by timer --safe yes >/dev/null 2>&1 || true
+      hs_job_record finish "$orch" 0 >/dev/null 2>&1 || true
       hs_job_record error "$orch" --category input_timeout --message "no answer to $name within $((limit / 3600)) h: run it again" >/dev/null 2>&1 || true
-      event_emit job.cancelled "$orch" "no answer in time" 2>/dev/null || true
       warn "$(t 'Nobody answered the question in time. The run was cancelled; run it again.')"
       exit 0
     fi
