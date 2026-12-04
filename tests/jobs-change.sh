@@ -115,6 +115,32 @@ check_eq "a failed stop writes no job.cancelled" 0 "$(HS_STATE_DB="$EVDB" python
 rid4=$($JR new --slug gc --desc "Clean up old generations" --unit hs-job-gc-0340 --initiator alice); $JR run "$rid4"
 HS_EVENT_NOROOT=1 HS_STATE_DB="$EVDB" SUDO_USER=carol run start stop hs-job-gc-0340
 check_eq "a good stop writes job.cancelled with the id" 1 "$(HS_STATE_DB="$EVDB" python3 "$SCRIPTS/state-db.py" event-list 20 2>/dev/null | grep job.cancelled | grep -c "$rid4")"
+
+echo "-- a core job (it has details): hobnix job stop decides by the class of its running step"
+cat > "$WORK/hobnix-fake" <<FAKE
+#!/usr/bin/env bash
+[ "\$1" = job ] && [ "\$2" = stop ] || exit 1
+printf '%s\n' "\$*" >> "$WORK/hobnix-calls"
+case "\$HS_FAKE_STOP" in
+  never) echo "hobnix: test change cannot be stopped in this step; it ends by itself" >&2; exit 1 ;;
+  *) [ "\$4" = --plan ] && echo "\$HS_FAKE_STOP" || echo "\$HS_FAKE_STOP" | sed 's/^now\$/stopped/' ;;
+esac
+FAKE
+chmod +x "$WORK/hobnix-fake"
+cid=$($JR new --slug core --desc "A core job" --unit hs-job-gc-0360 --initiator alice); $JR run "$cid"
+: > "$HS_JOBS_DIR/$cid.details"
+rm -f "$WORK/sysctl-calls" "$WORK/hobnix-calls"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=at-safe-point run plan stop hs-job-gc-0360
+check_eq "core plan: exit 0" 0 "$rc"
+has "^note${T}It stops at its next safe point" && pass "core plan: the safe point note" || fail "core plan: $out"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=at-safe-point SUDO_USER=carol run start stop hs-job-gc-0360
+check_eq "core start: status done" "status${T}done" "$out"
+check_eq "core start: hobnix job stop with the caller" "job stop $cid --by carol" "$(tail -n 1 "$WORK/hobnix-calls")"
+[ ! -e "$WORK/sysctl-calls" ] && pass "core start: no systemctl stop of its own" || fail "core start called systemctl"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=never run plan stop hs-job-gc-0360
+check_eq "a never step is refused" 1 "$rc"
+check_match "with job.cannot-stop and the reason" $'code\tjob.cannot-stop' "$out"
+has "^reason${T}test change cannot be stopped in this step" && pass "the reason is hobnix's" || fail "never: $out"
 unset HS_JOBS_DIR
 
 echo "-- running a scheduled job now"

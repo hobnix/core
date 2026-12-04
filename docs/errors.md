@@ -2672,6 +2672,14 @@ The service manager could not stop or start the job.
 - Text: The job could not be changed.
 - Fix: none
 
+### job.cannot-stop
+
+A core job cannot be stopped now: it has ended, or its running step must not be cut off.
+
+- Layer: script
+- Text: This job cannot be stopped now.
+- Fix: none
+
 ### testlab.value-missing
 
 An option was given without its value.

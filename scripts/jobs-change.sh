@@ -45,19 +45,28 @@ fact() { awk -F'\t' -v k="$1" '$1 == k { print $2; exit }' <<<"$facts"; }
 state=$(fact state)
 desc=$(fact description); [ -n "$desc" ] || desc=$unit
 
-danger=""; safe=yes; rec_id=""
+danger=""; safe=yes; rec_id=""; core_how=""
 who=${SUDO_USER:-${USER:-}}
 case "$action" in
   stop)
     [ "$state" = running ] || refuse_code job.not-running "$desc is not running."
     cmd=("$systemctl" stop "$unit")
-    case "$unit" in
-      hs-job-pool-*|hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service|hs-job-backup-init*|hs-job-share-purge-*)
-        danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
-        safe=no ;;
-    esac
     # job record (docs/adr/0004-job-record.md): a unit without one (a timer service) stops exactly as before
-    rec_id=$(hs_job_record find-unit "$unit" 2>/dev/null) || rec_id="" ;;
+    rec_id=$(hs_job_record find-unit "$unit" 2>/dev/null) || rec_id=""
+    # a core job (it has details, ADR 0038 JR18) is stopped by the class of its running step: `hobnix job stop` answers and does it
+    if [ -n "$rec_id" ] && [ -f "${HS_JOBS_DIR:-/var/lib/hs/jobs}/$rec_id.details" ]; then
+      core_how=$("${HOBNIX_BIN:-hobnix}" job stop "$rec_id" --plan 2>&1) || {
+        why=$(sed -n 's/^hobnix: //p' <<<"$core_how" | tail -n 1)
+        refuse_code job.cannot-stop "${why:-$desc cannot be stopped now.}"
+      }
+      cmd=("${HOBNIX_BIN:-hobnix}" job stop "$rec_id" --by "${who:-unknown}")
+    else
+      case "$unit" in
+        hs-job-pool-*|hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service|hs-job-backup-init*|hs-job-share-purge-*)
+          danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
+          safe=no ;;
+      esac
+    fi ;;
   run)
     [ "$state" != running ] || refuse_code job.busy "$desc is running already."
     [ "$state" != unknown ] || refuse_code job.unknown "There is no job called '$unit'."
@@ -71,6 +80,17 @@ if [ "$verb" = start ]; then
   # ADR 0038 JR18: the record gets a stop request first (the state stays running), the unit is stopped, and only then does the record
   # say cancelled (`stopped`); best effort. If the stop fails the job still runs: the request is taken back (uncancel) and no event is
   # written (#135). The unit's own finish may have ended the record already; then it emitted job.cancelled and `stopped` prints nothing.
+  if [ -n "$core_how" ]; then   # a core job: hobnix writes the request, stops the unit or leaves it to the next safe point
+    core_out=$("${cmd[@]}" 2>&1) || {
+      why=$(sed -n 's/^hobnix: //p' <<<"$core_out" | tail -n 1)
+      refuse_code job.cannot-stop "${why:-$desc could not be stopped.}"
+    }
+    if [ "$core_out" = stopped ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
+      . "$here/lib/event.sh"; event_emit job.cancelled "$rec_id" "job stopped by ${who:-unknown}" || true
+    fi
+    printf 'status\tdone\n'
+    exit 0
+  fi
   marked=""
   if [ "$action" = stop ] && [ -n "$rec_id" ]; then
     hs_job_record request-cancel "$rec_id" --by "$who" --safe "$safe" 2>/dev/null && marked=yes
@@ -92,7 +112,8 @@ case "$action" in
     printf 'heading\tstop %s\n' "$desc"
     printf 'step\tstop the unit %s\n' "$unit"
     printf 'note\tWhat the job did already stays done.\n'
-    [ -z "$rec_id" ] || printf 'note\tThe job shows as running with the stop request until it has stopped.\n'
+    if [ "$core_how" = at-safe-point ]; then printf 'note\tIt stops at its next safe point; until then it shows as running with the stop request.\n'
+    elif [ -n "$rec_id" ]; then printf 'note\tThe job shows as running with the stop request until it has stopped.\n'; fi
     case "$unit" in
       hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service) printf 'note\tThe next scheduled run does the work again from where the data is now.\n' ;;
     esac ;;

@@ -16,7 +16,8 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
-    fn record(&self, call: String) {
+    /// Notes a change call.
+    pub(crate) fn record(&self, call: String) {
         self.calls.lock().expect("the calls").push(call);
     }
 
@@ -33,6 +34,8 @@ pub(crate) struct FakeSystemd {
     pub(crate) changes: Changes,
     /// When set, a start of a unit fails this way: refused by systemd, say.
     pub(crate) start_failure: Option<SystemErrorKind>,
+    /// When set, a stop of a unit fails this way.
+    pub(crate) stop_failure: Option<SystemErrorKind>,
 }
 
 impl Systemd for FakeSystemd {
@@ -64,7 +67,14 @@ impl Systemd for FakeSystemd {
 
     fn stop_unit(&self, unit: &UnitName) -> std::result::Result<(), SystemError> {
         self.changes.record(format!("stop_unit {}", unit.as_str()));
-        Ok(())
+        self.stop_failure.map_or(Ok(()), |kind| {
+            Err(SystemError::new(
+                SystemName::Systemd,
+                "stop",
+                unit.as_str(),
+                kind,
+            ))
+        })
     }
 }
 

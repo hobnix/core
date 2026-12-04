@@ -1,25 +1,64 @@
 //! `hobnix job run <id>`: what the unit `hs-job-<id>` of a core job runs (ADR 0038 JR2, JR3). It reads the job's details and runs
 //! its change. Nothing goes to standard output; each record write or signal that failed on the way is one line `hobnix: <problem>`
 //! on standard error, which the journal of the unit keeps (JR20).
+//!
+//! `hobnix job stop <id> --by <name>` stops a core job by the class of its running step (JR18); `--plan` only answers. One line on
+//! standard output: `stopped` or `at-safe-point`; a refusal is `hobnix: <reason>` on standard error and exit 1.
 
 use crate::{jobs, output};
-use hobnix_core::runner::{KernelLocker, Outcome, StoreBook, run_job};
+use hobnix_core::runner::{KernelLocker, Outcome, Stopping, StoreBook, run_job, stop_job};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 
 /// The exit code of a job that failed or was refused.
 const EXIT_FAILED: u8 = 1;
 
-/// The job id of `run <id>`, the only form there is.
-fn job_of(args: &[String]) -> Result<&str> {
+const USAGE: &str =
+    "usage: hobnix job run <id> | hobnix job stop <id> --by <name> | hobnix job stop <id> --plan";
+
+/// What the words ask for.
+#[derive(Debug, PartialEq, Eq)]
+enum Command<'a> {
+    /// `run <id>`.
+    Run(&'a str),
+    /// `stop <id> --by <name>` (Some) or `stop <id> --plan` (None).
+    Stop(&'a str, Option<&'a str>),
+}
+
+fn command_of(args: &[String]) -> Result<Command<'_>> {
     match args {
-        [run, id] if run == "run" => Ok(id),
-        _ => Err(Error::refused("usage: hobnix job run <id>")),
+        [run, id] if run == "run" => Ok(Command::Run(id)),
+        [stop, id, by, name] if stop == "stop" && by == "--by" => Ok(Command::Stop(id, Some(name))),
+        [stop, id, plan] if stop == "stop" && plan == "--plan" => Ok(Command::Stop(id, None)),
+        _ => Err(Error::refused(USAGE)),
     }
 }
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
-    let job = job_of(args)?;
+    match command_of(args)? {
+        Command::Run(job) => run_one(job, config),
+        Command::Stop(job, by) => stop_one(job, by, config),
+    }
+}
+
+fn stop_one(job: &str, by: Option<&str>, config: &Config) -> Result<u8> {
+    let store = jobs::open_store()?;
+    let host = Host::from_config(config);
+    let stopping = stop_job(
+        job,
+        by.unwrap_or(""),
+        by.is_some(),
+        &host,
+        &StoreBook { store: &store },
+    )?;
+    let word = match stopping {
+        Stopping::Stopped => "stopped",
+        Stopping::AtNextSafePoint => "at-safe-point",
+    };
+    Ok(output::exit_with(output::line(word), EXIT_OK))
+}
+
+fn run_one(job: &str, config: &Config) -> Result<u8> {
     let store = jobs::open_store()?;
     let host = Host::from_config(config);
     // the passwords systemd handed to the unit, by the path of their folder; a line never holds one (JR16)
@@ -62,15 +101,33 @@ mod tests {
     }
 
     #[test]
-    fn only_run_with_one_id_is_taken() {
+    fn only_run_and_the_two_stop_forms_are_taken() {
         assert_eq!(
-            job_of(&words("run 20261203-120000-x-abcd")).unwrap(),
-            "20261203-120000-x-abcd"
+            command_of(&words("run 20261203-120000-x-abcd")).unwrap(),
+            Command::Run("20261203-120000-x-abcd")
         );
-        for bad in ["", "run", "run a b", "start a", "a run"] {
-            let error = job_of(&words(bad)).unwrap_err();
+        assert_eq!(
+            command_of(&words("stop 20261203-120000-x-abcd --by bob")).unwrap(),
+            Command::Stop("20261203-120000-x-abcd", Some("bob"))
+        );
+        assert_eq!(
+            command_of(&words("stop 20261203-120000-x-abcd --plan")).unwrap(),
+            Command::Stop("20261203-120000-x-abcd", None)
+        );
+        for bad in [
+            "",
+            "run",
+            "run a b",
+            "start a",
+            "a run",
+            "stop a",
+            "stop a --by",
+            "stop a --as bob",
+            "stop a --plan x",
+        ] {
+            let error = command_of(&words(bad)).unwrap_err();
             assert!(matches!(error, Error::Refused(_)), "{bad}");
-            assert_eq!(error.message(), "usage: hobnix job run <id>");
+            assert_eq!(error.message(), USAGE);
         }
         let config = Config::from_env();
         assert!(run(&words("run"), &config).is_err());
