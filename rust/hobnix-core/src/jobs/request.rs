@@ -97,6 +97,24 @@ impl Store {
         Ok(Claimed::New(id))
     }
 
+    /// The job the request id of `details` started within [`REQUEST_ID_SECONDS`], as [`Store::claim_core_job`] finds it, without a
+    /// claim: a start looks for it before it checks the locks, so that a repeated request gets its job even while that job runs.
+    /// None for details without a request id, and while the directory does not exist.
+    ///
+    /// # Errors
+    /// As [`Store::claim_core_job`]: `Refused` for a request id that started another request; `Failed` when the directory cannot be
+    /// locked or read.
+    pub fn find_core_job(&self, details: &Details) -> Result<Option<String>> {
+        let Some(request) = &details.request_id else {
+            return Ok(None);
+        };
+        if !self.dir.is_dir() {
+            return Ok(None);
+        }
+        let _claim = self.lock_directory()?;
+        self.find_request(request, details, floor_seconds(now_epoch_seconds()))
+    }
+
     /// An exclusive lock on the directory itself (flock): no file of its own appears in it.
     fn lock_directory(&self) -> Result<fs::File> {
         let cannot_lock = |error: std::io::Error| {

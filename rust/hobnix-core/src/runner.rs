@@ -112,6 +112,14 @@ pub trait JobBook {
 
 /// The job store as a start sees it (JR4, JR5): a job is claimed with its details, then gets its unit, or ends before it ran.
 pub trait JobDesk {
+    /// Read: the job the request id of `details` started already, with the same operation and input (JR5); None for details without
+    /// a request id or one that started nothing yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`JobDesk::claim`]: `Refused` for a request id that started another request; `Failed` when the store cannot be read.
+    fn existing(&self, details: &Details) -> Result<Option<String>>;
+
     /// Change: a queued record with these details, or the job this request id started already.
     ///
     /// # Errors

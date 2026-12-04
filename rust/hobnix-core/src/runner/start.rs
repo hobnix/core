@@ -46,7 +46,7 @@ pub enum Started {
 /// # Errors
 ///
 /// `Refused` when `credentials` are not the passwords `C` declares, before anything else; the plan's error (nothing is recorded);
-/// `Refused` when a lock is held, as [`crate::locks::take`] says (nothing is recorded); `Refused` for a reused request id; `Failed`
+/// `Refused` for a reused request id; `Refused` when a lock is held, as [`crate::locks::take`] says (nothing is recorded); `Failed`
 /// when the record or details cannot be written (JR20: no unit is started) or systemd refuses the unit (the record then ends
 /// `failed`, category `start`).
 pub fn start_change<C: Change>(
@@ -59,13 +59,17 @@ pub fn start_change<C: Change>(
 ) -> Result<Started> {
     check_credentials::<C>(credentials)?;
     let plan = C::plan(input, host)?;
-    check_locks::<C>(input, origin.source, locker)?;
     let Origin {
         request,
         source,
         initiator,
     } = origin;
     let details = details_of::<C>(input, &plan, request)?;
+    // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
+    if let Some(id) = desk.existing(&details)? {
+        return Ok(Started::Existing { job: id });
+    }
+    check_locks::<C>(input, source, locker)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
     let description = plan
         .steps

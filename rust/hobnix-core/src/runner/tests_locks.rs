@@ -167,10 +167,14 @@ fn a_person_waits_for_nothing_and_a_timer_for_half_an_hour() {
     );
 }
 
-/// A desk that must not be reached.
+/// A desk that knows no job and must not be written to.
 struct NoDesk;
 
 impl JobDesk for NoDesk {
+    fn existing(&self, _details: &Details) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     fn claim(&self, _job: &NewJob<'_>, _details: &Details) -> Result<Claimed> {
         panic!("nothing is claimed")
     }
@@ -219,6 +223,70 @@ fn a_start_takes_and_gives_back_at_once_and_a_timer_start_waits_in_its_unit() {
     let origin = super::tests_start::origin("timer", "");
     start_change::<ScriptedChange>(&input, origin, &[], &host, &book, &held).expect("started");
     assert!(lines(&held.log).is_empty());
+}
+
+#[test]
+fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
+    // JR5 before N3: the job of the first request may be the holder; the second request is the same request, not a new one
+    let temporary = TemporaryDirectory::new();
+    let store = temporary.store();
+    let book = StoreBook { store: &store };
+    let (host, _) = host(true);
+    let input = vec![Action::Step("a".to_string())];
+    let request = crate::jobs::RequestId::try_from("click-7".to_string()).expect("a request id");
+    let asked = || Origin {
+        request: Some(request.clone()),
+        ..super::tests_start::origin("web", "anna")
+    };
+    let free = FakeLocker::default();
+    let first = match start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &free) {
+        Ok(Started::New { job, .. }) => job,
+        other => panic!("a new job was expected: {other:?}"),
+    };
+    let held = busy_on(vec![ALL]);
+    let again = start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &held)
+        .expect("the same job");
+    assert_eq!(again, Started::Existing { job: first });
+    let other = super::tests_start::origin("web", "anna");
+    let refused = start_change::<ScriptedChange>(&input, other, &[], &host, &book, &held)
+        .expect_err("a new request is refused");
+    assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+}
+
+#[test]
+fn no_file_of_the_job_stays_after_a_skip_or_a_cancel() {
+    let temporary = TemporaryDirectory::new();
+    let store = temporary.store();
+    let book = StoreBook { store: &store };
+    let (host, _) = host(true);
+    let input = vec![Action::Step("a".to_string())];
+    let free = FakeLocker::default();
+    let outcomes = [
+        (Outcome::Skipped(PoolChange.to_string()), "skipped"),
+        (Outcome::Cancelled, "cancelled"),
+    ];
+    for (outcome, state) in outcomes {
+        let origin = super::tests_start::origin("timer", "");
+        let job = match start_change::<ScriptedChange>(&input, origin, &[], &host, &book, &free) {
+            Ok(Started::New { job, .. }) => job,
+            other => panic!("a new job was expected: {other:?}"),
+        };
+        book.begin(&job).expect("begun");
+        book.step(&job, 1, 1, crate::ops::CancelClass::AtSafePoint, "a")
+            .expect("a step");
+        book.end(&job, &outcome).expect("ended");
+        let record = store.load(&job).expect("the record");
+        assert_eq!(record.state.as_deref(), Some(state));
+        let mut left: Vec<String> = store
+            .dir
+            .read_dir()
+            .expect("the directory")
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.starts_with(&job))
+            .collect();
+        left.sort();
+        assert_eq!(left, [format!("{job}.details"), format!("{job}.json")]);
+    }
 }
 
 fn paths_in(folder: &TempDir) -> LockPaths {

@@ -22,6 +22,12 @@ struct FakeDesk {
 }
 
 impl JobDesk for FakeDesk {
+    fn existing(&self, details: &Details) -> Result<Option<String>> {
+        self.calls.borrow_mut().push("existing".to_string());
+        let found = self.existing && details.request_id.is_some();
+        Ok(found.then(|| JOB.to_string()))
+    }
+
     fn claim(&self, job: &NewJob<'_>, details: &Details) -> Result<Claimed> {
         self.calls.borrow_mut().push(format!(
             "claim {} {} {} {}",
@@ -115,6 +121,7 @@ fn a_start_asks_systemd_for_hs_job_id_and_runs_no_script() {
     assert_eq!(
         *desk.calls.borrow(),
         [
+            "existing".to_string(),
             "claim test-scripted-change - cli one".to_string(),
             format!("set_unit {JOB} hs-job-{JOB}"),
         ]
@@ -144,7 +151,7 @@ fn the_same_request_id_starts_no_second_unit() {
         }
     );
     assert!(units.calls().is_empty());
-    assert_eq!(desk.calls.borrow().len(), 1);
+    assert_eq!(*desk.calls.borrow(), ["existing"]);
 }
 
 #[test]
