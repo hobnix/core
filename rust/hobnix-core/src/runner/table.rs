@@ -188,7 +188,10 @@ pub fn run_as<C: Change>(
             .because(cause);
             let outcome = Outcome::Failed(error);
             match book.end(job, &outcome) {
-                Ok(()) => problems.extend(events.send(&JobEvent::ended(job, None, &outcome)).err()),
+                Ok(state) => {
+                    let event = JobEvent::ended_in(job, None, &outcome, &state);
+                    problems.extend(events.send(&event).err());
+                }
                 Err(not_ended) => problems.push(not_ended),
             }
             Ok(Ended { outcome, problems })

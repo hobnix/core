@@ -122,12 +122,13 @@ pub trait JobBook {
     /// When the record cannot be read.
     fn cancel_requested(&self, job: &str) -> Result<bool>;
 
-    /// Change: how the job ended.
+    /// Change: how the job ended. Returns the state the record ended in, which its `job.*` event follows: a failed job with a stop
+    /// request ends `cancelled`, as lib/job.sh's `finish` does.
     ///
     /// # Errors
     ///
-    /// When the record cannot be written.
-    fn end(&self, job: &str, outcome: &Outcome) -> Result<()>;
+    /// When the record cannot be written or read back.
+    fn end(&self, job: &str, outcome: &Outcome) -> Result<String>;
 }
 
 /// The job store as a start sees it (JR4, JR5): a job is claimed with its details, then gets its unit, or ends before it ran.

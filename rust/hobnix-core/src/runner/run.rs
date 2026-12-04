@@ -76,11 +76,9 @@ pub fn run_change<C: Change>(
     match saved {
         // no end in the record, no end event (as lib/job.sh)
         Err(error) => problems.push(error),
-        Ok(()) => {
-            if let Err(error) = tell
-                .events
-                .send(&JobEvent::ended(job, key.as_deref(), &outcome))
-            {
+        Ok(state) => {
+            let event = JobEvent::ended_in(job, key.as_deref(), &outcome, &state);
+            if let Err(error) = tell.events.send(&event) {
                 problems.push(error);
             }
         }

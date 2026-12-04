@@ -146,6 +146,39 @@ fn a_cancel_sends_job_stopped_and_a_skip_its_reason() {
 }
 
 #[test]
+fn a_failed_run_with_a_stop_request_sends_the_cancel_its_record_says() {
+    // the request comes during step a; the job fails before it reaches a safe point
+    let failed = scripted(&[step("a"), Action::Fail], true, |log| FakeBook {
+        cancel_after_steps: Some(1),
+        ..FakeBook::queued(log)
+    });
+    assert!(matches!(failed.ended.outcome, Outcome::Failed(_)));
+    assert_eq!(
+        events_of(&failed.log),
+        [
+            "event job.running job started -",
+            "event job.cancelled job stopped -"
+        ]
+    );
+    // the record files: `finish` with exit 1 honours the request
+    let temporary = TemporaryDirectory::new();
+    let store = temporary.store();
+    let (host, _, _) = fake_host(None);
+    let book = StoreBook {
+        store: &store,
+        host: &host,
+    };
+    let (started, _) = start(&book, &host);
+    let Started::New { job, .. } = started.expect("started") else {
+        panic!("a new job was expected");
+    };
+    book.begin(&job).expect("begun");
+    store.request_cancel(&job, "alice", true).expect("asked");
+    let outcome = Outcome::Failed(Error::failed("x"));
+    assert_eq!(book.end(&job, &outcome).expect("ended"), "cancelled");
+}
+
+#[test]
 fn a_job_that_does_not_begin_or_whose_end_is_not_written_sends_no_such_event() {
     let log = Log::default();
     let book = FakeBook::queued(&log);
@@ -227,7 +260,7 @@ fn an_instance_stop_names_its_row_key() {
 }
 
 /// Starts the scripted change at `desk` on `host`; the start and the events it sent.
-fn start(desk: &FakeDesk, host: &Host) -> (Result<Started>, Vec<String>) {
+fn start(desk: &dyn JobDesk, host: &Host) -> (Result<Started>, Vec<String>) {
     let events = FakeEvents::default();
     let free = FakeLocker::default();
     let input = vec![step("one")];

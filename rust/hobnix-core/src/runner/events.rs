@@ -58,6 +58,15 @@ impl JobEvent {
         }
     }
 
+    /// The end event of a record that ended in `state` (`JobBook::end`) after `outcome`: the record decides, so a failed job whose
+    /// stop was requested is `cancelled` here too, as lib/job.sh's `finish` sends it.
+    pub fn ended_in(job: &str, key: Option<&str>, outcome: &Outcome, state: &str) -> Self {
+        if state == "cancelled" {
+            return Self::ended(job, key, &Outcome::Cancelled);
+        }
+        Self::ended(job, key, outcome)
+    }
+
     /// The job ended `failed` before it ran: its unit was not started, or its start was cut off. Its record has no exit status, so
     /// the payload has none either.
     pub fn unstarted(job: &str, key: Option<&str>) -> Self {
