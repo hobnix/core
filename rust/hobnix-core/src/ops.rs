@@ -460,6 +460,24 @@ mod tests {
     }
 
     #[test]
+    fn a_change_called_directly_is_refused_as_a_job() {
+        let admin = person(Role::Admin, FrontEnd::Cli);
+        let host = Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(FakeScripts::default()),
+        );
+        for name in ["instance start", "instance stop"] {
+            let operation = find(name).expect(name);
+            let outcome = operation.call(&admin, &json!({"instance": "web"}), &host);
+            assert_eq!(
+                refusal(outcome),
+                format!("{name} is a change: it runs as a job")
+            );
+        }
+    }
+
+    #[test]
     fn no_input_is_written_as_an_empty_object() {
         assert_eq!(serde_json::to_value(NoInput).expect("a value"), json!({}));
     }

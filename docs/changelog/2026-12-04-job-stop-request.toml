@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "Stopping a job: it shows as running with the stop request until it has stopped"
+body  = """When you stop a job, the jobs list shows it as running with "Cancel requested" until it has really stopped; only then does it say cancelled. If the stop fails, the request is taken back and the job keeps running. `hs job stop` and `hs sys jobs stop` do the same checks as the web page: a job that changes disks (a pool change, a parity sync or scrub) asks for the word `stop` at a terminal, and without a terminal it needs `--confirm stop`.
+
+Not tested on hardware yet."""

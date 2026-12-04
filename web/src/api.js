@@ -17,14 +17,14 @@ export const stateOf = (path) => states.get(path) ?? null;
 // server (load average above the cores) may answer late or never; without this a toast or dialog would wait for ever (tests/web-plan-timeout.mjs).
 export const CHANGE_WAIT_MS = 75000;
 
-async function call(method, path, body, ageKey, signal, timeoutMs = 0) {
+async function call(method, path, body, ageKey, signal, timeoutMs = 0, extra = {}) {
   let timedOut = false;
   if (timeoutMs > 0) {
     const ctl = new AbortController();
     const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
     if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', () => ctl.abort(), { once: true }); }
     signal = ctl.signal;
-    try { return await call1(method, path, body, ageKey, signal); }
+    try { return await call1(method, path, body, ageKey, signal, extra); }
     catch (e) {
       if (timedOut && e.name === 'AbortError') {
         const t = new Error(`The server did not answer within ${Math.round(timeoutMs / 1000)} seconds. It may be busy: check Jobs for the change, then try again.`);
@@ -34,11 +34,11 @@ async function call(method, path, body, ageKey, signal, timeoutMs = 0) {
       throw e;
     } finally { clearTimeout(timer); }
   }
-  return call1(method, path, body, ageKey, signal);
+  return call1(method, path, body, ageKey, signal, extra);
 }
 
-async function call1(method, path, body, ageKey, signal) {
-  const headers = {};
+async function call1(method, path, body, ageKey, signal, extra = {}) {
+  const headers = { ...extra };   // a start's Idempotency-Key (ADR 0039 rule 13)
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
   const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal });
@@ -210,9 +210,13 @@ export const plan = (area, args, stdin, selection, signal, document) => {
     throw e;
   });
 };
-export const start = (area, args, confirm, stdin, selection, document) => {
+// One request id per click (ADR 0038 JR5), sent as the header Idempotency-Key (ADR 0039 rule 13): the server answers a resend of the same key
+// within 24 hours with the first answer and runs nothing.
+// 32 hex digits from getRandomValues: crypto.randomUUID exists only in a secure context, and the page is plain HTTP on the home network.
+export const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const start = (area, args, confirm, stdin, selection, document, requestId = newRequestId()) => {
   planned.clear();
   forgetReads();
-  return call('POST', '/api/start', { area, args, ...(confirm ? { confirm } : {}), ...(stdin ? { stdin } : {}), ...(selection ? { selection } : {}), ...(document !== undefined ? { document } : {}) }, undefined, undefined, CHANGE_WAIT_MS)
+  return call('POST', '/api/start', { area, args, ...(confirm ? { confirm } : {}), ...(stdin ? { stdin } : {}), ...(selection ? { selection } : {}), ...(document !== undefined ? { document } : {}) }, undefined, undefined, CHANGE_WAIT_MS, { 'Idempotency-Key': requestId })
     .finally(forgetReads);   // a read that began while the start was on its way may show the old state
 };

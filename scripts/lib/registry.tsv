@@ -286,7 +286,7 @@ sys	sys logs units	logs.sh	units	what the journal can be filtered by (key and la
 sys	sys logs show	logs.sh	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-
 sys	sys jobs tail <unit>	jobs.sh	tail {1} {rest}	state and new journal lines of a job since line N (state, exit, line, next)	-
-sys	sys jobs stop <unit>	jobs.sh	stop {1}	stop a running background job	-
+sys	sys jobs stop <unit>	jobs.sh	stop {1} {rest}	stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop)	-
 sys	sys jobs record <id>	jobs.sh	--record {1}	one job record as JSON (ADR 0004): state, step, progress, times, exit, error, result	-	reads,topic:jobs
 sys	sys jobs children <id>	jobs.sh	--children {1}	the sub-jobs of an orchestration job (ADR 0018), oldest first, the columns of jobs records; empty: none	-	reads,topic:jobs
 sys	sys jobs records	jobs.sh	--records {rest}	the job records, newest first, tab separated (hs sys jobs records [--state S] [N], N up to 500, default 50)	-	reads,topic:jobs
@@ -491,7 +491,7 @@ sys	sys hardware	hardware.sh	-	the processor and the board's sensors: cpu-model,
 sys	sys encryption list	unlock.sh	--list	the encrypted volumes of this server: type (vault|luks|zfs), device, state (open|locked|unmanaged), size (tab separated; other people's disks are not listed)	-
 sys	sys vault usage	vault.sh	usage	the vault's state, device, size, used and free bytes, age of the header backup (key and value lines)	-
 sys	sys vault uses	vault.sh	uses	who uses each vault item: name, text (tab separated)	-
-user	shutdown	power.sh	shutdown {rest}	shut the server down (asks first, waits while a backup, sync or pool change runs; --force, --dry-run)	den Server herunterfahren (fragt vorher, wartet, solange Backup, Sync oder Pooländerung läuft; --force, --dry-run)	topic:system,changes
+user	shutdown	power.sh	shutdown {rest}	shut the server down (asks first, waits while a backup, sync or pool change runs; --dry-run)	den Server herunterfahren (fragt vorher, wartet, solange Backup, Sync oder Pooländerung läuft; --dry-run)	topic:system,changes
 user	reboot	power.sh	reboot {rest}	reboot the server: hs reboot [--menu | --firmware | --entry <id>] (boot menu once, BIOS setup, or one boot entry once)	den Server neu starten: hs reboot [--menu | --firmware | --entry <id>] (einmal das Boot-Menü, das BIOS-Setup oder ein Boot-Eintrag)	topic:system,changes
 user	remote list	remote.sh	list	shares given to other homeservers and shares mounted from them (state of each mount)	Freigaben an andere Homeserver und von ihnen eingebundene Freigaben (Zustand jeder Einbindung)	topic:shares,reads,capability:storage
 user	remote offer	remote.sh	offer {rest}	give another homeserver read access to a share: hs remote offer <share> --peer <name> (makes the login remote-<name>, prints what the other side types), or hs remote offer <share> --code [--peer <name>] [--minutes N] (makes a code the other side types)	einem anderen Homeserver Lesezugriff auf eine Freigabe geben: hs remote offer <Freigabe> --peer <Name> (legt den Login remote-<Name> an, zeigt, was die Gegenseite eintippt)	topic:shares,changes,capability:storage

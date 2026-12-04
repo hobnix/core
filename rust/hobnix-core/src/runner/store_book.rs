@@ -1,6 +1,6 @@
 //! The real job book and desk: today's record files (`jobs::Store`).
 
-use super::{JobBook, JobDesk, Outcome};
+use super::{JobBook, JobDesk, Outcome, StopBook};
 use crate::jobs::{Claimed, Details, NewJob, Store, now_whole_seconds};
 use crate::ops::CancelClass;
 use crate::system::UnitName;
@@ -36,7 +36,8 @@ impl JobBook for StoreBook<'_> {
 
     fn end(&self, job: &str, outcome: &Outcome) -> Result<()> {
         match outcome {
-            Outcome::Done => self.store.finish(job, 0),
+            // a job that ended well before it reached the point where it would stop is `ok`; the request stays in the record
+            Outcome::Done => self.store.finish_keeping_request(job, 0),
             Outcome::Failed(error) => self.end_with_error(job, "failed", error),
             Outcome::Refused(error) => self.end_with_error(job, "refused", error),
             Outcome::Skipped(reason) => {
@@ -69,6 +70,47 @@ impl StoreBook<'_> {
         self.store.finish(job, 1)?;
         self.store
             .set_error(job, category, &error.to_string(), None)
+    }
+}
+
+impl StopBook for StoreBook<'_> {
+    /// A core job is one with details; the class word is the one its running step wrote (`step.cancel`).
+    fn class(&self, job: &str) -> Result<Option<(String, Option<String>, UnitName)>> {
+        let Some(details) = self.store.load_details(job)? else {
+            return Ok(None);
+        };
+        let record = self.store.load(job)?;
+        if !matches!(
+            record.state.as_deref(),
+            Some("queued" | "running" | "waiting")
+        ) {
+            return Ok(None);
+        }
+        let word = record
+            .step
+            .and_then(|step| step.extra.get("cancel").cloned())
+            .map(|value| {
+                value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_string)
+            });
+        Ok(Some((details.operation, word, UnitName::for_job(job)?)))
+    }
+
+    fn core_jobs(&self) -> Result<Vec<String>> {
+        self.store.core_job_ids()
+    }
+
+    fn request(&self, job: &str, by: &str, safe: bool) -> Result<()> {
+        self.store.request_cancel(job, by, safe)
+    }
+
+    fn withdraw(&self, job: &str) -> Result<()> {
+        self.store.uncancel(job)
+    }
+
+    fn stopped(&self, job: &str) -> Result<bool> {
+        self.store.stopped(job)
     }
 }
 

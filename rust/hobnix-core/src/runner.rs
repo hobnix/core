@@ -21,6 +21,7 @@ mod lockset;
 mod run;
 mod signals;
 mod start;
+mod stop;
 mod store_book;
 mod table;
 #[cfg(test)]
@@ -35,6 +36,11 @@ mod tests_locks;
 mod tests_push;
 #[cfg(test)]
 mod tests_start;
+#[cfg(test)]
+mod tests_stop;
+#[cfg(test)]
+mod tests_unsafe;
+mod unsafe_jobs;
 
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
@@ -45,8 +51,10 @@ pub use lockset::lock_set;
 pub use run::{Ended, RunWith, run_change};
 pub use signals::refresh_resources;
 pub use start::{Origin, Started, start_change};
+pub use stop::{Stopping, stop_job};
 pub use store_book::StoreBook;
-pub use table::{run_as, run_job, run_stored};
+pub use table::{declared_cancel, run_as, run_job, run_stored};
+pub use unsafe_jobs::{UnsafeJob, unsafe_jobs};
 
 use crate::jobs::{Claimed, Details, NewJob};
 use crate::locks::{Label, LockSet, Wait};
@@ -162,6 +170,45 @@ pub trait JobDesk {
     ///
     /// When the store cannot be read.
     fn overdue_starts(&self) -> Result<Vec<String>>;
+}
+
+/// The job store as a stop request sees it (JR18): the class of the running step, the request, and the end once the unit is gone.
+pub trait StopBook {
+    /// Read: the operation of the core job `job`, the class word of its running step (None before the first step) and its unit;
+    /// None for a job that is no core job or has ended.
+    ///
+    /// # Errors
+    ///
+    /// When the record or the details cannot be read.
+    fn class(&self, job: &str) -> Result<Option<(String, Option<String>, UnitName)>>;
+
+    /// Read: the ids of the core jobs in the store, ended ones too, sorted (an update looks for the running ones, JR19).
+    ///
+    /// # Errors
+    ///
+    /// When the store cannot be read: a job not seen might be one that must not be cut off.
+    fn core_jobs(&self) -> Result<Vec<String>>;
+
+    /// Change: `by` asked the job to stop; `safe` says whether it stops at a safe point. The state stays.
+    ///
+    /// # Errors
+    ///
+    /// When the job has ended, or the record cannot be written.
+    fn request(&self, job: &str, by: &str, safe: bool) -> Result<()>;
+
+    /// Change: the request is taken back (the unit did not stop).
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn withdraw(&self, job: &str) -> Result<()>;
+
+    /// Change: the unit is gone, so the job ends `cancelled`; true when this ended it.
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be written.
+    fn stopped(&self, job: &str) -> Result<bool>;
 }
 
 /// Where a run tells others it ended: "read this again" (PLAN-core-daemon section 7, never a value, may come twice) and the success

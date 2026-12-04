@@ -56,6 +56,14 @@ The command ended without a status line.
 - Text: The server could not do this.
 - Fix: none
 
+### job.request-id-reused
+
+The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change.
+
+- Layer: run
+- Text: This request id was used for another change.
+- Fix: none
+
 ### vault.locked
 
 The vault is closed and the step needs a secret in it.
@@ -1888,6 +1896,14 @@ The storage is locked, so an update or rebuild would refuse.
 - Text: The storage is locked: unlock it first.
 - Fix: none
 
+### system.job-unsafe
+
+A pool change, a parity sync or scrub, or a core job in a step that must not be cut off runs, so an update, rebuild or rollback would refuse.
+
+- Layer: script
+- Text: Something runs that must not be cut off: wait or stop it first.
+- Fix: none
+
 ### system.power-refused
 
 The reboot or shutdown check refused.
@@ -2670,6 +2686,14 @@ The service manager could not stop or start the job.
 
 - Layer: script
 - Text: The job could not be changed.
+- Fix: none
+
+### job.cannot-stop
+
+A core job cannot be stopped now: it has ended, or its running step must not be cut off.
+
+- Layer: script
+- Text: This job cannot be stopped now.
 - Fix: none
 
 ### testlab.value-missing

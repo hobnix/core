@@ -1565,7 +1565,7 @@ export interface SysOperations {
     lines: ChangeLines;
   };
   "jobs.stop.by_unit": {
-    /** stop a running background job */
+    /** stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop) */
     words: ["jobs", "stop", "<unit>"];
     path: "/jobs/stop/{unit}";
     method: "post";

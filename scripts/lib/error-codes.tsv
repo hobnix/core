@@ -6,6 +6,7 @@ run.timeout	run	The time limit of the web server passed before the command ended
 run.not-found	run	The command could not be started	The server could not run the command.	-
 run.killed	run	The command ended because a signal stopped it	The command was stopped before it finished.	-
 run.no-status	run	The command ended without a status line	The server could not do this.	-
+job.request-id-reused	run	The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change	This request id was used for another change.	-
 vault.locked	script	The vault is closed and the step needs a secret in it	The vault is closed: unlock it first.	hs vault open
 docker.off	script	Docker is not on or not running	Docker is not on or not running.	-
 app.unknown	script	No app of that name exists	No such app was found.	-
@@ -239,6 +240,7 @@ system.not-snapraid	script	A sync was asked on a server whose data is not on Sna
 system.pool-unknown	script	A storage pool that does not exist was named.	No such storage pool was found.	-
 system.scrub-running	script	A scrub of the pool is running already.	A scrub is running already.	-
 system.storage-locked	script	The storage is locked, so an update or rebuild would refuse.	The storage is locked: unlock it first.	-
+system.job-unsafe	script	A pool change, a parity sync or scrub, or a core job in a step that must not be cut off runs, so an update, rebuild or rollback would refuse.	Something runs that must not be cut off: wait or stop it first.	-
 system.power-refused	script	The reboot or shutdown check refused.	The server cannot do this now.	-
 system.schedule-failed	script	The reboot, update or rebuild could not be scheduled.	It could not be scheduled.	-
 service.value-missing	script	An option was given without its value.	The option needs a value.	-
@@ -338,6 +340,7 @@ job.not-running	script	Stop was asked for a job that is not running.	This job is
 job.unknown	script	No job has this name.	There is no job with this name.	-
 job.not-scheduled	script	Run now was asked for a unit that is not a scheduled job.	Only scheduled jobs can be run now.	-
 job.systemctl-failed	script	The service manager could not stop or start the job.	The job could not be changed.	-
+job.cannot-stop	script	A core job cannot be stopped now: it has ended, or its running step must not be cut off.	This job cannot be stopped now.	-
 testlab.value-missing	script	An option was given without its value.	The option needs a value.	-
 testlab.stage-invalid	script	The stage is not 1 to 6, a stage name or all.	The stage is 1 to 6, a stage name or all.	-
 testlab.off	script	The test-lab is off.	The test-lab is off.	-

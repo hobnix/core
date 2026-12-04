@@ -257,6 +257,14 @@ fn a_plan_survives_a_round_trip_as_json() {
 }
 
 #[test]
+fn a_plan_stored_without_notes_has_none() {
+    let stored = serde_json::json!({"steps": [], "confirm": null, "facts": true});
+    let plan: Plan<bool> = serde_json::from_value(stored).expect("a plan");
+    assert_eq!(plan.notes, Vec::<String>::new());
+    assert!(plan.facts);
+}
+
+#[test]
 fn the_words_are_those_of_op3() {
     assert_eq!(Danger::Normal.word(), "normal");
     assert_eq!(Danger::Destructive.word(), "destructive");

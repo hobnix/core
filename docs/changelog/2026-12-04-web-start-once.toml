@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "fix"
+title = "A Start in the web runs once, even when it is sent twice"
+body  = """A double send or a retry of Start in the web within a day no longer starts the change twice: the second send gets the answer of the first. A restart of the web interface forgets these answers. The web sends one key per click in the header `Idempotency-Key` (16 to 64 letters, digits, `-` and `_`); a script that calls `/api/start` can send it too. Without the header a start runs as before; a key used for another change is refused with `job.request-id-reused`.
+
+Not tested on hardware yet."""
