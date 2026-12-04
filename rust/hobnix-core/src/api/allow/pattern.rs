@@ -101,6 +101,10 @@ fn translate(text: &str) -> Result<(String, Option<Guard>)> {
             text.split_once(lookahead)
                 .map(|(before, after)| (before, after, guard))
         });
+    // verbose mode turns `#` to the end of the line into a comment, which the count of groups below does not know
+    if verbose(text) {
+        return Err(refuse());
+    }
     let Some((before, after, guard)) = found else {
         if LOOKAROUNDS
             .iter()
@@ -116,9 +120,9 @@ fn translate(text: &str) -> Result<(String, Option<Guard>)> {
     let Some(rest) = rest.filter(|_| guard == Guard::Dots || at_start) else {
         return Err(refuse());
     };
-    // inside a group Python checks the rest of the value from where the group stands, the guard would check something else
-    let top_level = Some((0, 0));
-    if group_depth(before) != top_level || group_depth(rest) != top_level {
+    // inside a group Python checks the rest of the value from where the group stands, the guard would check something else; a `|`
+    // at the top level would end the lookahead's branch in Python but sit inside the group `guard` here
+    if !top_level(before) || !top_level(rest) {
         return Err(refuse());
     }
     if LOOKAROUNDS
@@ -130,16 +134,23 @@ fn translate(text: &str) -> Result<(String, Option<Guard>)> {
     Ok((format!("{before}(?P<guard>{rest})$"), Some(guard)))
 }
 
-/// The lowest group depth `part` reaches and the depth at its end, counted from 0 at its start; brackets in a class or after a
-/// backslash do not count. `None` when a class or an escape is left open.
-fn group_depth(part: &str) -> Option<(isize, isize)> {
-    let (mut depth, mut lowest) = (0_isize, 0_isize);
+/// Whether `part` stays at the level it starts on: every group it opens is closed, none it did not open is, and no `|` stands at that
+/// level. Brackets and bars in a class or after a backslash do not count; an open class or escape is not top level.
+fn top_level(part: &str) -> bool {
+    group_depth(part) == Some((0, 0, false))
+}
+
+/// The lowest group depth `part` reaches, the depth at its end (counted from 0 at its start) and whether a `|` stands at depth 0.
+/// `None` when a class or an escape is left open.
+fn group_depth(part: &str) -> Option<(isize, isize, bool)> {
+    let (mut depth, mut lowest, mut bar) = (0_isize, 0_isize, false);
     let mut chars = part.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
             '\\' => {
                 chars.next()?;
             }
+            '|' if depth == 0 => bar = true,
             '[' => {
                 // as in Python: `]` right after `[` or `[^` is a member, not the end
                 chars.next_if_eq(&'^');
@@ -162,7 +173,23 @@ fn group_depth(part: &str) -> Option<(isize, isize)> {
             _ => {}
         }
     }
-    Some((lowest, depth))
+    Some((lowest, depth, bar))
+}
+
+/// Whether `text` turns on verbose mode: a flag group `(?...x...)` or `(?...x...:`, as Python writes it (`(?x)`, `(?ix)`, `(?x:...)`,
+/// `(?-x:...)`). Looked for anywhere, also after a backslash: a pattern with such text is refused rather than parsed.
+fn verbose(text: &str) -> bool {
+    text.split("(?").skip(1).any(|after_open| {
+        let mut chars = after_open.chars();
+        let mut flags = String::new();
+        let end = loop {
+            match chars.next() {
+                Some(c) if c.is_ascii_alphabetic() || c == '-' => flags.push(c),
+                other => break other,
+            }
+        };
+        flags.contains('x') && matches!(end, Some(':' | ')'))
+    })
 }
 
 /// `source` with `\w`, `\d`, `\s` and their negations written as the classes of Python's `re` (the comparison is in tests/web-allow-parity.sh).

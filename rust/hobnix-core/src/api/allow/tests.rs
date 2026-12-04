@@ -57,6 +57,13 @@ fn a_lookahead_becomes_a_check() {
         r"^(a(?!.*\.\.)b|c)$",
         r"^(a(?!.*\.\.)b)[.]*$",
         r"^((?!.*\.\.)[a-z.]+/)+$",
+        // a `|` at the top level: Python ends the lookahead's branch there, so it takes "c" but never "ac"
+        r"^a(?!.*\.\.)b|c$",
+        r"^a|(?!.*\.\.)b$",
+        // verbose mode: `#)` is a comment, so the lookahead below stands inside `(...)+` and Python refuses "../a/"
+        "(?x)^(#)\n(?!.*\\.\\.)[a-z.]+/#(\n)+$",
+        r"(?x)^a$",
+        r"(?s-x:a)",
     ] {
         assert!(Pattern::new(bad).is_err(), "{bad}");
     }
