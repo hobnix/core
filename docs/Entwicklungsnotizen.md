@@ -753,6 +753,8 @@ Update channels (issue #231, docs/PLAN-channels.md, core only): the setting `upd
 
 Rust (#137, ADR 0001 "Job store"): the writer also exists as `hobnix job-record` (rust/hobnix-core `jobs`, rust/hobnix-cli `jobs`); `hs_job_record` in scripts/lib/job.sh picks it (`HOBNIX_BIN`, else `hobnix` on PATH) unless `HS_JOB_RECORD=python`, else job-record.py runs as before. The record files, stdout and exit codes are the same byte for byte (tests/job-record-rust.sh); only the stderr prefix is `hobnix:` instead of `job-record:`. Mirrored on purpose: the lock file is made from the id as given before the id is checked, `save` writes to the id inside the record, a `.lock` stays behind when reconcile skips a record. Different on purpose: a record field of the wrong JSON type is "not valid JSON" (Python carries it along), `-h` is a bad argument.
 
+Instance start/stop as Rust core jobs (#1342): steps 2-3 in #1558. Step 4 (#1564): ct-change.sh hands start and stop to the core when `hobnix` is installed, else the bash path runs as before; the record key is `ct <ct> start|stop`, and a record the core writes bumps `reads:jobs-records`. Step 5 (#1563): the web refreshes only the one resource, `instance:<name>`. The bash fallback is removed after the beta (owner decision). Core jobs get `job.*` events in #1565. Not tested on hardware yet.
+
 ## Automatic app updates, hidden (#470, step 13 of PLAN-app-lifecycle, 2026-11-16)
 
 EXPERIMENTAL, off, not shown anywhere. Not tested on hardware yet. Decision D12: the policy value `automatic` exists but cannot be set unless the
