@@ -9,7 +9,7 @@ use std::fmt;
 use std::time::Duration;
 
 /// How long a timer job waits for a lock that is taken, as `bulk_lock_job` does.
-pub const TIMER_WAIT: Duration = Duration::from_secs(1800);
+pub const TIMER_WAIT: Duration = Duration::from_mins(30);
 
 /// The wait of a job started by `source` (the record's `source`): a timer waits [`TIMER_WAIT`] and skips while a pool change runs;
 /// a person, and everything else, is refused at once (N3, N8).

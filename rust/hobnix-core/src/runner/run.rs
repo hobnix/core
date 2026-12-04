@@ -86,10 +86,10 @@ fn label_of(job: &str, what: &str) -> Label {
 /// timer job; a lock still taken refuses a person's job at once (N3) and fails a timer job after its wait; anything else failed.
 fn not_locked(error: Error, wait: Wait) -> Outcome {
     let cause = error.source();
-    if cause.is_some_and(|cause| cause.is::<PoolChange>()) {
+    if cause.is_some_and(<dyn std::error::Error + 'static>::is::<PoolChange>) {
         return Outcome::Skipped(error.message().to_string());
     }
-    let is_busy = cause.is_some_and(|cause| cause.is::<Busy>());
+    let is_busy = cause.is_some_and(<dyn std::error::Error + 'static>::is::<Busy>);
     if is_busy && !matches!(wait, Wait::Timer(_)) {
         return Outcome::Refused(error);
     }

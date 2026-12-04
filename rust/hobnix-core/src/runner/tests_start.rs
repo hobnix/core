@@ -91,7 +91,7 @@ fn free() -> Locking<'static> {
     static FREE: std::sync::LazyLock<FakeLocker> = std::sync::LazyLock::new(FakeLocker::default);
     Locking {
         locker: &*FREE,
-        wait: crate::locks::Wait::No,
+        wait: Wait::No,
     }
 }
 

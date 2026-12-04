@@ -3,6 +3,7 @@
 
 use super::fake::{Action, FakeBook, FakeSignals, Log, ReadingChange, ScriptedChange, host, lines};
 use super::fake_locker::{FakeLocker, run_with};
+use super::tests_start::origin;
 use super::*;
 use crate::db::tests::TempDir;
 use crate::jobs::test_support::TemporaryDirectory;
@@ -30,6 +31,13 @@ fn run_locked(actions: &[Action], locker: &FakeLocker, wait: Wait) -> (Ended, Ve
     let ended = run_with::<ScriptedChange>(&actions, &plan, &host, (&book, &signals), locker, wait)
         .expect("begun");
     (ended, changes.calls())
+}
+
+/// Whether the cause of `error` is a lock that is held.
+fn is_busy(error: &Error) -> bool {
+    error
+        .source()
+        .is_some_and(<dyn std::error::Error + 'static>::is::<locks::Busy>)
 }
 
 fn busy_on(keys: Vec<LockKey>) -> FakeLocker {
@@ -120,11 +128,7 @@ fn a_lock_taken_after_the_start_refuses_the_job_and_changes_nothing() {
     let Outcome::Refused(error) = &ended.outcome else {
         panic!("refused, not {ended:?}");
     };
-    assert!(
-        error
-            .source()
-            .is_some_and(|cause| cause.is::<locks::Busy>())
-    );
+    assert!(is_busy(error));
     assert_eq!(
         error.message(),
         "an instance is being changed by another command; try again when it is done."
@@ -151,9 +155,9 @@ fn a_timer_job_skips_while_a_pool_change_runs_and_fails_after_its_wait() {
     assert!(calls.is_empty());
     assert_eq!(lines(&skipping.log)[1], "end skipped");
     let waiting = busy_on(vec![ALL]);
-    let (ended, calls) = run_locked(&actions, &waiting, Wait::Timer(TIMER_WAIT));
-    assert!(matches!(ended.outcome, Outcome::Failed(_)), "{ended:?}");
-    assert!(calls.is_empty());
+    let (gave_up, gave_up_calls) = run_locked(&actions, &waiting, Wait::Timer(TIMER_WAIT));
+    assert!(matches!(gave_up.outcome, Outcome::Failed(_)), "{gave_up:?}");
+    assert!(gave_up_calls.is_empty());
 }
 
 #[test]
@@ -163,7 +167,7 @@ fn a_person_waits_for_nothing_and_a_timer_for_half_an_hour() {
     assert_eq!(wait_for(None), Wait::No);
     assert_eq!(
         wait_for(Some("timer")),
-        Wait::Timer(std::time::Duration::from_secs(1800))
+        Wait::Timer(std::time::Duration::from_mins(30))
     );
 }
 
@@ -193,15 +197,11 @@ fn a_start_with_a_held_lock_makes_no_record() {
     let (host, _) = host(true);
     let locker = busy_on(vec![ALL]);
     let input = vec![Action::Step("a".to_string())];
-    let origin = super::tests_start::origin("web", "anna");
-    let error = start_change::<ScriptedChange>(&input, origin, &[], &host, &NoDesk, &locker)
+    let by_web = origin("web", "anna");
+    let error = start_change::<ScriptedChange>(&input, by_web, &[], &host, &NoDesk, &locker)
         .expect_err("refused");
     assert!(matches!(error, Error::Refused(_)), "{error:?}");
-    assert!(
-        error
-            .source()
-            .is_some_and(|cause| cause.is::<locks::Busy>())
-    );
+    assert!(is_busy(&error));
     assert!(lines(&locker.log).is_empty());
 }
 
@@ -213,15 +213,15 @@ fn a_start_takes_and_gives_back_at_once_and_a_timer_start_waits_in_its_unit() {
     let (host, _) = host(true);
     let input = vec![Action::Step("a".to_string())];
     let free = FakeLocker::default();
-    let origin = super::tests_start::origin("cli", "anna");
-    start_change::<ScriptedChange>(&input, origin, &[], &host, &book, &free).expect("started");
+    let by_cli = origin("cli", "anna");
+    start_change::<ScriptedChange>(&input, by_cli, &[], &host, &book, &free).expect("started");
     assert_eq!(
         lines(&free.log),
         ["lock instance-all", "unlock instance-all"]
     );
     let held = busy_on(vec![ALL]);
-    let origin = super::tests_start::origin("timer", "");
-    start_change::<ScriptedChange>(&input, origin, &[], &host, &book, &held).expect("started");
+    let by_timer = origin("timer", "");
+    start_change::<ScriptedChange>(&input, by_timer, &[], &host, &book, &held).expect("started");
     assert!(lines(&held.log).is_empty());
 }
 
@@ -236,7 +236,7 @@ fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
     let request = crate::jobs::RequestId::try_from("click-7".to_string()).expect("a request id");
     let asked = || Origin {
         request: Some(request.clone()),
-        ..super::tests_start::origin("web", "anna")
+        ..origin("web", "anna")
     };
     let free = FakeLocker::default();
     let first = match start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &free) {
@@ -247,7 +247,7 @@ fn a_repeated_request_gets_its_job_while_that_job_holds_the_lock() {
     let again = start_change::<ScriptedChange>(&input, asked(), &[], &host, &book, &held)
         .expect("the same job");
     assert_eq!(again, Started::Existing { job: first });
-    let other = super::tests_start::origin("web", "anna");
+    let other = origin("web", "anna");
     let refused = start_change::<ScriptedChange>(&input, other, &[], &host, &book, &held)
         .expect_err("a new request is refused");
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
@@ -266,13 +266,13 @@ fn no_file_of_the_job_stays_after_a_skip_or_a_cancel() {
         (Outcome::Cancelled, "cancelled"),
     ];
     for (outcome, state) in outcomes {
-        let origin = super::tests_start::origin("timer", "");
-        let job = match start_change::<ScriptedChange>(&input, origin, &[], &host, &book, &free) {
+        let by_timer = origin("timer", "");
+        let job = match start_change::<ScriptedChange>(&input, by_timer, &[], &host, &book, &free) {
             Ok(Started::New { job, .. }) => job,
             other => panic!("a new job was expected: {other:?}"),
         };
         book.begin(&job).expect("begun");
-        book.step(&job, 1, 1, crate::ops::CancelClass::AtSafePoint, "a")
+        book.step(&job, 1, 1, CancelClass::AtSafePoint, "a")
             .expect("a step");
         book.end(&job, &outcome).expect("ended");
         let record = store.load(&job).expect("the record");
@@ -302,7 +302,7 @@ fn the_kernel_locker_refuses_a_job_while_another_holds_all_instances() {
     let folder = TempDir::new("runner-kernel-locker");
     let paths = paths_in(&folder);
     let (host, changes) = host(true);
-    let label = locks::Label {
+    let label = Label {
         unit: Some("hs-job-shell-1".to_string()),
         job: None,
         what: "update all".to_string(),
@@ -328,7 +328,7 @@ fn the_kernel_locker_refuses_a_job_while_another_holds_all_instances() {
     assert!(changes.calls().is_empty());
     drop(other);
     let again = FakeBook::queued(&log);
-    let ended = run_with::<ScriptedChange>(
+    let freed = run_with::<ScriptedChange>(
         &actions,
         &plan,
         &host,
@@ -337,7 +337,7 @@ fn the_kernel_locker_refuses_a_job_while_another_holds_all_instances() {
         Wait::No,
     )
     .expect("begun");
-    assert!(matches!(ended.outcome, Outcome::Done), "{ended:?}");
+    assert!(matches!(freed.outcome, Outcome::Done), "{freed:?}");
     let label_file = folder.0.join("lock/instance-all.holder");
     assert!(!label_file.exists(), "the label goes with the lock");
 }

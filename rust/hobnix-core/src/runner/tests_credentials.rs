@@ -3,6 +3,7 @@
 
 use super::fake::{PASSWORD, PASSWORD_VALUE, PasswordChange, ScriptedChange};
 use super::fake_locker::FakeLocker;
+use super::tests_start::origin;
 use super::*;
 use crate::Secret;
 use crate::db::tests::TempDir;
@@ -41,8 +42,8 @@ fn start_of<C: Change>(
     host: &Host,
     book: StoreBook<'_>,
 ) -> Result<Started> {
-    let origin = super::tests_start::origin("cli", "");
-    start_change::<C>(input, origin, given, host, &book, &FakeLocker::default())
+    let by_cli = origin("cli", "");
+    start_change::<C>(input, by_cli, given, host, &book, &FakeLocker::default())
 }
 
 /// Starts the password change with `secret` as its password; returns the job id.
