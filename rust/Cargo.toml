@@ -22,6 +22,9 @@ hobnix-core = { path = "hobnix-core" }
 # state.db (hobnix/core#1336), with the system SQLite, not `bundled`: the python writers of the same file link that one. No default
 # features: the statement cache and the SQLite built for wasm are not used.
 rusqlite = { version = "0.43", default-features = false }
+# The allowlists of the web interface in hobnix-core (ADR 0037 rule 17): std, and \w for a pattern of scripts/web-serve.py; no other
+# Unicode tables and none of the speed-ups (a pattern is short and checked once per request).
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 # The package SDK (docs/PLAN-package-sdk.md). An extension takes these crates by git tag from this repository (ADR 0031).
 hobnix-pkg = { path = "hobnix-pkg" }
 hobnix-pkg-command = { path = "hobnix-pkg-command" }

@@ -2,6 +2,7 @@
 //! object, the frames of the event stream and the request id of a start. HTTP status, headers and server-sent events are written by
 //! hobnix-web; this module has no network code.
 
+pub mod allow;
 mod error;
 mod frame;
 mod idempotency;

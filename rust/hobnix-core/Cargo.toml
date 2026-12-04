@@ -21,3 +21,5 @@ hkdf = "0.12"
 sha2 = "0.10"
 # the state and history databases (ADR 0033 D9), linked with the system SQLite (pkgs/hobnix.nix, scripts/dev/rust-shell.nix)
 rusqlite = { workspace = true }
+# the patterns of the allowlists READS and CHANGES (api::allow); lookaheads are a check in Rust, not fancy-regex
+regex = { workspace = true }

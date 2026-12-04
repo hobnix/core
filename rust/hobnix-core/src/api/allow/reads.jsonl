@@ -1,0 +1,149 @@
+{"words": ["status"], "kind": "tsv", "tier": "internal"}
+{"words": ["deck"], "kind": "json", "tier": "internal"}
+{"words": ["ups", "status"], "kind": "tsv", "tier": "internal"}
+{"words": ["monitor", "disks"], "kind": "tsv", "tier": "internal"}
+{"words": ["pool", "info"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}]}
+{"words": ["pool", "members"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}]}
+{"words": ["pool", "state"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}]}
+{"words": ["incident", "state"], "kind": "tsv", "tier": "internal"}
+{"words": ["storage", "discover"], "kind": "tsv", "tier": "internal"}
+{"words": ["pool", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["pool", "disks"], "kind": "tsv", "tier": "internal", "query": [{"name": "role", "pattern": "^adopt$", "flag": "--role"}]}
+{"words": ["disk-health", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["state", "disks"], "kind": "tsv", "tier": "internal"}
+{"words": ["live", "status"], "kind": "tsv", "tier": "internal"}
+{"words": ["live", "inspect"], "kind": "json", "tier": "internal"}
+{"words": ["live", "raw"], "kind": "json", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["state", "events"], "kind": "tsv", "tier": "internal", "query": [{"name": "n", "pattern": "^[0-9]{1,4}$", "flag": ""}]}
+{"words": ["testlab", "results"], "kind": "tsv", "tier": "internal"}
+{"words": ["event", "list"], "kind": "tsv", "tier": "internal", "query": [{"name": "n", "pattern": "^[0-9]{1,4}$", "flag": ""}, {"name": "source", "pattern": "^[a-z][a-z0-9-]{0,30}$", "flag": "--source"}, {"name": "after", "pattern": "^[0-9]{1,9}$", "flag": "--after"}, {"name": "before", "pattern": "^[0-9]{1,9}$", "flag": "--before"}]}
+{"words": ["ct", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["netmap", "topology"], "kind": "tsv", "tier": "internal"}
+{"words": ["netmap", "counters"], "kind": "tsv", "tier": "internal"}
+{"words": ["ct", "profiles"], "kind": "tsv", "tier": "internal"}
+{"words": ["ct", "pools"], "kind": "tsv", "tier": "internal"}
+{"words": ["ct", "bindings"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["ct", "snapshots"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["jobs", "list"], "kind": "tsv", "tier": "public"}
+{"words": ["jobs", "running"], "kind": "tsv", "tier": "public"}
+{"words": ["jobs", "records"], "kind": "tsv", "tier": "public", "query": [{"name": "state", "pattern": "^(queued|running|waiting|ok|failed|cancelled|interrupted|skipped)$", "flag": "--state"}, {"name": "n", "pattern": "^[0-9]{1,3}$", "flag": ""}]}
+{"words": ["jobs", "record"], "kind": "json", "tier": "public", "args": ["^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]{1,60}-[a-z]{4}$"]}
+{"words": ["jobs", "tail"], "kind": "tsv", "tier": "public", "args": ["^hs-[A-Za-z0-9@._-]{1,80}$"], "query": [{"name": "from", "pattern": "^[0-9]{1,7}$", "flag": ""}]}
+{"words": ["system", "updates"], "kind": "tsv", "tier": "internal"}
+{"words": ["release", "show"], "kind": "tsv", "tier": "internal"}
+{"words": ["token", "list"], "kind": "tsv", "tier": "internal", "query": [{"name": "owner", "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$", "flag": "--owner"}]}
+{"words": ["ssh-key", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["node", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["node", "show"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["changes", "list"], "kind": "tsv", "tier": "internal", "query": [{"name": "from", "pattern": "^[0-9a-f]{7,40}$", "flag": "--from"}, {"name": "since", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "flag": "--since"}]}
+{"words": ["parts", "pending"], "kind": "tsv", "tier": "internal"}
+{"words": ["rebuild", "pending"], "kind": "tsv", "tier": "internal"}
+{"words": ["blueprint", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["preset", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["net", "check"], "kind": "tsv", "tier": "internal"}
+{"words": ["net", "nics"], "kind": "tsv", "tier": "internal"}
+{"words": ["parts", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["node", "keyline"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["node", "status"], "kind": "json", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["logs", "units"], "kind": "tsv", "tier": "internal"}
+{"words": ["logs", "show"], "kind": "text", "tier": "internal", "query": [{"name": "unit", "pattern": "^[a-z0-9-]{1,32}$", "flag": "--unit"}, {"name": "level", "pattern": "^(err|warning|info)$", "flag": "--level"}, {"name": "since", "pattern": "^(1h|today|boot)$", "flag": "--since"}, {"name": "lines", "pattern": "^[0-9]{1,4}$", "flag": "--lines"}]}
+{"words": ["health", "next"], "kind": "tsv", "tier": "internal"}
+{"words": ["health", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["health", "info"], "kind": "tsv", "tier": "internal"}
+{"words": ["backup", "state"], "kind": "tsv", "tier": "internal"}
+{"words": ["backup", "overview"], "kind": "tsv", "tier": "internal"}
+{"words": ["backup", "shares"], "kind": "tsv", "tier": "internal"}
+{"words": ["shares", "overview"], "kind": "tsv", "tier": "internal"}
+{"words": ["shares", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["shares", "acl"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$"]}
+{"words": ["shares", "visible"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$"]}
+{"words": ["shares", "mounts"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$"]}
+{"words": ["shares", "history"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$"]}
+{"words": ["users", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["users", "groups"], "kind": "tsv", "tier": "internal"}
+{"words": ["vault", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["remote", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["remote", "codes"], "kind": "tsv", "tier": "internal"}
+{"words": ["unifi", "networks"], "kind": "tsv", "tier": "internal"}
+{"words": ["unifi", "clients"], "kind": "tsv", "tier": "internal"}
+{"words": ["ports", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["dns", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["cache", "state"], "kind": "tsv", "tier": "internal"}
+{"words": ["share", "parity", "state"], "kind": "tsv", "tier": "internal", "args": ["^[a-z0-9][a-z0-9-]{0,79}$"]}
+{"words": ["share", "parity", "refused"], "kind": "tsv", "tier": "internal"}
+{"words": ["system", "config"], "kind": "text", "tier": "internal"}
+{"words": ["disk", "results"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["disk", "marks"], "kind": "tsv", "tier": "internal"}
+{"words": ["disk", "power"], "kind": "tsv", "tier": "internal"}
+{"words": ["fm", "locations"], "kind": "tsv", "tier": "internal"}
+{"words": ["fm", "pair"], "kind": "tsv", "tier": "internal", "args": ["^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$", "^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$"]}
+{"words": ["fm", "ls"], "kind": "tsv", "tier": "internal", "args": ["^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$"], "query": [{"name": "path", "pattern": "^[^\\x00-\\x1f]{0,1024}$", "flag": "--path"}, {"name": "cursor", "pattern": "^[0-9]{1,9}$", "flag": "--cursor"}, {"name": "limit", "pattern": "^[0-9]{1,4}$", "flag": "--limit"}]}
+{"words": ["fm", "trash"], "kind": "tsv", "tier": "internal", "args": ["^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$"]}
+{"words": ["fm", "du"], "kind": "tsv", "tier": "internal", "args": ["^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$"], "query": [{"name": "path", "pattern": "^[^\\x00-\\x1f]{0,1024}$", "flag": "--path"}]}
+{"words": ["fm", "stat"], "kind": "tsv", "tier": "internal", "args": ["^(disk:data-[0-9]{1,3}|pool:(bulk|fast)|cache:bulk|share:[a-z0-9][a-z0-9-]{0,79}|temp:[a-z0-9][a-z0-9-]{0,31})$"], "query": [{"name": "path", "pattern": "^[^\\x00-\\x1f]{1,1024}$", "flag": "--path"}]}
+{"words": ["fm", "progress"], "kind": "tsv", "tier": "internal", "args": ["^hs-[A-Za-z0-9@._-]{1,80}$"]}
+{"words": ["disk", "ls"], "kind": "tsv", "tier": "internal", "args": ["^data-[0-9]{1,3}$"], "query": [{"name": "path", "pattern": "^(?!.*(^|/)\\.\\.(/|$))(shares|sensitive)(/[^/\\x00-\\x1f]{1,255}){0,20}$", "flag": "--path"}]}
+{"words": ["state", "smart"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["state", "history"], "kind": "json", "tier": "internal"}
+{"words": ["temp-disk", "raw"], "kind": "tsv", "tier": "internal"}
+{"words": ["ct", "storage"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["ct", "users"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["ct", "logs"], "kind": "text", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"], "query": [{"name": "lines", "pattern": "^[0-9]{1,4}$", "flag": ""}]}
+{"words": ["users", "access"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["users", "group-access"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$"]}
+{"words": ["users", "details"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"]}
+{"words": ["users", "group-details"], "kind": "tsv", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$"]}
+{"words": ["shares", "deleted"], "kind": "tsv", "tier": "internal"}
+{"words": ["shares", "principals"], "kind": "tsv", "tier": "internal"}
+{"words": ["backup", "find"], "kind": "tsv", "tier": "internal", "args": ["^[^\\x00-\\x1f/\\\\*?\\[\\]]{2,80}$"]}
+{"words": ["backup", "snapshots"], "kind": "tsv", "tier": "internal", "query": [{"name": "tag", "pattern": "^(shares|host|ct:[a-z][a-z0-9-]{0,40})$", "flag": ""}]}
+{"words": ["system", "doctor"], "kind": "text", "tier": "internal"}
+{"words": ["system", "cleanup"], "kind": "text", "tier": "internal"}
+{"words": ["system", "report"], "kind": "text", "tier": "internal"}
+{"words": ["expiry", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["iso", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["hardware"], "kind": "tsv", "tier": "internal"}
+{"words": ["encryption", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["vault", "usage"], "kind": "tsv", "tier": "internal"}
+{"words": ["vault", "uses"], "kind": "tsv", "tier": "internal"}
+{"words": ["recipes", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["recipes", "versions"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "market"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "states"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "cards"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "fit"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "show"], "kind": "tsv", "tier": "internal", "args": ["^[a-z][a-z0-9-]{0,40}$"], "query": [{"name": "repo", "pattern": "^[a-z][a-z0-9-]{0,40}$", "flag": "--repo"}]}
+{"words": ["pkg", "history"], "kind": "tsv", "tier": "internal", "args": ["^[a-z][a-z0-9-]{0,40}$"], "query": [{"name": "repo", "pattern": "^[a-z][a-z0-9-]{0,40}$", "flag": "--repo"}]}
+{"words": ["apps", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["apps", "health"], "kind": "tsv", "tier": "internal"}
+{"words": ["apps", "versions"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "capabilities"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "repos"], "kind": "tsv", "tier": "internal"}
+{"words": ["pkg", "index"], "kind": "tsv", "tier": "internal"}
+{"words": ["dc", "state"], "kind": "tsv", "tier": "internal"}
+{"words": ["recipes", "asks"], "kind": "tsv", "tier": "internal", "args": ["^[a-z0-9][a-z0-9-]{0,40}$"]}
+{"words": ["recipes", "steps"], "kind": "tsv", "tier": "internal", "args": ["^[a-z0-9][a-z0-9-]{0,40}$"]}
+{"words": ["services", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["services", "show"], "kind": "tsv", "tier": "internal", "args": ["^[a-z0-9][a-z0-9-]{0,40}$"]}
+{"words": ["services", "app"], "kind": "tsv", "tier": "internal"}
+{"words": ["services", "routes"], "kind": "tsv", "tier": "internal"}
+{"words": ["services", "local-routes"], "kind": "tsv", "tier": "internal"}
+{"words": ["services", "tiles"], "kind": "tsv", "tier": "internal"}
+{"words": ["services", "stats"], "kind": "tsv", "tier": "internal"}
+{"words": ["gateway", "status"], "kind": "tsv", "tier": "internal"}
+{"words": ["gateway", "routes"], "kind": "tsv", "tier": "internal"}
+{"words": ["gateway", "health"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "apps"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "logs"], "kind": "text", "tier": "internal", "args": ["^[a-z0-9][a-z0-9_-]{0,40}$"], "query": [{"name": "lines", "pattern": "^[0-9]{1,4}$", "flag": ""}]}
+{"words": ["docker", "containers"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "app"], "kind": "json", "tier": "internal", "args": ["^[a-z0-9][a-z0-9_-]{0,40}$"]}
+{"words": ["docker", "rev"], "kind": "text", "tier": "internal", "args": ["^[a-z0-9][a-z0-9_-]{0,40}$"]}
+{"words": ["docker", "registries"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "health"], "kind": "tsv", "tier": "internal"}
+{"words": ["docker", "status"], "kind": "tsv", "tier": "internal"}
+{"words": ["setup", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["config", "list"], "kind": "tsv", "tier": "internal"}
+{"words": ["config", "check"], "kind": "text", "tier": "internal"}
+{"words": ["notify", "channels"], "kind": "tsv", "tier": "internal"}
+{"words": ["notify", "providers"], "kind": "tsv", "tier": "internal"}
