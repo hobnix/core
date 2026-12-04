@@ -321,6 +321,10 @@ HS_FM_PARITY_CMD="touch $WORK/parity-ran" fmsel p1 -- start move --from disk:dat
 rm -f "$WORK/parity-ran"; mkdir -p "$D4/shares/media/p2"; echo x > "$D4/shares/media/p2/x"
 HS_FM_PARITY_CMD="touch $WORK/parity-ran" fmsel p2 -- start copy --from disk:data-04 --path shares/media --to disk:data-05 --to-path shares/media --parity-after
 [ ! -e "$WORK/parity-ran" ] && pass "a copy leaves the parity alone" || fail "parity after copy"
+# a parity update that cannot be started (the job list cannot be saved, #1554) is said, not hidden
+mkdir -p "$D4/shares/media/p3"; echo x > "$D4/shares/media/p3/x"
+HS_FM_PARITY_CMD="false" fmsel p3 -- start move --from disk:data-04 --path shares/media --to disk:data-05 --to-path shares/media --parity-after
+has "parity update could not be started" && pass "a parity update that does not start is reported" || fail "parity start failure hidden: $out"
 
 echo "-- a job that is interrupted or does not verify"
 mkdir -p "$WORK/stub" "$D4/shares/media/v1"; echo content > "$D4/shares/media/v1/f1"; echo content2 > "$D4/shares/media/v1/f2"
