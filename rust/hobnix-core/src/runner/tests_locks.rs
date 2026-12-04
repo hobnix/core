@@ -194,6 +194,10 @@ impl JobDesk for NoDesk {
     fn end_if_cut_off(&self, _job: &str, _unit_alive: bool) -> Result<bool> {
         panic!("no job")
     }
+
+    fn overdue_starts(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
 }
 
 #[test]

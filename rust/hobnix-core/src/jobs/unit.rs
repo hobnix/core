@@ -2,7 +2,7 @@
 //! started, or whose start was cut off between its claim and its unit.
 
 use super::record::{ErrorInfo, Record};
-use super::store::Store;
+use super::store::{Store, record_id};
 use super::timestamp::{now_iso, parse_iso};
 use crate::{Error, Result};
 
@@ -108,6 +108,26 @@ impl Store {
         }
         Ok(ended)
     }
+
+    /// The queued core jobs claimed at least [`START_GRACE_SECONDS`] before `now`: each may be a start that was cut off, also one
+    /// that no retry finds (cut off before its details were saved, or started without a request id). A record that cannot be read
+    /// is left out; an unreadable directory gives none.
+    pub fn overdue_core_starts(&self, now: i64) -> Vec<String> {
+        let Some(mut names) = self.record_file_names() else {
+            return Vec::new();
+        };
+        names.sort();
+        names
+            .iter()
+            .filter_map(|name| record_id(name))
+            .filter(|id| {
+                let has_details = self.details_path(id).is_ok_and(|path| path.is_file());
+                self.load(id)
+                    .is_ok_and(|record| start_overdue(&record, has_details, now))
+            })
+            .map(str::to_string)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -185,6 +205,22 @@ mod tests {
             assert!(!store.end_cut_off_start(&id, false, now).unwrap());
             assert_eq!(read_file(&store, &id), before);
         }
+    }
+
+    #[test]
+    fn overdue_core_starts_are_the_old_queued_core_claims() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let with_details = core_claim(&store);
+        let without_details = new_job(&store, "-");
+        let running = core_claim(&store);
+        store.run(&running).unwrap();
+        new_job(&store, "hs-job-x-1200");
+        let now = queued_at(&store, &with_details) + 121;
+        let mut wanted = vec![with_details.clone(), without_details];
+        wanted.sort();
+        assert_eq!(store.overdue_core_starts(now), wanted);
+        assert!(store.overdue_core_starts(now - 61).is_empty());
     }
 
     #[test]

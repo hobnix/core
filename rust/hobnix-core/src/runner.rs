@@ -152,6 +152,14 @@ pub trait JobDesk {
     ///
     /// When the record cannot be read or written.
     fn end_if_cut_off(&self, job: &str, unit_alive: bool) -> Result<bool>;
+
+    /// Read: the queued core jobs claimed more than [`crate::jobs::START_GRACE_SECONDS`] ago (step 8). Each may be a start that was
+    /// cut off, also one no retry finds: cut off before its details were saved, or started without a request id.
+    ///
+    /// # Errors
+    ///
+    /// When the store cannot be read.
+    fn overdue_starts(&self) -> Result<Vec<String>>;
 }
 
 /// Where "read this again" goes (PLAN-core-daemon section 7): never a value, may come twice.

@@ -95,4 +95,8 @@ impl JobDesk for StoreBook<'_> {
         self.store
             .end_cut_off_start(job, unit_alive, now_whole_seconds())
     }
+
+    fn overdue_starts(&self) -> Result<Vec<String>> {
+        Ok(self.store.overdue_core_starts(now_whole_seconds()))
+    }
 }

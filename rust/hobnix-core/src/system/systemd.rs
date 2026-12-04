@@ -54,7 +54,16 @@ pub struct StartReport {
 /// The service manager.
 pub trait Systemd: fmt::Debug + Send + Sync {
     /// Read. True when the unit is active or activating; any other answer, or none, means it is not.
-    fn is_unit_active(&self, unit: &str) -> bool;
+    fn is_unit_active(&self, unit: &str) -> bool {
+        self.unit_activity(unit).unwrap_or(false)
+    }
+
+    /// Read. True when the unit is active or activating, false for any other answer of systemd; an empty name is not active.
+    ///
+    /// # Errors
+    /// When systemd gives no answer: no `systemctl`, it cannot run, it takes too long, or its answer is cut off. A caller that must
+    /// never end a job that might run counts that as active.
+    fn unit_activity(&self, unit: &str) -> Result<bool, SystemError>;
 
     /// Change. Starts the transient service `unit.name` that runs this program with `unit.args`, without waiting for it to end
     /// (`systemd-run --no-block`). Only the start has a time limit.
@@ -181,9 +190,17 @@ fn ended(
 }
 
 impl Systemd for SystemctlTool {
-    fn is_unit_active(&self, unit: &str) -> bool {
-        let Some(command) = self.command.as_ref().filter(|_| !unit.is_empty()) else {
-            return false;
+    fn unit_activity(&self, unit: &str) -> Result<bool, SystemError> {
+        if unit.is_empty() {
+            return Ok(false);
+        }
+        let Some(command) = self.command.as_ref() else {
+            return Err(SystemError::new(
+                SystemName::Systemd,
+                "is-active",
+                unit,
+                SystemErrorKind::NotFound,
+            ));
         };
         let mut args: Vec<&str> = command.arguments.iter().map(String::as_str).collect();
         args.extend(["is-active", unit]);
@@ -201,13 +218,19 @@ impl Systemd for SystemctlTool {
             output_limit: IS_ACTIVE_OUTPUT_LIMIT,
         };
         // the exit status does not count: `is-active` ends with 3 for a unit that is activating
-        process::run(&call, SystemName::Systemd, "is-active", unit).is_ok_and(|finished| {
-            !finished.is_stdout_cut
-                && matches!(
-                    String::from_utf8_lossy(&finished.stdout).trim(),
-                    "active" | "activating"
-                )
-        })
+        let finished = process::run(&call, SystemName::Systemd, "is-active", unit)?;
+        if finished.is_stdout_cut {
+            return Err(SystemError::new(
+                SystemName::Systemd,
+                "is-active",
+                unit,
+                SystemErrorKind::Unparsable,
+            ));
+        }
+        Ok(matches!(
+            String::from_utf8_lossy(&finished.stdout).trim(),
+            "active" | "activating"
+        ))
     }
 
     fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<StartReport, SystemError> {

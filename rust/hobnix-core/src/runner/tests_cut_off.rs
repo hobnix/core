@@ -5,12 +5,17 @@ use super::fake_desk::{FakeDesk, JOB, fake_host, fake_host_with};
 use super::fake_locker::FakeLocker;
 use super::tests_start::{origin, step};
 use super::*;
-use crate::jobs::Store;
 use crate::jobs::test_support::TemporaryDirectory;
-use crate::system::Host;
+use crate::jobs::{NewJob, Store, format_iso, now_whole_seconds};
+use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+use crate::system::{Host, SystemErrorKind};
 
 /// The unit of `JOB`.
 const JOB_UNIT: &str = "hs-job-20261203-120000-test-abcd";
+/// Two other jobs, claimed long ago: the unit of `OTHER` runs, that of `GONE` does not.
+const OTHER: &str = "20261203-110000-test-efgh";
+const OTHER_UNIT: &str = "hs-job-20261203-110000-test-efgh";
+const GONE: &str = "20261203-100000-test-ijkl";
 
 fn start(host: &Host, desk: &dyn JobDesk) -> Result<Started> {
     let free = FakeLocker::default();
@@ -54,6 +59,83 @@ fn a_retry_while_the_unit_runs_ends_nothing() {
     assert_eq!(
         desk.calls.borrow().last().map(String::as_str),
         Some(format!("end_if_cut_off {JOB} true").as_str())
+    );
+}
+
+#[test]
+fn a_unit_that_cannot_be_asked_for_counts_as_alive() {
+    let host = Host::with(
+        Box::new(FakeSystemd {
+            read_failure: Some(SystemErrorKind::TimedOut),
+            ..FakeSystemd::default()
+        }),
+        Box::new(FakeKernel::default()),
+        Box::new(FakeScripts::default()),
+    );
+    let desk = FakeDesk {
+        existing: true,
+        cut_off: true,
+        overdue: vec![OTHER.to_string()],
+        ..FakeDesk::default()
+    };
+    start(&host, &desk).expect("started");
+    let calls = desk.calls.borrow();
+    assert!(
+        calls.contains(&format!("end_if_cut_off {OTHER} true")),
+        "{calls:?}"
+    );
+    assert!(
+        calls.contains(&format!("end_if_cut_off {JOB} true")),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn every_start_ends_the_cut_off_starts_whose_unit_does_not_run() {
+    let (host, units, _) = fake_host_with(vec![OTHER_UNIT], None);
+    let desk = FakeDesk {
+        overdue: vec![GONE.to_string(), OTHER.to_string()],
+        ..FakeDesk::default()
+    };
+    let started = start(&host, &desk).expect("started");
+    assert!(matches!(started, Started::New { .. }), "{started:?}");
+    assert_eq!(units.calls().len(), 1);
+    let calls = desk.calls.borrow();
+    assert_eq!(
+        calls[..3],
+        [
+            "overdue_starts".to_string(),
+            format!("end_if_cut_off {GONE} false"),
+            format!("end_if_cut_off {OTHER} true"),
+        ]
+    );
+}
+
+#[test]
+fn a_start_ends_a_claim_cut_off_before_its_details() {
+    let temporary = TemporaryDirectory::new();
+    let store = temporary.store();
+    let claim = NewJob {
+        slug: "test scripted change",
+        description: "one",
+        unit: "-",
+        source: "web",
+        ..NewJob::default()
+    };
+    let old = store.new_record(&claim).expect("a record");
+    // queued five minutes ago, and no details: no retry finds it
+    let mut record = store.load(&old).expect("the record");
+    record.queued = Some(format_iso(now_whole_seconds() - 300));
+    let path = store.dir.join(format!("{old}.json"));
+    std::fs::write(&path, serde_json::to_vec(&record).expect("json")).expect("written");
+    let book = StoreBook { store: &store };
+    let (host, _, _) = fake_host(None);
+    start(&host, &book).expect("started");
+    let ended = store.load(&old).expect("the record");
+    assert_eq!(ended.state.as_deref(), Some("failed"));
+    assert_eq!(
+        ended.error.map(|error| error.category).as_deref(),
+        Some("start")
     );
 }
 

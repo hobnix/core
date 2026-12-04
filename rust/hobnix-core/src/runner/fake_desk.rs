@@ -15,6 +15,8 @@ pub(super) struct FakeDesk {
     pub(super) existing: bool,
     /// What `end_if_cut_off` answers when the unit is not alive: whether the job's start was cut off.
     pub(super) cut_off: bool,
+    /// What `overdue_starts` answers.
+    pub(super) overdue: Vec<String>,
     pub(super) calls: RefCell<Vec<String>>,
     pub(super) details: RefCell<Option<Details>>,
 }
@@ -58,6 +60,14 @@ impl JobDesk for FakeDesk {
             .borrow_mut()
             .push(format!("end_if_cut_off {job} {unit_alive}"));
         Ok(self.cut_off && !unit_alive)
+    }
+
+    /// Recorded only when there are some, so that the calls of an ordinary start stay as they were.
+    fn overdue_starts(&self) -> Result<Vec<String>> {
+        if !self.overdue.is_empty() {
+            self.calls.borrow_mut().push("overdue_starts".to_string());
+        }
+        Ok(self.overdue.clone())
     }
 }
 
