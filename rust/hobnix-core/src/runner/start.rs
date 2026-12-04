@@ -41,7 +41,9 @@ pub enum Started {
 
 /// Plans `C` with `input`, claims a job (JR5) and asks systemd for its unit (JR2, JR3), which gets `credentials` (JR16). The
 /// passwords go to the unit only, never into the record or the details. A job a timer did not start is refused when a lock it needs
-/// is held at that moment (N3); a timer's job waits for its locks in its unit instead (owner answer 3).
+/// is held at that moment (N3); a timer's job waits for its locks in its unit instead (owner answer 3). A repeated request whose
+/// job's start was cut off before its unit (more than [`crate::jobs::START_GRACE_SECONDS`] ago, no unit running) ends that job
+/// `failed` and still gets its id.
 ///
 /// # Errors
 ///
@@ -67,7 +69,7 @@ pub fn start_change<C: Change>(
     let details = details_of::<C>(input, &plan, request)?;
     // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
     if let Some(id) = desk.existing(&details)? {
-        return Ok(Started::Existing { job: id });
+        return Ok(existing(id, host, desk));
     }
     check_locks::<C>(input, source, locker)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
@@ -86,7 +88,7 @@ pub fn start_change<C: Change>(
     };
     let id = match desk.claim(&job, &details)? {
         Claimed::New(id) => id,
-        Claimed::Existing(id) => return Ok(Started::Existing { job: id }),
+        Claimed::Existing(id) => return Ok(existing(id, host, desk)),
     };
     let problems = match launch(&id, description, credentials, host, desk) {
         Ok(problems) => problems,
@@ -99,6 +101,19 @@ pub fn start_change<C: Change>(
         }
     };
     Ok(Started::New { job: id, problems })
+}
+
+/// The job this request id started already (JR5). A job whose start was cut off between its claim and its unit, long enough ago and
+/// with no unit running, ends `failed` first, so that the same request id names a job that says "start it again" (step 8).
+fn existing(id: String, host: &Host, desk: &dyn JobDesk) -> Started {
+    // a name that cannot be made counts as a live unit: never end a job that might run
+    let alive = UnitName::for_job(&id)
+        .ok()
+        .is_none_or(|unit| host.systemd().is_unit_active(unit.as_str()));
+    if desk.end_if_cut_off(&id, alive).is_err() {
+        // The caller still gets the job id; a record that could not be ended stays queued, and reconcile looks at it again.
+    }
+    Started::Existing { job: id }
 }
 
 /// Takes the locks of the targets `C` changes and gives them back at once (N3), unless a timer started the job.

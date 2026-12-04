@@ -37,7 +37,8 @@ pub(super) fn seconds_as_float(seconds: i64) -> f64 {
     if seconds < 0 { -magnitude } else { magnitude }
 }
 
-pub(super) fn now_whole_seconds() -> i64 {
+/// Now, as whole seconds since the epoch.
+pub fn now_whole_seconds() -> i64 {
     floor_seconds(now_epoch_seconds())
 }
 

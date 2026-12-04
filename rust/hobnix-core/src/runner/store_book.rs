@@ -1,7 +1,7 @@
 //! The real job book and desk: today's record files (`jobs::Store`).
 
 use super::{JobBook, JobDesk, Outcome};
-use crate::jobs::{Claimed, Details, NewJob, Store};
+use crate::jobs::{Claimed, Details, NewJob, Store, now_whole_seconds};
 use crate::ops::CancelClass;
 use crate::system::UnitName;
 use crate::{Error, Result};
@@ -89,5 +89,10 @@ impl JobDesk for StoreBook<'_> {
     fn end_unstarted(&self, job: &str, _error: &Error) -> Result<()> {
         self.store
             .end_unstarted(job, "the job could not be started")
+    }
+
+    fn end_if_cut_off(&self, job: &str, unit_alive: bool) -> Result<bool> {
+        self.store
+            .end_cut_off_start(job, unit_alive, now_whole_seconds())
     }
 }

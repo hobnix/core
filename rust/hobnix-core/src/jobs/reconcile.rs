@@ -3,7 +3,10 @@
 use super::record::{ErrorInfo, Record};
 use super::store::{Store, record_id};
 use super::system::System;
-use super::timestamp::{floor_seconds, format_iso, now_iso, parse_iso, seconds_as_float};
+use super::timestamp::{
+    floor_seconds, format_iso, now_iso, now_whole_seconds, parse_iso, seconds_as_float,
+};
+use super::unit::{fail_cut_off, start_overdue};
 use crate::Result;
 
 /// What a reconcile run did: one line per record marked interrupted (id, slug, description) and the failures.
@@ -114,6 +117,19 @@ impl Store {
         if !record.is_active() {
             return Ok(None);
         }
+        // a core claim whose start was cut off between its claim and its unit ends failed, also after this boot (step 8)
+        let has_details = self.details_path(id)?.is_file();
+        if start_overdue(&record, has_details, now_whole_seconds()) {
+            let alive = match record.unit.as_deref() {
+                None | Some("-") => false,
+                Some(unit) => system.unit_alive(unit),
+            };
+            if !alive {
+                fail_cut_off(&mut record);
+                self.save(&record)?;
+                return Ok(Some(record));
+            }
+        }
         let began = began_at(&record);
         if let (Some(boot), Some(began)) = (boot, began)
             && seconds_as_float(began) >= boot
@@ -133,7 +149,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::test_support::{FakeSystem, TemporaryDirectory, new_job};
+    use crate::jobs::test_support::{FakeSystem, TemporaryDirectory, new_job, sample_details};
     use crate::jobs::timestamp::now_epoch_seconds;
     use std::fs;
 
@@ -200,6 +216,40 @@ mod tests {
             store.load(&id).unwrap().state.as_deref(),
             Some("interrupted")
         );
+    }
+
+    #[test]
+    fn reconcile_ends_a_cut_off_core_start_failed_and_spares_a_shell_job() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let core = new_job(&store, "-");
+        store
+            .save_details(&core, &sample_details(None, serde_json::json!({})))
+            .unwrap();
+        let shell = new_job(&store, "hs-job-shell");
+        let five_minutes_ago = format_iso(now_whole_seconds() - 300);
+        for id in [&core, &shell] {
+            let mut record = store.load(id).unwrap();
+            record.queued = Some(five_minutes_ago.clone());
+            store.save(&record).unwrap();
+        }
+        let system = FakeSystem {
+            alive: vec![],
+            boot: Some(now_epoch_seconds() - 3600.0),
+        };
+        let reconciled = store.reconcile(&system);
+        assert!(reconciled.errors.is_empty());
+        let marked: Vec<&str> = reconciled
+            .lines
+            .iter()
+            .map(|line| line.0.as_str())
+            .collect();
+        assert_eq!(marked, [core.as_str()]);
+        let record = store.load(&core).unwrap();
+        assert_eq!(record.state.as_deref(), Some("failed"));
+        assert_eq!(record.error.unwrap().category, "start");
+        assert!(!store.lock_path(&core).exists());
+        assert_eq!(store.load(&shell).unwrap().state.as_deref(), Some("queued"));
     }
 
     #[test]

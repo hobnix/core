@@ -37,4 +37,5 @@ pub use request::{Claimed, REQUEST_ID_SECONDS, RequestId};
 pub use retention::{KEEP_COUNT, KEEP_DAYS};
 pub use store::Store;
 pub use system::System;
-pub use timestamp::{format_iso, parse_iso};
+pub use timestamp::{format_iso, now_whole_seconds, parse_iso};
+pub use unit::START_GRACE_SECONDS;

@@ -11,6 +11,8 @@ mod credentials;
 #[cfg(test)]
 mod fake;
 #[cfg(test)]
+mod fake_desk;
+#[cfg(test)]
 mod fake_locker;
 mod interrupt;
 mod live;
@@ -25,6 +27,8 @@ mod table;
 mod tests;
 #[cfg(test)]
 mod tests_credentials;
+#[cfg(test)]
+mod tests_cut_off;
 #[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
@@ -140,6 +144,14 @@ pub trait JobDesk {
     ///
     /// When the record cannot be written.
     fn end_unstarted(&self, job: &str, error: &Error) -> Result<()>;
+
+    /// Change: ends a claimed job whose start was cut off (step 8); true when it ended it. `unit_alive` says whether the job's unit
+    /// runs: a job whose unit runs is never ended.
+    ///
+    /// # Errors
+    ///
+    /// When the record cannot be read or written.
+    fn end_if_cut_off(&self, job: &str, unit_alive: bool) -> Result<bool>;
 }
 
 /// Where "read this again" goes (PLAN-core-daemon section 7): never a value, may come twice.

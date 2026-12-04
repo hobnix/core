@@ -1,0 +1,73 @@
+//! A start that was cut off between its claim and its unit, and a job store that cannot be written (ADR 0038 JR20, step 8).
+
+use super::fake::{Action, ScriptedChange};
+use super::fake_desk::{FakeDesk, JOB, fake_host, fake_host_with};
+use super::fake_locker::FakeLocker;
+use super::tests_start::{origin, step};
+use super::*;
+use crate::jobs::Store;
+use crate::jobs::test_support::TemporaryDirectory;
+use crate::system::Host;
+
+/// The unit of `JOB`.
+const JOB_UNIT: &str = "hs-job-20261203-120000-test-abcd";
+
+fn start(host: &Host, desk: &dyn JobDesk) -> Result<Started> {
+    let free = FakeLocker::default();
+    let input: Vec<Action> = vec![step("one")];
+    start_change::<ScriptedChange>(&input, origin("cli", "alice"), &[], host, desk, &free)
+}
+
+#[test]
+fn a_retry_of_a_cut_off_start_names_the_ended_job() {
+    let (host, units, _) = fake_host(None);
+    let desk = FakeDesk {
+        existing: true,
+        cut_off: true,
+        ..FakeDesk::default()
+    };
+    let started = start(&host, &desk).expect("started");
+    assert_eq!(
+        started,
+        Started::Existing {
+            job: JOB.to_string()
+        }
+    );
+    assert!(units.calls().is_empty(), "{:?}", units.calls());
+    assert_eq!(
+        desk.calls.borrow().last().map(String::as_str),
+        Some(format!("end_if_cut_off {JOB} false").as_str())
+    );
+}
+
+#[test]
+fn a_retry_while_the_unit_runs_ends_nothing() {
+    let (host, units, _) = fake_host_with(vec![JOB_UNIT], None);
+    let desk = FakeDesk {
+        existing: true,
+        cut_off: true,
+        ..FakeDesk::default()
+    };
+    let started = start(&host, &desk).expect("started");
+    assert!(matches!(started, Started::Existing { .. }), "{started:?}");
+    assert!(units.calls().is_empty());
+    assert_eq!(
+        desk.calls.borrow().last().map(String::as_str),
+        Some(format!("end_if_cut_off {JOB} true").as_str())
+    );
+}
+
+#[test]
+fn a_store_that_cannot_be_written_starts_no_unit() {
+    let temporary = TemporaryDirectory::new();
+    let base = temporary.store().dir;
+    std::fs::create_dir_all(&base).expect("the directory");
+    // a path under a regular file: no record can be made there, not even by root
+    std::fs::write(base.join("file"), "").expect("a file");
+    let store = Store::new(base.join("file").join("jobs"));
+    let book = StoreBook { store: &store };
+    let (host, units, scripts) = fake_host(None);
+    let error = start(&host, &book).expect_err("not started");
+    assert!(matches!(error, Error::Failed(_)), "{error:?}");
+    assert!(units.calls().is_empty() && scripts.calls().is_empty());
+}
