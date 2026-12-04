@@ -56,6 +56,14 @@ The command ended without a status line.
 - Text: The server could not do this.
 - Fix: none
 
+### job.request-id-reused
+
+The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change.
+
+- Layer: run
+- Text: This request id was used for another change.
+- Fix: none
+
 ### vault.locked
 
 The vault is closed and the step needs a secret in it.

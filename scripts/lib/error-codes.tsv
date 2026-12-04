@@ -6,6 +6,7 @@ run.timeout	run	The time limit of the web server passed before the command ended
 run.not-found	run	The command could not be started	The server could not run the command.	-
 run.killed	run	The command ended because a signal stopped it	The command was stopped before it finished.	-
 run.no-status	run	The command ended without a status line	The server could not do this.	-
+job.request-id-reused	run	The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change	This request id was used for another change.	-
 vault.locked	script	The vault is closed and the step needs a secret in it	The vault is closed: unlock it first.	hs vault open
 docker.off	script	Docker is not on or not running	Docker is not on or not running.	-
 app.unknown	script	No app of that name exists	No such app was found.	-

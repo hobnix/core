@@ -26,6 +26,28 @@ impl RequestId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The request id the web passed to this command (`HS_REQUEST_ID`, set by `scripts/web-serve.py` for a Start), if any (JR5).
+    /// A caller of [`crate::runner::start_change`] passes it on as `request`. An empty variable counts as none.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` when the variable is set but is no valid request id.
+    pub fn from_env() -> Result<Option<RequestId>> {
+        match std::env::var("HS_REQUEST_ID") {
+            Ok(text) => Self::from_env_value(Some(&text)),
+            Err(std::env::VarError::NotPresent) => Self::from_env_value(None),
+            Err(std::env::VarError::NotUnicode(_)) => Err(Error::refused("bad request id")),
+        }
+    }
+
+    /// [`RequestId::from_env`] for the value of the variable (`None` = not set).
+    fn from_env_value(value: Option<&str>) -> Result<Option<RequestId>> {
+        match value {
+            None | Some("") => Ok(None),
+            Some(text) => RequestId::try_from(text.to_string()).map(Some),
+        }
+    }
 }
 
 impl TryFrom<String> for RequestId {
@@ -232,6 +254,21 @@ mod tests {
         let error = result.unwrap_err();
         assert!(matches!(error, Error::Refused(_)), "{error:?}");
         error.to_string()
+    }
+
+    #[test]
+    fn the_request_id_from_the_web_is_read_from_its_variable() {
+        assert_eq!(RequestId::from_env_value(None).unwrap(), None);
+        assert_eq!(RequestId::from_env_value(Some("")).unwrap(), None);
+        let id = RequestId::from_env_value(Some("0b6f-Click_1"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(id.as_str(), "0b6f-Click_1");
+        let too_long = "x".repeat(65);
+        for bad in ["a b", too_long.as_str()] {
+            let error = RequestId::from_env_value(Some(bad)).unwrap_err();
+            assert!(matches!(error, Error::Refused(_)), "{error:?}");
+        }
     }
 
     /// The `queued` time of a job, in seconds.
