@@ -1,5 +1,5 @@
-//! One run of a queued job: begin, take the locks, read the facts again, apply, end, give the locks back, signal (OP10, OP12, JR6,
-//! JR20, N3).
+//! One run of a queued job: begin, take the locks, read the facts again, apply, end, give the locks back, signal, push (OP10, OP12,
+//! JR6, JR20, JR23, N3).
 
 use super::context::Context;
 use super::{Credentials, JobBook, Locking, Outcome, Signals, lock_set, refresh_resources};
@@ -66,6 +66,10 @@ pub fn run_change<C: Change>(
     // the locks go back before the signal: a reader that follows it may take them
     drop(held);
     if let Err(error) = send_refresh(&targets, signals) {
+        problems.push(error);
+    }
+    // JR23: a long job that ended well tells the person; last, so the record, the locks and the live state are already right
+    if let Err(error) = push_done::<C>(&outcome, stored, signals) {
         problems.push(error);
     }
     Ok(Ended { outcome, problems })
@@ -143,4 +147,20 @@ fn send_refresh(targets: &[Target], signals: &dyn Signals) -> Result<()> {
         return Ok(());
     }
     signals.refresh(&resources)
+}
+
+/// The success push: only `Done` of a change that declares it (JR23); quick jobs and every other outcome send none.
+fn push_done<C: Change>(
+    outcome: &Outcome,
+    stored: &Plan<C::Facts>,
+    signals: &dyn Signals,
+) -> Result<()> {
+    if !C::CHANGE.push_on_success || !matches!(outcome, Outcome::Done) {
+        return Ok(());
+    }
+    let description = stored
+        .steps
+        .first()
+        .map_or(C::DECLARATION.summary, String::as_str);
+    signals.pushed_done(description)
 }

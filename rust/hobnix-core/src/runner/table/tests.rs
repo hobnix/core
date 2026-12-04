@@ -68,6 +68,7 @@ fn a_start_ends_done_and_refreshes_the_instance() {
             "step 1/1 at-safe-point start the instance",
             "end done",
             "refresh instance:web",
+            "push start the instance",
         ]
     );
     assert_eq!(calls.calls(), ["incus start web"]);
@@ -84,6 +85,7 @@ fn a_stop_that_keeps_it_off_ends_done_and_refreshes_the_instance() {
             "step 2/2 at-safe-point keep it off at boot",
             "end done",
             "refresh instance:web",
+            "push stop the instance",
         ]
     );
     assert_eq!(calls, ["incus stop web", "incus unset boot.autostart web"]);
