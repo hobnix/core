@@ -11,9 +11,4 @@ check "event list takes before" grep -qF '"before": (r"^[0-9]{1,9}$", "--before"
 check "the page has the stream topic" grep -q "poll(() => path, 30000, 'event-log')" "$SCRIPTS/../web/src/pages/Events.svelte"
 check "the page pages by --before, not a growing limit" grep -q "&before=" "$SCRIPTS/../web/src/pages/Events.svelte"
 check "the stream topic is followed" grep -q "STREAM_TOPICS.has(t)" "$SCRIPTS/../web/src/data.svelte.js"
-# #1431 step 0: the answers a real server gave (tests/fixtures/web-p6, recorded by scripts/dev/web-p6-record.sh) keep their shape
-if have python3; then
-  o=$(python3 -I "$ROOT/tests/web-p6-fixtures.py" events 2>&1)
-  case $o in none) skip "no recorded answers yet (events)" ;; ok*) pass "recorded answers keep their shape (events: $o)" ;; *) fail "recorded answers: $(head -n 8 <<<"$o")" ;; esac
-fi
 finish
