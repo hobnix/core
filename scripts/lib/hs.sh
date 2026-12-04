@@ -374,8 +374,8 @@ long_guard() {   # long_guard <args...>
       ilock --wait 0 "${row_vals[0]}" -- true
       unset -f refuse_terminal
     fi
-    # hs update and hs rebuild are repair actions (ADR 0038 JR20): they start also when the job list cannot be saved
-    local repair=; case "$row_path" in update|rebuild) repair=1 ;; esac
+    # repair actions (ADR 0038 JR20) start also when the job list cannot be saved
+    local repair=; case "$row_path" in update|rebuild|"system gc"|"disk <disk> recover") repair=1 ;; esac
     unit=$(HS_JOB_REPAIR=$repair hs_job "${shown// /-}" "hs $shown" -- "${run_cmd[@]}" ${cmd_args[@]+"${cmd_args[@]}"}) || exit 1
     ok "$(t 'Started as job %s. Follow it: hs job follow %s' "$unit" "$unit")"
     exit 0

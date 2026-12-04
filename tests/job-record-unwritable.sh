@@ -50,6 +50,21 @@ done
 others=$(grep -rl 'HS_JOB_REPAIR=' "$here/scripts" | sed "s|^$here/scripts/||" | grep -vxE 'disk-recover.sh|apps-recover.sh|system-change.sh|lib/hs.sh|lib/job.sh' || true)
 check "no other script marks a repair action" "" "$others"
 check "system-change.sh marks update, rebuild, rollback and gc only" "1" "$(grep -c 'update|rebuild|rollback|gc) repair=1' "$here/scripts/system-change.sh")"
-check "hs.sh marks the update and rebuild rows only" "1" "$(grep -c 'update|rebuild) repair=1' "$here/scripts/lib/hs.sh")"
+check "hs.sh marks the update, rebuild, system gc and disk recover rows only" "1" "$(grep -c 'update|rebuild|"system gc"|"disk <disk> recover") repair=1' "$here/scripts/lib/hs.sh")"
+
+# 5. from a terminal (hs.sh long_guard, answered yes): hs system gc and hs disk <disk> recover start without a record, a normal
+# long command does not
+for cmd in "system gc" "disk sdb recover" "pool bulk sync"; do
+  : > "$T/calls"; : > "$T/logged"
+  read -ra words <<<"$cmd"
+  out=$(printf 'y\n' | env -u HS_CALLER HS_FORCE_TTY=1 HS_JOBS_DIR="$T/file/jobs" bash "$here/scripts/lib/hs.sh" "${words[@]}" 2>&1)
+  if [ "$cmd" = "pool bulk sync" ]; then
+    check "hs $cmd from a terminal is refused" "0" "$(count "$T/calls" '^--quiet')"
+    check "hs $cmd says why" "1" "$(grep -c 'cannot be saved' <<<"$out")"
+  else
+    check "hs $cmd from a terminal starts" "1" "$(count "$T/calls" '^--quiet')"
+    check "hs $cmd writes its line to the system log" "1" "$(count "$T/logged" 'repair action')"
+  fi
+done
 
 exit $fail
