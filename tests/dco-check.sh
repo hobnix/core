@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# scripts/dev/dco-check.sh: which commits need a sign-off. And the steps of CONTRIBUTING.md that sign off a branch afterwards, run as
-# written there. Throwaway repositories only. No root, no network.
+# scripts/dev/dco-check.sh: which commits need a sign-off. Where .github/workflows/dco.yml runs it (not on `agent-pr` pull requests).
+# And the steps of CONTRIBUTING.md that sign off a branch afterwards, run as written there. Throwaway repositories only. No root, no network.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 
 CHECK=$SCRIPTS/dev/dco-check.sh
 GUIDE=$SCRIPTS/../CONTRIBUTING.md
+WORKFLOW=$ROOT/.github/workflows/dco.yml
 export GIT_CONFIG_GLOBAL=$WORK/gitconfig GIT_CONFIG_NOSYSTEM=1
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 cd "$WORK" || exit 1   # nothing below reads the repository the test is run from
@@ -60,6 +61,16 @@ run
 check_eq "no base" 2 "$RC"
 run no-such-commit
 check_eq "an unknown base" 2 "$RC"
+
+echo "where the check applies"
+workflow=$(tr -d '\r' < "$WORKFLOW")
+check_eq "the job skips only the label agent-pr" \
+  "    if: \${{ !contains(github.event.pull_request.labels.*.name, 'agent-pr') }}" "$(grep -E '^ +if:' <<<"$workflow")"
+check_match "and runs again when a label changes" 'types: \[.*labeled, unlabeled\]' "$workflow"
+for doc in "$GUIDE" "$ROOT/CLAUDE.md"; do
+  check_match "the scope is written down: ${doc##*/}" 'outside contributions open \(planned around 0\.17\)' \
+    "$(tr -d '\r\n' < "$doc" | tr -s ' ')"
+done
 
 echo "the sign-off steps of CONTRIBUTING.md"
 tr -d '\r' < "$GUIDE" | awk '/tests\/dco-check\.sh runs the next block/ { want = 1; next }
