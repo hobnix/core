@@ -46,7 +46,9 @@ exit 0
 HS_UPS_CONF=$(wp "$WORK/ups.conf") HS_NOTIFY="$WORK/fb/ok" HS_SYSTEMCTL="$WORK/fb/systemctl" NOTIFYTYPE=ONLINE bash "$SCRIPTS/ups.sh" event "UPS online" >/dev/null 2>&1
 check_eq "ups.sh event asks for the named event ups.changed" "event:ups.changed" "$(cat "$WORK/live.log")"
 : > "$WORK/live.log"
-PATH="$WORK/fb:$PATH" bash "$SCRIPTS/jobs.sh" stop hs-job-x.service >/dev/null 2>&1
+# jobs.sh stop goes through jobs-change.sh (ADR 0038 JR18): a stand-in for its facts says the job runs
+printf '#!/usr/bin/env bash\nprintf "unit\\t%%s\\nstate\\trunning\\n" "$2"\n' > "$WORK/fb/jobs-facts"; chmod +x "$WORK/fb/jobs-facts"
+PATH="$WORK/fb:$PATH" HS_JOBS="$WORK/fb/jobs-facts" HS_JOBS_DIR="$WORK/fb-jobs" bash "$SCRIPTS/jobs.sh" stop hs-job-x.service >/dev/null 2>&1
 check_eq "jobs.sh stop asks for job.stopped" "event:job.stopped" "$(cat "$WORK/live.log")"
 : > "$WORK/live.log"
 PATH="$WORK/fb:$PATH" bash "$SCRIPTS/jobs.sh" stop >/dev/null 2>&1
