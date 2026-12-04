@@ -29,7 +29,8 @@ struct Entry {
     cancel: CancelClass,
 }
 
-/// The entry of the change `C`.
+/// The entry of the change `C`. Only the tests' list has entries yet; the first real change drops the `cfg`.
+#[cfg(test)]
 const fn entry<C: Change>() -> Entry {
     Entry {
         name: C::DECLARATION.name,

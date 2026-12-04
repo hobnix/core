@@ -45,7 +45,8 @@ case "$1" in
       hs-job-bad.service:Result) echo exit-code ;;
       hs-job-bad.service:ExecMainStatus) echo 3 ;;
       hs-job-gc.service:ActiveEnterTimestamp) echo "Mon 2026-10-05 03:15:00 UTC" ;;
-      hs-job-gc.service:ActiveState|hs-job-pool-x.service:ActiveState) echo active ;;
+      hs-job-pool-x.service:ActiveState) echo active ;;
+      hs-job-gc.service:ActiveState) [ -z "${GC_ACTIVE:-}" ] || echo active ;;   # running for the stop tests, not for follow (it waits while a unit runs)
       hs-job-pool-x.service:Description) echo "Replace a disk" ;;
     esac ;;
   list-units) echo "hs-job-gc.service loaded active running Clean up old generations" ;;
@@ -84,7 +85,7 @@ check_out "a unit name shows the last 40 lines" "journal line of hs-backup" $J h
 check_eq "the journal call" "journalctl -u hs-backup.service -n 40 --no-pager" "$(tail -n1 "$CALLS")"
 $J hs-job-gc.service --follow >/dev/null
 check_eq "--follow follows" "journalctl -fu hs-job-gc.service -n 40 --no-pager -o short-iso" "$(tail -n1 "$CALLS")"
-$J stop hs-job-gc.service
+GC_ACTIVE=1 $J stop hs-job-gc.service
 check_eq "stop stops the unit" "systemctl stop hs-job-gc.service" "$(tail -n1 "$CALLS")"
 check_out "stop without a unit explains" "usage: hs job stop" $J stop
 check_eq "stop without a unit fails" "1" "$($J stop >/dev/null 2>&1; echo $?)"
@@ -107,7 +108,7 @@ check_eq "hs job running" $'hs-job-gc.service\tClean up old generations\t05.10. 
 check_out "hs job log <unit>" "journal line" $F job log hs-backup.service
 $F job follow hs-job-gc.service >/dev/null
 check_eq "hs job follow <unit>" "journalctl -fu hs-job-gc.service -n 40 --no-pager -o short-iso" "$(tail -n1 "$CALLS")"
-$F job stop hs-job-gc.service
+GC_ACTIVE=1 $F job stop hs-job-gc.service
 check_eq "hs job stop <unit>" "systemctl stop hs-job-gc.service" "$(tail -n1 "$CALLS")"
 : > "$CALLS"
 check_eq "hs sys jobs stop of a disk job without the word: exit 1" "1" "$($F sys jobs stop hs-job-pool-x.service </dev/null >/dev/null 2>&1; echo $?)"

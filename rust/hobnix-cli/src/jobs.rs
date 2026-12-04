@@ -197,7 +197,7 @@ fn cancel_words(words: &[String]) -> Result<(String, String, bool)> {
         _ => return Err(bad()),
     };
     let by = arguments.option("--by").unwrap_or("");
-    Ok((id.to_string(), by.to_string(), safe))
+    Ok((id.clone(), by.to_string(), safe))
 }
 
 /// The old word: nothing in this repo calls it after #1339 step 7 (kept one release, ADR 0001).

@@ -271,7 +271,10 @@ mod tests {
         assert_eq!(store.load(&id).unwrap().cancel, Some(first));
         store.finish(&id, 0).unwrap();
         assert_eq!(
-            store.request_cancel(&id, "bob", true).unwrap_err().to_string(),
+            store
+                .request_cancel(&id, "bob", true)
+                .unwrap_err()
+                .to_string(),
             "job already finished"
         );
     }

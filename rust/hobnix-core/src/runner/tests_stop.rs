@@ -152,7 +152,7 @@ fn an_unknown_class_word_fails() {
 
 #[test]
 fn a_failed_stop_takes_the_request_back() {
-    let (host, log) = host_with(Some(SystemErrorKind::Exited));
+    let (host, log) = host_with(Some(SystemErrorKind::Exited(Some(1))));
     let book = FakeStopBook::new(Some("now"), &log);
     let error = stop_job(JOB, "bob", true, &host, &book).expect_err("not stopped");
     assert_eq!(error.message(), "the job did not stop");
@@ -250,7 +250,10 @@ fn a_request_before_a_safe_point_ends_the_record_cancelled() {
     let request = record.cancel.expect("the request");
     assert_eq!(request.requested_by.as_deref(), Some("bob"));
     assert!(
-        !units.calls().iter().any(|call| call.starts_with("stop_unit")),
+        !units
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("stop_unit")),
         "{:?}",
         units.calls()
     );

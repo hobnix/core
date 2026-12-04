@@ -89,9 +89,10 @@ impl StopBook for StoreBook<'_> {
         let word = record
             .step
             .and_then(|step| step.extra.get("cancel").cloned())
-            .map(|value| match value {
-                serde_json::Value::String(word) => word,
-                other => other.to_string(),
+            .map(|value| {
+                value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_string)
             });
         Ok(Some((details.operation, word, UnitName::for_job(job)?)))
     }
