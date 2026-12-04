@@ -6,7 +6,8 @@
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 RUN="python3 -I $SCRIPTS/lib/ext_service.py"
-SVC=$ROOT/tests/fixtures/ext-service/svc.py
+# an own copy of the fixture: pgrep on this path never finds the service of another test running in parallel
+SVC=$WORK/svc.py; cp "$ROOT/tests/fixtures/ext-service/svc.py" "$SVC"
 export SVC_LOG=$WORK/svc.log
 EV=$WORK/events.jsonl
 for r in '1 job failed a' '2 backup done b' '3 job failed c' '4 job done d'; do

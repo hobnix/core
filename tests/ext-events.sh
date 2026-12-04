@@ -5,7 +5,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
-SVC=$ROOT/tests/fixtures/ext-service/svc.py
+# an own copy of the fixture: pkill on this path never hits the service of another test running in parallel
+SVC=$WORK/svc.py; cp "$ROOT/tests/fixtures/ext-service/svc.py" "$SVC"
 export SVC_LOG=$WORK/svc.log
 export HS_STATE_DIR=$WORK/st HS_STATE_DB=$WORK/st/state.db
 mkdir -p "$HS_STATE_DIR"
