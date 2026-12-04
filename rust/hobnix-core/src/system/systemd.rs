@@ -1,22 +1,27 @@
 //! systemd, through `systemctl` and `systemd-run` (ADR 0036 SA9). `is-active` answers with one word of text, which is what is read
 //! here; a start or a stop answers with its exit code.
 
+mod credentials;
 mod unit;
 
-pub use self::unit::{JobUnit, UnitName};
+use self::credentials::StagedCredentials;
+pub(crate) use self::unit::is_credential_name;
+pub use self::unit::{JobUnit, UnitCredential, UnitName};
 use super::config::{CommandLine, Config};
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// How long `systemctl is-active` may take before it is killed.
 const IS_ACTIVE_TIME_LIMIT: Duration = Duration::from_secs(20);
 /// The answer is one word.
 const IS_ACTIVE_OUTPUT_LIMIT: usize = 4096;
-/// `systemd-run --no-block` returns once systemd has the unit, without waiting for it to start.
+/// `systemd-run --no-block` returns once systemd has the unit, without waiting for it to start; without `--no-block` (a unit with
+/// credentials) it returns once the unit has started its program.
 const START_UNIT_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// `systemctl stop` waits until the unit is stopped, and systemd gives the unit its own stop time (90 s by default, more when the
 /// unit says so) before it kills it: the limit is well above that.
@@ -39,6 +44,13 @@ const UNIT_ENVIRONMENT: [&str; 7] = [
     "HS_JOB_RECORD",
 ];
 
+/// What a start of a job unit left behind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StartReport {
+    /// The staged password files that could not be removed after a good start (paths only); the unit was started all the same.
+    pub leftover: Vec<PathBuf>,
+}
+
 /// The service manager.
 pub trait Systemd: fmt::Debug + Send + Sync {
     /// Read. True when the unit is active or activating; any other answer, or none, means it is not.
@@ -47,10 +59,15 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// Change. Starts the transient service `unit.name` that runs this program with `unit.args`, without waiting for it to end
     /// (`systemd-run --no-block`). Only the start has a time limit.
     ///
+    /// A unit with credentials (ADR 0038 JR16) gets each from a file of mode 0600 in the password folder (`HS_CREDENTIAL_DIR`,
+    /// `/run/hs/credentials` by default) through `LoadCredential=`; it is started without `--no-block`, so that systemd has copied
+    /// the files when `systemd-run` returns, and the files are removed then, whatever the result.
+    ///
     /// # Errors
     /// `not-found` without `systemd-run` or this program; `exited` when systemd refused the unit (a unit of that name exists, a bad
-    /// property); `time-out`.
-    fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<(), SystemError>;
+    /// property); `time-out`; `refused` when a password file cannot be written. A staged file that cannot be removed after a failed
+    /// start is named in the error, by its path.
+    fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<StartReport, SystemError>;
 
     /// Change. Stops the unit and waits until systemd has stopped it (`systemctl stop`), up to 15 minutes.
     ///
@@ -72,6 +89,9 @@ pub(crate) struct SystemctlTool {
     environment: Vec<(&'static str, OsString)>,
     /// What the unit of a job gets, `PATH` first; a value that is not UTF-8 cannot be an argument and is left out.
     unit_environment: Vec<(&'static str, String)>,
+    /// Where the passwords of a unit are staged.
+    credential_folder: String,
+    start_time_limit: Duration,
 }
 
 impl SystemctlTool {
@@ -94,6 +114,8 @@ impl SystemctlTool {
                 .chain(config.named(UNIT_ENVIRONMENT))
                 .filter_map(|(name, value)| Some((name, value.to_str()?.to_string())))
                 .collect(),
+            credential_folder: config.credential_folder().to_string(),
+            start_time_limit: START_UNIT_TIME_LIMIT,
         }
     }
 
@@ -185,7 +207,7 @@ impl Systemd for SystemctlTool {
         })
     }
 
-    fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<(), SystemError> {
+    fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<StartReport, SystemError> {
         let named = ("start", unit.name().as_str());
         let hobnix = self
             .hobnix
@@ -199,15 +221,26 @@ impl Systemd for SystemctlTool {
                     SystemErrorKind::NotFound,
                 )
             })?;
-        let words = unit::systemd_run_arguments(unit, hobnix, &self.unit_environment);
+        let staged =
+            StagedCredentials::stage(&self.credential_folder, unit.name(), unit.credentials())?;
+        let words =
+            unit::systemd_run_arguments(unit, &staged.files(), hobnix, &self.unit_environment);
         let args: Vec<&str> = words.iter().map(String::as_str).collect();
-        let finished = self.run_change(
-            self.systemd_run.as_ref(),
-            &args,
-            named,
-            START_UNIT_TIME_LIMIT,
-        )?;
-        ended(&finished, &[0], named)
+        let started = self
+            .run_change(
+                self.systemd_run.as_ref(),
+                &args,
+                named,
+                self.start_time_limit,
+            )
+            .and_then(|finished| ended(&finished, &[0], named));
+        // systemd has its copies now, or the start failed: the originals go either way (JR16)
+        let leftover = staged.remove();
+        match started {
+            Ok(()) => Ok(StartReport { leftover }),
+            Err(error) if leftover.is_empty() => Err(error),
+            Err(error) => Err(error.with_leftover(&leftover)),
+        }
     }
 
     fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError> {
@@ -267,7 +300,7 @@ mod tests {
         ]))
     }
 
-    fn start(tool: &SystemctlTool) -> Result<(), SystemError> {
+    fn start(tool: &SystemctlTool) -> Result<StartReport, SystemError> {
         let name = UnitName::for_job(JOB).expect("a job id");
         let unit = JobUnit::new(&name, DESCRIPTION, &["job", "run", JOB]).expect("a unit");
         tool.start_job_unit(&unit)
@@ -316,6 +349,116 @@ mod tests {
         let none = SystemctlTool::new(&Config::from_variables([("PATH", "/nonexistent")]));
         let missing = start(&none).expect_err("no systemd-run");
         assert_eq!(*missing.kind(), SystemErrorKind::NotFound);
+    }
+
+    const PASSWORD: &str = "hunter2-test-password";
+
+    /// `systemd-run` played by `sh` on the search path of the tests (the script uses `cat` and `stat`), with the password folder
+    /// `credentials` in the folder of the test. The script finds the staged file in `$p`.
+    fn systemd_run_with_passwords(
+        script: &str,
+        name: &str,
+    ) -> (SystemctlTool, crate::db::tests::TempDir, PathBuf) {
+        let folder = crate::db::tests::TempDir::new(name);
+        let credentials = folder.0.join("credentials");
+        let find = "for a in \"$0\" \"$@\"; do case \"$a\" in --property=LoadCredential=*) p=\"${a#*:}\";; esac; done";
+        let tool = SystemctlTool::new(&Config::from_variables([
+            ("PATH", std::env::var("PATH").expect("PATH")),
+            ("HS_SYSTEMD_RUN", format!("sh -c '{find}; {script}'")),
+            ("HOBNIX_BIN", "/opt/hobnix/bin/hobnix".to_string()),
+            ("HS_CREDENTIAL_DIR", credentials.display().to_string()),
+        ]));
+        (tool, folder, credentials)
+    }
+
+    fn start_with_password(tool: &SystemctlTool) -> Result<StartReport, SystemError> {
+        let name = UnitName::for_job(JOB).expect("a job id");
+        let secret = crate::Secret::new(PASSWORD);
+        let credentials = [UnitCredential {
+            name: "pw",
+            secret: &secret,
+        }];
+        let unit = JobUnit::new(&name, DESCRIPTION, &["job", "run", JOB])
+            .and_then(|unit| unit.with_credentials(&credentials))
+            .expect("a unit");
+        tool.start_job_unit(&unit)
+    }
+
+    fn mode(path: &std::path::Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
+    }
+
+    fn read(path: &std::path::Path) -> String {
+        std::fs::read_to_string(path).expect("written by the script")
+    }
+
+    #[test]
+    fn a_password_never_reaches_argv_or_the_environment() {
+        let script = "printf \"%s\\n\" \"$0\" \"$@\" > \"$p.args\"; export -p > \"$p.env\"; cat \"$p\" > \"$p.copy\"";
+        let (tool, _folder, credentials) = systemd_run_with_passwords(script, "systemd-run-argv");
+        start_with_password(&tool).expect("started");
+        let staged = credentials.join(format!("hs-job-{JOB}.pw"));
+        let with = |suffix: &str| PathBuf::from(format!("{}.{suffix}", staged.display()));
+        assert_eq!(read(&with("copy")), PASSWORD);
+        let arguments = read(&with("args"));
+        let environment = read(&with("env"));
+        for text in [&arguments, &environment] {
+            assert!(!text.contains(PASSWORD), "{text}");
+        }
+        let load = format!("--property=LoadCredential=pw:{}", staged.display());
+        assert!(arguments.lines().any(|line| line == load), "{arguments}");
+        assert!(!arguments.lines().any(|line| line == "--no-block"));
+    }
+
+    #[test]
+    fn the_staged_file_is_0600_and_gone_after_a_good_start() {
+        let script = "stat -c %a \"$p\" > \"$p.mode\"";
+        let (tool, _folder, credentials) = systemd_run_with_passwords(script, "systemd-run-good");
+        let report = start_with_password(&tool).expect("started");
+        assert_eq!(report, StartReport::default());
+        let staged = credentials.join(format!("hs-job-{JOB}.pw"));
+        let seen = PathBuf::from(format!("{}.mode", staged.display()));
+        assert_eq!(read(&seen).trim(), "600");
+        assert!(!staged.exists());
+        assert_eq!(mode(&credentials), 0o700);
+    }
+
+    #[test]
+    fn the_staged_file_is_gone_after_a_failed_start() {
+        let script = "test -f \"$p\" || exit 9; echo unit exists >&2; exit 1";
+        let (tool, _folder, credentials) = systemd_run_with_passwords(script, "systemd-run-failed");
+        let error = start_with_password(&tool).expect_err("refused");
+        assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+        assert!(!error.to_string().contains(PASSWORD));
+        assert!(!credentials.join(format!("hs-job-{JOB}.pw")).exists());
+    }
+
+    #[test]
+    fn the_staged_file_is_gone_after_a_start_that_timed_out() {
+        let (mut tool, _folder, credentials) =
+            systemd_run_with_passwords("sleep 5", "systemd-run-timed-out");
+        tool.start_time_limit = Duration::from_secs(1);
+        let error = start_with_password(&tool).expect_err("too slow");
+        assert_eq!(*error.kind(), SystemErrorKind::TimedOut);
+        assert!(!credentials.join(format!("hs-job-{JOB}.pw")).exists());
+    }
+
+    #[test]
+    fn a_staged_file_that_exists_is_not_overwritten() {
+        let script = "printf x > \"$p.started\"";
+        let (tool, _folder, credentials) = systemd_run_with_passwords(script, "systemd-run-exists");
+        std::fs::create_dir_all(&credentials).expect("the folder");
+        let staged = credentials.join(format!("hs-job-{JOB}.pw"));
+        std::fs::write(&staged, "old").expect("written");
+        let error = start_with_password(&tool).expect_err("exists");
+        assert_eq!(*error.kind(), SystemErrorKind::Refused);
+        assert_eq!(read(&staged), "old");
+        assert!(!PathBuf::from(format!("{}.started", staged.display())).exists());
     }
 
     #[test]

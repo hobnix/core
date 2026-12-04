@@ -1,6 +1,6 @@
 use super::fake::{
     Action, FailingPlanChange, FakeBook, FakeSignals, Log, ReadingChange, ScriptedChange, host,
-    lines,
+    lines, run,
 };
 use super::*;
 use crate::ops::{Access, AfterInterrupt, CancelClass, Change, NoInput, Plan, Target};
@@ -44,8 +44,7 @@ fn run_scripted(
     };
     let (host, changes) = host(true);
     let plan = stored(&actions, true);
-    let ended = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals)
-        .expect("begun");
+    let ended = run::<ScriptedChange>(&actions, &plan, &host, &book, &signals).expect("begun");
     (ended, changes.calls(), lines(&log))
 }
 
@@ -64,8 +63,7 @@ fn run_failing(actions: &[Action], failing_signal: bool) -> (Ended, Vec<String>)
     };
     let (host, changes) = host(true);
     let plan = stored(&actions, true);
-    let ended = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals)
-        .expect("begun");
+    let ended = run::<ScriptedChange>(&actions, &plan, &host, &book, &signals).expect("begun");
     (ended, changes.calls())
 }
 
@@ -85,8 +83,7 @@ fn the_facts_are_read_again_and_a_difference_changes_nothing() {
         failing: false,
     };
     let (host, changes) = host(false);
-    let ended = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals)
-        .expect("begun");
+    let ended = run::<ScriptedChange>(&actions, &plan, &host, &book, &signals).expect("begun");
     let Outcome::Refused(error) = ended.outcome else {
         panic!("refused, not {:?}", ended.outcome);
     };
@@ -135,8 +132,7 @@ fn a_plan_that_fails_ends_failed_and_signals() {
         confirm: None,
         facts: true,
     };
-    let ended = run_change::<FailingPlanChange>("job-1", &NoInput, &plan, &host, &book, &signals)
-        .expect("begun");
+    let ended = run::<FailingPlanChange>(&NoInput, &plan, &host, &book, &signals).expect("begun");
     let Outcome::Failed(error) = ended.outcome else {
         panic!("failed, not {:?}", ended.outcome);
     };
@@ -273,10 +269,10 @@ fn a_job_runs_once() {
         failing: false,
     };
     let (host, changes) = host(true);
-    run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals).expect("begun");
+    run::<ScriptedChange>(&actions, &plan, &host, &book, &signals).expect("begun");
     let first_log = lines(&log);
     let first_calls = changes.calls();
-    let again = run_change::<ScriptedChange>("job-1", &actions, &plan, &host, &book, &signals);
+    let again = run::<ScriptedChange>(&actions, &plan, &host, &book, &signals);
     let Err(Error::Refused(reason)) = again else {
         panic!("refused, not {again:?}");
     };
@@ -350,8 +346,7 @@ fn signals_are_the_changed_targets_once() {
     };
     let (host, _) = host(true);
     let plan = ReadingChange::plan(&NoInput, &host).expect("a plan");
-    let ended = run_change::<ReadingChange>("job-1", &NoInput, &plan, &host, &book, &signals)
-        .expect("begun");
+    let ended = run::<ReadingChange>(&NoInput, &plan, &host, &book, &signals).expect("begun");
     assert!(
         matches!(ended.outcome, Outcome::Done),
         "{:?}",

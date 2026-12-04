@@ -47,12 +47,35 @@ impl Store {
     /// # Errors
     /// `Failed` when the record cannot be locked, read or written back. A dropped write touches no record and does not fail.
     pub fn step(&self, id: &str, n: i64, of: i64, text: &str) -> Result<()> {
+        self.step_with(id, (n, of, text), serde_json::Map::new())
+    }
+
+    /// As [`Store::step`], with the cancel class of the step (ADR 0038 JR18, JR19) as the key `cancel` inside `step`, such as
+    /// `{"n": 1, "of": 3, "text": "...", "cancel": "now"}`. The record gets no new top-level key; the other writers keep this one.
+    ///
+    /// # Errors
+    /// As [`Store::step`].
+    pub fn step_of_class(&self, id: &str, n: i64, of: i64, text: &str, cancel: &str) -> Result<()> {
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "cancel".to_string(),
+            serde_json::Value::String(cancel.to_string()),
+        );
+        self.step_with(id, (n, of, text), extra)
+    }
+
+    fn step_with(
+        &self,
+        id: &str,
+        (n, of, text): (i64, i64, &str),
+        extra: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<()> {
         self.update_rate_limited(id, "step", n == of, |record| {
             record.step = Some(Step {
                 n,
                 of,
                 text: text.to_string(),
-                ..Default::default()
+                extra,
             });
         })
     }

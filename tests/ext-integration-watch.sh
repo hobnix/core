@@ -5,7 +5,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
-SVC=$ROOT/tests/fixtures/ext-service/svc.py
+# an own copy of the fixture: the pgrep and pkill of other tests running in parallel never see this service
+SVC=$WORK/svc.py; cp "$ROOT/tests/fixtures/ext-service/svc.py" "$SVC"
 
 # the fake of `incus monitor`: notes its pid, prints what is appended to FEED, ends when the file DIE appears
 cat > "$WORK/stream.py" <<'PY'

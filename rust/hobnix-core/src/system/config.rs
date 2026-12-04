@@ -15,6 +15,7 @@ const DEFAULT_SEARCH_PATH: &str = "/bin:/usr/bin";
 const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
 /// Under `/run`, so that a restart ends every pairing code.
 const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
+const DEFAULT_CREDENTIAL_FOLDER: &str = "/run/hs/credentials";
 /// The lock files of scripts/lib/bulklock.sh and scripts/lib/ilock.sh.
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
@@ -153,6 +154,21 @@ impl Config {
         self.filled("HS_INCUS").unwrap_or("incus")
     }
 
+    /// Where the passwords of a job unit are staged until systemd has copied them (ADR 0038 JR16): `HS_CREDENTIAL_DIR`, else a
+    /// folder under `/run`, so that a restart ends them.
+    pub(crate) fn credential_folder(&self) -> &str {
+        self.filled("HS_CREDENTIAL_DIR")
+            .unwrap_or(DEFAULT_CREDENTIAL_FOLDER)
+    }
+
+    /// Inside the unit of a job: the folder where systemd put the job's passwords, `CREDENTIALS_DIRECTORY` (a path, not a secret);
+    /// None outside a unit or for a unit without passwords.
+    pub fn credentials_directory(&self) -> Option<&std::path::Path> {
+        self.variable("CREDENTIALS_DIRECTORY")
+            .filter(|value| !value.is_empty())
+            .map(std::path::Path::new)
+    }
+
     /// The file with the seconds since boot: `HS_UPTIME_FILE`, else the one of the kernel.
     pub(crate) fn uptime_file(&self) -> PathBuf {
         PathBuf::from(self.filled("HS_UPTIME_FILE").unwrap_or(DEFAULT_UPTIME_FILE))
@@ -238,6 +254,23 @@ mod tests {
         assert_eq!(named.storage, PathBuf::from("/t/l"));
         assert_eq!(named.storage_admin, PathBuf::from("/t/a"));
         assert_eq!(named.dir, PathBuf::from("/t/d"));
+    }
+
+    #[test]
+    fn the_password_folders_are_named_by_their_variables() {
+        assert_eq!(config(&[]).credential_folder(), "/run/hs/credentials");
+        let named = config(&[("HS_CREDENTIAL_DIR", "/tmp/c")]);
+        assert_eq!(named.credential_folder(), "/tmp/c");
+        assert_eq!(config(&[]).credentials_directory(), None);
+        assert_eq!(
+            config(&[("CREDENTIALS_DIRECTORY", "")]).credentials_directory(),
+            None
+        );
+        let unit = config(&[("CREDENTIALS_DIRECTORY", "/run/credentials/u")]);
+        assert_eq!(
+            unit.credentials_directory(),
+            Some(std::path::Path::new("/run/credentials/u"))
+        );
     }
 
     #[test]

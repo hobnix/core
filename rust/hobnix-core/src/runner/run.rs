@@ -1,7 +1,7 @@
 //! One run of a queued job: begin, read the facts again, apply, end, signal (OP10, OP12, JR20).
 
 use super::context::Context;
-use super::{JobBook, Outcome, Signals, refresh_resources};
+use super::{Credentials, JobBook, Outcome, Signals, refresh_resources};
 use crate::ops::{Change, Plan, Target};
 use crate::system::Host;
 use crate::{Error, Result};
@@ -15,7 +15,7 @@ pub struct Ended {
     pub problems: Vec<Error>,
 }
 
-/// Runs the queued job `job` of change `C` with `input` and the plan stored at its start.
+/// Runs the queued job `job` of change `C` with `input` and the plan stored at its start; `apply` may read `credentials`.
 ///
 /// # Errors
 ///
@@ -27,9 +27,10 @@ pub fn run_change<C: Change>(
     host: &Host,
     book: &dyn JobBook,
     signals: &dyn Signals,
+    credentials: &Credentials,
 ) -> Result<Ended> {
     book.begin(job)?;
-    let (outcome, mut problems) = outcome_of::<C>(job, input, stored, host, book);
+    let (outcome, mut problems) = outcome_of::<C>(job, input, stored, host, (book, credentials));
     // Save first, signal second: a reader that follows the signal finds the end.
     if let Err(error) = book.end(job, &outcome) {
         problems.push(error);
@@ -46,7 +47,7 @@ fn outcome_of<C: Change>(
     input: &C::Input,
     stored: &Plan<C::Facts>,
     host: &Host,
-    book: &dyn JobBook,
+    job_parts: (&dyn JobBook, &Credentials),
 ) -> (Outcome, Vec<Error>) {
     let fresh = match C::plan(input, host) {
         Ok(fresh) => fresh,
@@ -60,7 +61,7 @@ fn outcome_of<C: Change>(
         ));
         return (Outcome::Refused(error), Vec::new());
     }
-    apply::<C>(job, input, stored.steps.len(), host, book)
+    apply::<C>(job, input, stored.steps.len(), host, job_parts)
 }
 
 /// Applies the change; an error after a cancel request is the cancel, decided by the flag and never by the text.
@@ -69,9 +70,9 @@ fn apply<C: Change>(
     input: &C::Input,
     steps: usize,
     host: &Host,
-    book: &dyn JobBook,
+    (book, credentials): (&dyn JobBook, &Credentials),
 ) -> (Outcome, Vec<Error>) {
-    let mut context = Context::new(job, book, C::CHANGE.cancel, steps);
+    let mut context = Context::new(job, book, credentials, C::CHANGE.cancel, steps);
     let outcome = match C::apply(input, &mut context, host) {
         Ok(()) => Outcome::Done,
         Err(_) if context.was_cancelled() => Outcome::Cancelled,

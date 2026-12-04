@@ -1,14 +1,14 @@
 //! What `apply` sees of its job: steps are written, cancel requests are looked at by class (OP11, JR18, JR20).
 
-use super::JobBook;
-use crate::Error;
-use crate::Result;
-use crate::ops::{CancelClass, JobContext};
+use super::{Credentials, JobBook};
+use crate::ops::{CancelClass, CredentialName, JobContext};
+use crate::{Error, Result, Secret};
 
 /// The job context of one run.
 pub(super) struct Context<'a> {
     job: &'a str,
     book: &'a dyn JobBook,
+    credentials: &'a Credentials,
     declared: CancelClass,
     current: CancelClass,
     number: u32,
@@ -21,16 +21,18 @@ pub(super) struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    /// A context for `job`, whose plan has `steps` steps.
+    /// A context for `job`, whose plan has `steps` steps and which may read `credentials`.
     pub(super) fn new(
         job: &'a str,
         book: &'a dyn JobBook,
+        credentials: &'a Credentials,
         declared: CancelClass,
         steps: usize,
     ) -> Context<'a> {
         Context {
             job,
             book,
+            credentials,
             declared,
             current: declared,
             number: 0,
@@ -108,5 +110,9 @@ impl JobContext for Context<'_> {
             return self.stop();
         }
         Ok(())
+    }
+
+    fn credential(&mut self, name: CredentialName) -> Result<Secret> {
+        self.credentials.get(name)
     }
 }

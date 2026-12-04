@@ -1,7 +1,9 @@
 name: dco
 # Every commit of a pull request needs a `Signed-off-by:` trailer (CONTRIBUTING.md "Sign your commits (DCO)").
-# Merge commits and bot commits are exempt. A pull request a maintainer labelled `agent-pr` (work done by an AI session, which never signs
-# off) is skipped; the maintainer who merges it takes the responsibility. The check itself is scripts/dev/dco-check.sh, so it can be run locally.
+# The DCO applies to commits by people. Merge commits and bot commits are exempt. A pull request from an AI session carries the label
+# `agent-pr` and has no sign-off (an AI never adds one), so the check does not run on it. This scope holds while the owner is the only
+# contributor and is reviewed before outside contributions open (planned around 0.17). The check itself is scripts/dev/dco-check.sh, so it
+# can be run locally.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]

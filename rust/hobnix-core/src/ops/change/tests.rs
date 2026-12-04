@@ -4,7 +4,11 @@ use crate::ops::{Access, Caller, NoInput, Resource, Role};
 use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
 
 /// One English line per OP3 rule that `change` breaks.
-pub(crate) fn problems(declaration: &Declaration, change: &ChangeDeclaration) -> Vec<String> {
+pub(crate) fn problems(
+    declaration: &Declaration,
+    change: &ChangeDeclaration,
+    credentials: &[CredentialName],
+) -> Vec<String> {
     let name = declaration.name;
     let mut found = Vec::new();
     if declaration.role == Role::Viewer {
@@ -28,6 +32,12 @@ pub(crate) fn problems(declaration: &Declaration, change: &ChangeDeclaration) ->
     };
     if seconds == 0 {
         found.push(format!("{name}: the time rule needs seconds"));
+    }
+    for credential in credentials
+        .iter()
+        .filter(|credential| !credential.is_valid())
+    {
+        found.push(format!("{name}: bad credential name {credential}"));
     }
     found
 }
@@ -93,6 +103,11 @@ impl JobContext for RecordingContext {
         self.seen.push("safe point".to_string());
         Ok(())
     }
+
+    fn credential(&mut self, name: CredentialName) -> Result<Secret> {
+        self.seen.push(format!("credential {name}"));
+        Err(Error::refused("no password here"))
+    }
 }
 
 fn host_with(systemd: FakeSystemd, scripts: FakeScripts) -> Host {
@@ -125,10 +140,10 @@ const RIGHT: ChangeDeclaration = ChangeDeclaration {
 #[test]
 fn each_rule_names_what_is_wrong() {
     let admin = declaration("pool grow", Role::Admin);
-    assert_eq!(problems(&admin, &RIGHT), Vec::<String>::new());
+    assert_eq!(problems(&admin, &RIGHT, &[]), Vec::<String>::new());
     let viewer = declaration("pool grow", Role::Viewer);
     assert_eq!(
-        problems(&viewer, &RIGHT),
+        problems(&viewer, &RIGHT, &[]),
         ["pool grow: a change is never for viewers"]
     );
     let destructive = ChangeDeclaration {
@@ -137,7 +152,7 @@ fn each_rule_names_what_is_wrong() {
         ..RIGHT
     };
     assert_eq!(
-        problems(&admin, &destructive),
+        problems(&admin, &destructive, &[]),
         ["pool grow: a destructive change is inspect-first"]
     );
     for how in ["", "one\ntwo"] {
@@ -146,7 +161,7 @@ fn each_rule_names_what_is_wrong() {
             ..RIGHT
         };
         assert_eq!(
-            problems(&admin, &wrong),
+            problems(&admin, &wrong, &[]),
             ["pool grow: inspect-first needs one line of how"]
         );
     }
@@ -156,7 +171,7 @@ fn each_rule_names_what_is_wrong() {
     ] {
         let wrong = ChangeDeclaration { time_rule, ..RIGHT };
         assert_eq!(
-            problems(&admin, &wrong),
+            problems(&admin, &wrong, &[]),
             ["pool grow: the time rule needs seconds"]
         );
     }
@@ -165,11 +180,30 @@ fn each_rule_names_what_is_wrong() {
         after_interrupt: AfterInterrupt::SafeToRepeat,
         ..RIGHT
     };
-    assert_eq!(problems(&ensure, &repeat), Vec::<String>::new());
+    assert_eq!(problems(&ensure, &repeat, &[]), Vec::<String>::new());
     assert_eq!(
-        problems(&ensure, &RIGHT),
+        problems(&ensure, &RIGHT, &[]),
         ["ensure instance running: an ensure change is safe-to-repeat"]
     );
+}
+
+#[test]
+fn a_credential_name_is_short_lower_case_and_plain() {
+    let admin = declaration("pool grow", Role::Admin);
+    let good = [
+        CredentialName("disk-passphrase"),
+        CredentialName("a"),
+        CredentialName("x9"),
+    ];
+    assert_eq!(problems(&admin, &RIGHT, &good), Vec::<String>::new());
+    let long = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    assert_eq!(long.len(), 33);
+    for bad in ["", "Disk", "a b", "../x", "a:b", "a_b", "a.b", long] {
+        assert_eq!(
+            problems(&admin, &RIGHT, &[CredentialName(bad)]),
+            [format!("pool grow: bad credential name {bad}")]
+        );
+    }
 }
 
 #[test]
@@ -234,7 +268,11 @@ fn the_words_are_those_of_op3() {
 
 #[test]
 fn the_probe_change_follows_op3() {
-    let found = problems(&ProbeChange::DECLARATION, &ProbeChange::CHANGE);
+    let found = problems(
+        &ProbeChange::DECLARATION,
+        &ProbeChange::CHANGE,
+        ProbeChange::CREDENTIALS,
+    );
     assert_eq!(found, Vec::<String>::new());
     let targets = ProbeChange::targets(&NoInput);
     assert!(
