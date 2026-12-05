@@ -23,3 +23,7 @@ sha2 = "0.10"
 rusqlite = { workspace = true }
 # the patterns of the allowlists READS and CHANGES (api::allow); lookaheads are a check in Rust, not fancy-regex
 regex = { workspace = true }
+
+[features]
+# the fakes of hobnix_core::system for the tests of other crates (ADR 0036 SA10); only a dev-dependency turns it on
+fake = []

@@ -14,8 +14,8 @@
 
 mod config;
 mod error;
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod flock;
 mod incus;
 mod kernel;
@@ -34,7 +34,9 @@ pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
 pub use scripts::{JobSpec, Scripts};
 pub(crate) use systemd::is_credential_name;
-pub use systemd::{JobUnit, StartReport, Systemd, UnitCredential, UnitName};
+pub use systemd::{
+    ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
+};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]
@@ -77,8 +79,8 @@ impl Host {
     }
 
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
-    #[cfg(test)]
-    pub(crate) fn with(
+    #[cfg(any(test, feature = "fake"))]
+    pub fn with(
         systemd: Box<dyn Systemd>,
         kernel: Box<dyn Kernel>,
         scripts: Box<dyn Scripts>,
@@ -92,8 +94,9 @@ impl Host {
     }
 
     /// The same bundle with this Incus.
-    #[cfg(test)]
-    pub(crate) fn with_incus(self, incus: Box<dyn Incus>) -> Host {
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_incus(self, incus: Box<dyn Incus>) -> Host {
         Host { incus, ..self }
     }
 }

@@ -1,44 +1,75 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
-//! calls in order, never the reads (SA4).
+//! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{
     FlockMode, Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, StartReport, Systemd, UnitName,
+    UnitState,
 };
 use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The value behind `mutex`, also after a test thread panicked while it held it.
+fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The change calls made on the fakes, shared with the test that looks at them.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Changes {
+pub struct Changes {
     calls: Arc<Mutex<Vec<String>>>,
 }
 
 impl Changes {
     /// Notes a change call.
-    pub(crate) fn record(&self, call: String) {
-        self.calls.lock().expect("the calls").push(call);
+    pub fn record(&self, call: String) {
+        held(&self.calls).push(call);
     }
 
     /// The change calls so far, in order.
-    pub(crate) fn calls(&self) -> Vec<String> {
-        self.calls.lock().expect("the calls").clone()
+    pub fn calls(&self) -> Vec<String> {
+        held(&self.calls).clone()
+    }
+}
+
+/// What a [`FakeSystemd`] answers to [`Systemd::unit_states`], shared with the test that changes it between two looks.
+#[derive(Debug, Clone, Default)]
+pub struct FakeUnitStates {
+    states: Arc<Mutex<Vec<UnitState>>>,
+}
+
+impl FakeUnitStates {
+    /// From now on systemd answers with `states`; a unit without one has no block.
+    pub fn set(&self, states: Vec<UnitState>) {
+        *held(&self.states) = states;
+    }
+
+    fn of(&self, units: &[&str]) -> Vec<UnitState> {
+        held(&self.states)
+            .iter()
+            .filter(|state| units.contains(&state.name.as_str()))
+            .cloned()
+            .collect()
     }
 }
 
 /// A systemd where the named units are active.
 #[derive(Debug, Default)]
-pub(crate) struct FakeSystemd {
-    pub(crate) active: Vec<&'static str>,
-    pub(crate) changes: Changes,
+pub struct FakeSystemd {
+    /// The units that are active for [`Systemd::unit_activity`].
+    pub active: Vec<&'static str>,
+    /// The answers of [`Systemd::unit_states`].
+    pub states: FakeUnitStates,
+    /// The change calls.
+    pub changes: Changes,
     /// When set, a start of a unit fails this way: refused by systemd, say.
-    pub(crate) start_failure: Option<SystemErrorKind>,
+    pub start_failure: Option<SystemErrorKind>,
     /// When set, a stop of a unit fails this way.
-    pub(crate) stop_failure: Option<SystemErrorKind>,
+    pub stop_failure: Option<SystemErrorKind>,
     /// When set, asking whether a unit is active fails this way: systemctl timed out, say.
-    pub(crate) read_failure: Option<SystemErrorKind>,
+    pub read_failure: Option<SystemErrorKind>,
 }
 
 impl Systemd for FakeSystemd {
@@ -51,6 +82,18 @@ impl Systemd for FakeSystemd {
                 kind,
             )),
             None => Ok(self.active.contains(&unit)),
+        }
+    }
+
+    fn unit_states(&self, units: &[&str]) -> std::result::Result<Vec<UnitState>, SystemError> {
+        match self.read_failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Systemd,
+                "show",
+                units.first().copied().unwrap_or_default(),
+                kind,
+            )),
+            None => Ok(self.states.of(units)),
         }
     }
 
@@ -91,8 +134,9 @@ impl Systemd for FakeSystemd {
 
 /// A kernel that is up for `uptime` seconds, or fails that way; its random bytes are all 7.
 #[derive(Debug)]
-pub(crate) struct FakeKernel {
-    pub(crate) uptime: std::result::Result<f64, SystemErrorKind>,
+pub struct FakeKernel {
+    /// The seconds since boot, or how reading them fails.
+    pub uptime: std::result::Result<f64, SystemErrorKind>,
 }
 
 impl Default for FakeKernel {
@@ -119,8 +163,9 @@ impl Kernel for FakeKernel {
 
 /// A kernel where the listed processes hold the listed lock files; its other reads are those of [`FakeKernel::default`].
 #[derive(Debug, Default)]
-pub(crate) struct FakeLockKernel {
-    pub(crate) flocks: Vec<(u32, PathBuf, FlockMode)>,
+pub struct FakeLockKernel {
+    /// Which process holds which lock file, and how.
+    pub flocks: Vec<(u32, PathBuf, FlockMode)>,
 }
 
 impl Kernel for FakeLockKernel {
@@ -142,24 +187,27 @@ impl Kernel for FakeLockKernel {
 
 /// An Incus with these instances, or one that fails.
 #[derive(Debug, Default)]
-pub(crate) struct FakeIncus {
+pub struct FakeIncus {
     instances: Vec<Instance>,
     /// When set, every call fails this way: a time-out, say.
     failure: Option<SystemErrorKind>,
     /// When set, only the change calls fail this way; they are still recorded.
-    pub(crate) change_failure: Option<SystemErrorKind>,
-    pub(crate) changes: Changes,
+    pub change_failure: Option<SystemErrorKind>,
+    /// The change calls.
+    pub changes: Changes,
 }
 
 impl FakeIncus {
-    pub(crate) fn with(instances: Vec<Instance>) -> FakeIncus {
+    /// An Incus with these instances.
+    pub fn with(instances: Vec<Instance>) -> FakeIncus {
         FakeIncus {
             instances,
             ..FakeIncus::default()
         }
     }
 
-    pub(crate) fn failing(kind: SystemErrorKind) -> FakeIncus {
+    /// An Incus where every call fails as `kind`.
+    pub fn failing(kind: SystemErrorKind) -> FakeIncus {
         FakeIncus {
             failure: Some(kind),
             ..FakeIncus::default()
@@ -213,16 +261,17 @@ impl Incus for FakeIncus {
 
 /// Scripts that answer as told.
 #[derive(Debug, Default)]
-pub(crate) struct FakeScripts {
+pub struct FakeScripts {
     /// What `vault.sh usage` prints.
-    pub(crate) vault_usage: &'static str,
+    pub vault_usage: &'static str,
     /// What remote.sh answers.
-    pub(crate) remote: Option<(i32, &'static str)>,
+    pub remote: Option<(i32, &'static str)>,
     /// What `manage-ct.sh <name> --users` names: the services of every instance.
-    pub(crate) instance_users: Vec<&'static str>,
+    pub instance_users: Vec<&'static str>,
     /// When set, every script fails this way: a time-out, say.
-    pub(crate) failure: Option<SystemErrorKind>,
-    pub(crate) changes: Changes,
+    pub failure: Option<SystemErrorKind>,
+    /// The change calls.
+    pub changes: Changes,
 }
 
 impl FakeScripts {
