@@ -3,6 +3,7 @@
 
 mod contract;
 mod environment;
+mod job;
 mod notify;
 mod refresh;
 
@@ -39,6 +40,8 @@ const OUTPUT_LIMIT: usize = 1 << 20;
 #[derive(Debug)]
 pub(crate) struct BashScripts {
     bash: Option<Program>,
+    /// `HS_PYTHON`, else `python3`: for state-db.py, which [`Scripts::write_event`] runs itself.
+    python: Option<Program>,
     search_path: OsString,
     /// None when `HS_SCRIPTS` names no folder: then no script runs.
     folder: Option<String>,
@@ -75,6 +78,7 @@ impl BashScripts {
         let environment = |lists, caller| Environment::of(config, lists, caller);
         BashScripts {
             bash: config.program("bash"),
+            python: config.program(config.filled("HS_PYTHON").unwrap_or("python3")),
             search_path: config.search_path().to_os_string(),
             folder: config.scripts_folder().map(str::to_string),
             vault: config.vault_script(),
@@ -101,6 +105,16 @@ impl BashScripts {
     }
 
     fn run(&self, run: Run<'_>) -> std::result::Result<Finished, SystemError> {
+        self.run_with(self.bash.as_ref(), "bash", run)
+    }
+
+    /// `run` with `program` (called `called`) in place of bash.
+    fn run_with(
+        &self,
+        program: Option<&Program>,
+        called: &'static str,
+        run: Run<'_>,
+    ) -> std::result::Result<Finished, SystemError> {
         let missing = |object| {
             SystemError::new(
                 SystemName::Scripts,
@@ -110,7 +124,7 @@ impl BashScripts {
             )
         };
         let script = run.script.ok_or_else(|| missing("HS_SCRIPTS"))?;
-        let bash = self.bash.as_ref().ok_or_else(|| missing("bash"))?;
+        let program = program.ok_or_else(|| missing(called))?;
         let mut args = vec![script];
         args.extend_from_slice(run.args);
         let environment: Vec<(&str, &OsStr)> = run
@@ -120,7 +134,7 @@ impl BashScripts {
             .map(|(name, value)| (*name, value.as_os_str()))
             .collect();
         let call = Call {
-            program: bash,
+            program,
             args: &args,
             search_path: &self.search_path,
             env: &environment,
@@ -129,35 +143,6 @@ impl BashScripts {
             output_limit: OUTPUT_LIMIT,
         };
         process::run(&call, SystemName::Scripts, run.action, script)
-    }
-
-    /// The name of the unit of the started job.
-    fn started_unit(&self, job: &JobSpec) -> std::result::Result<String, SystemError> {
-        const ACTION: &str = "start the job";
-        let script = self.in_folder("lib/job-start.sh");
-        let mut args = vec![job.slug.as_str(), job.description.as_str(), "--"];
-        args.extend(job.argv.iter().map(String::as_str));
-        let finished = self.run(Run {
-            action: ACTION,
-            script: script.as_deref(),
-            args: &args,
-            environment: &self.job_environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Terminal,
-                stderr: Stderr::Terminal,
-            },
-            time_limit: Some(self.start_job_time_limit),
-        })?;
-        let failure = |kind| SystemError::new(SystemName::Scripts, ACTION, job.slug.as_str(), kind);
-        if finished.code != Some(0) {
-            return Err(failure(SystemErrorKind::Exited(finished.code)));
-        }
-        if finished.is_stdout_cut {
-            return Err(failure(SystemErrorKind::Unparsable));
-        }
-        Ok(String::from_utf8_lossy(&finished.stdout)
-            .trim_end_matches('\n')
-            .to_string())
     }
 }
 
@@ -236,6 +221,16 @@ impl Scripts for BashScripts {
             time_limit: Some(EMIT_EVENT_TIME_LIMIT),
         })?;
         succeeded(&finished, ACTION, kind)
+    }
+
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError> {
+        self.state_db_emit(kind, subject, text, payload)
     }
 
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {

@@ -671,7 +671,7 @@ in
   # Notifications are a subscriber of the event log (docs/adr/0005-events.md, docs/notify-rules.md): this reads the rows after its cursor,
   # matches them with scripts/lib/notify-rules.tsv and calls `hs notify`; it also takes in the events the media helpers in containers
   # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there). With daemonEventNotify the work is
-  # `hobnix event-notify`, the same core function hobnixd runs on a poke `topics` and every 30 s; the timer then runs only while hobnixd
+  # `hobnix event-notify`, the same core function hobnixd runs at its start and every 30 s; the timer then runs only while hobnixd
   # is not active (ExecCondition), so alerts still work with the daemon stopped. Not tested on hardware yet.
   systemd.services.hs-event-notify = lib.mkIf (!isEdge) {
     description = "Send the push messages that the event log asks for (scripts/event-notify.sh)";

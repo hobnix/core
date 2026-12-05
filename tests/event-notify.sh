@@ -37,7 +37,7 @@ if [ "$NOTIFIER" = rust ]; then
   ln -s "$SCRIPTS/lib" "$WORK/sh/lib"
   ln -s "$SCRIPTS/state-db.py" "$WORK/sh/state-db.py"
   sed "s|\"\$NOTIFY_LOG\"|\"$NLOG\"|" "$WORK/notify-stub" > "$WORK/sh/notify.sh"
-  # lib/event-emit.sh writes the spool events; as a user only with HS_EVENT_NOROOT
+  # state-db.py (from HS_SCRIPTS) writes the spool events; HS_EVENT_NOROOT lets lib/event.sh write as a user too
   export HS_SCRIPTS=$WORK/sh HOBNIX_BIN=$bin HS_EVENT_NOTIFY_CORE=1 HS_EVENT_NOROOT=1
 fi
 emit() { python3 "$SD" emit "$@"; }

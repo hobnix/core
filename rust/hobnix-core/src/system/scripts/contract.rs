@@ -50,6 +50,20 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         payload: Option<&str>,
     ) -> std::result::Result<(), SystemError>;
 
+    /// Change. Writes one event with `state-db.py emit` itself (`HS_PYTHON`, else `python3`), not through lib/event-emit.sh, so that
+    /// a write that failed is an error: `<kind> <subject> <text> [--payload <payload>]`, the level of the kind. The event notifier
+    /// keeps a spool file then, as event-notify.py did.
+    ///
+    /// # Errors
+    /// When Python or the script cannot run, does not end in time or does not succeed (exit code other than 0).
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError>;
+
     /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
     /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`. No resource, a kind without a
     /// row or a name that is no instance name asks for every topic (`--all`, as `hs_job` does).

@@ -1,4 +1,4 @@
-//! The spool: events that a media helper in a container left in a shared folder, taken into the event log through lib/event-emit.sh.
+//! The spool: events that a media helper in a container left in a shared folder, taken into the event log with `state-db.py emit`.
 //! A container is not trusted: only `pkg.<package>.` kinds of a package the server lists, short flat values, small ordinary files
 //! that are opened without following a link and without waiting on a pipe.
 
@@ -21,11 +21,18 @@ const MAX_FILE: u64 = 8192;
 /// A half-written file older than this is removed.
 const STALE: Duration = Duration::from_hours(1);
 
-/// `O_NOFOLLOW | O_NONBLOCK` of Linux; the core has no libc, so the two numbers of the architectures a server runs on are here.
-#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
-pub(super) const OPEN_FLAGS: i32 = 0o100_000 | 0o4_000;
-#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+/// `O_NOFOLLOW | O_NONBLOCK` of Linux; the core has no libc, so the numbers of the architectures a server runs on are here.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(super) const OPEN_FLAGS: i32 = 0o400_000 | 0o4_000;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+pub(super) const OPEN_FLAGS: i32 = 0o100_000 | 0o4_000;
+#[cfg(not(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")
+)))]
+compile_error!(
+    "OPEN_FLAGS (O_NOFOLLOW | O_NONBLOCK) is known only for Linux on x86_64, aarch64 and arm"
+);
 
 fn pattern(text: &str) -> Option<Regex> {
     Regex::new(text).ok()
@@ -158,7 +165,7 @@ fn take_in(
     };
     let payload = (!payload.is_empty()).then(|| python_json(&payload));
     if scripts
-        .emit_event(&kind, &subject, &text, None, payload.as_deref())
+        .write_event(&kind, &subject, &text, payload.as_deref())
         .is_err()
     {
         warnings.push(format!(

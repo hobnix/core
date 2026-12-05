@@ -1,5 +1,5 @@
 //! The subscriber that turns events into push messages (ADR 0005; hobnix/core#1341 step 4): the work of scripts/event-notify.py, run
-//! by `hobnixd` on a poke `topics` or every 30 s and by `hobnix event-notify` from the timer while the daemon is stopped.
+//! by `hobnixd` at its start and every 30 s and by `hobnix event-notify` from the timer while the daemon is stopped.
 //!
 //! The spool folders are taken into the event log first, then notify.sh gets one push for every row after the cursor
 //! (`<state>/event-notify.cursor`) that a rule asks for. The cursor is written after every row, once its push returned, so a crash repeats

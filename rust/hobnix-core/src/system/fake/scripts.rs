@@ -74,6 +74,19 @@ impl Scripts for FakeScripts {
         self.outcome(kind)
     }
 
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError> {
+        let payload = payload.unwrap_or("-");
+        self.changes
+            .record(format!("write_event {kind} {subject} {text} {payload}"));
+        self.outcome(kind)
+    }
+
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         self.changes
             .record(format!("refresh_live {}", resources.join(" ")));

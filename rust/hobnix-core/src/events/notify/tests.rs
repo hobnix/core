@@ -1,5 +1,6 @@
 use super::*;
 use crate::db::tests::TempDir;
+use crate::system::SystemErrorKind;
 use crate::system::fake::FakeScripts;
 use std::os::unix::fs::OpenOptionsExt;
 
@@ -143,7 +144,7 @@ fn the_spool_takes_only_listed_package_kinds_and_skips_links() {
     assert_eq!(report.taken, 1);
     assert_eq!(
         scripts.changes.calls(),
-        vec![r#"emit_event pkg.media.done media  - {"body": "x"}"#.to_string()]
+        vec![r#"write_event pkg.media.done media  {"body": "x"}"#.to_string()]
     );
     let mut left: Vec<String> = std::fs::read_dir(&spool)
         .expect("spool")
@@ -154,6 +155,29 @@ fn the_spool_takes_only_listed_package_kinds_and_skips_links() {
     assert_eq!(
         left,
         vec!["ev-3-1.json".to_string(), "other.txt".to_string()]
+    );
+}
+
+#[test]
+fn a_failed_write_keeps_the_spool_file() {
+    let dir = TempDir::new("notify-spool-kept");
+    let paths = paths(&dir);
+    let spool = dir.0.join("spool");
+    std::fs::create_dir_all(&spool).expect("spool");
+    let file = spool.join("ev-1-1.json");
+    std::fs::write(&file, r#"{"kind": "pkg.media.done", "subject": "media"}"#).expect("event");
+    let scripts = FakeScripts {
+        failure: Some(SystemErrorKind::Exited(Some(1))),
+        ..FakeScripts::default()
+    };
+    let report = notify_pending(&paths, std::slice::from_ref(&spool), &scripts);
+    assert_eq!(report.taken, 0);
+    assert!(file.exists());
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.ends_with("could not be written to the event log, kept"))
     );
 }
 

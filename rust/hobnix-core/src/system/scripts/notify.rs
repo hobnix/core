@@ -1,7 +1,8 @@
-//! The push messages of notify.sh and the spool folders of the event notifier (`event-notify.sh --spools`).
+//! The push messages of notify.sh, and of the event notifier the spool folders (`event-notify.sh --spools`) and the write of a spool
+//! event (`state-db.py emit`).
 
 use super::contract::Push;
-use super::{BashScripts, Run, succeeded, whole_text};
+use super::{BashScripts, EMIT_EVENT_TIME_LIMIT, Run, succeeded, whole_text};
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::process::{Stderr, Stdin, Streams};
 use std::time::Duration;
@@ -87,5 +88,37 @@ impl BashScripts {
             .filter(|line| !line.is_empty())
             .map(str::to_string)
             .collect())
+    }
+
+    /// `state-db.py emit KIND SUBJECT TEXT [--payload P]` with Python, as event-notify.py ran it: its exit code counts.
+    pub(super) fn state_db_emit(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> Result<(), SystemError> {
+        const ACTION: &str = "write the event with state-db.py";
+        let script = self.in_folder("state-db.py");
+        let mut args = vec!["emit", kind, subject, text];
+        if let Some(payload) = payload {
+            args.extend(["--payload", payload]);
+        }
+        let finished = self.run_with(
+            self.python.as_ref(),
+            "python3",
+            Run {
+                action: ACTION,
+                script: script.as_deref(),
+                args: &args,
+                environment: &self.event_environment,
+                streams: Streams::Unkept {
+                    stdin: Stdin::Closed,
+                    stderr: Stderr::Dropped,
+                },
+                time_limit: Some(EMIT_EVENT_TIME_LIMIT),
+            },
+        )?;
+        succeeded(&finished, ACTION, kind)
     }
 }
