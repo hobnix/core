@@ -137,7 +137,26 @@ let
 
 in
 {
-  imports = [ ./hardware-configuration.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; };
+  imports = [ ./hardware-configuration.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; } ++ [
+    (import ./web-units.nix {
+      inherit lib pkgs hobnix hsWeb webUi webPort;
+      scripts = ./scripts;
+      network = {
+        HS_WEB_BIND = if webTailscale && !webLan then "127.0.0.1" else "";
+        HS_WEB_SECURE = if webTailscale then "1" else "";
+        HS_WEB_TRUST_PROXY = if webTailscale || builtins.elem "gateway" capabilities then "1" else "";
+      };
+      legacyEnvironment = {
+        HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
+        HS_WEB_WORKGROUP = if ad != null then ad.workgroup else "";
+        HS_WEB_REALM = if ad != null then ad.realm else "";
+        HS_WEB_LOCAL_USER = adminUser;
+      };
+      legacyPath = [ "/run/current-system/sw" config.services.samba.package ];
+      # the gateway's local domain in the start file of hobnix-web (local_domain: site name and realm)
+      startTriggers = [ siteName (if ad != null then ad.realm else "") ];
+    })
+  ];
   _module.args.hs = hs;
 
   # ───────────────────────── Boot ─────────────────────────
@@ -330,40 +349,9 @@ in
   # (the rule for port 9740 is part of the one extraInputRules above: an attribute cannot be set twice in a file)
 
   # ──────────────────────── Web interface ────────────────────────
-  # Off unless machine.toml says `webUi = true`. ONE process on the HOST (not in Incus: it must work while the storage is locked), as root:
-  # it signs people in (Domain Admins through winbind, the local adminuser through unix_chkpwd; only the local one while locked) and
-  # will wrap `hs sys ...` for the pages. Plain HTTP on the home networks and Tailscale; NEVER a Zoraxy rule. scripts/web-serve.py, tests/web-login.sh
-  systemd.services.hs-web = lib.mkIf webUi {
-    description = "Web interface (port ${toString webPort})";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
-    path = [ "/run/current-system/sw" config.services.samba.package ];
-    environment = {
-      HS_CALLER = "web";
-      HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
-      HS_WEB_PORT = toString webPort;
-      HS_WEB_ROOT = "${hsWeb}";
-      HS_WEB_BIND = if webTailscale && !webLan then "127.0.0.1" else "";
-      HS_WEB_SECURE = if webTailscale then "1" else "";
-      HS_WEB_TRUST_PROXY = if webTailscale || builtins.elem "gateway" capabilities then "1" else "";
-      HS_WEB_WORKGROUP = if ad != null then ad.workgroup else "";
-      HS_WEB_REALM = if ad != null then ad.realm else "";
-      HS_WEB_LOCAL_USER = adminUser;
-      # PrivateTmp gives hs-web its own mount namespace: the unlock (vault mount) must run outside it, in a transient unit
-      HS_WEB_UNLOCK_IN_UNIT = "1";
-      HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
-    };
-    serviceConfig = {
-      ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/web-serve.py";
-      Restart = "on-failure";
-      PrivateTmp = true;
-      NoNewPrivileges = true;
-      # /run/hs-web/sessions.json: hashes of the session cookies, so a restart (hs update) does not sign everybody out; a reboot clears /run
-      RuntimeDirectory = "hs-web";
-      RuntimeDirectoryMode = "0700";
-      RuntimeDirectoryPreserve = "yes";
-    };
-  };
+  # Off unless machine.toml says `webUi = true`. Two units (web-units.nix, shared with install.nix): hobnix-web owns the port without root
+  # and forwards to web-serve.py (hs-web, root, on a Unix socket). Plain HTTP on the home networks and Tailscale; NEVER a Zoraxy rule.
+  # The firewall rule of the port is the one above: unchanged.
 
   # The one-time setup code (docs/adr/0022-first-run-console-token.md): shown on the console at every boot while the installer's flag says
   # `pending`; the unit is shared with install.nix (setup-code-unit.nix). Output to the console device only, never to the journal.
@@ -730,7 +718,7 @@ in
   systemd.services.hs-job-reconcile = {
     description = "Mark jobs that a restart interrupted in the job record, push one message";
     wantedBy = [ "multi-user.target" ];
-    before = [ "hs-web.service" ];   # the web interface then never shows a dead job as running
+    before = [ "hs-web.service" "hobnix-web.service" ];   # the web interface then never shows a dead job as running
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/job-reconcile.sh";

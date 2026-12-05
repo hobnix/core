@@ -37,7 +37,7 @@ in
   systemd.services.hs-web-tailscale = lib.mkIf (webUi && webTailscale) {
     description = "HTTPS for the web interface through tailscale serve";
     wantedBy = [ "multi-user.target" ];
-    after = [ "hs-web.service" "tailscaled.service" ];
+    after = [ "hobnix-web.service" "tailscaled.service" ];
     path = [ config.services.tailscale.package ];
     script = "tailscale serve --bg --https=443 http://127.0.0.1:${toString webPort}";
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; Restart = "on-failure"; RestartSec = 60; };
