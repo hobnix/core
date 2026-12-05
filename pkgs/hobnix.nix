@@ -42,6 +42,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../scripts/lib/refuse-code.sh} ../scripts/lib/refuse-code.sh
     install -D -m644 ${../scripts/lib/event-topics.tsv} ../scripts/lib/event-topics.tsv
     install -D -m644 ${../tests/fixtures/job-events.tsv} ../tests/fixtures/job-events.tsv
+    install -D -m644 ${../tests/fixtures/web-signin/vectors.json} ../tests/fixtures/web-signin/vectors.json
   '';
   meta.mainProgram = "hobnix";
 }

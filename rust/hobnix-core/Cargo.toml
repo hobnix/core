@@ -23,3 +23,5 @@ sha2 = "0.10"
 rusqlite = { workspace = true }
 # the patterns of the allowlists READS and CHANGES (api::allow); lookaheads are a check in Rust, not fancy-regex
 regex = { workspace = true }
+# constant-time compares of the sign-in: CSRF tokens and token hashes (#1430, ADR 0037)
+subtle = "2.6"
