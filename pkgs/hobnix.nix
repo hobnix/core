@@ -29,7 +29,8 @@ rustPlatform.buildRustPackage {
   #   turn: incus-targets.sh, ui.sh, i18n.sh, setting.sh and refuse-code.sh;
   # - api-level and the error catalogue, against the contract types of hobnix-core (ADR 0039 rule 17);
   # - the job.* rows of tests/fixtures/job-events.tsv, which the shell test tests/job-events-shape.sh reads too (#1565);
-  # - the unit rules scripts/lib/unit-topics.tsv and the cases tests/fixtures/unit-watch.tsv, which tests/unit-watch.sh reads too (#1341).
+  # - the unit rules scripts/lib/unit-topics.tsv and the cases tests/fixtures/unit-watch.tsv, which tests/unit-watch.sh reads too, and
+  #   scripts/unit-watch.py, whose bus match the Rust watcher must equal (#1341).
   preCheck = ''
     install -D -m644 ${../scripts/lib/sys-roles.tsv} ../scripts/lib/sys-roles.tsv
     install -D -m644 ${../scripts/lib/api-level} ../scripts/lib/api-level
@@ -45,6 +46,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../tests/fixtures/job-events.tsv} ../tests/fixtures/job-events.tsv
     install -D -m644 ${../scripts/lib/unit-topics.tsv} ../scripts/lib/unit-topics.tsv
     install -D -m644 ${../tests/fixtures/unit-watch.tsv} ../tests/fixtures/unit-watch.tsv
+    install -D -m644 ${../scripts/unit-watch.py} ../scripts/unit-watch.py
     install -D -m644 ${../tests/fixtures/web-signin/vectors.json} ../tests/fixtures/web-signin/vectors.json
   '';
   meta.mainProgram = "hobnix";

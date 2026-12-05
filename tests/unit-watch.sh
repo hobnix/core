@@ -40,7 +40,8 @@ run() {   # run <feed lines...>: the topics of the one refresh call (sorted), "-
 # the cases of tests/fixtures/unit-watch.tsv, which the unit watcher of hobnixd passes too (rust/hobnix-daemon/src/unit_watch/tests.rs)
 while IFS= read -r row; do
   case "$row" in "#"*|"") continue ;; esac
-  IFS=$'\t' read -r -a fields <<< "$row"
+  # a tab is IFS whitespace, so runs of it collapse: split on the unit separator instead, so an empty feed line survives
+  IFS=$'\x1f' read -r -a fields <<< "${row//$'\t'/$'\x1f'}"
   check_eq "${fields[0]}" "${fields[1]}" "$(run "${fields[@]:2}")"
 done < "$ROOT/tests/fixtures/unit-watch.tsv"
 check_eq "several units in the window are ONE refresh call" "1" "$(run "$(sig docker.service active)" "$(sig traefik.service active)" "$(sig samba-smbd.service active)" >/dev/null; grep -c . "$WORK/live.log")"

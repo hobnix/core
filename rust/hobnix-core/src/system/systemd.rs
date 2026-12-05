@@ -39,7 +39,7 @@ const CHANGE_OUTPUT_LIMIT: usize = 64 * 1024;
 /// `systemctl stop` of a unit that is not loaded: there is nothing to stop.
 const NOT_LOADED: i32 = 5;
 /// The signals [`Systemd::follow_units`] asks the bus for: a changed property of a unit object.
-const UNIT_SIGNALS: &str = "--match=type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',                            path_namespace='/org/freedesktop/systemd1/unit'";
+const UNIT_SIGNALS: &str = "--match=type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path_namespace='/org/freedesktop/systemd1/unit'";
 /// What `systemctl` and `systemd-run` read from their environment on the way to the system bus.
 const SYSTEMCTL_ENVIRONMENT: [&str; 2] = ["DBUS_SYSTEM_BUS_ADDRESS", "SYSTEMD_BUS_TIMEOUT"];
 /// What the unit of a job gets from this program's environment when it is set, as `hs_job` (lib/job.sh) hands it to its unit, and
@@ -636,5 +636,23 @@ mod tests {
         )]));
         let error = none.follow_units().expect_err("no busctl");
         assert_eq!(*error.kind(), SystemErrorKind::NotFound);
+    }
+
+    /// The rule is the `MATCH` of scripts/unit-watch.py, read from beside the source (pkgs/hobnix.nix puts it there in the check
+    /// phase), so both watchers ask the bus for the same signals.
+    #[test]
+    fn the_unit_signals_are_the_match_of_unit_watch_py() {
+        let path = format!("{}/../../scripts/unit-watch.py", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).expect("scripts/unit-watch.py");
+        let python = text
+            .lines()
+            .find_map(|line| line.strip_prefix("MATCH = \""))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .expect("a MATCH line");
+        assert!(
+            !UNIT_SIGNALS.contains(char::is_whitespace),
+            "{UNIT_SIGNALS}"
+        );
+        assert_eq!(UNIT_SIGNALS, format!("--match={python}"));
     }
 }
