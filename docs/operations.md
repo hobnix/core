@@ -42,10 +42,13 @@ The health check itself runs every 15 minutes by a timer; it is the only thing t
 
 ### The daemon hobnixd
 
-`hobnixd` is the Hobnix daemon, a background service that runs as root. In this release it only starts, writes one line to the journal
-and stops within 10 seconds; later releases move the job monitor and the background programs into it. Nothing breaks when it is
-stopped: `hs`, the web interface and every running job carry on, and a stop or restart of the daemon never stops a job. When it
-fails five times in five minutes, systemd gives up and you get one push message. To see its state and its lines:
+`hobnixd` is the Hobnix daemon, a background service that runs as root. It runs the job monitor: when the unit of a job has stopped
+without the job saying how it ended, the daemon marks the job interrupted (after two checks 10 seconds apart) and sends the
+`job.interrupted` event. Jobs tell it about each change through `/run/hobnixd/poke.sock`, and it checks every 30 seconds anyway. Later
+releases move the background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
+on, a stop or restart of the daemon never stops a job, and it corrects such jobs when it starts again. systemd restarts it when it
+stops answering for 60 seconds; when it fails five times in five minutes, systemd gives up and you get one push message. To see its
+state and its lines:
 
 ```bash
 systemctl status hobnixd
