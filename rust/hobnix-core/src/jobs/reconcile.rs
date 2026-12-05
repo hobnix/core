@@ -9,6 +9,7 @@ use super::timestamp::{
 use super::unit::{fail_cut_off, start_overdue};
 use crate::Result;
 use crate::system::UnitState;
+use std::time::Duration;
 
 /// What a reconcile run did: one line per record marked interrupted (id, slug, description) and the failures.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -101,6 +102,17 @@ pub struct Ended {
     pub cut_off: bool,
 }
 
+/// What [`Store::end_dead`] did with a record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeadEnd {
+    /// The record was ended.
+    Ended(Ended),
+    /// The record ended, changed or names another unit in the meantime, or the unit is alive: nothing was written.
+    LeftAlone,
+    /// The record's lock stayed taken: nothing was written, a later look tries again.
+    Locked,
+}
+
 impl Store {
     /// `reconcile`: mark queued/running records whose unit is gone as interrupted. Never re-runs anything.
     pub fn reconcile(&self, sys: &dyn System) -> Reconciled {
@@ -156,16 +168,31 @@ impl Store {
 
     /// The job monitor's end of a job whose unit `state` was seen dead at two looks: under the record's lock, a record that is still
     /// active and still names that unit ends `interrupted` with the unit's exit status, or `failed` when it is a core start that was
-    /// cut off (as [`Store::reconcile`] ends it). None when the record ended or changed in the meantime. The caller sends the event.
+    /// cut off (as [`Store::reconcile`] ends it). It waits at most `lock_wait` for the lock, so that a look ends in time; the job's
+    /// own writers keep waiting as long as it takes. The caller sends the event.
     ///
     /// # Errors
-    /// `Failed` when the record cannot be locked, read or written.
-    pub fn end_dead(&self, id: &str, state: &UnitState, now: i64) -> Result<Option<Ended>> {
-        if state.is_alive() {
-            return Ok(None);
+    /// `Failed` when the record cannot be read or written, or its lock file cannot be opened or locked.
+    pub fn end_dead(
+        &self,
+        id: &str,
+        state: &UnitState,
+        now: i64,
+        lock_wait: Duration,
+    ) -> Result<DeadEnd> {
+        // no lock yet, so a finished record leaves no lock file behind
+        if state.is_alive() || !self.load(id)?.is_active() {
+            return Ok(DeadEnd::LeftAlone);
         }
-        let ended = self.end_if_gone(id, &GoneRule::SeenDead { state, now })?;
-        Ok(ended.map(|(record, cut_off)| Ended {
+        let rule = GoneRule::SeenDead { state, now };
+        let Some(ended) = self.locked_within(id, lock_wait, || self.end_locked(id, &rule))? else {
+            return Ok(DeadEnd::Locked);
+        };
+        let Some((record, cut_off)) = ended else {
+            return Ok(DeadEnd::LeftAlone);
+        };
+        self.remove_stamps_and_lock(id);
+        Ok(DeadEnd::Ended(Ended {
             id: id.to_string(),
             description: one_line(record.description.as_deref()),
             cut_off,
@@ -357,6 +384,9 @@ mod tests {
         assert_eq!(reconciled, Reconciled::default());
     }
 
+    /// How long the tests let `end_dead` wait for a lock.
+    const WAIT: Duration = Duration::from_millis(100);
+
     fn dead(unit: &str, status: Option<i32>) -> UnitState {
         UnitState {
             name: unit.to_string(),
@@ -394,11 +424,11 @@ mod tests {
         store.run(&id).unwrap();
         let now = now_whole_seconds();
         let ended = store
-            .end_dead(&id, &dead("hs-job-dead", Some(137)), now)
+            .end_dead(&id, &dead("hs-job-dead", Some(137)), now, WAIT)
             .unwrap();
         assert_eq!(
             ended,
-            Some(Ended {
+            DeadEnd::Ended(Ended {
                 id: id.clone(),
                 description: "hs pool sync".to_string(),
                 cut_off: false,
@@ -413,10 +443,36 @@ mod tests {
         // ended already: left alone
         assert_eq!(
             store
-                .end_dead(&id, &dead("hs-job-dead", None), now)
+                .end_dead(&id, &dead("hs-job-dead", None), now, WAIT)
                 .unwrap(),
-            None
+            DeadEnd::LeftAlone
         );
+    }
+
+    #[test]
+    fn a_record_whose_lock_stays_taken_is_tried_again_later() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = new_job(&store, "hs-job-dead");
+        let now = now_whole_seconds();
+        let holder = fs::File::create(store.lock_path(&id)).unwrap();
+        holder.lock().unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(
+            store
+                .end_dead(&id, &dead("hs-job-dead", None), now, WAIT)
+                .unwrap(),
+            DeadEnd::Locked
+        );
+        // it waited, but not for ever
+        let waited = started.elapsed();
+        assert!(WAIT <= waited && waited < WAIT * 20, "{waited:?}");
+        assert_eq!(store.load(&id).unwrap().state.as_deref(), Some("queued"));
+        drop(holder);
+        let ended = store
+            .end_dead(&id, &dead("hs-job-dead", None), now, WAIT)
+            .unwrap();
+        assert!(matches!(ended, DeadEnd::Ended(_)), "{ended:?}");
     }
 
     #[test]
@@ -427,19 +483,22 @@ mod tests {
         let now = now_whole_seconds();
         let mut alive = dead("hs-job-live", None);
         alive.active = crate::system::ActiveState::Deactivating;
-        assert_eq!(store.end_dead(&id, &alive, now).unwrap(), None);
+        assert_eq!(
+            store.end_dead(&id, &alive, now, WAIT).unwrap(),
+            DeadEnd::LeftAlone
+        );
         assert_eq!(
             store
-                .end_dead(&id, &dead("hs-job-other", None), now)
+                .end_dead(&id, &dead("hs-job-other", None), now, WAIT)
                 .unwrap(),
-            None
+            DeadEnd::LeftAlone
         );
         store.finish(&id, 0).unwrap();
         assert_eq!(
             store
-                .end_dead(&id, &dead("hs-job-live", None), now)
+                .end_dead(&id, &dead("hs-job-live", None), now, WAIT)
                 .unwrap(),
-            None
+            DeadEnd::LeftAlone
         );
         assert_eq!(store.load(&id).unwrap().state.as_deref(), Some("ok"));
     }
@@ -456,10 +515,9 @@ mod tests {
         store.set_unit(&core, &unit).unwrap();
         let now = now_whole_seconds() + START_GRACE_SECONDS;
         let ended = store
-            .end_dead(&core, &dead(&unit, None), now)
-            .unwrap()
+            .end_dead(&core, &dead(&unit, None), now, WAIT)
             .unwrap();
-        assert!(ended.cut_off);
+        assert!(matches!(ended, DeadEnd::Ended(Ended { cut_off: true, .. })));
         let record = store.load(&core).unwrap();
         assert_eq!(record.state.as_deref(), Some("failed"));
         assert_eq!(record.exit, None);

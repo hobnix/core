@@ -629,7 +629,8 @@ in
   # apart, every 30 s and after a poke on /run/hobnixd/poke.sock); its events go through the scripts (HS_SCRIPTS). The background programs
   # move in one per pull request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are
   # transient units of their own (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them
-  # running. Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s. 5 starts in 5 minutes,
+  # running. Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s, or whose job monitor
+  # completed no look for 3 minutes (a look takes at most 2; rust/hobnix-daemon/src/watchdog.rs). 5 starts in 5 minutes,
   # then `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
   systemd.services.hobnixd = lib.mkIf (!isEdge) {
     description = "Hobnix daemon: job monitor and background programs (ADR 0033)";

@@ -4,10 +4,19 @@ use super::failure::{failed, strerror};
 use super::job_id::valid_id;
 use super::record::Record;
 use crate::{Error, Result};
-use std::fs;
+use std::fs::{self, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+/// How often [`Store::locked_within`] tries a taken lock again.
+const LOCK_RETRY: Duration = Duration::from_millis(50);
+
+/// A lock file that cannot be opened or locked.
+fn cannot_lock(error: std::io::Error) -> Error {
+    failed(format!("cannot lock record: {}", strerror(&error))).because(error)
+}
 
 #[cfg(unix)]
 fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
@@ -219,6 +228,35 @@ impl Store {
     /// Run `work` under an exclusive lock `<id>.lock`.
     /// mirrored: the lock file is made from the id as given, before it is checked.
     pub(super) fn locked<T>(&self, id: &str, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        let file = self.lock_file(id)?;
+        file.lock().map_err(cannot_lock)?;
+        work()
+    }
+
+    /// As [`Store::locked`], but waits at most `wait` for the lock: None, and `work` not run, when it is still taken then. For the
+    /// job monitor, whose look must end in time; the writers of the job itself wait as long as it takes.
+    pub(super) fn locked_within<T>(
+        &self,
+        id: &str,
+        wait: Duration,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        let file = self.lock_file(id)?;
+        let deadline = Instant::now() + wait;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return work().map(Some),
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(LOCK_RETRY.min(deadline - Instant::now()));
+                }
+                Err(TryLockError::WouldBlock) => return Ok(None),
+                Err(TryLockError::Error(error)) => return Err(cannot_lock(error)),
+            }
+        }
+    }
+
+    /// The open lock file `<id>.lock`, not locked yet.
+    fn lock_file(&self, id: &str) -> Result<fs::File> {
         let mut options = fs::OpenOptions::new();
         options.create(true).write(true);
         #[cfg(unix)]
@@ -226,12 +264,7 @@ impl Store {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o644);
         }
-        let cannot_lock = |error: std::io::Error| {
-            failed(format!("cannot lock record: {}", strerror(&error))).because(error)
-        };
-        let file = options.open(self.lock_path(id)).map_err(cannot_lock)?;
-        file.lock().map_err(cannot_lock)?;
-        work()
+        options.open(self.lock_path(id)).map_err(cannot_lock)
     }
 
     /// Read-modify-write of one record under its lock; nothing is written when `change` refuses.

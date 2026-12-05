@@ -2,15 +2,27 @@
 //! the interval systemd asks for, but only while the job monitor's last completed look is recent. A daemon whose looks stop (a hung
 //! runtime or a look that never ends) stops feeding the watchdog, and systemd restarts it; the daemon keeps no state, so that is safe.
 //! Outside such a unit nothing is sent.
+//!
+//! Two limits, each sized for what it watches. The beats come from a task of their own, so `WatchdogSec=60` only has to cover the
+//! beat (every 30 s): a hung runtime is restarted within a minute. How long a look may take is the job of [`LOOK_AGE_LIMIT`]: a
+//! slow look within [`LOOK_BUDGET`] keeps the beats going, and looks that truly stop end them, so systemd restarts the daemon at
+//! most `LOOK_AGE_LIMIT` and `WatchdogSec` (4 min) after the last completed look.
 
+use crate::monitor::{LOOK_BUDGET, Timing};
 use hobnix_core::system::socket::notify_systemd;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::{Instant, interval};
 
-/// The oldest a completed look may be for the watchdog to be fed: one tick (30 s) and one `systemctl show` at its time limit (20 s)
-/// apart, with a margin, and below `WatchdogSec=60`.
-pub const LOOK_AGE_LIMIT: Duration = Duration::from_secs(55);
+/// What the age limit allows beyond a tick and the longest look: the start of a look on the blocking pool, a late timer.
+const MARGIN: Duration = Duration::from_secs(30);
+
+/// The oldest a completed look may be for the watchdog to be fed: the next look starts at most one tick (30 s) after it and
+/// completes at most [`LOOK_BUDGET`] (2 min) later, with a margin of 30 s: 3 min.
+pub const LOOK_AGE_LIMIT: Duration = Timing::STANDARD
+    .tick
+    .saturating_add(LOOK_BUDGET)
+    .saturating_add(MARGIN);
 
 /// Whether the monitor's last completed look, at `last`, is recent enough at `now` to feed the watchdog.
 pub fn looks_go_on(last: Instant, now: Instant) -> bool {
@@ -64,13 +76,18 @@ mod tests {
     #[test]
     fn only_a_recent_look_feeds_the_watchdog() {
         let start = Instant::now();
+        assert_eq!(LOOK_AGE_LIMIT, Duration::from_mins(3));
         assert!(looks_go_on(start, start));
-        assert!(looks_go_on(start, start + Duration::from_secs(50)));
+        // a slow look within the budget, one tick after the last: still fed
+        let slowest = start + Timing::STANDARD.tick + LOOK_BUDGET;
+        assert!(looks_go_on(start, slowest));
         assert!(looks_go_on(start, start + LOOK_AGE_LIMIT));
-        assert!(!looks_go_on(start, start + Duration::from_secs(56)));
+        assert!(!looks_go_on(
+            start,
+            start + LOOK_AGE_LIMIT + Duration::from_secs(1)
+        ));
         // a look newer than the clock reading (taken just before) is recent
         assert!(looks_go_on(start + Duration::from_secs(1), start));
-        assert!(LOOK_AGE_LIMIT < Duration::from_mins(1));
     }
 
     /// The lines systemd got within `wait`.
@@ -102,6 +119,17 @@ mod tests {
         let fed = received(&systemd, Duration::from_millis(10));
         assert_eq!(fed.first().map(String::as_str), Some("READY=1"));
         assert!(fed.iter().any(|line| line == "WATCHDOG=1"), "{fed:?}");
+        // a look that took the whole budget, one tick after the last one: the beats go on
+        let slow = Instant::now()
+            .checked_sub(Timing::STANDARD.tick + LOOK_BUDGET)
+            .unwrap();
+        looked.send_replace(slow);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let fed_slow = received(&systemd, Duration::from_millis(10));
+        assert!(
+            fed_slow.iter().any(|line| line == "WATCHDOG=1"),
+            "{fed_slow:?}"
+        );
         // the monitor's last look is older than the limit: no more beats
         let stalled = Instant::now().checked_sub(LOOK_AGE_LIMIT * 2).unwrap();
         looked.send_replace(stalled);

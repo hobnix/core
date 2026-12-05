@@ -8,6 +8,9 @@ const UNIT: &str = "hs-job-sync-120000";
 const SHORT: Timing = Timing {
     tick: Duration::from_hours(1),
     second_look: Duration::from_millis(50),
+    least_gap: Duration::from_millis(100),
+    lock_wait: Duration::from_millis(50),
+    ends_until: Duration::from_secs(30),
 };
 
 /// A folder of records under the temporary folder, removed at the end.
@@ -199,6 +202,37 @@ fn a_record_that_ended_between_the_looks_is_left_alone() {
 }
 
 #[test]
+fn a_record_still_locked_or_due_late_in_a_look_is_ended_by_a_later_look() {
+    let folder = Folder::new("later");
+    let late = Timing {
+        ends_until: Duration::ZERO,
+        ..SHORT
+    };
+    let mut bench = bench(&folder, None, late);
+    let id = running_job(&bench.store);
+    bench.states.set(vec![state(ActiveState::Failed)]);
+    let start = Instant::now();
+    bench.monitor.look(later(), start);
+    // the look began too long ago to start an end: the sighting stays, nothing is written
+    let too_late = bench.monitor.look(later(), start + Duration::from_secs(1));
+    assert_eq!((too_late.ended.len(), too_late.locked), (0, 0));
+    assert_eq!(bench.monitor.next_look(start), start + SHORT.second_look);
+    bench.monitor.timing = SHORT;
+    // the job holds its record's lock: the look waits a little, then leaves it for the next one
+    let holder = std::fs::File::create(folder.0.join(format!("{id}.lock"))).unwrap();
+    holder.lock().unwrap();
+    let begun = std::time::Instant::now();
+    let locked = bench.monitor.look(later(), start + Duration::from_secs(2));
+    assert!(begun.elapsed() < Duration::from_secs(2));
+    assert_eq!((locked.ended.len(), locked.locked), (0, 1));
+    assert_eq!(job_state(&bench.store, &id), "running");
+    drop(holder);
+    let freed = bench.monitor.look(later(), start + Duration::from_secs(3));
+    assert_eq!(freed.ended.len(), 1);
+    assert_eq!(job_state(&bench.store, &id), "interrupted");
+}
+
+#[test]
 fn a_new_monitor_finds_a_job_that_died_while_it_was_stopped() {
     let folder = Folder::new("restart");
     let first = bench(&folder, None, Timing::STANDARD);
@@ -280,6 +314,35 @@ async fn a_poke_brings_a_look_and_the_second_look_comes_without_the_tick() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(job_state(&store, id), "interrupted");
+    stop.send_replace(true);
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_burst_of_pokes_gives_at_most_two_looks() {
+    let folder = Folder::new("burst");
+    let bench = bench(&folder, None, SHORT);
+    let (sender, receiver) = mpsc::channel(64);
+    let (stop, shutdown) = watch::channel(false);
+    let (looked, mut progress) = watch::channel(Instant::now());
+    let task = tokio::spawn(run(bench.monitor, receiver, shutdown, looked));
+    // the first look, at once
+    tokio::time::timeout(Duration::from_secs(5), progress.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    for _ in 0..64 {
+        sender.try_send(PokeWord::Jobs).unwrap();
+    }
+    // the looks come at least 100 ms apart, so each one is seen here
+    let mut looks = 0;
+    while let Ok(changed) =
+        tokio::time::timeout(Duration::from_millis(500), progress.changed()).await
+    {
+        changed.unwrap();
+        looks += 1;
+    }
+    assert!((1..=2).contains(&looks), "{looks} looks");
     stop.send_replace(true);
     task.await.unwrap();
 }
