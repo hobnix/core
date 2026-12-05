@@ -14,6 +14,7 @@
   webUi = false;
   webPort = 8480;
   webAllowedHosts = "";
+  webRustRoutes = "";
   webViewerGroup = "hn-viewers";
   webAppManagerGroup = "hn-app-managers";
   webAccent = "#9184d9";

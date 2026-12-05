@@ -6,8 +6,8 @@
 # --out is written at the end: into a new file with a random name in the same folder, which then gets the name asked for as a hard link, only
 # while that name is free (a link, a FIFO or a file put there during the run is not touched). If that fails, the result is kept under the random
 # name, or printed when no file could be written. Ctrl-C stops the whole run.
-# First it watches hs-live and hs-web for N minutes (default 10, 0 = not at all): systemd's CPU and memory counters, the CPU and memory of the
-# main process, the collector's own numbers (the file `hs live load` shows) and whether a page is open (a lease in the live state).
+# First it watches hs-live, hs-web and hobnix-web for N minutes (default 10, 0 = not at all): systemd's CPU and memory counters, the CPU
+# and memory of the main process, the collector's own numbers (the file `hs live load` shows) and whether a page is open (a lease in the live state).
 # Processes started are counted for the WHOLE host (/proc/stat, threads too): Linux keeps no such counter for one service.
 # Then it times the reads the pages run (`hs timing --split`, each twice with 1 s between reads; --no-reads leaves that out). Not
 # `backup snapshots`: that one mounts the backup disk and locks the backup repository.
@@ -103,7 +103,7 @@ state_py=${HS_LIVE_STATE_PY:-$here/live_state.py}
 minute_s=${HS_PERF_MINUTE:-60}
 every=${HS_PERF_STEP:-10}
 tick=$(getconf CLK_TCK 2>/dev/null || echo 100)
-units=(hs-live hs-web)
+units=(hs-live hs-web hobnix-web)   # hobnix-web: the web port since #1429, hs-web behind it
 
 tmp=$(mktemp -d)
 out_tmp=""   # the file beside --out, until the result has its final name
@@ -184,7 +184,7 @@ emit meta.load1_at_start "$la"
 
 if [ "$minutes" -gt 0 ]; then
   command -v jq >/dev/null 2>&1 || fail "jq is missing"
-  $list || { step "Watch hs-live and hs-web"; note "Minutes: $minutes. Leave the pages as they are for the whole run: all closed, or one open"; }
+  $list || { step "Watch hs-live, hs-web and hobnix-web"; note "Minutes: $minutes. Leave the pages as they are for the whole run: all closed, or one open"; }
   declare -A cpu0 cpu1 pid0 main0 main1 restarted mem_sum mem_n mem_max rss_sum rss_n
   for u in "${units[@]}"; do
     svc_read "$u"; main_read "$sv_pid"

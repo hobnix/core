@@ -2,7 +2,7 @@
 //! gives the environment; the runtime settings come in the start file that root writes before the unit starts (`hobnixd web-values`,
 //! step 4), because the unit cannot read `/var/lib/hs` (ADR 0037 rule 12). The file never holds a secret.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::{self, Read};
 use std::net::Ipv4Addr;
@@ -112,7 +112,7 @@ impl Config {
 }
 
 /// The runtime settings of the start file, as `web-serve.py` reads them today (ADR 0037 rule 12 "Values at start").
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StartValues {
     /// The setting `hostName` as stored.
