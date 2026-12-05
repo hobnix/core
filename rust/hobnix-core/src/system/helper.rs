@@ -63,10 +63,9 @@ pub fn run_with_stdin(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
 
     fn config() -> Config {
-        Config::from_variables([("PATH", OsString::from("/usr/bin:/bin"))])
+        Config::from_variables([("PATH", std::env::var_os("PATH").expect("PATH"))])
     }
 
     #[test]
