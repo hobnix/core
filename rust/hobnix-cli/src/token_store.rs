@@ -1,10 +1,12 @@
 //! `hobnix token-store create|validate|list|find|revoke`: the writer of the API token file that scripts/token.sh and scripts/token-change.sh
 //! call (#1430 step 2, ADR 0037 rule 13). The options, lines, sentences and exit codes of the `token_store.py` CLI it replaces:
+//! ```text
 //!   create --name N --owner U --realm domain|local --role R [--days D] [--cap R]   one line: token<TAB>token<TAB>id<TAB>expires
 //!   validate <the same options>        exit 0 when create would be allowed, else the reason on stderr (writes nothing)
 //!   list [--owner U]                   id, name, owner, realm, role, created, expires, state (active|expired); one per line
 //!   find <name>                        the list line of one token, exit 1 when there is none
 //!   revoke <name> [--owner U]          exit 0 revoked, 1 no such token
+//! ```
 //! The token goes to stdout only; a refusal is its sentence alone on stderr, exit 1; wrong words are a usage line, exit 2.
 
 use crate::output;
