@@ -4,10 +4,25 @@
 # event stream for a while, the live routes and a few refusals. It asks for an API token (`hs token create`, any role) and gives it to the
 # recorder on stdin. Nothing that looks like a token or a session id is written. Check the files before you commit them: they hold the
 # names of this server (instances, shares, users).
+# The group `skeleton` (#1429 step 0) records GET and HEAD of the static files, /theme.css, /favicon.svg, /api/hello and a foreign Host
+# into <output folder>/skeleton; it needs no token.
 #   scripts/dev/web-p6-record.sh [output folder, default tests/fixtures/web-p6] [base url, default http://127.0.0.1:8480]
+#   scripts/dev/web-p6-record.sh skeleton [output folder] [base url]
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/lib/ui.sh
 . "$here/../lib/ui.sh"
+if [ "${1:-}" = skeleton ]; then
+  out=${2:-$here/../../tests/fixtures/web-p6}
+  base=${3:-http://127.0.0.1:8480}
+  step "Record the skeleton group of $base into $out/skeleton"
+  mkdir -p "$out" || fail "Cannot create $out."
+  if spin "Recording" python3 -I "$here/web-p6-record.py" skeleton "$out" "$base"; then
+    ok "Recorded. Look through $out/skeleton before you commit it."
+  else
+    fail "The recording failed."
+  fi
+  exit 0
+fi
 out=${1:-$here/../../tests/fixtures/web-p6}
 base=${2:-http://127.0.0.1:8480}
 step "Record the answers of $base into $out"

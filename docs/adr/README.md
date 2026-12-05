@@ -59,3 +59,5 @@ Issue: hobnix/server#<n>
 | [0037](0037-web-server.md) | `hobnix-web` takes the web port and replaces `web-serve.py` route group by route group: JSON lines to the daemon, own user, daemon writes sessions, one Rust token store | Accepted (2026-11-28) |
 | [0038](0038-job-runner.md) | The job runner: the core starts its jobs; shared storage lock plus a lock per item; passwords by systemd; stop, update and reboot rules; repair list and push rules | Accepted (2026-11-29) |
 | [0039](0039-core-api-contract.md) | The Core API contract: a small public tier, one `api-level`, coded errors, a resumable event stream, `Idempotency-Key` on starts | Proposed |
+| [0040](0040-core-job-events.md) | Core jobs send the same `job.*` events as shell jobs, after the record write and matching the record's end state | Proposed |
+| [0041](0041-hobnixd-and-job-monitor.md) | One `hobnixd` binary (root daemon or `hobnix-web`); a job monitor ends dead job records, jobs poke it; background programs move in one at a time with a way back | Proposed |

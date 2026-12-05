@@ -1,0 +1,176 @@
+use super::codec::{LineError, read_line, write_line};
+use super::*;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::json;
+use std::io::Cursor;
+
+/// `value` written as a line and read back.
+fn round_trip<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(value: &T) {
+    let line = write_line(value).unwrap();
+    assert_eq!(line.last(), Some(&b'\n'));
+    let read = read_line(&mut Cursor::new(line)).unwrap().unwrap();
+    assert_eq!(&serde_json::from_slice::<T>(&read).unwrap(), value);
+}
+
+fn page_values() -> PageValues {
+    PageValues {
+        accent: "#4f46e5".to_owned(),
+        terminal: true,
+        locked: false,
+        domain: Some(Domain {
+            available: true,
+            workgroup: "HOME".to_owned(),
+            realm: "ad.home.lan".to_owned(),
+        }),
+        local_user: "adminuser".to_owned(),
+        setup_open: false,
+    }
+}
+
+#[test]
+fn every_type_survives_a_round_trip() {
+    round_trip(&Hello::new());
+    round_trip(&Request::Page);
+    round_trip(&Request::Facts);
+    round_trip(&Reply::Ok {
+        value: json!({"a": [1, 2]}),
+    });
+    round_trip(&Hello { protocol: 7 }.check().unwrap_err());
+    round_trip(&page_values());
+    round_trip(&PageValues {
+        domain: None,
+        ..page_values()
+    });
+    round_trip(&Fact {
+        dot: "ok".to_owned(),
+        text: "Last backup 3 hours ago".to_owned(),
+    });
+}
+
+#[test]
+fn the_lines_look_as_documented() {
+    assert_eq!(write_line(&Hello::new()).unwrap(), b"{\"protocol\":1}\n");
+    assert_eq!(
+        write_line(&Request::Facts).unwrap(),
+        b"{\"op\":\"facts\"}\n"
+    );
+    let reply = serde_json::to_value(Reply::Ok { value: json!([]) }).unwrap();
+    assert_eq!(reply, json!({"status": "ok", "value": []}));
+    let page = serde_json::to_value(page_values()).unwrap();
+    assert_eq!(
+        page["domain"],
+        json!({"available": true, "workgroup": "HOME", "realm": "ad.home.lan"})
+    );
+    assert_eq!(page["local_user"], "adminuser");
+}
+
+#[test]
+fn an_unknown_operation_is_refused() {
+    for line in [
+        r#"{"op":"run"}"#,
+        r#"{"op":"Page"}"#,
+        r#"{"op":"hs sys status"}"#,
+        r"{}",
+    ] {
+        assert!(serde_json::from_str::<Request>(line).is_err(), "{line}");
+    }
+    assert_eq!(
+        serde_json::from_str::<Request>(r#"{"op":"page"}"#).unwrap(),
+        Request::Page
+    );
+}
+
+#[test]
+fn an_unknown_field_is_refused() {
+    for line in [
+        r#"{"op":"page","args":["x"]}"#,
+        r#"{"op":"facts","locked":true}"#,
+    ] {
+        assert!(serde_json::from_str::<Request>(line).is_err(), "{line}");
+    }
+    assert!(serde_json::from_str::<Reply>(r#"{"status":"ok","value":1,"more":2}"#).is_err());
+    let mut page = serde_json::to_value(page_values()).unwrap();
+    page["facts"] = json!([]);
+    assert!(serde_json::from_value::<PageValues>(page).is_err());
+}
+
+#[test]
+fn a_malformed_request_is_refused() {
+    let lines: [&[u8]; 8] = [
+        b"[]",
+        b"null",
+        br#"{"op":1}"#,
+        b"{\"op\":\"pa\xffge\"}",
+        b"\xff\xfe",
+        br#"{"op":"page","op":"facts"}"#,
+        br#"{"op":"facts","op":"facts"}"#,
+        br#"{"op":"page","extra":null}"#,
+    ];
+    for line in lines {
+        assert!(
+            serde_json::from_slice::<Request>(line).is_err(),
+            "{}",
+            String::from_utf8_lossy(line)
+        );
+    }
+    let duplicate = serde_json::from_str::<Request>(r#"{"op":"page","op":"facts"}"#).unwrap_err();
+    assert!(
+        duplicate.to_string().contains("duplicate field"),
+        "{duplicate}"
+    );
+}
+
+#[test]
+fn another_protocol_number_gives_daemon_protocol() {
+    assert_eq!(Hello::new().check(), Ok(()));
+    let hello: Hello = serde_json::from_str(r#"{"protocol":2,"new":true}"#).unwrap();
+    match hello.check() {
+        Err(Reply::Error { code, .. }) => assert_eq!(code, DAEMON_PROTOCOL),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_line_longer_than_max_line_is_refused() {
+    let mut long = vec![b'x'; MAX_LINE + 1];
+    long.push(b'\n');
+    assert!(matches!(
+        read_line(&mut Cursor::new(long)),
+        Err(LineError::TooLong)
+    ));
+    let mut fits = vec![b'x'; MAX_LINE];
+    fits.push(b'\n');
+    fits.extend_from_slice(b"next");
+    let mut input = Cursor::new(fits);
+    assert_eq!(
+        read_line(&mut input).unwrap().map(|l| l.len()),
+        Some(MAX_LINE)
+    );
+    assert_eq!(read_line(&mut input).unwrap(), Some(b"next".to_vec()));
+    assert_eq!(read_line(&mut input).unwrap(), None);
+}
+
+#[test]
+fn a_long_line_is_not_read_whole() {
+    let mut input = Cursor::new(vec![b'x'; 3 * MAX_LINE]);
+    assert!(matches!(read_line(&mut input), Err(LineError::TooLong)));
+    assert_eq!(input.position(), u64::try_from(MAX_LINE + 1).unwrap());
+}
+
+#[test]
+fn the_codes_are_in_the_catalogue_of_the_run_layer() {
+    let path = format!(
+        "{}/../../scripts/lib/error-codes.tsv",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let catalogue = std::fs::read_to_string(&path).expect(&path);
+    for code in [DAEMON_AWAY, DAEMON_PROTOCOL] {
+        let layer = catalogue
+            .lines()
+            .map(|line| line.split('\t').collect::<Vec<_>>())
+            .find(|columns| columns.first() == Some(&code))
+            .and_then(|columns| columns.get(1).copied());
+        assert_eq!(layer, Some("run"), "{code}");
+    }
+}
