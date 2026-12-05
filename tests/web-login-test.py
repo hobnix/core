@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("web_serve", os.path.join(here, "..", "scripts", "web-serve.py"))
@@ -421,6 +422,65 @@ class SessionList(Base):
         self.assertIsNotNone(a.get("tok", False))
         self.assertEqual(a.end(h[:16]), 1)
         self.assertEqual(a.end(h[:16]), 0)
+
+
+class ReaderMode(Base):
+    """#1430 step 3 (ADR 0037 rule 13): while hobnixd serves the sign-in it writes sessions.json; Python only reads it."""
+
+    def file(self, rows):
+        now = time.time()
+        with open(self.cfg.session_file, "w", encoding="utf-8") as f:
+            json.dump({ws._h(t): {"user": "adminuser", "realm": "local", "role": role, "created": now, "seen": now} for t, role in rows}, f)
+
+    def reader(self, rows):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.file(rows)
+        self.cfg.sessions_readonly = True
+        return ws.Sessions(self.cfg)
+
+    def test_the_setting_turns_it_on(self):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "webRustRoutes"), "w", encoding="utf-8") as f:
+            f.write("health, signin\n")
+        with mock.patch.dict(os.environ, {"HS_SETTINGS_DIR": d}):
+            self.assertTrue(ws.Config().sessions_readonly)
+            os.unlink(os.path.join(d, "webRustRoutes"))
+            self.assertFalse(ws.Config().sessions_readonly)
+
+    def test_the_file_is_never_written(self):
+        s = self.reader([("tok", "admin")])
+        def state():
+            with open(self.cfg.session_file, "rb") as f:
+                return os.stat(self.cfg.session_file).st_mtime_ns, f.read()
+        before = state()
+        for _ in range(100):
+            self.assertIsNotNone(s.get("tok", False))
+            s.listing("tok")
+        s.end_others("tok")
+        s.drop("nope")
+        self.assertEqual(state(), before)
+
+    def test_a_row_gone_from_the_file_ends_the_session_and_a_new_row_is_taken(self):
+        s = self.reader([("tok", "admin")])
+        self.assertIsNotNone(s.get("tok", False))
+        self.assertIsNone(s.get("new", False))
+        self.file([("new", "app-manager")])
+        self.assertIsNone(s.get("tok", False))
+        self.assertEqual(s.get("new", False)["role"], "app-manager")
+        self.assertEqual([r["user"] for r in s.listing("new")], ["adminuser"])
+
+    def test_the_role_comes_from_the_file(self):
+        s = self.reader([("tok", "admin")])
+        self.assertEqual(s.get("tok", False)["role"], "admin")
+        self.file([("tok", "viewer"), ("other", "viewer")])
+        self.assertEqual(s.get("tok", False)["role"], "viewer")
+
+    def test_normal_mode_still_writes(self):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.cfg.sessions_readonly = False
+        token = ws.Sessions(self.cfg).create("adminuser", "local", "1.2.3.4")
+        with open(self.cfg.session_file, encoding="utf-8") as f:
+            self.assertIn(ws._h(token), json.load(f))
 
 
 class Pages(Base):

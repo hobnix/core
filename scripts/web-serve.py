@@ -331,6 +331,8 @@ class Config:
         self.facts_ttl = int(env("HS_WEB_FACTS_TTL", "20"))
         self.changes_seen_file = env("HS_WEB_CHANGES_SEEN_FILE", os.path.join(env("HS_STATE_DIR", "/var/lib/hs"), "web-changes-seen.json"))   # {user: last revision seen in What's new}; "" = memory only
         self.session_file = env("HS_WEB_SESSION_FILE", "/run/hs-web/sessions.json")   # hashes only; "" = sessions stay in memory; the directory is made by systemd (RuntimeDirectory), never here
+        # ADR 0037 rule 13: while hobnixd serves the sign-in (group `signin` in webRustRoutes, read once at start), it is the one writer of the session file
+        self.sessions_readonly = "signin" in re.split(r"[\s,]+", runtime_setting("webRustRoutes") or "")
         self.stale_factor = float(env("HS_WEB_STALE_FACTOR", "40"))   # a cached read may be served up to ttl*factor (and stale_max s) old while it is refreshed in the background
         self.stale_max = float(env("HS_WEB_STALE_MAX", "1800"))      # up to half an hour old is shown at once (X-HS-Age says how old) while a fresh answer is read
         self.plan_ttl = float(env("HS_WEB_PLAN_TTL", "60"))   # a finished plan is answered again for this many seconds (same area and args); 0 = off
@@ -833,25 +835,64 @@ class Sessions:
         self.cfg, self.lock, self.items, self.restored, self.saved_at = cfg, threading.Lock(), {}, {}, 0.0
         self.owner_role = None  # App sets this to a function (user, realm) -> the role of a domain person now, or None = gone (#945); None here = no re-check
         self.fp_of = None       # App sets this to Auth.local_fingerprint; tests may leave it None (no password check)
+        self.readonly = bool(getattr(cfg, "sessions_readonly", False))
+        self.file_mark = None   # (st_mtime_ns, st_size) of the file last read in reader mode
         self._load()
 
+    def _rows(self):
+        """The rows of the session file, or None when it cannot be read."""
+        try:
+            with open(self.cfg.session_file, encoding="utf-8") as f:
+                data = json.load(f)
+            return {h: {k: r[k] for k in self.KEYS if k in r} for h, r in data.items()
+                    if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen"))}
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def _load(self):
-        path = self.cfg.session_file
-        if not path:
+        if not self.cfg.session_file:
+            return
+        self.restored.update(self._rows() or {})
+
+    def _reload(self):
+        """Reader mode (the daemon writes the file): take what the file says when it changed. A row that is gone ends its session here, a new row
+        is a session here too; for a row in both, the later `seen` and the file's role count."""
+        if not self.readonly or not self.cfg.session_file:
             return
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            for h, r in data.items():
-                if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen")):
-                    self.restored[h] = {k: r[k] for k in self.KEYS if k in r}
-        except (OSError, ValueError, AttributeError):
-            pass
+            st = os.stat(self.cfg.session_file)
+            mark = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            mark = None
+        if mark == self.file_mark:
+            return
+        rows = self._rows() if mark else {}
+        if rows is None:
+            return      # caught between two writes of another program: the next request reads it
+        with self.lock:
+            self.file_mark = mark
+            for t in list(self.items):
+                self._merge(self.items, t, rows.pop(_h(t), None))
+            for h in list(self.restored):
+                self._merge(self.restored, h, rows.pop(h, None))
+            self.restored.update(rows)
+
+    @staticmethod
+    def _merge(where, key, row):
+        if row is None:
+            del where[key]
+            return
+        s = where[key]
+        s["seen"] = max(s["seen"], row["seen"])
+        if "role" in row:
+            s["role"] = row["role"]
+        else:
+            s.pop("role", None)
 
     def _save(self):
-        """Caller holds the lock. Never raises; a write that fails leaves the old file."""
+        """Caller holds the lock. Never raises; a write that fails leaves the old file. Writes nothing in reader mode."""
         path = self.cfg.session_file
-        if not path or not os.path.isdir(os.path.dirname(path)):
+        if self.readonly or not path or not os.path.isdir(os.path.dirname(path)):
             return
         now = self.saved_at = time.time()
         data = dict(self.restored)
@@ -885,6 +926,7 @@ class Sessions:
 
     def listing(self, current_token):
         """Every live or restored session that has not expired, newest activity first (no token, no full hash)."""
+        self._reload()
         now, cur, rows = time.time(), self.sid(current_token) if current_token else "", []
         with self.lock:
             recs = [(_h(t), s) for t, s in self.items.items()] + list(self.restored.items())
@@ -960,6 +1002,7 @@ class Sessions:
     def _get(self, token, locked, fp_of=None):
         if not token:
             return None
+        self._reload()
         fp_of = fp_of or self.fp_of
         with self.lock:
             s, now = self._find(token), time.time()
