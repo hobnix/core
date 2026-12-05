@@ -57,11 +57,12 @@ pub const FOLLOWED_PER_LOOK: usize = 200;
 /// for the local record files. The watchdog's age limit is built on it (`watchdog.rs`).
 pub const LOOK_BUDGET: Duration = Duration::from_mins(2);
 
-/// A unit seen dead once: which, and when.
+/// A unit seen dead once: which, and when; `backoff`: the next look this record brings, set once its lock was found taken.
 #[derive(Debug, Clone)]
 struct Sighting {
     unit: String,
     at: Instant,
+    backoff: Option<Instant>,
 }
 
 /// What one look did.
@@ -151,7 +152,8 @@ impl Monitor {
 
     /// A unit seen dead at this look (`at`: the time as the records and as the monotonic clock have it): the first sighting is
     /// noted, the second one at least [`Timing::second_look`] later ends the record, while the look `may_end` still. A record
-    /// that is not ended now (late in the look, or its lock taken) keeps its sighting, and a later look ends it.
+    /// that is not ended now (late in the look, or its lock taken) keeps its sighting, and a later look ends it. A taken lock
+    /// backs off: the record brings no look before the next tick, so a lock held for long does not bring a look every few seconds.
     fn dead(
         &mut self,
         id: &str,
@@ -177,7 +179,12 @@ impl Monitor {
                     Ok(DeadEnd::LeftAlone) => {
                         self.seen_dead.remove(id);
                     }
-                    Ok(DeadEnd::Locked) => look.locked += 1,
+                    Ok(DeadEnd::Locked) => {
+                        look.locked += 1;
+                        if let Some(seen) = self.seen_dead.get_mut(id) {
+                            seen.backoff = Some(now + self.timing.tick);
+                        }
+                    }
                     Err(error) => {
                         self.seen_dead.remove(id);
                         self.warn("job_record_unwritten", &error.to_string());
@@ -189,6 +196,7 @@ impl Monitor {
                 let sighting = Sighting {
                     unit: state.name.clone(),
                     at: now,
+                    backoff: None,
                 };
                 self.seen_dead.insert(id.to_string(), sighting);
                 look.first_sightings += 1;
@@ -196,11 +204,11 @@ impl Monitor {
         }
     }
 
-    /// When the next look must come at the latest: the tick, or sooner for a unit seen dead once.
+    /// When the next look must come at the latest: the tick, or sooner for a unit seen dead once whose lock was not found taken.
     pub fn next_look(&self, now: Instant) -> Instant {
         self.seen_dead
             .values()
-            .map(|seen| seen.at + self.timing.second_look)
+            .map(|seen| seen.backoff.unwrap_or(seen.at + self.timing.second_look))
             .fold(now + self.timing.tick, Instant::min)
     }
 

@@ -226,6 +226,9 @@ fn a_record_still_locked_or_due_late_in_a_look_is_ended_by_a_later_look() {
     assert!(begun.elapsed() < Duration::from_secs(2));
     assert_eq!((locked.ended.len(), locked.locked), (0, 1));
     assert_eq!(job_state(&bench.store, &id), "running");
+    // a taken lock backs off: the record brings no look before the next tick, a look that comes anyway still tries it
+    let locked_at = start + Duration::from_secs(2);
+    assert_eq!(bench.monitor.next_look(locked_at), locked_at + SHORT.tick);
     drop(holder);
     let freed = bench.monitor.look(later(), start + Duration::from_secs(3));
     assert_eq!(freed.ended.len(), 1);
