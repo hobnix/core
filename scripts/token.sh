@@ -9,13 +9,12 @@
 # create: --owner is the person it belongs to (default: the local admin, role admin). --cap <role> is the role of whoever asks (the web interface sets it):
 #   the token cannot have more. --list (hs sys token list) is the plain form for the interface, one token per line, tab separated:
 #   id, name, owner, realm (domain|local), role, created and expires (epoch seconds), state (active|expired). --owner <user> shows one person's tokens.
-# Test knobs: HS_TOKEN_FILE, HS_STATE_DIR, HS_ADMIN_USER_FILE, HS_PYTHON.
+# The store is `hobnix token-store` (the one writer of the file, #1430). Test knobs: HS_TOKEN_FILE, HS_STATE_DIR, HS_ADMIN_USER_FILE, HOBNIX_BIN.
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/admin.sh"
-py=${HS_PYTHON:-python3}
-store=("$py" "$here/token_store.py")
+store=("${HOBNIX_BIN:-hobnix}" token-store)
 
 usage() {
   note "usage: hs token create <name> [--role viewer|app-manager|admin] [--days N]"
