@@ -96,6 +96,32 @@ fn an_unknown_field_is_refused() {
 }
 
 #[test]
+fn a_malformed_request_is_refused() {
+    let lines: [&[u8]; 8] = [
+        b"[]",
+        b"null",
+        br#"{"op":1}"#,
+        b"{\"op\":\"pa\xffge\"}",
+        b"\xff\xfe",
+        br#"{"op":"page","op":"facts"}"#,
+        br#"{"op":"facts","op":"facts"}"#,
+        br#"{"op":"page","extra":null}"#,
+    ];
+    for line in lines {
+        assert!(
+            serde_json::from_slice::<Request>(line).is_err(),
+            "{}",
+            String::from_utf8_lossy(line)
+        );
+    }
+    let duplicate = serde_json::from_str::<Request>(r#"{"op":"page","op":"facts"}"#).unwrap_err();
+    assert!(
+        duplicate.to_string().contains("duplicate field"),
+        "{duplicate}"
+    );
+}
+
+#[test]
 fn another_protocol_number_gives_daemon_protocol() {
     assert_eq!(Hello::new().check(), Ok(()));
     let hello: Hello = serde_json::from_str(r#"{"protocol":2,"new":true}"#).unwrap();

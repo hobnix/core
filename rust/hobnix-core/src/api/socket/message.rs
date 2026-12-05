@@ -1,8 +1,11 @@
 //! The lines of the socket protocol. The field names of [`PageValues`], [`Domain`] and [`Fact`] are the ones scripts/web-serve.py writes
 //! (`_hello_static`, `Facts._read`), so hobnix-web passes them on unchanged (ADR 0037 rule 15).
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use std::fmt;
+
+use serde::de::{self, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
@@ -29,10 +32,7 @@ impl Hello {
         } else {
             Err(Reply::Error {
                 code: DAEMON_PROTOCOL.to_owned(),
-                error: format!(
-                    "hobnixd speaks protocol {}, the web service {PROTOCOL}",
-                    self.protocol
-                ),
+                error: format!("expected protocol {PROTOCOL}, got {}", self.protocol),
             })
         }
     }
@@ -46,8 +46,8 @@ impl Default for Hello {
 
 /// What hobnix-web asks hobnixd, one per connection: `{"op": "<name>", <its fields>}`. Later issues add variants. A variant is a defined
 /// operation with typed fields, never a command line or a program name (ADR 0037 rule 9); an unknown operation or field is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "lowercase", try_from = "Map<String, Value>")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
 pub enum Request {
     /// The values the pages need before sign-in: accent, terminal, lock state, domain, local user, setup ([`PageValues`]).
     Page,
@@ -55,20 +55,43 @@ pub enum Request {
     Facts,
 }
 
-/// Read by hand: serde lets a field-less variant of a tagged enum through with any fields, even with `deny_unknown_fields`.
-impl TryFrom<Map<String, Value>> for Request {
-    type Error = String;
+/// The operations [`Request`] knows, as they are written in `op`.
+const OPERATIONS: &[&str] = &["page", "facts"];
 
-    fn try_from(line: Map<String, Value>) -> Result<Request, String> {
-        let request = match line.get("op").and_then(Value::as_str) {
-            Some("page") => Request::Page,
-            Some("facts") => Request::Facts,
-            Some(other) => return Err(format!("unknown operation {other:?}")),
-            None => return Err("the line has no operation (op)".to_owned()),
-        };
-        match line.keys().find(|key| *key != "op") {
-            Some(key) => Err(format!("unknown field {key:?}")),
-            None => Ok(request),
+/// Read by hand: serde lets a field-less variant of a tagged enum through with any fields, even with `deny_unknown_fields`, and a map
+/// keeps the last of two equal keys. Here an unknown field, a second `op` and an unknown operation are refused.
+impl<'de> Deserialize<'de> for Request {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Request, D::Error> {
+        deserializer.deserialize_map(RequestVisitor)
+    }
+}
+
+/// Reads the object of a [`Request`] key by key.
+struct RequestVisitor;
+
+impl<'de> Visitor<'de> for RequestVisitor {
+    type Value = Request;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object with the field op")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Request, A::Error> {
+        let mut op: Option<String> = None;
+        while let Some(key) = map.next_key::<String>()? {
+            if key != "op" {
+                return Err(de::Error::unknown_field(&key, &["op"]));
+            }
+            if op.is_some() {
+                return Err(de::Error::duplicate_field("op"));
+            }
+            op = Some(map.next_value()?);
+        }
+        match op.as_deref() {
+            Some("page") => Ok(Request::Page),
+            Some("facts") => Ok(Request::Facts),
+            Some(other) => Err(de::Error::unknown_variant(other, OPERATIONS)),
+            None => Err(de::Error::missing_field("op")),
         }
     }
 }
