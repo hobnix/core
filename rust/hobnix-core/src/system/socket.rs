@@ -1,6 +1,10 @@
 //! Local sockets (ADR 0036 SA1): the datagram socket of the web server (ADR 0026 decision 9), the poke socket of `hobnixd` (ADR 0041),
 //! the notify socket of systemd, and the stream socket that `web-serve.py` answers on behind `hobnix-web` (ADR 0037 rule 2). A datagram
-//! here carries no data: it is one short word.
+//! here carries no data: it is one short word. The stream socket of `hobnixd` that hobnix-web asks is bound by [`bind_group_listener`].
+
+mod listener;
+
+pub use listener::bind_group_listener;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use std::fs::{self, DirBuilder, Permissions};

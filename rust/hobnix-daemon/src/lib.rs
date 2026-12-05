@@ -10,3 +10,4 @@ pub mod pokes;
 pub mod supervisor;
 pub mod watchdog;
 pub mod web;
+pub mod web_socket;

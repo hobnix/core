@@ -1,0 +1,288 @@
+//! The listener of the web socket: the uid check on every accept, at most [`MAX_CONNECTIONS`] at once, and one exchange per connection
+//! on the blocking pool (the lines are read with the std codec of `hobnix_core::api::socket`, and `facts` may run a program).
+
+use super::facts::Facts;
+use super::page::PagePlaces;
+use super::peer::{WebUser, find_user};
+use super::{Settings, WEB_USER};
+use crate::journal::Journal;
+use hobnix_core::api::socket::codec::{self, LineError};
+use hobnix_core::api::socket::{Hello, Reply, Request};
+use hobnix_core::log::Level;
+use hobnix_core::system::Host;
+use hobnix_core::system::socket::bind_group_listener;
+use serde::de::DeserializeOwned;
+use std::fmt;
+use std::io::{self, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::net::UnixListener;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::task::JoinSet;
+
+/// Connections served at once; one more is closed at once (threat 7 of the #1429 spec).
+pub const MAX_CONNECTIONS: usize = 64;
+
+/// How long one line of the web role may take to come or to go.
+const LINE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long the loop waits after a failed accept (no file handles left, say).
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+/// What the socket answers: `page` and `facts`.
+#[derive(Debug)]
+pub struct Exchange {
+    page: PagePlaces,
+    facts: Facts,
+}
+
+/// Why a connection ended without an answer to a request.
+#[derive(Debug)]
+enum Refusal {
+    /// The connection failed or ended early.
+    Io(io::Error),
+    /// A line was longer than the protocol allows.
+    TooLong,
+    /// A line was not the JSON the protocol asks for: no hello, an unknown operation or field.
+    Unreadable(serde_json::Error),
+    /// The web role speaks another protocol; it was told so (`daemon.protocol`).
+    Protocol,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refusal::Io(error) => write!(f, "the connection failed: {error}"),
+            Refusal::TooLong => f.write_str("a line was too long"),
+            Refusal::Unreadable(error) => write!(f, "a line was not understood: {error}"),
+            Refusal::Protocol => f.write_str("the web role speaks another protocol"),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Refusal::Io(error) => Some(error),
+            Refusal::Unreadable(error) => Some(error),
+            Refusal::TooLong | Refusal::Protocol => None,
+        }
+    }
+}
+
+impl From<LineError> for Refusal {
+    fn from(error: LineError) -> Refusal {
+        match error {
+            LineError::TooLong => Refusal::TooLong,
+            LineError::Io(error) => Refusal::Io(error),
+        }
+    }
+}
+
+impl Exchange {
+    /// Answers from `page` and `facts`.
+    pub fn new(page: PagePlaces, facts: Facts) -> Exchange {
+        Exchange { page, facts }
+    }
+
+    /// The reply to `request`.
+    fn answer(&self, request: Request) -> Reply {
+        // the types of the protocol always turn into JSON; a null would only make the web role use its defaults
+        let value = match request {
+            Request::Page => serde_json::to_value(self.page.values()),
+            Request::Facts => serde_json::to_value(self.facts.get(self.page.is_locked())),
+        };
+        Reply::Ok {
+            value: value.unwrap_or_default(),
+        }
+    }
+
+    /// One connection: both hellos, one request, one reply. Gives the operation that was answered.
+    fn serve(&self, stream: &UnixStream) -> Result<Request, Refusal> {
+        send(stream, &Hello::new())?;
+        let mut reader = BufReader::new(stream);
+        let hello: Hello = receive(&mut reader)?;
+        if let Err(reply) = hello.check() {
+            send(stream, &reply)?;
+            return Err(Refusal::Protocol);
+        }
+        let request: Request = receive(&mut reader)?;
+        send(stream, &self.answer(request))?;
+        Ok(request)
+    }
+}
+
+fn send(mut stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), Refusal> {
+    let line = codec::write_line(value).map_err(Refusal::Unreadable)?;
+    stream.write_all(&line).map_err(Refusal::Io)
+}
+
+fn receive<T: DeserializeOwned>(reader: &mut BufReader<&UnixStream>) -> Result<T, Refusal> {
+    let line = codec::read_line(reader)?
+        .ok_or_else(|| Refusal::Io(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
+    serde_json::from_slice(&line).map_err(Refusal::Unreadable)
+}
+
+/// Opens the web socket of `settings` and answers until the shutdown token turns true. Without the account of the web role, or when
+/// the socket cannot be bound, one warning says so and the task waits for the stop: the job monitor and the rest of the daemon run on,
+/// and the web role answers without the daemon (`daemon.away`).
+pub async fn run(
+    settings: Settings,
+    host: Host,
+    mut shutdown: watch::Receiver<bool>,
+    journal: Journal,
+) {
+    let path = settings.socket.clone();
+    let bound = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let user = find_user(&settings.passwd, WEB_USER)
+            .map_err(|error| format!("the account list cannot be read: {error}"))?
+            .ok_or_else(|| format!("there is no account {WEB_USER}"))?;
+        let listener =
+            bind_group_listener(&settings.socket, user.gid).map_err(|error| error.to_string())?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|error| error.to_string())?;
+        let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
+        Ok((user, listener, Exchange::new(settings.page, facts)))
+    })
+    .await;
+    let started = match bound {
+        Ok(Ok((user, listener, exchange))) => UnixListener::from_std(listener)
+            .map(|listener| (user, listener, exchange))
+            .map_err(|error| error.to_string()),
+        Ok(Err(why)) => Err(why),
+        Err(_) => return,
+    };
+    match started {
+        Ok((user, listener, exchange)) => {
+            journal.write(
+                Level::Info,
+                "web_socket_open",
+                &[("socket", &path.display().to_string())],
+            );
+            serve(listener, user, Arc::new(exchange), shutdown, journal).await;
+            // a file left behind is replaced by the next bind
+            std::fs::remove_file(&path).unwrap_or_default();
+        }
+        Err(why) => {
+            journal.write(Level::Warn, "web_socket_off", &[("error", &why)]);
+            // an error here is a dropped sender: the daemon stops anyway
+            let _stopped = shutdown.wait_for(|stopping| *stopping).await.is_ok();
+        }
+    }
+}
+
+/// Accepts connections on `listener` until the shutdown token turns true. Only `user` may connect.
+pub async fn serve(
+    listener: UnixListener,
+    user: WebUser,
+    exchange: Arc<Exchange>,
+    mut shutdown: watch::Receiver<bool>,
+    journal: Journal,
+) {
+    static NUMBER: AtomicU64 = AtomicU64::new(0);
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut connections = JoinSet::new();
+    loop {
+        while connections.try_join_next().is_some() {}
+        let accepted = tokio::select! {
+            _ = shutdown.wait_for(|stopping| *stopping) => return,
+            accepted = listener.accept() => accepted,
+        };
+        let stream = match accepted {
+            Ok((stream, _address)) => stream,
+            Err(error) => {
+                journal.write(
+                    Level::Warn,
+                    "web_socket_accept_failed",
+                    &[("error", &error.to_string())],
+                );
+                tokio::time::sleep(ACCEPT_PAUSE).await;
+                continue;
+            }
+        };
+        let id = NUMBER.fetch_add(1, Ordering::Relaxed).to_string();
+        let (stream, slot) = match admit(stream, user, &slots) {
+            Ok(admitted) => admitted,
+            Err((event, why)) => {
+                journal.write(Level::Warn, event, &[("connection", &id), why.as_field()]);
+                continue;
+            }
+        };
+        let exchange = Arc::clone(&exchange);
+        connections.spawn_blocking(move || {
+            let _slot = slot;
+            match exchange.serve(&stream) {
+                Ok(request) => journal.write(
+                    Level::Debug,
+                    "web_socket_answered",
+                    &[("connection", &id), ("op", operation(request))],
+                ),
+                Err(refusal) => journal.write(
+                    Level::Warn,
+                    "web_socket_refused",
+                    &[("connection", &id), ("error", &refusal.to_string())],
+                ),
+            }
+        });
+    }
+}
+
+/// Why a connection was not admitted, for its journal line.
+enum NotAdmitted {
+    /// The uid of the peer, or why it is not known.
+    Uid(String),
+    /// What failed.
+    Error(String),
+    /// All slots are taken.
+    Busy,
+}
+
+impl NotAdmitted {
+    fn as_field(&self) -> (&'static str, &str) {
+        match self {
+            NotAdmitted::Uid(uid) => ("uid", uid),
+            NotAdmitted::Error(error) => ("error", error),
+            NotAdmitted::Busy => ("slots", "all taken"),
+        }
+    }
+}
+
+/// The connection as a blocking stream with its slot, when `user` made it and a slot is free; else the journal event and why. A
+/// connection that is not admitted is closed without a reply.
+fn admit(
+    stream: tokio::net::UnixStream,
+    user: WebUser,
+    slots: &Arc<Semaphore>,
+) -> Result<(UnixStream, OwnedSemaphorePermit), (&'static str, NotAdmitted)> {
+    let peer = stream.peer_cred().map(|credentials| credentials.uid());
+    if peer.as_ref().ok() != Some(&user.uid) {
+        let uid = peer.map_or_else(|error| format!("unknown ({error})"), |uid| uid.to_string());
+        return Err(("web_socket_refused", NotAdmitted::Uid(uid)));
+    }
+    let slot = Arc::clone(slots)
+        .try_acquire_owned()
+        .map_err(|_full| ("web_socket_busy", NotAdmitted::Busy))?;
+    let stream = blocking(stream)
+        .map_err(|error| ("web_socket_failed", NotAdmitted::Error(error.to_string())))?;
+    Ok((stream, slot))
+}
+
+/// The accepted connection as a blocking std stream with time limits on each line.
+fn blocking(stream: tokio::net::UnixStream) -> io::Result<UnixStream> {
+    let stream = stream.into_std()?;
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(LINE_WAIT))?;
+    stream.set_write_timeout(Some(LINE_WAIT))?;
+    Ok(stream)
+}
+
+/// The name of an operation in the journal.
+fn operation(request: Request) -> &'static str {
+    match request {
+        Request::Page => "page",
+        Request::Facts => "facts",
+    }
+}

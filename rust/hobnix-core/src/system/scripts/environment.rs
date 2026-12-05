@@ -243,6 +243,19 @@ const NOTIFY: &[&str] = &[
     "NTFY_TIMEOUT",
 ];
 
+/// overview-status.sh (`hs sys status`): its knobs (named in its header), lib/pools.sh and lib/version.sh. The scripts it runs side by
+/// side (unlock.sh, jobs.sh, share-cache.sh, disk-health.sh) read the lists above.
+const OVERVIEW: &[&str] = &[
+    "HS_DISK_HEALTH",
+    "HS_JOBS",
+    "HS_LOCKED_MARKER",
+    "HS_MONITOR",
+    "HS_REPO",
+    "HS_SHARE_CACHE",
+    "HS_SNAPRAID_CONF",
+    "HS_UNLOCK",
+];
+
 /// `vault.sh usage`.
 pub(super) const VAULT_USAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// lib/job-start.sh.
@@ -260,6 +273,8 @@ pub(super) const BUMP_JOB_RECORDS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JO
 pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 /// notify.sh (it sources lib/event.sh).
 pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
+/// overview-status.sh, the facts of the Overview and the sign-in page.
+pub(super) const OVERVIEW_STATUS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, OVERVIEW];
 
 /// What `HS_CALLER` of a script is.
 #[derive(Debug, Clone, Copy)]
@@ -300,7 +315,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 7] = [
+    const ALL: [&[&[&str]]; 8] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -308,6 +323,7 @@ mod tests {
         REFRESH_LIVE,
         BUMP_JOB_RECORDS,
         NOTIFY_SCRIPT,
+        OVERVIEW_STATUS,
     ];
 
     fn config(names: &[&'static str]) -> Config {

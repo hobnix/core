@@ -268,6 +268,8 @@ pub struct FakeScripts {
     pub remote: Option<(i32, &'static str)>,
     /// What `manage-ct.sh <name> --users` names: the services of every instance.
     pub instance_users: Vec<&'static str>,
+    /// What overview-status.sh answers: its exit code and its facts.
+    pub overview_status: Option<(i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
     pub failure: Option<SystemErrorKind>,
     /// The change calls.
@@ -352,6 +354,13 @@ impl Scripts for FakeScripts {
             .iter()
             .map(ToString::to_string)
             .collect())
+    }
+
+    fn overview_status(&self) -> Option<(i32, String)> {
+        self.changes.record("overview_status".to_string());
+        self.outcome("overview-status.sh").ok()?;
+        self.overview_status
+            .map(|(code, output)| (code, output.to_string()))
     }
 }
 
