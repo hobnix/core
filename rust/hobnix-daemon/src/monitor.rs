@@ -205,11 +205,13 @@ pub fn event_of(ended: &Ended) -> JobEvent {
 }
 
 /// Runs the monitor until the shutdown token turns true: a look at once, then at each tick, after each poke `jobs`, and when a unit
-/// seen dead once is due for its second look. The looks run on the blocking pool.
+/// seen dead once is due for its second look. The looks run on the blocking pool. `progress` gets the time of each look that
+/// completed: systemd's watchdog is fed only while it is recent (`watchdog.rs`).
 pub async fn run(
     mut monitor: Monitor,
     mut pokes: mpsc::Receiver<PokeWord>,
     mut shutdown: watch::Receiver<bool>,
+    progress: watch::Sender<Instant>,
 ) {
     let mut due = Instant::now();
     loop {
@@ -239,6 +241,7 @@ pub async fn run(
             return;
         };
         monitor = next;
+        progress.send_replace(Instant::now());
         due = monitor.next_look(Instant::now());
     }
 }

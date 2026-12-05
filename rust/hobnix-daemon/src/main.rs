@@ -12,7 +12,8 @@ use hobnix_daemon::{pokes, watchdog};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 
 /// Pokes waiting for the monitor (CODE-PRACTICES "async and daemon": bounded queues of 64).
 const POKE_QUEUE: usize = 64;
@@ -113,9 +114,11 @@ fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journa
     let store = Arc::new(Store::new(config.jobs_folder()));
     let (sender, receiver) = mpsc::channel(POKE_QUEUE);
     let monitor = Monitor::new(store, Arc::new(host), journal, Timing::STANDARD);
+    // the time of the monitor's last completed look: the watchdog is fed only while it is recent
+    let (looked, progress) = watch::channel(Instant::now());
     supervisor.spawn(
         "job-monitor",
-        monitor::run(monitor, receiver, supervisor.shutdown_token()),
+        monitor::run(monitor, receiver, supervisor.shutdown_token(), looked),
     );
     supervisor.spawn(
         "poke-socket",
@@ -132,6 +135,7 @@ fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journa
         watchdog::run(
             socket,
             config.watchdog_interval(),
+            progress,
             supervisor.shutdown_token(),
         ),
     );

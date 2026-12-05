@@ -267,8 +267,12 @@ async fn a_poke_brings_a_look_and_the_second_look_comes_without_the_tick() {
     let (stop, shutdown) = watch::channel(false);
     let store = Arc::clone(&bench.store);
     let states = bench.states.clone();
-    let task = tokio::spawn(run(bench.monitor, receiver, shutdown));
+    let started = Instant::now();
+    let (looked, progress) = watch::channel(started);
+    let task = tokio::spawn(run(bench.monitor, receiver, shutdown, looked));
     tokio::time::sleep(Duration::from_millis(200)).await;
+    // the first look completed and said so, for the watchdog
+    assert!(*progress.borrow() > started);
     states.set(vec![state(ActiveState::Failed)]);
     sender.send(PokeWord::Jobs).await.unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
