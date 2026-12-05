@@ -1,0 +1,125 @@
+//! `hobnixd`, the Hobnix daemon (ADR 0033, hobnix/core#1341). One binary, one mode per first word (ADR 0033 D5): `daemon` (also no
+//! word) is the root daemon of the job monitor and the background programs. The web server's mode (`web`, #1429) joins as a second word.
+//! The binary writes only journal lines; nothing of the CLI or of a job needs it to run.
+
+use hobnix_core::log::Level;
+use hobnix_core::system::{Config, Host};
+use hobnix_daemon::journal::Journal;
+use hobnix_daemon::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
+use std::process::ExitCode;
+use std::time::Duration;
+
+/// The exit code of words the binary does not know.
+const EXIT_USAGE: u8 = 2;
+
+/// The exit code when the runtime cannot be built.
+const EXIT_FAILED: u8 = 1;
+
+/// How long the runtime waits for blocking work after the tasks were joined or aborted.
+const RUNTIME_DEADLINE: Duration = Duration::from_secs(1);
+
+/// What the binary runs, from its first word.
+#[derive(Debug, PartialEq, Eq)]
+enum Mode {
+    /// The root daemon.
+    Daemon,
+}
+
+/// The mode the words name, or the words when they name none.
+fn mode(args: &[String]) -> Result<Mode, String> {
+    match args {
+        [] => Ok(Mode::Daemon),
+        [word] if word == "daemon" => Ok(Mode::Daemon),
+        _ => Err(args.join(" ")),
+    }
+}
+
+fn main() -> ExitCode {
+    let config = Config::from_env();
+    let journal = Journal::new(config.log_level());
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    match mode(&args) {
+        Ok(Mode::Daemon) => ExitCode::from(daemon(&config, journal)),
+        Err(words) => {
+            journal.write(Level::Error, "refused", &[("unknown_words", &words)]);
+            ExitCode::from(EXIT_USAGE)
+        }
+    }
+}
+
+/// The root daemon: one start line, then the supervisor until a stop signal or a task that ends.
+fn daemon(config: &Config, journal: Journal) -> u8 {
+    let host = Host::from_config(config);
+    // the uptime tells a start at boot from a restart later
+    let uptime = host
+        .kernel()
+        .uptime_seconds()
+        .map_or_else(|_| "-".to_string(), |seconds| format!("{seconds:.0}"));
+    journal.write(
+        Level::Info,
+        "start",
+        &[
+            ("version", hobnix_core::version()),
+            ("uptime_seconds", &uptime),
+        ],
+    );
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            journal.write(
+                Level::Error,
+                "runtime_failed",
+                &[("error", &error.to_string())],
+            );
+            return EXIT_FAILED;
+        }
+    };
+    let outcome = runtime.block_on(async {
+        let signals = match StopSignals::new() {
+            Ok(signals) => signals,
+            Err(error) => {
+                journal.write(
+                    Level::Error,
+                    "signals_failed",
+                    &[("error", &error.to_string())],
+                );
+                return Outcome::NoSignals;
+            }
+        };
+        let supervisor = Supervisor::new(journal, SHUTDOWN_DEADLINE);
+        // the actors start here (the job monitor, #1341 step 2)
+        supervisor.run(signals.recv()).await
+    });
+    runtime.shutdown_timeout(RUNTIME_DEADLINE);
+    outcome.exit_code()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn no_word_and_the_word_daemon_run_the_daemon() {
+        assert_eq!(mode(&words(&[])), Ok(Mode::Daemon));
+        assert_eq!(mode(&words(&["daemon"])), Ok(Mode::Daemon));
+    }
+
+    #[test]
+    fn other_words_are_refused_with_the_words() {
+        assert_eq!(mode(&words(&["web"])), Err("web".to_string()));
+        assert_eq!(
+            mode(&words(&["daemon", "extra"])),
+            Err("daemon extra".to_string())
+        );
+    }
+}

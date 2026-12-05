@@ -624,6 +624,37 @@ in
     serviceConfig = { ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/unit-watch.py"; Restart = "always"; RestartSec = 5; };
   };
 
+  # The Hobnix daemon hobnixd (docs/adr/0033-core-and-daemon.md, #1341; rust/hobnix-daemon): root, Tokio, one supervisor that owns its tasks.
+  # So far it starts, writes one line to the journal and stops within 10 s; the job monitor and the background programs move in one per pull
+  # request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are transient units of their own
+  # (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them running. 5 starts in 5 minutes, then
+  # `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
+  systemd.services.hobnixd = lib.mkIf (!isEdge) {
+    description = "Hobnix daemon: job monitor and background programs (ADR 0033)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "hs-job-reconcile.service" ];
+    environment.HOBNIX_BIN = "${hobnix}/bin/hobnix";
+    path = [ "/run/current-system/sw" ];
+    onFailure = notifyFailure;
+    unitConfig = {
+      StartLimitIntervalSec = 300;
+      StartLimitBurst = 5;
+    };
+    serviceConfig = {
+      ExecStart = "${hobnix}/bin/hobnixd";
+      Type = "exec";
+      Restart = "on-failure";
+      RestartSec = 5;
+      RuntimeDirectory = "hobnixd";
+      RuntimeDirectoryMode = "0700";
+      RuntimeDirectoryPreserve = "yes";
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      KillMode = "mixed";
+      TimeoutStopSec = 20;
+    };
+  };
+
   # Notifications are a subscriber of the event log (docs/adr/0005-events.md, docs/notify-rules.md): this reads the rows after its cursor,
   # matches them with scripts/lib/notify-rules.tsv and calls `hs notify`; it also takes in the events the media helpers in containers
   # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there).
