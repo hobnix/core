@@ -1,11 +1,14 @@
 //! The listener of the web socket: the uid check on every accept, at most [`MAX_CONNECTIONS`] at once, and one exchange per connection
 //! on the blocking pool (the lines are read with the std codec of `hobnix_core::api::socket`, and `facts` may run a program).
 
+mod deadline;
+
 use super::facts::Facts;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
+use deadline::Deadline;
 use hobnix_core::api::socket::codec::{self, LineError};
 use hobnix_core::api::socket::{Hello, Reply, Request};
 use hobnix_core::log::Level;
@@ -25,7 +28,7 @@ use tokio::task::JoinSet;
 /// Connections served at once; one more is closed at once (threat 7 of the #1429 spec).
 pub const MAX_CONNECTIONS: usize = 64;
 
-/// How long one line of the web role may take to come or to go.
+/// How long one line of the web role may take in all to come or to go, however slowly its bytes drip (threat 7 of the #1429 spec).
 const LINE_WAIT: Duration = Duration::from_secs(10);
 
 /// How long the loop waits after a failed accept (no file handles left, say).
@@ -36,6 +39,7 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 pub struct Exchange {
     page: PagePlaces,
     facts: Facts,
+    line_wait: Duration,
 }
 
 /// Why a connection ended without an answer to a request.
@@ -84,7 +88,18 @@ impl From<LineError> for Refusal {
 impl Exchange {
     /// Answers from `page` and `facts`.
     pub fn new(page: PagePlaces, facts: Facts) -> Exchange {
-        Exchange { page, facts }
+        Exchange {
+            page,
+            facts,
+            line_wait: LINE_WAIT,
+        }
+    }
+
+    /// The same with `wait` for each line instead of 10 s, for a test.
+    #[must_use]
+    pub fn with_line_wait(mut self, wait: Duration) -> Exchange {
+        self.line_wait = wait;
+        self
     }
 
     /// The reply to `request`.
@@ -101,26 +116,32 @@ impl Exchange {
 
     /// One connection: both hellos, one request, one reply. Gives the operation that was answered.
     fn serve(&self, stream: &UnixStream) -> Result<Request, Refusal> {
-        send(stream, &Hello::new())?;
-        let mut reader = BufReader::new(stream);
-        let hello: Hello = receive(&mut reader)?;
+        let mut connection = BufReader::new(Deadline::new(stream, self.line_wait));
+        send(&mut connection, &Hello::new())?;
+        let hello: Hello = receive(&mut connection)?;
         if let Err(reply) = hello.check() {
-            send(stream, &reply)?;
+            send(&mut connection, &reply)?;
             return Err(Refusal::Protocol);
         }
-        let request: Request = receive(&mut reader)?;
-        send(stream, &self.answer(request))?;
+        let request: Request = receive(&mut connection)?;
+        send(&mut connection, &self.answer(request))?;
         Ok(request)
     }
 }
 
-fn send(mut stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), Refusal> {
+/// The connection with the deadline of its current line; the buffer is for reading only, so a line is written past it.
+type Connection<'stream> = BufReader<Deadline<'stream>>;
+
+fn send(connection: &mut Connection<'_>, value: &impl serde::Serialize) -> Result<(), Refusal> {
     let line = codec::write_line(value).map_err(Refusal::Unreadable)?;
-    stream.write_all(&line).map_err(Refusal::Io)
+    let deadline = connection.get_mut();
+    deadline.start_line();
+    deadline.write_all(&line).map_err(Refusal::Io)
 }
 
-fn receive<T: DeserializeOwned>(reader: &mut BufReader<&UnixStream>) -> Result<T, Refusal> {
-    let line = codec::read_line(reader)?
+fn receive<T: DeserializeOwned>(connection: &mut Connection<'_>) -> Result<T, Refusal> {
+    connection.get_mut().start_line();
+    let line = codec::read_line(connection)?
         .ok_or_else(|| Refusal::Io(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
     serde_json::from_slice(&line).map_err(Refusal::Unreadable)
 }
@@ -270,12 +291,10 @@ fn admit(
     Ok((stream, slot))
 }
 
-/// The accepted connection as a blocking std stream with time limits on each line.
+/// The accepted connection as a blocking std stream; the exchange sets the time limit of each line ([`Deadline`]).
 fn blocking(stream: tokio::net::UnixStream) -> io::Result<UnixStream> {
     let stream = stream.into_std()?;
     stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(LINE_WAIT))?;
-    stream.set_write_timeout(Some(LINE_WAIT))?;
     Ok(stream)
 }
 

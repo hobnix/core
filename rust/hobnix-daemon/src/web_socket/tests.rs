@@ -12,6 +12,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::watch;
 
 /// A served socket in a temporary folder; the server stops when this is dropped.
@@ -41,6 +42,11 @@ fn host() -> Host {
 
 /// Serves on a new socket; `uid` gives the uid that may connect from this process's own.
 fn serve_for(name: &str, uid: impl Fn(u32) -> u32) -> Served {
+    serve_with(name, uid, None)
+}
+
+/// As [`serve_for`], with `line_wait` for each line instead of the daemon's.
+fn serve_with(name: &str, uid: impl Fn(u32) -> u32, line_wait: Option<Duration>) -> Served {
     let folder =
         std::env::temp_dir().join(format!("hobnix-web-socket-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&folder).unwrap_or_default();
@@ -69,7 +75,11 @@ fn serve_for(name: &str, uid: impl Fn(u32) -> u32) -> Served {
     listener.set_nonblocking(true).expect("nonblocking");
     let listener = tokio::net::UnixListener::from_std(listener).expect("tokio");
     let facts = Facts::new(settings.state_db.clone(), settings.facts_ttl, host());
-    let exchange = Arc::new(Exchange::new(settings.page.clone(), facts));
+    let exchange = Exchange::new(settings.page.clone(), facts);
+    let exchange = Arc::new(match line_wait {
+        Some(wait) => exchange.with_line_wait(wait),
+        None => exchange,
+    });
     let (stop, shutdown) = watch::channel(false);
     tokio::spawn(serve(
         listener,
@@ -183,6 +193,40 @@ async fn a_line_over_the_limit_gets_no_reply() {
     bytes.extend(std::iter::repeat_n(b' ', MAX_LINE + 1));
     bytes.extend_from_slice(b"{\"op\":\"page\"}\n");
     assert_eq!(raw(&served.socket, bytes).await, "{\"protocol\":1}\n");
+}
+
+/// Writes `bytes` one every 100 ms until the daemon closes.
+fn drip(mut writer: &UnixStream, bytes: &[u8]) {
+    for byte in bytes {
+        if writer.write_all(std::slice::from_ref(byte)).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[tokio::test]
+async fn a_line_that_drips_in_is_closed_at_its_deadline() {
+    let served = serve_with("drip", |own| own, Some(Duration::from_millis(300)));
+    let socket = served.socket.clone();
+    let (answer, took) = tokio::task::spawn_blocking(move || {
+        let mut stream = UnixStream::connect(&socket).expect("connect");
+        let writer = stream.try_clone().expect("clone");
+        let started = Instant::now();
+        // one byte every 100 ms: each read of the daemon gets a byte long before 300 ms, the whole line does not
+        let dripping = std::thread::spawn(move || {
+            drip(&writer, b"{\"protocol\":1}\n{\"op\":\"page\"}\n");
+        });
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap_or_default();
+        let took = started.elapsed();
+        dripping.join().expect("drip");
+        (answer, took)
+    })
+    .await
+    .expect("joined");
+    assert_eq!(answer, "{\"protocol\":1}\n");
+    assert!(took < Duration::from_millis(1500), "{took:?}");
 }
 
 #[tokio::test]
