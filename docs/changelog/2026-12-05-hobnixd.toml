@@ -1,0 +1,7 @@
+date  = "2026-12-05"
+type  = "change"
+title = "A new background service hobnixd starts with the server"
+docs  = "operations#the-daemon-hobnixd"
+body  = """The Hobnix daemon `hobnixd` runs as a systemd service. So far it only starts and stops; later releases move the job monitor and the background programs into it. Nothing depends on it yet: commands, the web interface and jobs work while it is stopped, and restarting it never stops a running job.
+
+Not tested on hardware yet."""
