@@ -281,6 +281,21 @@ webRustRoutes = ""'''
 
 [[item]]
 kind = "option"
+key = "daemonUnitWatch"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who marks the pages of a unit that stops, starts or fails: true = the daemon hobnixd (ADR 0041), false = the old service
+# hs-unit-watch (scripts/unit-watch.py), the way back for one beta. Temporary: it goes with hs-unit-watch before 0.15.0.
+# Only with the web interface on (webUi = true). Default true. Needs a rebuild.'''
+value = '''
+daemonUnitWatch = true'''
+
+[[item]]
+kind = "option"
 key = "webViewerGroup"
 page = "access"
 type = "string"

@@ -25,6 +25,7 @@
   "webPort": "general",
   "webAllowedHosts": "access",
   "webRustRoutes": "access",
+  "daemonUnitWatch": "general",
   "webViewerGroup": "access",
   "webAppManagerGroup": "access",
   "webAccent": "general",

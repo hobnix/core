@@ -1,0 +1,7 @@
+date  = "2026-12-05"
+type  = "change"
+title = "hobnixd marks the pages of a unit that stops, starts or fails"
+docs  = "web-interface#services-that-stop-or-crash"
+body  = """The daemon `hobnixd` now follows the units on the system bus and tells the web interface when a unit it shows stops, starts or fails, as the service `hs-unit-watch` did; that service is off while the daemon does it. A change of a job's unit also makes the daemon look at the job at once. To go back to the old service for this beta, set `daemonUnitWatch = false` in machine.toml and run `hs rebuild`.
+
+Not tested on hardware yet."""

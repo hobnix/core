@@ -1,4 +1,4 @@
-# The units the interface shows and what a change of their state marks (scripts/unit-watch.py, service hs-unit-watch; docs/PLAN-live-interface.md step 4, D4).
+# The units the interface shows and what a change of their state marks (the unit watcher of hobnixd, rust/hobnix-daemon/src/unit_watch.rs, or scripts/unit-watch.py, service hs-unit-watch, with daemonUnitWatch = false; docs/PLAN-live-interface.md step 4, D4).
 # Tab separated. Kinds of row:
 #   watch  <unit pattern>  <when>  <topics>  <reason>
 #          pattern = fnmatch on the unit name (hs-job-*.service); when = all (every change of ActiveState) | failed (only into or out of `failed`);

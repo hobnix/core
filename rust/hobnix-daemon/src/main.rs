@@ -9,7 +9,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_daemon::journal::Journal;
 use hobnix_daemon::monitor::{self, Monitor, Timing};
 use hobnix_daemon::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
-use hobnix_daemon::{pokes, watchdog};
+use hobnix_daemon::{pokes, unit_watch, watchdog};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -118,11 +118,23 @@ fn daemon(config: &Config, journal: Journal) -> u8 {
     outcome.exit_code()
 }
 
-/// The job monitor with its poke socket, the web socket when the unit names one, and systemd's watchdog last, so that `READY=1` comes once the others were started.
+/// The job monitor with its poke socket, the unit watcher when machine.toml has `daemonUnitWatch` (`HS_DAEMON_UNIT_WATCH`), the web
+/// socket when the unit names one, and systemd's watchdog last, so that `READY=1` comes once the others were started.
 fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journal: Journal) {
     let store = Arc::new(Store::new(config.jobs_folder()));
     let (sender, receiver) = mpsc::channel(POKE_QUEUE);
-    let monitor = Monitor::new(store, Arc::new(host), journal, Timing::STANDARD);
+    let host = Arc::new(host);
+    if config.daemon_unit_watch() {
+        let watch = unit_watch::run(
+            Arc::clone(&host),
+            config.unit_topics_file(),
+            sender.clone(),
+            supervisor.shutdown_token(),
+            journal,
+        );
+        supervisor.spawn("unit-watch", watch);
+    }
+    let monitor = Monitor::new(store, host, journal, Timing::STANDARD);
     // the time of the monitor's last completed look: the watchdog is fed only while it is recent
     let (looked, progress) = watch::channel(Instant::now());
     supervisor.spawn(

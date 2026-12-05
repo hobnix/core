@@ -1,13 +1,17 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod scripts;
+
+pub use scripts::FakeScripts;
+
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{
-    FlockMode, Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, StartReport, Systemd, UnitName,
-    UnitState,
+    FlockMode, Followed, Incus, Instance, JobUnit, Kernel, LineFollower, StartReport, Systemd,
+    UnitName, UnitState,
 };
 use crate::locks::InstanceName;
-use crate::{Error, Result, Secret};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -68,12 +72,14 @@ pub struct FakeSystemd {
     pub start_failure: Option<SystemErrorKind>,
     /// When set, a stop of a unit fails this way.
     pub stop_failure: Option<SystemErrorKind>,
-    /// When set, asking whether a unit is active fails this way: systemctl timed out, say.
+    /// When set, asking whether a unit is active fails this way: systemctl timed out, say. Following the units fails too.
     pub read_failure: Option<SystemErrorKind>,
+    /// The lines each [`Systemd::follow_units`] gives, before its end.
+    pub followed: Vec<String>,
 }
 
 impl Systemd for FakeSystemd {
-    fn unit_activity(&self, unit: &str) -> std::result::Result<bool, SystemError> {
+    fn unit_activity(&self, unit: &str) -> Result<bool, SystemError> {
         match self.read_failure {
             Some(kind) => Err(SystemError::new(
                 SystemName::Systemd,
@@ -85,7 +91,7 @@ impl Systemd for FakeSystemd {
         }
     }
 
-    fn unit_states(&self, units: &[&str]) -> std::result::Result<Vec<UnitState>, SystemError> {
+    fn unit_states(&self, units: &[&str]) -> Result<Vec<UnitState>, SystemError> {
         match self.read_failure {
             Some(kind) => Err(SystemError::new(
                 SystemName::Systemd,
@@ -98,7 +104,7 @@ impl Systemd for FakeSystemd {
     }
 
     /// A credential is recorded as `LoadCredential=<name>:<file name>`, as systemd is asked for it, never with its value.
-    fn start_job_unit(&self, unit: &JobUnit<'_>) -> std::result::Result<StartReport, SystemError> {
+    fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<StartReport, SystemError> {
         let name = unit.name().as_str();
         let loads: Vec<String> = unit
             .credentials()
@@ -119,7 +125,7 @@ impl Systemd for FakeSystemd {
             })
     }
 
-    fn stop_unit(&self, unit: &UnitName) -> std::result::Result<(), SystemError> {
+    fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError> {
         self.changes.record(format!("stop_unit {}", unit.as_str()));
         self.stop_failure.map_or(Ok(()), |kind| {
             Err(SystemError::new(
@@ -130,13 +136,42 @@ impl Systemd for FakeSystemd {
             ))
         })
     }
+
+    fn follow_units(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        match self.read_failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Systemd,
+                "monitor",
+                "units",
+                kind,
+            )),
+            None => Ok(Box::new(FakeFollower {
+                lines: self.followed.iter().cloned().collect(),
+            })),
+        }
+    }
+}
+
+/// A followed program that prints its lines at once and then ends.
+#[derive(Debug, Default)]
+pub struct FakeFollower {
+    /// The lines still to come.
+    pub lines: VecDeque<String>,
+}
+
+impl LineFollower for FakeFollower {
+    fn next_line(&mut self, _wait: std::time::Duration) -> Followed {
+        self.lines
+            .pop_front()
+            .map_or(Followed::Ended, Followed::Line)
+    }
 }
 
 /// A kernel that is up for `uptime` seconds, or fails that way; its random bytes are all 7.
 #[derive(Debug)]
 pub struct FakeKernel {
     /// The seconds since boot, or how reading them fails.
-    pub uptime: std::result::Result<f64, SystemErrorKind>,
+    pub uptime: Result<f64, SystemErrorKind>,
 }
 
 impl Default for FakeKernel {
@@ -146,12 +181,12 @@ impl Default for FakeKernel {
 }
 
 impl Kernel for FakeKernel {
-    fn uptime_seconds(&self) -> std::result::Result<f64, SystemError> {
+    fn uptime_seconds(&self) -> Result<f64, SystemError> {
         self.uptime
             .map_err(|kind| SystemError::new(SystemName::Kernel, "read", "uptime", kind))
     }
 
-    fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
+    fn fill_random(&self, buf: &mut [u8]) -> Result<(), SystemError> {
         buf.fill(7);
         Ok(())
     }
@@ -169,11 +204,11 @@ pub struct FakeLockKernel {
 }
 
 impl Kernel for FakeLockKernel {
-    fn uptime_seconds(&self) -> std::result::Result<f64, SystemError> {
+    fn uptime_seconds(&self) -> Result<f64, SystemError> {
         FakeKernel::default().uptime_seconds()
     }
 
-    fn fill_random(&self, buf: &mut [u8]) -> std::result::Result<(), SystemError> {
+    fn fill_random(&self, buf: &mut [u8]) -> Result<(), SystemError> {
         FakeKernel::default().fill_random(buf)
     }
 
@@ -215,11 +250,7 @@ impl FakeIncus {
     }
 
     /// Records the change `action` of `name`, which then fails as told.
-    fn change(
-        &self,
-        action: &'static str,
-        name: &InstanceName,
-    ) -> std::result::Result<(), SystemError> {
+    fn change(&self, action: &'static str, name: &InstanceName) -> Result<(), SystemError> {
         self.changes.record(format!("incus {action} {name}"));
         match self.failure.or(self.change_failure) {
             Some(kind) => Err(SystemError::new(
@@ -234,7 +265,7 @@ impl FakeIncus {
 }
 
 impl Incus for FakeIncus {
-    fn instances(&self) -> std::result::Result<Vec<Instance>, SystemError> {
+    fn instances(&self) -> Result<Vec<Instance>, SystemError> {
         match self.failure {
             Some(kind) => Err(SystemError::new(
                 SystemName::Incus,
@@ -246,128 +277,24 @@ impl Incus for FakeIncus {
         }
     }
 
-    fn start(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+    fn start(&self, name: &InstanceName) -> Result<(), SystemError> {
         self.change("start", name)
     }
 
-    fn stop(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+    fn stop(&self, name: &InstanceName) -> Result<(), SystemError> {
         self.change("stop", name)
     }
 
-    fn unset_boot_autostart(&self, name: &InstanceName) -> std::result::Result<(), SystemError> {
+    fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError> {
         self.change("unset boot.autostart", name)
-    }
-}
-
-/// Scripts that answer as told.
-#[derive(Debug, Default)]
-pub struct FakeScripts {
-    /// What `vault.sh usage` prints.
-    pub vault_usage: &'static str,
-    /// What remote.sh answers.
-    pub remote: Option<(i32, &'static str)>,
-    /// What `manage-ct.sh <name> --users` names: the services of every instance.
-    pub instance_users: Vec<&'static str>,
-    /// What overview-status.sh answers: its exit code and its facts.
-    pub overview_status: Option<(i32, &'static str)>,
-    /// When set, every script fails this way: a time-out, say.
-    pub failure: Option<SystemErrorKind>,
-    /// The change calls.
-    pub changes: Changes,
-}
-
-impl FakeScripts {
-    fn outcome(&self, object: &str) -> std::result::Result<(), SystemError> {
-        self.failure.map_or(Ok(()), |kind| {
-            Err(SystemError::new(SystemName::Scripts, "run", object, kind))
-        })
-    }
-}
-
-impl Scripts for FakeScripts {
-    fn vault_usage(&self) -> String {
-        match self.failure {
-            Some(_) => String::new(),
-            None => self.vault_usage.to_string(),
-        }
-    }
-
-    fn start_job(&self, job: &JobSpec) -> Result<String> {
-        self.changes
-            .record(format!("start_job {} {}", job.slug, job.argv.join(" ")));
-        self.outcome(&job.slug).map_err(Error::from)?;
-        Ok(format!("hs-job-{}-1", job.slug))
-    }
-
-    /// The secret is recorded as a line of its own, so that a test sees by which way it came.
-    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)> {
-        self.changes.record(format!("remote {}", args.join(" ")));
-        if let Some(secret) = stdin {
-            self.changes.record(format!("stdin {}", secret.expose()));
-        }
-        self.outcome("remote.sh").ok()?;
-        self.remote.map(|(code, output)| (code, output.to_string()))
-    }
-
-    fn emit_event(
-        &self,
-        kind: &str,
-        subject: &str,
-        text: &str,
-        level: Option<&str>,
-        payload: Option<&str>,
-    ) -> std::result::Result<(), SystemError> {
-        let level = level.unwrap_or("-");
-        let payload = payload.unwrap_or("-");
-        self.changes.record(format!(
-            "emit_event {kind} {subject} {text} {level} {payload}"
-        ));
-        self.outcome(kind)
-    }
-
-    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
-        self.changes
-            .record(format!("refresh_live {}", resources.join(" ")));
-        self.outcome("live.sh")
-    }
-
-    fn bump_job_records(&self) -> std::result::Result<(), SystemError> {
-        self.changes.record("bump_job_records".to_string());
-        self.outcome("lib/job-bump.sh")
-    }
-
-    fn notify(
-        &self,
-        category: &str,
-        title: &str,
-        message: &str,
-    ) -> std::result::Result<(), SystemError> {
-        self.changes
-            .record(format!("notify {category} {title}: {message}"));
-        self.outcome("notify.sh")
-    }
-
-    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
-        self.outcome(name.as_str())?;
-        Ok(self
-            .instance_users
-            .iter()
-            .map(ToString::to_string)
-            .collect())
-    }
-
-    fn overview_status(&self) -> Option<(i32, String)> {
-        self.changes.record("overview_status".to_string());
-        self.outcome("overview-status.sh").ok()?;
-        self.overview_status
-            .map(|(code, output)| (code, output.to_string()))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::system::{Host, InstanceType};
+    use crate::Secret;
+    use crate::system::{Host, InstanceType, Scripts};
 
     #[test]
     fn the_fake_records_change_calls_and_not_reads() {

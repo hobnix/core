@@ -4,19 +4,21 @@
 //! [`Config`], the only place that reads the environment (SA3). The adapters use the system's own tools (SA9):
 //!
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
-//!   with their exit code.
+//!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`socket`]: the datagrams to the web server, to `hobnixd` and to systemd's notify socket, and the poke socket of `hobnixd`.
 //!
-//! Every program is started by one runner (SA6, module `process`).
+//! Every program is started by one runner (SA6, module `process`); a program that is followed line by line has a handle of its own
+//! ([`LineFollower`], SA7).
 
 mod config;
 mod error;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod flock;
+mod follow;
 mod incus;
 mod kernel;
 mod process;
@@ -29,6 +31,7 @@ mod systemd;
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use flock::FlockMode;
+pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use incus::{Incus, Instance, InstanceType};
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
