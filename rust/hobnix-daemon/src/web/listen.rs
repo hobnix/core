@@ -27,8 +27,10 @@ use tokio::task::{JoinError, JoinSet};
 /// How long a client may take to send the head of a request (also the idle time of a kept-alive connection).
 const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The largest request head; a larger one gets 431 (web-serve.py refuses a header line over 64 KiB).
-const HEAD_LIMIT: usize = 64 * 1024;
+/// The read buffer of a connection, which bounds the request head: hyper answers 431 when the buffer holds this much of a head that is
+/// not finished yet, so a head of twice this size never passes. A smaller one that is still too long is forwarded, and web-serve.py
+/// answers its own 431 (it refuses a header line over 64 KiB).
+pub(crate) const HEAD_LIMIT: usize = 64 * 1024;
 
 /// The most header lines of a request, as Python's `http.client` (`_MAXHEADERS`).
 const HEADER_COUNT_LIMIT: usize = 100;
@@ -186,7 +188,8 @@ async fn connection(
     }
 }
 
-/// The Host check of web-serve.py's `do_GET` and `do_POST` (HEAD is GET there); other methods it answers 501 without looking.
+/// The Host check of web-serve.py's `do_GET` and `do_POST` (HEAD is GET there). It has no other `do_` method, so `http.server` answers
+/// every other method 501 before any handler runs; forwarding them gives that answer unchanged.
 fn is_host_checked(method: &Method) -> bool {
     [Method::GET, Method::HEAD, Method::POST].contains(method)
 }

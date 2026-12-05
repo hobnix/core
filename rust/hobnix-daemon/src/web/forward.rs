@@ -27,7 +27,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long `web-serve.py` may take before the head of its answer: longer than its slowest request, the unlock (180 s). The body of an
 /// answer has no limit: a stream lasts as long as the browser keeps it.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
+const ANSWER_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// Work that outlives the request's handler: the connection to the socket while the body streams, and the byte copy of an upgrade.
 /// The listener owns it (listen.rs), so that every task has an owner.

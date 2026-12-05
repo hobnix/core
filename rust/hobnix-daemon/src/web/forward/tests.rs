@@ -4,7 +4,7 @@
 use super::super::client::Proxies;
 use super::super::config::StartValues;
 use super::super::host::HostNames;
-use super::super::listen::{Context, serve};
+use super::super::listen::{Context, HEAD_LIMIT, serve};
 use crate::journal::Journal;
 use hobnix_core::log::Level;
 use http_body_util::combinators::BoxBody;
@@ -228,12 +228,12 @@ async fn get_and_post_reach_the_backend_with_their_bodies() {
         let mut post = request("POST", "/api/login", "homebox", &body);
         post.headers_mut()
             .insert("origin", "http://homebox".parse().unwrap());
-        let got = text(send(setup.address, post).await).await;
+        let echoed = text(send(setup.address, post).await).await;
         assert!(
-            got.starts_with("POST /api/login\nhost=homebox\norigin=http://homebox\n"),
-            "{got}"
+            echoed.starts_with("POST /api/login\nhost=homebox\norigin=http://homebox\n"),
+            "{echoed}"
         );
-        assert!(got.ends_with(&body));
+        assert!(echoed.ends_with(&body));
     })
     .await;
 }
@@ -336,13 +336,14 @@ async fn a_backend_that_is_away_gives_502() {
 async fn an_oversized_head_is_refused() {
     within(async {
         let setup = setup("oversized", true).await;
+        // hyper refuses once its buffer holds HEAD_LIMIT bytes of an unfinished head; one read takes at most HEAD_LIMIT, so a head
+        // of twice the limit is always refused (a smaller one may reach web-serve.py, which refuses a line over 64 KiB itself)
         let mut big = request("GET", "/", "homebox", "");
         big.headers_mut()
-            .insert("x-big", "a".repeat(70 * 1024).parse().unwrap());
-        assert_eq!(
-            send(setup.address, big).await.status(),
-            StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE
-        );
+            .insert("x-big", "a".repeat(2 * HEAD_LIMIT).parse().unwrap());
+        let got = send(setup.address, big).await;
+        assert_eq!(got.status(), StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+        assert!(!got.headers().contains_key("x-backend"));
     })
     .await;
 }

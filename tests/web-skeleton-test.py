@@ -153,6 +153,14 @@ class Skeleton(unittest.TestCase):
     def test_foreign_host_is_421(self):
         self.answer("/", 421, "application/json", ["no-store"], json.dumps(REFUSED_HOST).encode(), host="foreign.invalid")
 
+    def test_other_methods_are_501_before_any_route(self):
+        """hobnixd web checks the Host for GET, HEAD and POST only and forwards the rest: web-serve.py must refuse them all (#1429)"""
+        for method in ("PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "PROPFIND"):
+            for host in (None, "foreign.invalid"):
+                with self.subTest(method=method, host=host):
+                    r, _ = self.req(method, "/api/hello", host)
+                    self.assertEqual(r.status, 501)
+
     def test_theme_and_favicon_per_accent(self):
         for accent, (theme, icon) in ACCENTS.items():
             self.target.stop()
