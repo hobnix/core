@@ -33,6 +33,8 @@ pub enum SystemName {
     Scripts,
     /// Incus, through its client.
     Incus,
+    /// A program the sign-in asks (`ntlm_auth`, `unix_chkpwd`, `chpasswd`, `wbinfo`).
+    Helper,
 }
 
 impl fmt::Display for SystemName {
@@ -42,6 +44,7 @@ impl fmt::Display for SystemName {
             SystemName::Kernel => "kernel",
             SystemName::Scripts => "scripts",
             SystemName::Incus => "incus",
+            SystemName::Helper => "helper",
         })
     }
 }

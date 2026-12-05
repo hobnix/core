@@ -5,12 +5,14 @@ use std::fmt;
 
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
+mod session_ops;
 mod signin;
 
+pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
 };
@@ -52,20 +54,34 @@ impl Default for Hello {
 
 /// What hobnix-web asks hobnixd, one per connection: `{"op": "<name>", <its fields>}`. Later issues add variants. A variant is a defined
 /// operation with typed fields, never a command line or a program name (ADR 0037 rule 9); an unknown operation or field is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Request {
     /// The values the pages need before sign-in: accent, terminal, lock state, domain, local user, setup ([`PageValues`]).
     Page,
     /// The lines next to the sign-in form (a list of [`Fact`]).
     Facts,
+    /// A session operation ([`SigninRequest`]); it writes its own `op`.
+    #[serde(untagged)]
+    Signin(SigninRequest),
 }
 
-/// The operations [`Request`] knows, as they are written in `op`.
+impl Request {
+    /// The name of the operation, for the journal.
+    pub fn operation(&self) -> &'static str {
+        match self {
+            Request::Page => "page",
+            Request::Facts => "facts",
+            Request::Signin(request) => request.operation(),
+        }
+    }
+}
+
+/// The operations without fields, as they are written in `op`.
 const OPERATIONS: &[&str] = &["page", "facts"];
 
 /// Read by hand: serde lets a field-less variant of a tagged enum through with any fields, even with `deny_unknown_fields`, and a map
-/// keeps the last of two equal keys. Here an unknown field, a second `op` and an unknown operation are refused.
+/// keeps the last of two equal keys. Here an unknown field, a repeated key and an unknown operation are refused.
 impl<'de> Deserialize<'de> for Request {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Request, D::Error> {
         deserializer.deserialize_map(RequestVisitor)
@@ -83,21 +99,37 @@ impl<'de> Visitor<'de> for RequestVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Request, A::Error> {
-        let mut op: Option<String> = None;
+        let mut fields = Map::new();
         while let Some(key) = map.next_key::<String>()? {
-            if key != "op" {
-                return Err(de::Error::unknown_field(&key, &["op"]));
+            if fields.contains_key(&key) {
+                return Err(de::Error::custom(format_args!("duplicate field `{key}`")));
             }
-            if op.is_some() {
-                return Err(de::Error::duplicate_field("op"));
-            }
-            op = Some(map.next_value()?);
+            let value: Value = map.next_value()?;
+            fields.insert(key, value);
         }
-        match op.as_deref() {
-            Some("page") => Ok(Request::Page),
-            Some("facts") => Ok(Request::Facts),
-            Some(other) => Err(de::Error::unknown_variant(other, OPERATIONS)),
-            None => Err(de::Error::missing_field("op")),
+        let op = match fields.get("op") {
+            Some(Value::String(op)) => op.clone(),
+            Some(_) => return Err(de::Error::custom("op is not a string")),
+            None => return Err(de::Error::missing_field("op")),
+        };
+        match op.as_str() {
+            "page" | "facts" => {
+                if let Some(key) = fields.keys().find(|key| key.as_str() != "op") {
+                    return Err(de::Error::unknown_field(key, &["op"]));
+                }
+                Ok(if op == "page" {
+                    Request::Page
+                } else {
+                    Request::Facts
+                })
+            }
+            // the error of a session operation never quotes a value: a secret field says only how long it may be
+            other if SIGNIN_OPERATIONS.contains(&other) => {
+                SigninRequest::deserialize(Value::Object(fields))
+                    .map(Request::Signin)
+                    .map_err(de::Error::custom)
+            }
+            other => Err(de::Error::unknown_variant(other, OPERATIONS)),
         }
     }
 }

@@ -7,7 +7,8 @@ mod message;
 
 pub use message::{
     AuthOutcome, AuthRequest, Credential, Domain, Fact, Hello, MAX_PRESENTED, PageValues, Password,
-    Presented, Reply, Request, SecretField,
+    Presented, Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer,
+    SigninRequest,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.
@@ -18,6 +19,8 @@ pub const MAX_LINE: usize = 1 << 20;
 pub const DAEMON_AWAY: &str = "daemon.away";
 /// hobnixd and the web service speak another [`PROTOCOL`] (scripts/lib/error-codes.tsv, layer `run`).
 pub const DAEMON_PROTOCOL: &str = "daemon.protocol";
+/// hobnixd does not answer the session operations: `signin` is not in `webRustRoutes` (scripts/lib/error-codes.tsv, layer `run`).
+pub const DAEMON_DISABLED: &str = "daemon.disabled";
 
 #[cfg(test)]
 mod tests;

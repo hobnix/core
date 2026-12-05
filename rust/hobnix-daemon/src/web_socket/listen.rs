@@ -3,6 +3,7 @@
 
 mod deadline;
 
+use super::auth::{AuthSettings, Signin};
 use super::facts::Facts;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
@@ -10,10 +11,10 @@ use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use deadline::Deadline;
 use hobnix_core::api::socket::codec::{self, LineError};
-use hobnix_core::api::socket::{Hello, Reply, Request};
+use hobnix_core::api::socket::{DAEMON_DISABLED, Hello, Reply, Request};
 use hobnix_core::log::Level;
-use hobnix_core::system::Host;
 use hobnix_core::system::socket::bind_group_listener;
+use hobnix_core::system::{Config, Host};
 use serde::de::DeserializeOwned;
 use std::fmt;
 use std::io::{self, BufReader, Write};
@@ -34,11 +35,12 @@ const LINE_WAIT: Duration = Duration::from_secs(10);
 /// How long the loop waits after a failed accept (no file handles left, say).
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-/// What the socket answers: `page` and `facts`.
+/// What the socket answers: `page`, `facts` and the session operations.
 #[derive(Debug)]
 pub struct Exchange {
     page: PagePlaces,
     facts: Facts,
+    signin: Option<Signin>,
     line_wait: Duration,
 }
 
@@ -91,8 +93,16 @@ impl Exchange {
         Exchange {
             page,
             facts,
+            signin: None,
             line_wait: LINE_WAIT,
         }
+    }
+
+    /// The same answering the session operations with `signin` (None: they are refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_signin(mut self, signin: Option<Signin>) -> Exchange {
+        self.signin = signin;
+        self
     }
 
     /// The same with `wait` for each line instead of 10 s, for a test.
@@ -108,14 +118,23 @@ impl Exchange {
         let value = match request {
             Request::Page => serde_json::to_value(self.page.values()),
             Request::Facts => serde_json::to_value(self.facts.get(self.page.is_locked())),
+            Request::Signin(request) => match &self.signin {
+                Some(signin) => serde_json::to_value(signin.answer(request)),
+                None => {
+                    return Reply::Error {
+                        code: DAEMON_DISABLED.to_owned(),
+                        error: "signin is not in webRustRoutes".to_owned(),
+                    };
+                }
+            },
         };
         Reply::Ok {
             value: value.unwrap_or_default(),
         }
     }
 
-    /// One connection: both hellos, one request, one reply. Gives the operation that was answered.
-    fn serve(&self, stream: &UnixStream) -> Result<Request, Refusal> {
+    /// One connection: both hellos, one request, one reply. Gives the name of the operation that was answered.
+    fn serve(&self, stream: &UnixStream) -> Result<&'static str, Refusal> {
         let mut connection = BufReader::new(Deadline::new(stream, self.line_wait));
         send(&mut connection, &Hello::new())?;
         let hello: Hello = receive(&mut connection)?;
@@ -124,8 +143,9 @@ impl Exchange {
             return Err(Refusal::Protocol);
         }
         let request: Request = receive(&mut connection)?;
+        let op = request.operation();
         send(&mut connection, &self.answer(request))?;
-        Ok(request)
+        Ok(op)
     }
 }
 
@@ -165,8 +185,19 @@ pub async fn run(
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
+        let config = Config::from_env();
+        let signin = Signin::start(
+            AuthSettings::from_env(),
+            settings.page.clone(),
+            config,
+            journal,
+        );
         let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
-        Ok((user, listener, Exchange::new(settings.page, facts)))
+        Ok((
+            user,
+            listener,
+            Exchange::new(settings.page, facts).with_signin(signin),
+        ))
     })
     .await;
     let started = match bound {
@@ -236,10 +267,10 @@ pub async fn serve(
         connections.spawn_blocking(move || {
             let _slot = slot;
             match exchange.serve(&stream) {
-                Ok(request) => journal.write(
+                Ok(op) => journal.write(
                     Level::Debug,
                     "web_socket_answered",
-                    &[("connection", &id), ("op", operation(request))],
+                    &[("connection", &id), ("op", op)],
                 ),
                 Err(refusal) => journal.write(
                     Level::Warn,
@@ -296,12 +327,4 @@ fn blocking(stream: tokio::net::UnixStream) -> io::Result<UnixStream> {
     let stream = stream.into_std()?;
     stream.set_nonblocking(false)?;
     Ok(stream)
-}
-
-/// The name of an operation in the journal.
-fn operation(request: Request) -> &'static str {
-    match request {
-        Request::Page => "page",
-        Request::Facts => "facts",
-    }
 }
