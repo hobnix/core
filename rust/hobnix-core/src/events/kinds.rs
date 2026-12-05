@@ -1,5 +1,6 @@
 //! What the writer reads from files before its transaction: the level a kind has (scripts/lib/event-kinds.tsv and the declarations of
-//! the packages) and the package kinds with their own retention. The reading rules of `scripts/lib/pkg_events.py`.
+//! the packages), the package kinds with their own retention, and what the notifier takes from a declaration (its rule, label and icon).
+//! The reading rules of `scripts/lib/pkg_events.py`.
 
 use super::{EventName, Level};
 use std::collections::BTreeMap;
@@ -21,11 +22,18 @@ pub struct KindFiles {
     pub installed: PathBuf,
 }
 
-/// A kind a package declares, as far as the writer needs it.
+/// A kind a package declares; `-` stands for an empty column.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Declaration {
-    kind: String,
+pub(super) struct Declaration {
+    pub(super) kind: String,
     level: Level,
+    pub(super) label: String,
+    pub(super) icon: String,
+    /// The rule of the notifier: category (`-`: none), priority, title and message templates.
+    pub(super) category: String,
+    pub(super) priority: String,
+    pub(super) title: String,
+    pub(super) message: String,
     retention: String,
 }
 
@@ -73,9 +81,20 @@ fn declaration(line: &str, package: &str) -> Option<Declaration> {
     if !is_word(suffix, KIND_SUFFIX_MAX) {
         return None;
     }
+    let column = |at: usize| {
+        columns
+            .get(at)
+            .map_or_else(String::new, |c| (*c).to_string())
+    };
     Some(Declaration {
         kind: (*kind).to_string(),
         level: Level::parse(level)?,
+        label: column(3),
+        icon: column(4),
+        category: column(6),
+        priority: column(7),
+        title: column(8),
+        message: column(9),
         retention: (*retention).to_string(),
     })
 }
@@ -115,8 +134,8 @@ impl KindFiles {
         self.scripts.join("lib").join("pkg-events")
     }
 
-    /// The level of `pkg.<package>.<kind>` as its package declares it. An installed file replaces the core copy of the same package.
-    fn declared_level(&self, full: &str) -> Option<Level> {
+    /// The declaration of `pkg.<package>.<kind>`. An installed file replaces the core copy of the same package.
+    pub(super) fn find(&self, full: &str) -> Option<Declaration> {
         let (package, suffix) = full.strip_prefix("pkg.")?.split_once('.')?;
         if !is_package_name(package) || !is_word(suffix, KIND_SUFFIX_MAX) {
             return None;
@@ -127,10 +146,18 @@ impl KindFiles {
             path = self.core_packages().join(&file);
         }
         let declarations = read_file(&path, package).ok()?;
-        declarations
-            .into_iter()
-            .find(|d| d.kind == full)
-            .map(|d| d.level)
+        declarations.into_iter().find(|d| d.kind == full)
+    }
+
+    /// Every declaration by package name; an installed file replaces the core copy of the same package. One file that is not UTF-8
+    /// leaves the whole set empty.
+    pub(super) fn declarations(&self) -> BTreeMap<String, Vec<Declaration>> {
+        directory(&self.core_packages())
+            .and_then(|mut all| {
+                all.extend(directory(&self.installed)?);
+                Ok(all)
+            })
+            .unwrap_or_default()
     }
 
     /// The level of a kind: the list of the core, for a `pkg.*` kind what its package declares, else info.
@@ -148,18 +175,14 @@ impl KindFiles {
                 })
         });
         listed
-            .or_else(|| self.declared_level(&full))
+            .or_else(|| self.find(&full).map(|d| d.level))
             .unwrap_or(Level::Info)
     }
 
     /// The kinds with their own retention. One file that is not UTF-8 leaves both lists empty, as in state-db.py (`trim_events`).
     pub(super) fn short_lived(&self) -> ShortLived {
-        let both = directory(&self.core_packages()).and_then(|mut all| {
-            all.extend(directory(&self.installed)?);
-            Ok(all)
-        });
         let mut lists = ShortLived::default();
-        for declaration in both.unwrap_or_default().into_values().flatten() {
+        for declaration in self.declarations().into_values().flatten() {
             match declaration.retention.as_str() {
                 "ephemeral" => lists.ephemeral.push(declaration.kind),
                 "metric" => lists.metric.push(declaration.kind),

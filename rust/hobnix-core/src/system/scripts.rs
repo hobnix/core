@@ -3,9 +3,10 @@
 
 mod contract;
 mod environment;
+mod notify;
 mod refresh;
 
-pub use self::contract::{JobSpec, Scripts};
+pub use self::contract::{JobSpec, Push, Scripts};
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -27,8 +28,6 @@ const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// `_hs_job_bump` gives state-db.py 5 s, as job-record.py does.
 const BUMP_JOB_RECORDS_TIME_LIMIT: Duration = Duration::from_secs(10);
-/// notify.sh sends at once or holds the message for the quiet hours; a provider that does not answer is cut off here.
-const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// web-serve.py gives `hs sys status` 15 s for the facts of the sign-in page.
@@ -53,6 +52,7 @@ pub(crate) struct BashScripts {
     bump_environment: Environment,
     instance_environment: Environment,
     notify_environment: Environment,
+    spool_environment: Environment,
     overview_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
@@ -87,6 +87,7 @@ impl BashScripts {
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
+            spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
@@ -283,21 +284,15 @@ impl Scripts for BashScripts {
         title: &str,
         message: &str,
     ) -> std::result::Result<(), SystemError> {
-        const ACTION: &str = "send the push with";
-        let script = self.in_folder("notify.sh");
-        let finished = self.run(Run {
-            action: ACTION,
-            script: script.as_deref(),
-            args: &["--category", category, title, message],
-            environment: &self.notify_environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(NOTIFY_TIME_LIMIT),
-        })?;
-        // the object is the script, never the message
-        succeeded(&finished, ACTION, "notify.sh")
+        self.send_notify(category, title, message)
+    }
+
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError> {
+        self.send_push(push)
+    }
+
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError> {
+        self.spool_folders()
     }
 
     fn bump_job_records(&self) -> std::result::Result<(), SystemError> {

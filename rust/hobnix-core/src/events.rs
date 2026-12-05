@@ -2,6 +2,7 @@
 //! insert and the retention in one transaction, then the datagram to the web server. scripts/state-db.py is the writer in use.
 
 mod kinds;
+pub mod notify;
 mod payload;
 
 pub use kinds::KindFiles;

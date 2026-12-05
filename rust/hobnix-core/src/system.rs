@@ -35,7 +35,7 @@ pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use incus::{Incus, Instance, InstanceType};
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
-pub use scripts::{JobSpec, Scripts};
+pub use scripts::{JobSpec, Push, Scripts};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{

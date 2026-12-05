@@ -224,6 +224,12 @@ impl Config {
         self.filled("HS_DAEMON_UNIT_WATCH") == Some("1")
     }
 
+    /// Whether `hobnixd` sends the push messages of the event log (machine.toml `daemonEventNotify`, #1341 step 4):
+    /// `HS_DAEMON_EVENT_NOTIFY` is `1`. The unit of `hobnixd` sets it; the timer `hs-event-notify` runs only while the daemon is stopped.
+    pub fn daemon_event_notify(&self) -> bool {
+        self.filled("HS_DAEMON_EVENT_NOTIFY") == Some("1")
+    }
+
     /// Which unit marks which topics: `HS_UNIT_TOPICS`, else lib/unit-topics.tsv of the scripts folder; None without either.
     pub fn unit_topics_file(&self) -> Option<PathBuf> {
         self.filled("HS_UNIT_TOPICS")

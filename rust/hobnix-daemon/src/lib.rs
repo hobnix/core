@@ -6,6 +6,7 @@
 
 pub mod journal;
 pub mod monitor;
+pub mod notifier;
 pub mod pokes;
 pub mod supervisor;
 pub mod unit_watch;

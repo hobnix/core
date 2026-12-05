@@ -3,7 +3,7 @@
 use super::Changes;
 use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
-use crate::system::{JobSpec, Scripts};
+use crate::system::{JobSpec, Push, Scripts};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -19,6 +19,8 @@ pub struct FakeScripts {
     pub overview_status: Option<(i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
     pub failure: Option<SystemErrorKind>,
+    /// What `event-notify.sh --spools` names.
+    pub event_spools: Vec<String>,
     /// The change calls.
     pub changes: Changes,
 }
@@ -98,6 +100,25 @@ impl Scripts for FakeScripts {
         self.changes
             .record(format!("notify {category} {title}: {message}"));
         self.outcome("notify.sh")
+    }
+
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError> {
+        let priority = push.priority.as_deref().unwrap_or("-");
+        let payload = push
+            .payload_file
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_else(|| "-".to_string());
+        self.changes.record(format!(
+            "push {} {priority} {}: {} {payload}",
+            push.category, push.title, push.message
+        ));
+        self.outcome(&push.title)
+    }
+
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError> {
+        self.outcome("event-notify.sh")?;
+        Ok(self.event_spools.clone())
     }
 
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
