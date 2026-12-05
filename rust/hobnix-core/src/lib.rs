@@ -1,6 +1,7 @@
 //! Service layer: typed inputs and results, no terminal output (docs/adr/0001-rust-strangler.md).
 
 pub mod api;
+pub mod auth;
 pub mod db;
 pub mod error;
 pub mod events;

@@ -1,0 +1,219 @@
+//! The web port: one task accepts connections and owns every task that serves them (docs/CODE-PRACTICES.md "Every long-lived task
+//! has an owner"). A stop lets the requests in flight end for a short while, then aborts the rest (a stream never ends by itself).
+
+use super::client::{Client, Proxies};
+use super::forward::{Task, Upstream};
+use super::host::HostNames;
+use super::reply::{self, Body};
+use super::text::header_text;
+use crate::journal::Journal;
+use hobnix_core::log::Level;
+use hyper::body::Incoming;
+use hyper::header::HOST;
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpListener;
+use tokio::sync::{mpsc, watch};
+use tokio::task::{JoinError, JoinSet};
+
+/// How long a client may take to send the head of a request (also the idle time of a kept-alive connection).
+const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The read buffer of a connection, which bounds the request head: hyper answers 431 when the buffer holds this much of a head that is
+/// not finished yet, so a head of twice this size never passes. A smaller one that is still too long is forwarded, and web-serve.py
+/// answers its own 431 (it refuses a header line over 64 KiB).
+pub(crate) const HEAD_LIMIT: usize = 64 * 1024;
+
+/// The most header lines of a request, as Python's `http.client` (`_MAXHEADERS`).
+const HEADER_COUNT_LIMIT: usize = 100;
+
+/// The inbox of the listener for tasks that outlive a handler.
+const TASK_INBOX: usize = 64;
+
+/// After a stop, how long the requests in flight may take (the supervisor aborts at 10 s).
+const DRAIN_DEADLINE: Duration = Duration::from_secs(5);
+
+/// After a failed accept (no file descriptors left), how long the listener waits before the next one.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+/// What every request needs, read once at start.
+#[derive(Debug)]
+pub(crate) struct Context {
+    /// The rules of the client address and HTTPS.
+    pub(crate) proxies: Proxies,
+    /// The names of the Host check.
+    pub(crate) names: HostNames,
+    /// The journal.
+    pub(crate) journal: Journal,
+    /// The socket of `web-serve.py`.
+    pub(crate) legacy_socket: std::path::PathBuf,
+    /// The number of the next request, for the journal.
+    next_id: AtomicU64,
+}
+
+impl Context {
+    /// A context; the request numbers start at 1.
+    pub(crate) fn new(
+        proxies: Proxies,
+        names: HostNames,
+        journal: Journal,
+        legacy_socket: std::path::PathBuf,
+    ) -> Context {
+        Context {
+            proxies,
+            names,
+            journal,
+            legacy_socket,
+            next_id: AtomicU64::new(1),
+        }
+    }
+}
+
+/// Serves `listener` until `shutdown` turns true.
+pub(crate) async fn serve(
+    listener: TcpListener,
+    context: Arc<Context>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let (inbox, mut work) = mpsc::channel::<Task>(TASK_INBOX);
+    let upstream = Upstream::new(context.legacy_socket.clone(), inbox, context.journal);
+    let mut tasks = JoinSet::new();
+    loop {
+        tokio::select! {
+            // cancel safe: a change that is not seen stays marked
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
+            // cancel safe (tokio's `TcpListener::accept`)
+            accepted = listener.accept() => match accepted {
+                Ok((stream, peer)) => {
+                    let connection = connection(stream, peer, Arc::clone(&context), upstream.clone(), shutdown.clone());
+                    tasks.spawn(connection);
+                }
+                Err(error) => {
+                    context.journal.write(Level::Warn, "accept_failed", &[("error", &error.to_string())]);
+                    tokio::time::sleep(ACCEPT_PAUSE).await;
+                }
+            },
+            // cancel safe (`mpsc::Receiver::recv`)
+            Some(task) = work.recv() => {
+                tasks.spawn(task);
+            }
+            // cancel safe (`JoinSet::join_next`)
+            Some(joined) = tasks.join_next() => ended(context.journal, joined),
+        }
+    }
+    drop(listener);
+    drop(upstream);
+    let deadline = tokio::time::sleep(DRAIN_DEADLINE);
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            () = &mut deadline => break,
+            Some(task) = work.recv() => {
+                tasks.spawn(task);
+            }
+            joined = tasks.join_next() => match joined {
+                Some(joined) => ended(context.journal, joined),
+                None => break,
+            },
+        }
+    }
+    tasks.shutdown().await;
+}
+
+/// A task that panicked is a bug, but one connection's: the others go on.
+fn ended(journal: Journal, joined: Result<(), JoinError>) {
+    if let Err(error) = joined
+        && error.is_panic()
+    {
+        journal.write(
+            Level::Error,
+            "connection_panicked",
+            &[("error", &error.to_string())],
+        );
+    }
+}
+
+/// One TCP connection: HTTP/1 with upgrades, until the client closes or the stop.
+async fn connection(
+    stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    peer: SocketAddr,
+    context: Arc<Context>,
+    upstream: Upstream,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let journal = context.journal;
+    let service = service_fn(move |request| {
+        let context = Arc::clone(&context);
+        let upstream = upstream.clone();
+        async move { Ok::<_, Infallible>(handle(request, peer, &context, &upstream).await) }
+    });
+    let served = http1::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(HEAD_TIMEOUT)
+        .max_buf_size(HEAD_LIMIT)
+        .max_headers(HEADER_COUNT_LIMIT)
+        .serve_connection(TokioIo::new(stream), service)
+        .with_upgrades();
+    tokio::pin!(served);
+    let result = tokio::select! {
+        result = served.as_mut() => result,
+        // cancel safe (`watch::Receiver::changed`); the connection is not lost: it ends after the request in flight
+        _ = shutdown.changed() => {
+            served.as_mut().graceful_shutdown();
+            served.await
+        }
+    };
+    if let Err(error) = result {
+        journal.write(
+            Level::Debug,
+            "connection_ended",
+            &[("error", &error.to_string())],
+        );
+    }
+}
+
+/// The Host check of web-serve.py's `do_GET` and `do_POST` (HEAD is GET there). It has no other `do_` method, so `http.server` answers
+/// every other method 501 before any handler runs; forwarding them gives that answer unchanged.
+fn is_host_checked(method: &Method) -> bool {
+    [Method::GET, Method::HEAD, Method::POST].contains(method)
+}
+
+/// One request: refused by the Host check, or forwarded. Rust serves no route group yet (#1429 step 6 brings the skeleton).
+async fn handle(
+    request: Request<Incoming>,
+    peer: SocketAddr,
+    context: &Context,
+    upstream: &Upstream,
+) -> Response<Body> {
+    let id = context.next_id.fetch_add(1, Ordering::Relaxed);
+    let client = Client::of(peer, request.headers(), context.proxies);
+    if is_host_checked(request.method()) {
+        let host = header_text(request.headers(), HOST);
+        if !context.names.is_ours(&host, context.proxies.is_secure) {
+            let shown: String = host.chars().take(100).collect();
+            context.journal.write(
+                Level::Warn,
+                "host_refused",
+                &[("request", &id.to_string()), ("host", &shown)],
+            );
+            return reply::json(
+                StatusCode::MISDIRECTED_REQUEST,
+                reply::UNKNOWN_HOST,
+                client.is_https,
+            );
+        }
+    }
+    upstream.forward(request, &client, id).await
+}

@@ -17,6 +17,17 @@ fn a_poke_is_one_datagram_and_nobody_listening_is_no_error() {
 }
 
 #[test]
+fn a_stream_connect_reaches_a_listener_and_fails_without_one() {
+    let dir = TempDir::new("socket-connect");
+    let path = dir.0.join("legacy.sock");
+    assert!(connect(&path).is_err());
+    let listener = std::os::unix::net::UnixListener::bind(&path).expect("bind");
+    let stream = connect(&path).expect("connect");
+    let (_accepted, _) = listener.accept().expect("accept");
+    drop(stream);
+}
+
+#[test]
 fn only_the_words_of_the_list_are_pokes() {
     assert_eq!(PokeWord::parse(b"jobs"), Some(PokeWord::Jobs));
     assert_eq!(PokeWord::parse(b"topics"), Some(PokeWord::Topics));

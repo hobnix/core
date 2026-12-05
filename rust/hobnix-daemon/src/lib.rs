@@ -9,3 +9,4 @@ pub mod monitor;
 pub mod pokes;
 pub mod supervisor;
 pub mod watchdog;
+pub mod web;

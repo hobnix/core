@@ -1,11 +1,12 @@
-//! Local datagram sockets (ADR 0036 SA1): the one of the web server (ADR 0026 decision 9), the poke socket of `hobnixd` (ADR 0041)
-//! and the notify socket of systemd. Nothing here carries data: a datagram is one short word.
+//! Local sockets (ADR 0036 SA1): the datagram socket of the web server (ADR 0026 decision 9), the poke socket of `hobnixd` (ADR 0041),
+//! the notify socket of systemd, and the stream socket that `web-serve.py` answers on behind `hobnix-web` (ADR 0037 rule 2). A datagram
+//! here carries no data: it is one short word.
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use std::fs::{self, DirBuilder, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
-use std::os::unix::net::UnixDatagram;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -15,6 +16,15 @@ const POKE_WORD_LIMIT: usize = 32;
 const POKE_FOLDER_MODE: u32 = 0o700;
 /// The poke socket itself: root only.
 const POKE_SOCKET_MODE: u32 = 0o600;
+
+/// Connects to the stream socket at `socket_path` (the legacy web socket of `web-serve.py`). The connect blocks only while the listener's
+/// queue is full, so an async caller runs it under `spawn_blocking` with a time limit.
+///
+/// # Errors
+/// When there is no socket, nobody listens, or the caller may not connect.
+pub fn connect(socket_path: &Path) -> io::Result<UnixStream> {
+    UnixStream::connect(socket_path)
+}
 
 /// ADR 0026 decision 9: one datagram `1` to the web server, "look at the counters now". It never blocks and never fails the write: every
 /// error is ignored (no socket, nobody listening, a full queue). Gives whether the datagram was handed over.

@@ -9,6 +9,8 @@ run.no-status	run	The command ended without a status line	The server could not d
 api.unknown-field	run	A request to a public route named a field the server does not know (ADR 0039 rule 7)	The request has a field this server does not know.	-
 api.request-id-missing	run	A start came without the Idempotency-Key header (ADR 0039 rule 13, D3)	The request has no Idempotency-Key header.	-
 job.request-id-reused	run	The web server refused a Start because its request id (Idempotency-Key, ADR 0039 rule 13) was used within 24 hours for another change	This request id was used for another change.	-
+daemon.away	run	The web service could not reach hobnixd	The server's core service is not running. Wait a moment and reload the page.	hs status
+daemon.protocol	run	hobnixd answered the hello with another protocol number than the web service speaks	The server is in the middle of an update. Reload the page in a minute.	-
 vault.locked	script	The vault is closed and the step needs a secret in it	The vault is closed: unlock it first.	hs vault open
 docker.off	script	Docker is not on or not running	Docker is not on or not running.	-
 app.unknown	script	No app of that name exists	No such app was found.	-

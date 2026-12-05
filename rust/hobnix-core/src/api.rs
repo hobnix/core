@@ -7,6 +7,7 @@ mod error;
 mod frame;
 mod idempotency;
 mod level;
+pub mod socket;
 mod tier;
 
 pub use error::{ErrorBody, REQUEST_ID_MISSING, REQUEST_ID_REUSED, UNKNOWN_FIELD};

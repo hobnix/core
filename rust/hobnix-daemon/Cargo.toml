@@ -17,6 +17,11 @@ path = "src/main.rs"
 [dependencies]
 hobnix-core = { workspace = true }
 tokio = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 # the fakes of hobnix-core's system layer, for the tests only: a release build never has them
 [dev-dependencies]

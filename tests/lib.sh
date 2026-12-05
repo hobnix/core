@@ -24,6 +24,15 @@ skip() {
   if [ -n "${REQUIRE_ALL:-}" ]; then T_FAIL=$((T_FAIL + 1)); echo "  FAIL  (cannot be skipped in CI) $*"
   else T_SKIP=$((T_SKIP + 1)); echo "  skip  $*"; fi
 }
+# web_target: the server the web tests talk to, HS_WEB_TARGET = python (scripts/web-serve.py, the default) or rust (hobnix-web, #1430 step 5).
+# Until hobnix-web serves the sign-in, rust is a failure and never a skip: a run that asks for it must not pass without it.
+web_target() {
+  case "${HS_WEB_TARGET:-python}" in
+    python) return 0 ;;
+    rust) fail "HS_WEB_TARGET=rust: hobnix-web does not serve these routes yet (#1430 step 5)"; return 1 ;;
+    *) fail "HS_WEB_TARGET=$HS_WEB_TARGET: python or rust"; return 1 ;;
+  esac
+}
 # free_port: prints a TCP port nobody listens on (asks the kernel for one). A test never hard-codes a port: two tests at the same time, or a
 # leftover process, would make it fail for no reason.
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
