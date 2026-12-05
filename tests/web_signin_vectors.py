@@ -18,12 +18,20 @@ root = os.path.join(here, "..")
 FILE = os.path.join(here, "fixtures", "web-signin", "vectors.json")
 ROLES_FILE = os.path.join(root, "scripts", "lib", "sys-roles.tsv")
 sys.path.insert(0, os.path.join(root, "scripts"))
-import first_run as fr  # noqa: E402
-import token_store as tk  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("web_serve_vectors", os.path.join(root, "scripts", "web-serve.py"))
-ws = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(ws)
+
+def load(name, file):
+    """The module of scripts/<file>, registered under `name` so web-serve.py imports the same one."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(root, "scripts", file))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+fr = load("first_run", "first_run.py")
+tk = load("token_store", "token_store.py")
+ws = load("web_serve_vectors", "web-serve.py")
 
 BYTES = [bytes(32), bytes(range(32)), b"\xff" * 32, hashlib.sha256(b"hobnix").digest()]
 
