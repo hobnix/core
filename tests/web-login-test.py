@@ -1487,5 +1487,149 @@ def app_streams(t):
         return dict(t.app.log_streams)
 
 
+class SigninAnswers(Base):
+    """#1430 step 0: the exact answers of the sign-in routes today (cookie, CSRF, session id, the session file, every status and body), so the
+    port to hobnix-web + hobnixd can be held to them. Records what Python does; the vectors are in tests/fixtures/web-signin/vectors.json."""
+    COOKIE = r"hs_session=([A-Za-z0-9_-]{43}); Path=/; HttpOnly; SameSite=Strict; Max-Age=%d"
+
+    def body(self, out):
+        return json.loads(out[1])
+
+    def test_the_cookie_csrf_and_session_id_are_exact(self):
+        import hashlib
+        import re
+        s, d, r = self.login()
+        m = re.fullmatch(self.COOKIE % self.cfg.max_age, r.getheader("Set-Cookie"))
+        self.assertIsNotNone(m, r.getheader("Set-Cookie"))
+        token = m.group(1)
+        digest = hashlib.sha256(b"csrf:" + token.encode()).digest()[:24]
+        self.assertEqual(d["csrf"], __import__("base64").urlsafe_b64encode(digest).decode().rstrip("="))
+        self.assertEqual(len(d["csrf"]), 32)
+        self.assertEqual(sorted(d), ["csrf", "features", "realm", "role", "user"])
+        rows = self.body(self.req("GET", "/api/sessions", headers={"Cookie": "hs_session=" + token}))["sessions"]
+        self.assertEqual([x["id"] for x in rows if x["current"]], [hashlib.sha256(token.encode()).hexdigest()[:16]])
+        self.assertEqual(sorted(rows[0]), ["created", "current", "id", "ip", "realm", "seen", "ua", "user"])
+
+    def test_logout_clears_the_cookie_with_max_age_0(self):
+        _, d, r = self.login()
+        out = self.req("POST", "/api/logout", {}, headers={"Cookie": self.cookie(r), "X-CSRF-Token": d["csrf"]})
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True}))
+        self.assertEqual(out[2].getheader("Set-Cookie"), "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+        out = self.req("POST", "/api/logout", {})      # without a session too
+        self.assertEqual((out[0], out[2].getheader("Set-Cookie")), (200, "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
+
+    def test_the_session_file_keys_types_and_a_restart(self):
+        import hashlib
+        path = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.cfg.session_file = path
+        _, d, r = self.login(headers={"User-Agent": "Mozilla/5.0 Firefox/130.0"})
+        _, _, r2 = self.login(realm="local", user="adminuser", password="local pw")
+        token = self.cookie(r).split("=", 1)[1]
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(set(data), {hashlib.sha256(t.encode()).hexdigest() for t in (token, self.cookie(r2).split("=", 1)[1])})
+        row = data[hashlib.sha256(token.encode()).hexdigest()]
+        self.assertEqual(list(row), ["user", "realm", "role", "created", "seen", "ip", "ua"])
+        self.assertEqual((row["user"], row["realm"], row["role"], row["ip"], row["ua"]), ("HOME\\anna", "domain", "admin", "127.0.0.1", "Firefox"))
+        self.assertTrue(isinstance(row["created"], float) and isinstance(row["seen"], float))
+        local = next(v for v in data.values() if v["realm"] == "local")
+        self.assertEqual(list(local), ["user", "realm", "role", "created", "seen", "ip", "ua", "fp"])
+        if os.name == "posix":
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        app2 = ws.App(self.cfg, self.auth)      # a restart: a new server on the same file
+        srv = ws.Server(("127.0.0.1", 0), ws.make_handler(app2))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            c.request("GET", "/api/session", headers={"Cookie": self.cookie(r)})
+            got = c.getresponse()
+            body = json.loads(got.read())
+            c.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual((got.status, body["user"], body["csrf"]), (200, "HOME\\anna", d["csrf"]))
+
+    def test_the_answers_of_the_login(self):
+        cases = [({"realm": "domain", "user": "a b", "password": "x"}, 400, {"error": "Enter a user name and a password."}),
+                 ({"realm": "domain", "user": "anna", "password": "x" * 257}, 400, {"error": "Enter a user name and a password."}),
+                 ({"realm": "domain", "user": "anna", "password": "no"}, 401, {"error": "Wrong user name or password."}),
+                 ({"realm": "local", "user": "anna", "password": "pw"}, 401, {"error": "Wrong user name or password."}),
+                 ({"realm": "domain", "user": "carol", "password": "pw"}, 503,
+                  {"error": "The domain could not check the password right now. Try again, or sign in as the local admin (see the server log)."}),
+                 ({"realm": "domain", "user": "bob", "password": "pw"}, 403,
+                  {"error": "Only members of Domain Admins, %s or %s can sign in." % (self.cfg.manager_group, self.cfg.viewer_group)})]
+        for body, status, answer in cases:
+            out = self.req("POST", "/api/login", body)
+            self.assertEqual((out[0], self.body(out)), (status, answer), body)
+            self.assertIsNone(out[2].getheader("Set-Cookie"))
+        self.auth.locked = True
+        out = self.req("POST", "/api/login", {"realm": "domain", "user": "anna", "password": "pw"})
+        self.assertEqual((out[0], self.body(out)), (409, {"error": "Domain sign-in is not available (the storage is locked, so dc1 is down). Use the local admin."}))
+
+    def test_the_lock_answer_and_retry_after(self):
+        for _ in range(5):
+            self.login(password="bad")
+        out = self.req("POST", "/api/login", {"realm": "domain", "user": "anna", "password": "pw"})
+        self.assertEqual((out[0], self.body(out), out[2].getheader("Retry-After")), (429, {"error": "Too many tries. Wait 30 seconds.", "retry_after": 30}, "30"))
+        self.assertIsNone(out[2].getheader("WWW-Authenticate"))
+
+    def test_the_answers_of_the_post_gate(self):
+        _, d, r = self.login()
+        ck = {"Cookie": self.cookie(r)}
+        cases = [("/api/nothing", {}, {}, True, 404, {"error": "unknown"}), ("/api/start", {}, {}, False, 403, {"error": "origin"}),
+                 ("/api/start", {}, {}, True, 401, {"error": "not signed in"}), ("/api/start", {}, dict(ck, **{"X-CSRF-Token": "x"}), True, 403, {"error": "csrf"})]
+        for path, body, headers, origin, status, answer in cases:
+            out = self.req("POST", path, body, headers=headers, origin=origin)
+            self.assertEqual((out[0], self.body(out)), (status, answer), path)
+        out = self.req("POST", "/api/changes/seen", {}, headers=dict(ck, **{"X-CSRF-Token": d["csrf"]}), ctype="text/plain")
+        self.assertEqual((out[0], self.body(out)), (400, {"error": "need a JSON body"}))
+
+    def test_the_answers_of_the_session_routes(self):
+        for path in ("/api/session", "/api/sessions"):
+            out = self.req("GET", path)
+            self.assertEqual((out[0], self.body(out)), (401, {"error": "not signed in"}), path)
+        _, d, r = self.login()
+        h = {"Cookie": self.cookie(r), "X-CSRF-Token": d["csrf"]}
+        s = self.body(self.req("GET", "/api/session", headers=h))
+        self.assertEqual((sorted(s), s["user"], s["realm"], s["role"], s["csrf"]), (["csrf", "features", "realm", "role", "user"], "HOME\\anna", "domain", "admin", d["csrf"]))
+        for bad in ({"id": "0" * 16}, {"id": "ABC"}, {}):
+            out = self.req("POST", "/api/sessions/end", bad, headers=h)
+            self.assertEqual((out[0], self.body(out)), (404, {"error": "no such session"}), bad)
+        out = self.req("POST", "/api/sessions/end-others", {}, headers=h)
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True, "ended": 0}))
+        cur = next(x["id"] for x in self.body(self.req("GET", "/api/sessions", headers=h))["sessions"] if x["current"])
+        out = self.req("POST", "/api/sessions/end", {"id": cur}, headers=h)
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True, "ended": 1, "current": True}))
+        self.assertEqual(out[2].getheader("Set-Cookie"), "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+
+
+class SigninThrottleClock(unittest.TestCase):
+    """#1430 step 0: the throttle numbers with a fake clock: 5 failures in 10 minutes lock for 30 s, doubling to 900 s; the user key only slows."""
+
+    def test_lock_times_and_slowing(self):
+        from unittest import mock
+        now = [1000.0]
+        th = ws.Throttle()
+        with mock.patch.object(ws.time, "time", lambda: now[0]):
+            for i in range(4):
+                th.failed("ip:a")
+                self.assertEqual(th.wait("ip:a"), 0)
+            self.assertEqual(th.slow("ip:a", 1.0), 2.0)
+            th.failed("ip:a")
+            self.assertEqual(th.wait("ip:a"), 30)
+            now[0] += 29.5
+            self.assertEqual(th.wait("ip:a"), 1)
+            now[0] += 0.5
+            self.assertEqual(th.wait("ip:a"), 0)
+            for want in (60, 120, 240, 480, 900, 900):
+                th.failed("ip:a")
+                self.assertEqual(th.wait("ip:a"), want)
+            self.assertEqual(th.slow("ip:a", 1.0), 4.0)
+            self.assertEqual(th.slow("ip:a", 0), 0)
+            now[0] += 601
+            self.assertEqual(th.slow("ip:a", 1.0), 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

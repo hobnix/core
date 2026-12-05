@@ -5,6 +5,7 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! have python3; then skip "python3 missing"; finish; exit 0; fi
+web_target || { finish; exit 1; }
 
 echo "-- tokens"
 if out=$(python3 -I "$ROOT/tests/token-test.py" 2>&1); then pass "token tests ($(grep -E '^Ran ' <<<"$out"))"; else fail "token tests: $(tail -n 25 <<<"$out")"; fi

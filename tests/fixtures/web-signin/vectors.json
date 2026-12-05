@@ -1,0 +1,8031 @@
+{
+ "session": [
+  {
+   "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "hash": "0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a",
+   "sid": "0f007385b6f9d4b7",
+   "csrf": "3OJYIxXsMWsq59gjRvFLcXyUQcBNx2g2"
+  },
+  {
+   "token": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "hash": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0",
+   "sid": "ea866a757e4c38ba",
+   "csrf": "WK4KXJvohQnwVtOO1zJbBdwrOZhwqBmR"
+  },
+  {
+   "token": "__________________________________________8",
+   "hash": "225f7e75329dd45aa354975d73987319309393af3a4c6733bc13601a4f1b8796",
+   "sid": "225f7e75329dd45a",
+   "csrf": "1nA7ueXeUOO1Wbb_IAkVdsh0loJe9Wn6"
+  },
+  {
+   "token": "wGhUFLG6J0BwDiv24Akm7HJeI60Co-L3zbjWHBkwlJE",
+   "hash": "6df1ef0eccadd794a28252d7a1359990f7b5a64fdcf3ae9e3a41ecac184b0444",
+   "sid": "6df1ef0eccadd794",
+   "csrf": "tY2mWhdpvwrRbjOq95mgyKA9n16Kj1kh"
+  },
+  {
+   "token": "abc",
+   "hash": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "sid": "ba7816bf8f01cfea",
+   "csrf": "jB-VrpkbqkyjCXulpgUsy0_eqI-vBZnf"
+  },
+  {
+   "token": "Ünïcode-token",
+   "hash": "8d504dd0d0f74b4f28615e35b5a90545e331283b0fe658f89e890dc302188baa",
+   "sid": "8d504dd0d0f74b4f",
+   "csrf": "_HyDhbV78tHXdWBui-SDXTfiqgYgM_H6"
+  },
+  {
+   "token": "",
+   "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "sid": "e3b0c44298fc1c14",
+   "csrf": "KklYYVCEU_JWMKM-fBtoFoB78uj904DN"
+  }
+ ],
+ "api_token": [
+  {
+   "bytes": "0000000000000000000000000000000000000000000000000000000000000000",
+   "token": "hn_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "id": "AAAAAAAA",
+   "hash": "0377667e398ac91951d685353a8b786c5656e61938f05518b586c5c073d0d829"
+  },
+  {
+   "bytes": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "token": "hn_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "id": "AAECAwQF",
+   "hash": "8fd2f417cde3841bac67a03e54190bef575b17df111dece83cc35bab7bb958ae"
+  },
+  {
+   "bytes": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "token": "hn___________________________________________8",
+   "id": "________",
+   "hash": "46aa0ac7577e18db0174f7b53606fefef294d55e7b76cdc0b8e82cc49ee927b7"
+  },
+  {
+   "bytes": "c0685414b1ba2740700e2bf6e00926ec725e23ad02a3e2f7cdb8d61c19309491",
+   "token": "hn_wGhUFLG6J0BwDiv24Akm7HJeI60Co-L3zbjWHBkwlJE",
+   "id": "wGhUFLG6",
+   "hash": "1d4daa683a47b20fa57fdc00563f2ac78160fc873ee9432ba45712c4f4d34461"
+  }
+ ],
+ "actor": [
+  {
+   "in": "HOME\\anna",
+   "out": "HOME_anna"
+  },
+  {
+   "in": "anna via token abcdEF12",
+   "out": "anna_via_token_abcdEF12"
+  },
+  {
+   "in": "HOME\\anna via token Zz_-0123",
+   "out": "HOME_anna_via_token_Zz_-0123"
+  },
+  {
+   "in": "Jörg Müller",
+   "out": "J_rg_M_ller"
+  },
+  {
+   "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "in": "a;b$(c)`d",
+   "out": "a_b__c__d"
+  },
+  {
+   "in": "日本語",
+   "out": "___"
+  },
+  {
+   "in": "",
+   "out": ""
+  },
+  {
+   "in": "é",
+   "out": "e_"
+  },
+  {
+   "in": "😀ok",
+   "out": "_ok"
+  },
+  {
+   "in": "mia@ad.home.lan",
+   "out": "mia@ad.home.lan"
+  },
+  {
+   "in": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää",
+   "out": "________________________________________________________________"
+  }
+ ],
+ "role_need": [
+  {
+   "words": [
+    "migrate",
+    "plan",
+    "unraid"
+   ],
+   "need": "admin",
+   "row": "migrate plan unraid"
+  },
+  {
+   "words": [
+    "migrate",
+    "plan",
+    "unraid",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "migrate plan unraid"
+  },
+  {
+   "words": [
+    "migrate",
+    "start",
+    "unraid"
+   ],
+   "need": "admin",
+   "row": "migrate start unraid"
+  },
+  {
+   "words": [
+    "migrate",
+    "start",
+    "unraid",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "migrate start unraid"
+  },
+  {
+   "words": [
+    "pool",
+    "disks"
+   ],
+   "need": "viewer",
+   "row": "pool disks"
+  },
+  {
+   "words": [
+    "pool",
+    "disks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool disks"
+  },
+  {
+   "words": [
+    "pool",
+    "info"
+   ],
+   "need": "viewer",
+   "row": "pool info"
+  },
+  {
+   "words": [
+    "pool",
+    "info",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool info <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "members"
+   ],
+   "need": "viewer",
+   "row": "pool members"
+  },
+  {
+   "words": [
+    "pool",
+    "members",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool members <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "info",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "pool info <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "info",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool info <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "members",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "pool members <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "members",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool members <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "pool list"
+  },
+  {
+   "words": [
+    "pool",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool list"
+  },
+  {
+   "words": [
+    "pool",
+    "state"
+   ],
+   "need": "viewer",
+   "row": "pool state"
+  },
+  {
+   "words": [
+    "pool",
+    "state",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool state <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "state",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "pool state <pool>"
+  },
+  {
+   "words": [
+    "pool",
+    "state",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pool state <pool>"
+  },
+  {
+   "words": [
+    "storage",
+    "discover"
+   ],
+   "need": "viewer",
+   "row": "storage discover"
+  },
+  {
+   "words": [
+    "storage",
+    "discover",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "storage discover"
+  },
+  {
+   "words": [
+    "pool",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "pool plan <pool> <action>"
+  },
+  {
+   "words": [
+    "pool",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pool plan <pool> <action>"
+  },
+  {
+   "words": [
+    "pool",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "pool start <pool> <action>"
+  },
+  {
+   "words": [
+    "pool",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pool start <pool> <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "state"
+   ],
+   "need": "viewer",
+   "row": "backup state"
+  },
+  {
+   "words": [
+    "backup",
+    "state",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup state"
+  },
+  {
+   "words": [
+    "backup",
+    "shares"
+   ],
+   "need": "viewer",
+   "row": "backup shares"
+  },
+  {
+   "words": [
+    "backup",
+    "shares",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup shares"
+  },
+  {
+   "words": [
+    "jobs",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "jobs list"
+  },
+  {
+   "words": [
+    "jobs",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs list"
+  },
+  {
+   "words": [
+    "jobs",
+    "running"
+   ],
+   "need": "viewer",
+   "row": "jobs running"
+  },
+  {
+   "words": [
+    "jobs",
+    "running",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs running"
+  },
+  {
+   "words": [
+    "jobs",
+    "show",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "jobs show <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "show",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs show <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "log",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "jobs log <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "log",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs log <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "jobs plan <action>"
+  },
+  {
+   "words": [
+    "jobs",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "jobs plan <action>"
+  },
+  {
+   "words": [
+    "jobs",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "jobs start <action>"
+  },
+  {
+   "words": [
+    "jobs",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "jobs start <action>"
+  },
+  {
+   "words": [
+    "jobs",
+    "answer",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "jobs answer <id>"
+  },
+  {
+   "words": [
+    "jobs",
+    "answer",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "jobs answer <id>"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "list"
+   ],
+   "need": "admin",
+   "row": "ssh-key list"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "ssh-key list"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "ssh-key plan <action>"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "ssh-key plan <action>"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "ssh-key start <action>"
+  },
+  {
+   "words": [
+    "ssh-key",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "ssh-key start <action>"
+  },
+  {
+   "words": [
+    "token",
+    "list"
+   ],
+   "need": "app-manager",
+   "row": "token list"
+  },
+  {
+   "words": [
+    "token",
+    "list",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "token list"
+  },
+  {
+   "words": [
+    "token",
+    "plan",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "token plan <action>"
+  },
+  {
+   "words": [
+    "token",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "token plan <action>"
+  },
+  {
+   "words": [
+    "token",
+    "start",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "token start <action>"
+  },
+  {
+   "words": [
+    "token",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "token start <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "recipes list"
+  },
+  {
+   "words": [
+    "recipes",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "recipes list"
+  },
+  {
+   "words": [
+    "apps",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "apps list"
+  },
+  {
+   "words": [
+    "apps",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "apps list"
+  },
+  {
+   "words": [
+    "apps",
+    "health"
+   ],
+   "need": "viewer",
+   "row": "apps health"
+  },
+  {
+   "words": [
+    "apps",
+    "health",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "apps health"
+  },
+  {
+   "words": [
+    "apps",
+    "plan",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "apps plan <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "apps plan <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "start",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "apps start <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "apps start <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "recover",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "apps recover <verb> <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "recover",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "apps recover <verb> <action>"
+  },
+  {
+   "words": [
+    "apps",
+    "remove",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "apps remove <verb> <instance>"
+  },
+  {
+   "words": [
+    "apps",
+    "remove",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "apps remove <verb> <instance>"
+  },
+  {
+   "words": [
+    "apps",
+    "versions"
+   ],
+   "need": "viewer",
+   "row": "apps versions"
+  },
+  {
+   "words": [
+    "apps",
+    "versions",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "apps versions"
+  },
+  {
+   "words": [
+    "apps",
+    "policy",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "apps policy <instance>"
+  },
+  {
+   "words": [
+    "apps",
+    "policy",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "apps policy <instance>"
+  },
+  {
+   "words": [
+    "recipes",
+    "versions"
+   ],
+   "need": "viewer",
+   "row": "recipes versions"
+  },
+  {
+   "words": [
+    "recipes",
+    "versions",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "recipes versions"
+  },
+  {
+   "words": [
+    "setup",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "setup list"
+  },
+  {
+   "words": [
+    "setup",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "setup list"
+  },
+  {
+   "words": [
+    "setup",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "setup plan <action>"
+  },
+  {
+   "words": [
+    "setup",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "setup plan <action>"
+  },
+  {
+   "words": [
+    "setup",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "setup start <action>"
+  },
+  {
+   "words": [
+    "setup",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "setup start <action>"
+  },
+  {
+   "words": [
+    "blueprint",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "blueprint list"
+  },
+  {
+   "words": [
+    "blueprint",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "blueprint list"
+  },
+  {
+   "words": [
+    "blueprint",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "blueprint plan <action>"
+  },
+  {
+   "words": [
+    "blueprint",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "blueprint plan <action>"
+  },
+  {
+   "words": [
+    "blueprint",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "blueprint start <action>"
+  },
+  {
+   "words": [
+    "blueprint",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "blueprint start <action>"
+  },
+  {
+   "words": [
+    "preset",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "preset list"
+  },
+  {
+   "words": [
+    "preset",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "preset list"
+  },
+  {
+   "words": [
+    "preset",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "preset plan <action>"
+  },
+  {
+   "words": [
+    "preset",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "preset plan <action>"
+  },
+  {
+   "words": [
+    "preset",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "preset start <action>"
+  },
+  {
+   "words": [
+    "preset",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "preset start <action>"
+  },
+  {
+   "words": [
+    "config",
+    "list"
+   ],
+   "need": "admin",
+   "row": "config list"
+  },
+  {
+   "words": [
+    "config",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "config list"
+  },
+  {
+   "words": [
+    "config",
+    "check"
+   ],
+   "need": "admin",
+   "row": "config check"
+  },
+  {
+   "words": [
+    "config",
+    "check",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "config check"
+  },
+  {
+   "words": [
+    "config",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "config plan <action>"
+  },
+  {
+   "words": [
+    "config",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "config plan <action>"
+  },
+  {
+   "words": [
+    "config",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "config start <action>"
+  },
+  {
+   "words": [
+    "config",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "config start <action>"
+  },
+  {
+   "words": [
+    "logs",
+    "units"
+   ],
+   "need": "admin",
+   "row": "logs units"
+  },
+  {
+   "words": [
+    "logs",
+    "units",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "logs units"
+  },
+  {
+   "words": [
+    "logs",
+    "show"
+   ],
+   "need": "admin",
+   "row": "logs show"
+  },
+  {
+   "words": [
+    "logs",
+    "show",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "logs show"
+  },
+  {
+   "words": [
+    "logs",
+    "follow"
+   ],
+   "need": "admin",
+   "row": "logs follow"
+  },
+  {
+   "words": [
+    "logs",
+    "follow",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "logs follow"
+  },
+  {
+   "words": [
+    "jobs",
+    "tail",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "jobs tail <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "tail",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs tail <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "stop",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "jobs stop <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "stop",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "jobs stop <unit>"
+  },
+  {
+   "words": [
+    "jobs",
+    "record",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "jobs record <id>"
+  },
+  {
+   "words": [
+    "jobs",
+    "record",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs record <id>"
+  },
+  {
+   "words": [
+    "jobs",
+    "children",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "jobs children <id>"
+  },
+  {
+   "words": [
+    "jobs",
+    "children",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs children <id>"
+  },
+  {
+   "words": [
+    "jobs",
+    "records"
+   ],
+   "need": "viewer",
+   "row": "jobs records"
+  },
+  {
+   "words": [
+    "jobs",
+    "records",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "jobs records"
+  },
+  {
+   "words": [
+    "disk",
+    "test",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "disk test <disk>"
+  },
+  {
+   "words": [
+    "disk",
+    "test",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "disk test <disk>"
+  },
+  {
+   "words": [
+    "disk",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "disk plan <disk> <action>"
+  },
+  {
+   "words": [
+    "disk",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "disk plan <disk> <action>"
+  },
+  {
+   "words": [
+    "disk",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "disk start <disk> <action>"
+  },
+  {
+   "words": [
+    "disk",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "disk start <disk> <action>"
+  },
+  {
+   "words": [
+    "disk",
+    "results",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "disk results <disk>"
+  },
+  {
+   "words": [
+    "disk",
+    "results",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "disk results <disk>"
+  },
+  {
+   "words": [
+    "disk",
+    "ls",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "disk ls <member>"
+  },
+  {
+   "words": [
+    "disk",
+    "ls",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "disk ls <member>"
+  },
+  {
+   "words": [
+    "disk",
+    "marks"
+   ],
+   "need": "viewer",
+   "row": "disk marks"
+  },
+  {
+   "words": [
+    "disk",
+    "marks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "disk marks"
+  },
+  {
+   "words": [
+    "fm",
+    "locations"
+   ],
+   "need": "admin",
+   "row": "fm locations"
+  },
+  {
+   "words": [
+    "fm",
+    "locations",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm locations"
+  },
+  {
+   "words": [
+    "fm",
+    "pair",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "fm pair <left> <right>"
+  },
+  {
+   "words": [
+    "fm",
+    "pair",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm pair <left> <right>"
+  },
+  {
+   "words": [
+    "fm",
+    "ls",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm ls <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "ls",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm ls <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "du",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm du <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "du",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm du <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "stat",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm stat <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "stat",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm stat <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "trash",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm trash <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "trash",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm trash <location>"
+  },
+  {
+   "words": [
+    "fm",
+    "progress",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "fm progress <unit>"
+  },
+  {
+   "words": [
+    "fm",
+    "progress",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "fm progress <unit>"
+  },
+  {
+   "words": [
+    "fm",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm plan <op>"
+  },
+  {
+   "words": [
+    "fm",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm plan <op>"
+  },
+  {
+   "words": [
+    "fm",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "fm start <op>"
+  },
+  {
+   "words": [
+    "fm",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "fm start <op>"
+  },
+  {
+   "words": [
+    "disk",
+    "event",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "disk event <action> <name>"
+  },
+  {
+   "words": [
+    "disk",
+    "event",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "disk event <action> <name>"
+  },
+  {
+   "words": [
+    "disk-health",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "disk-health list"
+  },
+  {
+   "words": [
+    "disk-health",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "disk-health list"
+  },
+  {
+   "words": [
+    "state",
+    "forget",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "state forget <serial>"
+  },
+  {
+   "words": [
+    "state",
+    "forget",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "state forget <serial>"
+  },
+  {
+   "words": [
+    "state",
+    "collect"
+   ],
+   "need": "admin",
+   "row": "state collect"
+  },
+  {
+   "words": [
+    "state",
+    "collect",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "state collect"
+  },
+  {
+   "words": [
+    "state",
+    "disks"
+   ],
+   "need": "viewer",
+   "row": "state disks"
+  },
+  {
+   "words": [
+    "state",
+    "disks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state disks"
+  },
+  {
+   "words": [
+    "state",
+    "events"
+   ],
+   "need": "viewer",
+   "row": "state events"
+  },
+  {
+   "words": [
+    "state",
+    "events",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state events"
+  },
+  {
+   "words": [
+    "state",
+    "events-follow"
+   ],
+   "need": "viewer",
+   "row": "state events-follow"
+  },
+  {
+   "words": [
+    "state",
+    "events-follow",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state events-follow"
+  },
+  {
+   "words": [
+    "state",
+    "smart",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "state smart <serial>"
+  },
+  {
+   "words": [
+    "state",
+    "smart",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state smart <serial>"
+  },
+  {
+   "words": [
+    "state",
+    "problems"
+   ],
+   "need": "viewer",
+   "row": "state problems"
+  },
+  {
+   "words": [
+    "state",
+    "problems",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state problems"
+  },
+  {
+   "words": [
+    "state",
+    "baseline"
+   ],
+   "need": "viewer",
+   "row": "state baseline"
+  },
+  {
+   "words": [
+    "state",
+    "baseline",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state baseline"
+  },
+  {
+   "words": [
+    "state",
+    "baseline-run"
+   ],
+   "need": "admin",
+   "row": "state baseline-run"
+  },
+  {
+   "words": [
+    "state",
+    "baseline-run",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "state baseline-run"
+  },
+  {
+   "words": [
+    "state",
+    "deck-disks"
+   ],
+   "need": "viewer",
+   "row": "state deck-disks"
+  },
+  {
+   "words": [
+    "state",
+    "deck-disks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state deck-disks"
+  },
+  {
+   "words": [
+    "state",
+    "inventory-json"
+   ],
+   "need": "viewer",
+   "row": "state inventory-json"
+  },
+  {
+   "words": [
+    "state",
+    "inventory-json",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state inventory-json"
+  },
+  {
+   "words": [
+    "state",
+    "disks-json"
+   ],
+   "need": "viewer",
+   "row": "state disks-json"
+  },
+  {
+   "words": [
+    "state",
+    "disks-json",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state disks-json"
+  },
+  {
+   "words": [
+    "state",
+    "events-json"
+   ],
+   "need": "viewer",
+   "row": "state events-json"
+  },
+  {
+   "words": [
+    "state",
+    "events-json",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state events-json"
+  },
+  {
+   "words": [
+    "state",
+    "history"
+   ],
+   "need": "viewer",
+   "row": "state history"
+  },
+  {
+   "words": [
+    "state",
+    "history",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state history"
+  },
+  {
+   "words": [
+    "state",
+    "history-record"
+   ],
+   "need": "viewer",
+   "row": "state history-record"
+  },
+  {
+   "words": [
+    "state",
+    "history-record",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state history-record"
+  },
+  {
+   "words": [
+    "audit"
+   ],
+   "need": "admin",
+   "row": "audit"
+  },
+  {
+   "words": [
+    "audit",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "audit"
+  },
+  {
+   "words": [
+    "event",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "event list"
+  },
+  {
+   "words": [
+    "event",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "event list"
+  },
+  {
+   "words": [
+    "temp-disk",
+    "raw"
+   ],
+   "need": "viewer",
+   "row": "temp-disk raw"
+  },
+  {
+   "words": [
+    "temp-disk",
+    "raw",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "temp-disk raw"
+  },
+  {
+   "words": [
+    "cache",
+    "state"
+   ],
+   "need": "viewer",
+   "row": "cache state"
+  },
+  {
+   "words": [
+    "cache",
+    "state",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "cache state"
+  },
+  {
+   "words": [
+    "share",
+    "parity",
+    "state",
+    "x3"
+   ],
+   "need": "viewer",
+   "row": "share parity state <share>"
+  },
+  {
+   "words": [
+    "share",
+    "parity",
+    "state",
+    "x3",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "share parity state <share>"
+  },
+  {
+   "words": [
+    "share",
+    "parity",
+    "refused"
+   ],
+   "need": "viewer",
+   "row": "share parity refused"
+  },
+  {
+   "words": [
+    "share",
+    "parity",
+    "refused",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "share parity refused"
+  },
+  {
+   "words": [
+    "unifi",
+    "used"
+   ],
+   "need": "viewer",
+   "row": "unifi used"
+  },
+  {
+   "words": [
+    "unifi",
+    "used",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "unifi used"
+  },
+  {
+   "words": [
+    "unifi",
+    "reserved"
+   ],
+   "need": "viewer",
+   "row": "unifi reserved"
+  },
+  {
+   "words": [
+    "unifi",
+    "reserved",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "unifi reserved"
+  },
+  {
+   "words": [
+    "unifi",
+    "networks"
+   ],
+   "need": "viewer",
+   "row": "unifi networks"
+  },
+  {
+   "words": [
+    "unifi",
+    "networks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "unifi networks"
+  },
+  {
+   "words": [
+    "unifi",
+    "clients"
+   ],
+   "need": "viewer",
+   "row": "unifi clients"
+  },
+  {
+   "words": [
+    "unifi",
+    "clients",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "unifi clients"
+  },
+  {
+   "words": [
+    "ports",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "ports list"
+  },
+  {
+   "words": [
+    "ports",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ports list"
+  },
+  {
+   "words": [
+    "dns",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "dns list"
+  },
+  {
+   "words": [
+    "dns",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "dns list"
+  },
+  {
+   "words": [
+    "services",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "services list"
+  },
+  {
+   "words": [
+    "services",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services list"
+  },
+  {
+   "words": [
+    "services",
+    "show",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "services show <name>"
+  },
+  {
+   "words": [
+    "services",
+    "show",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services show <name>"
+  },
+  {
+   "words": [
+    "services",
+    "plan"
+   ],
+   "need": "admin",
+   "row": "services plan"
+  },
+  {
+   "words": [
+    "services",
+    "plan",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "services plan"
+  },
+  {
+   "words": [
+    "services",
+    "routes"
+   ],
+   "need": "viewer",
+   "row": "services routes"
+  },
+  {
+   "words": [
+    "services",
+    "routes",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services routes"
+  },
+  {
+   "words": [
+    "services",
+    "app"
+   ],
+   "need": "viewer",
+   "row": "services app"
+  },
+  {
+   "words": [
+    "services",
+    "app",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services app"
+  },
+  {
+   "words": [
+    "services",
+    "tiles"
+   ],
+   "need": "viewer",
+   "row": "services tiles"
+  },
+  {
+   "words": [
+    "services",
+    "tiles",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services tiles"
+  },
+  {
+   "words": [
+    "services",
+    "stats"
+   ],
+   "need": "viewer",
+   "row": "services stats"
+  },
+  {
+   "words": [
+    "services",
+    "stats",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services stats"
+  },
+  {
+   "words": [
+    "gateway",
+    "status"
+   ],
+   "need": "admin",
+   "row": "gateway status"
+  },
+  {
+   "words": [
+    "gateway",
+    "status",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway status"
+  },
+  {
+   "words": [
+    "gateway",
+    "routes"
+   ],
+   "need": "admin",
+   "row": "gateway routes"
+  },
+  {
+   "words": [
+    "gateway",
+    "routes",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway routes"
+  },
+  {
+   "words": [
+    "gateway",
+    "health"
+   ],
+   "need": "admin",
+   "row": "gateway health"
+  },
+  {
+   "words": [
+    "gateway",
+    "health",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway health"
+  },
+  {
+   "words": [
+    "gateway",
+    "certs"
+   ],
+   "need": "admin",
+   "row": "gateway certs"
+  },
+  {
+   "words": [
+    "gateway",
+    "certs",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway certs"
+  },
+  {
+   "words": [
+    "gateway",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "gateway plan <action>"
+  },
+  {
+   "words": [
+    "gateway",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway plan <action>"
+  },
+  {
+   "words": [
+    "gateway",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "gateway start <action>"
+  },
+  {
+   "words": [
+    "gateway",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "gateway start <action>"
+  },
+  {
+   "words": [
+    "services",
+    "local-routes"
+   ],
+   "need": "viewer",
+   "row": "services local-routes"
+  },
+  {
+   "words": [
+    "services",
+    "local-routes",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "services local-routes"
+  },
+  {
+   "words": [
+    "vps",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "vps plan <action>"
+  },
+  {
+   "words": [
+    "vps",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "vps plan <action>"
+  },
+  {
+   "words": [
+    "vps",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "vps start <action>"
+  },
+  {
+   "words": [
+    "vps",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "vps start <action>"
+  },
+  {
+   "words": [
+    "node",
+    "list"
+   ],
+   "need": "admin",
+   "row": "node list"
+  },
+  {
+   "words": [
+    "node",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node list"
+  },
+  {
+   "words": [
+    "node",
+    "show",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "node show <name>"
+  },
+  {
+   "words": [
+    "node",
+    "show",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node show <name>"
+  },
+  {
+   "words": [
+    "node",
+    "status",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "node status <name>"
+  },
+  {
+   "words": [
+    "node",
+    "status",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node status <name>"
+  },
+  {
+   "words": [
+    "node",
+    "keyline",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "node keyline <name>"
+  },
+  {
+   "words": [
+    "node",
+    "keyline",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node keyline <name>"
+  },
+  {
+   "words": [
+    "node",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "node plan <action>"
+  },
+  {
+   "words": [
+    "node",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node plan <action>"
+  },
+  {
+   "words": [
+    "net",
+    "nics"
+   ],
+   "need": "viewer",
+   "row": "net nics"
+  },
+  {
+   "words": [
+    "net",
+    "nics",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "net nics"
+  },
+  {
+   "words": [
+    "net",
+    "check"
+   ],
+   "need": "admin",
+   "row": "net check"
+  },
+  {
+   "words": [
+    "net",
+    "check",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "net check"
+  },
+  {
+   "words": [
+    "parts",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "parts list"
+  },
+  {
+   "words": [
+    "parts",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "parts list"
+  },
+  {
+   "words": [
+    "parts",
+    "pending"
+   ],
+   "need": "viewer",
+   "row": "parts pending"
+  },
+  {
+   "words": [
+    "parts",
+    "pending",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "parts pending"
+  },
+  {
+   "words": [
+    "rebuild",
+    "pending"
+   ],
+   "need": "admin",
+   "row": "rebuild pending"
+  },
+  {
+   "words": [
+    "rebuild",
+    "pending",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "rebuild pending"
+  },
+  {
+   "words": [
+    "parts",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "parts plan <action>"
+  },
+  {
+   "words": [
+    "parts",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "parts plan <action>"
+  },
+  {
+   "words": [
+    "parts",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "parts start <action>"
+  },
+  {
+   "words": [
+    "parts",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "parts start <action>"
+  },
+  {
+   "words": [
+    "node",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "node start <action>"
+  },
+  {
+   "words": [
+    "node",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node start <action>"
+  },
+  {
+   "words": [
+    "node",
+    "remote"
+   ],
+   "need": "admin",
+   "row": "node remote"
+  },
+  {
+   "words": [
+    "node",
+    "remote",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "node remote"
+  },
+  {
+   "words": [
+    "notify",
+    "channels"
+   ],
+   "need": "viewer",
+   "row": "notify channels"
+  },
+  {
+   "words": [
+    "notify",
+    "channels",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "notify channels"
+  },
+  {
+   "words": [
+    "notify",
+    "channel",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "notify channel <name>"
+  },
+  {
+   "words": [
+    "notify",
+    "channel",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "notify channel <name>"
+  },
+  {
+   "words": [
+    "notify",
+    "providers"
+   ],
+   "need": "viewer",
+   "row": "notify providers"
+  },
+  {
+   "words": [
+    "notify",
+    "providers",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "notify providers"
+  },
+  {
+   "words": [
+    "notify",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "notify plan <action>"
+  },
+  {
+   "words": [
+    "notify",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "notify plan <action>"
+  },
+  {
+   "words": [
+    "notify",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "notify start <action>"
+  },
+  {
+   "words": [
+    "notify",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "notify start <action>"
+  },
+  {
+   "words": [
+    "users",
+    "list"
+   ],
+   "need": "admin",
+   "row": "users list"
+  },
+  {
+   "words": [
+    "users",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users list"
+  },
+  {
+   "words": [
+    "users",
+    "groups"
+   ],
+   "need": "admin",
+   "row": "users groups"
+  },
+  {
+   "words": [
+    "users",
+    "groups",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users groups"
+  },
+  {
+   "words": [
+    "users",
+    "access",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "users access <user>"
+  },
+  {
+   "words": [
+    "users",
+    "access",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users access <user>"
+  },
+  {
+   "words": [
+    "users",
+    "group-access",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "users group-access <group>"
+  },
+  {
+   "words": [
+    "users",
+    "group-access",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users group-access <group>"
+  },
+  {
+   "words": [
+    "users",
+    "details",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "users details <user>"
+  },
+  {
+   "words": [
+    "users",
+    "details",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users details <user>"
+  },
+  {
+   "words": [
+    "users",
+    "group-details",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "users group-details <group>"
+  },
+  {
+   "words": [
+    "users",
+    "group-details",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users group-details <group>"
+  },
+  {
+   "words": [
+    "users",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "users plan <name> <action>"
+  },
+  {
+   "words": [
+    "users",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users plan <name> <action>"
+  },
+  {
+   "words": [
+    "users",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "users start <name> <action>"
+  },
+  {
+   "words": [
+    "users",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "users start <name> <action>"
+  },
+  {
+   "words": [
+    "shares",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "shares list"
+  },
+  {
+   "words": [
+    "shares",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares list"
+  },
+  {
+   "words": [
+    "shares",
+    "principals"
+   ],
+   "need": "viewer",
+   "row": "shares principals"
+  },
+  {
+   "words": [
+    "shares",
+    "principals",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares principals"
+  },
+  {
+   "words": [
+    "shares",
+    "acl"
+   ],
+   "need": "viewer",
+   "row": "shares acl"
+  },
+  {
+   "words": [
+    "shares",
+    "acl",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares acl <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "acl",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "shares acl <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "acl",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares acl <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "visible",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "shares visible <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "visible",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares visible <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "measure"
+   ],
+   "need": "viewer",
+   "row": "shares measure"
+  },
+  {
+   "words": [
+    "shares",
+    "measure",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares measure <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "measure",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "shares measure <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "measure",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares measure <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "overview"
+   ],
+   "need": "viewer",
+   "row": "shares overview"
+  },
+  {
+   "words": [
+    "shares",
+    "overview",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares overview"
+  },
+  {
+   "words": [
+    "shares",
+    "mounts",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "shares mounts <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "mounts",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares mounts <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "history",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "shares history <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "history",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares history <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "deleted"
+   ],
+   "need": "viewer",
+   "row": "shares deleted"
+  },
+  {
+   "words": [
+    "shares",
+    "deleted",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "shares deleted"
+  },
+  {
+   "words": [
+    "shares",
+    "delete",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "shares delete <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "delete",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "shares delete <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "purge",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "shares purge <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "purge",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "shares purge <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "undelete",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "shares undelete <share>"
+  },
+  {
+   "words": [
+    "shares",
+    "undelete",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "shares undelete <share>"
+  },
+  {
+   "words": [
+    "backup",
+    "overview"
+   ],
+   "need": "viewer",
+   "row": "backup overview"
+  },
+  {
+   "words": [
+    "backup",
+    "overview",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup overview"
+  },
+  {
+   "words": [
+    "backup",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "backup plan <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "backup plan <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "backup start <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "backup start <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "rules",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "backup rules <ct>"
+  },
+  {
+   "words": [
+    "backup",
+    "rules",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup rules <ct>"
+  },
+  {
+   "words": [
+    "backup",
+    "snapshots",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "backup snapshots <tag>"
+  },
+  {
+   "words": [
+    "backup",
+    "snapshots",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup snapshots <tag>"
+  },
+  {
+   "words": [
+    "backup",
+    "snapshots"
+   ],
+   "need": "viewer",
+   "row": "backup snapshots"
+  },
+  {
+   "words": [
+    "backup",
+    "snapshots",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup snapshots <tag>"
+  },
+  {
+   "words": [
+    "shares",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "shares plan <share> <action>"
+  },
+  {
+   "words": [
+    "shares",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "shares plan <share> <action>"
+  },
+  {
+   "words": [
+    "shares",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "shares start <share> <action>"
+  },
+  {
+   "words": [
+    "shares",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "shares start <share> <action>"
+  },
+  {
+   "words": [
+    "ct",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "ct list"
+  },
+  {
+   "words": [
+    "ct",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct list"
+  },
+  {
+   "words": [
+    "ct",
+    "storage"
+   ],
+   "need": "viewer",
+   "row": "ct storage"
+  },
+  {
+   "words": [
+    "ct",
+    "storage",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct storage <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "users"
+   ],
+   "need": "viewer",
+   "row": "ct users"
+  },
+  {
+   "words": [
+    "ct",
+    "users",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct users <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "snapshots"
+   ],
+   "need": "viewer",
+   "row": "ct snapshots"
+  },
+  {
+   "words": [
+    "ct",
+    "snapshots",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct snapshots <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "storage",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "ct storage <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "storage",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct storage <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "users",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "ct users <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "users",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct users <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "snapshots",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "ct snapshots <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "snapshots",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct snapshots <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "profiles"
+   ],
+   "need": "viewer",
+   "row": "ct profiles"
+  },
+  {
+   "words": [
+    "ct",
+    "profiles",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct profiles"
+  },
+  {
+   "words": [
+    "ct",
+    "pools"
+   ],
+   "need": "viewer",
+   "row": "ct pools"
+  },
+  {
+   "words": [
+    "ct",
+    "pools",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct pools"
+  },
+  {
+   "words": [
+    "ct",
+    "bindings",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "ct bindings <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "bindings",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ct bindings <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "ct plan <ct> <action>"
+  },
+  {
+   "words": [
+    "ct",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ct plan <ct> <action>"
+  },
+  {
+   "words": [
+    "ct",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "ct start <ct> <action>"
+  },
+  {
+   "words": [
+    "ct",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ct start <ct> <action>"
+  },
+  {
+   "words": [
+    "ct",
+    "logs",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "ct logs <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "logs",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ct logs <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "follow",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "ct follow <ct>"
+  },
+  {
+   "words": [
+    "ct",
+    "follow",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ct follow <ct>"
+  },
+  {
+   "words": [
+    "monitor",
+    "disks"
+   ],
+   "need": "viewer",
+   "row": "monitor disks"
+  },
+  {
+   "words": [
+    "monitor",
+    "disks",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "monitor disks"
+  },
+  {
+   "words": [
+    "disk",
+    "power"
+   ],
+   "need": "viewer",
+   "row": "disk power"
+  },
+  {
+   "words": [
+    "disk",
+    "power",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "disk power"
+  },
+  {
+   "words": [
+    "health",
+    "dry-run"
+   ],
+   "need": "viewer",
+   "row": "health dry-run"
+  },
+  {
+   "words": [
+    "health",
+    "dry-run",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "health dry-run"
+  },
+  {
+   "words": [
+    "health",
+    "next"
+   ],
+   "need": "viewer",
+   "row": "health next"
+  },
+  {
+   "words": [
+    "health",
+    "next",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "health next"
+  },
+  {
+   "words": [
+    "health",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "health list"
+  },
+  {
+   "words": [
+    "health",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "health list"
+  },
+  {
+   "words": [
+    "health",
+    "info"
+   ],
+   "need": "viewer",
+   "row": "health info"
+  },
+  {
+   "words": [
+    "health",
+    "info",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "health info"
+  },
+  {
+   "words": [
+    "health",
+    "acks"
+   ],
+   "need": "admin",
+   "row": "health acks"
+  },
+  {
+   "words": [
+    "health",
+    "acks",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "health acks"
+  },
+  {
+   "words": [
+    "health",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "health plan <action>"
+  },
+  {
+   "words": [
+    "health",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "health plan <action>"
+  },
+  {
+   "words": [
+    "health",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "health start <action>"
+  },
+  {
+   "words": [
+    "health",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "health start <action>"
+  },
+  {
+   "words": [
+    "deck"
+   ],
+   "need": "viewer",
+   "row": "deck"
+  },
+  {
+   "words": [
+    "deck",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "deck"
+  },
+  {
+   "words": [
+    "netmap"
+   ],
+   "need": "viewer",
+   "row": "netmap"
+  },
+  {
+   "words": [
+    "netmap",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "netmap"
+  },
+  {
+   "words": [
+    "netmap",
+    "topology"
+   ],
+   "need": "viewer",
+   "row": "netmap topology"
+  },
+  {
+   "words": [
+    "netmap",
+    "topology",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "netmap topology"
+  },
+  {
+   "words": [
+    "netmap",
+    "counters"
+   ],
+   "need": "viewer",
+   "row": "netmap counters"
+  },
+  {
+   "words": [
+    "netmap",
+    "counters",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "netmap counters"
+  },
+  {
+   "words": [
+    "status"
+   ],
+   "need": "viewer",
+   "row": "status"
+  },
+  {
+   "words": [
+    "status",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "status"
+  },
+  {
+   "words": [
+    "system",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "system plan <action>"
+  },
+  {
+   "words": [
+    "system",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system plan <action>"
+  },
+  {
+   "words": [
+    "system",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "system start <action>"
+  },
+  {
+   "words": [
+    "system",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system start <action>"
+  },
+  {
+   "words": [
+    "system",
+    "doctor"
+   ],
+   "need": "admin",
+   "row": "system doctor"
+  },
+  {
+   "words": [
+    "system",
+    "doctor",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system doctor"
+  },
+  {
+   "words": [
+    "system",
+    "cleanup"
+   ],
+   "need": "admin",
+   "row": "system cleanup"
+  },
+  {
+   "words": [
+    "system",
+    "cleanup",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system cleanup"
+  },
+  {
+   "words": [
+    "system",
+    "updates"
+   ],
+   "need": "admin",
+   "row": "system updates"
+  },
+  {
+   "words": [
+    "system",
+    "updates",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system updates"
+  },
+  {
+   "words": [
+    "system",
+    "config"
+   ],
+   "need": "admin",
+   "row": "system config"
+  },
+  {
+   "words": [
+    "system",
+    "config",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system config"
+  },
+  {
+   "words": [
+    "system",
+    "report"
+   ],
+   "need": "admin",
+   "row": "system report"
+  },
+  {
+   "words": [
+    "system",
+    "report",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "system report"
+  },
+  {
+   "words": [
+    "vault",
+    "list"
+   ],
+   "need": "admin",
+   "row": "vault list"
+  },
+  {
+   "words": [
+    "vault",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "vault list"
+  },
+  {
+   "words": [
+    "unlock",
+    "boot"
+   ],
+   "need": "admin",
+   "row": "unlock boot"
+  },
+  {
+   "words": [
+    "unlock",
+    "boot",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "unlock boot"
+  },
+  {
+   "words": [
+    "unlock",
+    "stdin"
+   ],
+   "need": "admin",
+   "row": "unlock stdin"
+  },
+  {
+   "words": [
+    "unlock",
+    "stdin",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "unlock stdin"
+  },
+  {
+   "words": [
+    "power",
+    "started"
+   ],
+   "need": "admin",
+   "row": "power started"
+  },
+  {
+   "words": [
+    "power",
+    "started",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "power started"
+  },
+  {
+   "words": [
+    "power",
+    "stopping"
+   ],
+   "need": "admin",
+   "row": "power stopping"
+  },
+  {
+   "words": [
+    "power",
+    "stopping",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "power stopping"
+  },
+  {
+   "words": [
+    "unlock",
+    "alarm"
+   ],
+   "need": "admin",
+   "row": "unlock alarm"
+  },
+  {
+   "words": [
+    "unlock",
+    "alarm",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "unlock alarm"
+  },
+  {
+   "words": [
+    "motd",
+    "status"
+   ],
+   "need": "viewer",
+   "row": "motd status"
+  },
+  {
+   "words": [
+    "motd",
+    "status",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "motd status"
+  },
+  {
+   "words": [
+    "backup",
+    "scheduled"
+   ],
+   "need": "viewer",
+   "row": "backup scheduled"
+  },
+  {
+   "words": [
+    "backup",
+    "scheduled",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup scheduled"
+  },
+  {
+   "words": [
+    "registry"
+   ],
+   "need": "viewer",
+   "row": "registry"
+  },
+  {
+   "words": [
+    "registry",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "registry"
+  },
+  {
+   "words": [
+    "complete"
+   ],
+   "need": "viewer",
+   "row": "complete"
+  },
+  {
+   "words": [
+    "complete",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "complete"
+  },
+  {
+   "words": [
+    "changes",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "changes list"
+  },
+  {
+   "words": [
+    "changes",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "changes list"
+  },
+  {
+   "words": [
+    "hardware"
+   ],
+   "need": "viewer",
+   "row": "hardware"
+  },
+  {
+   "words": [
+    "hardware",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "hardware"
+  },
+  {
+   "words": [
+    "encryption",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "encryption list"
+  },
+  {
+   "words": [
+    "encryption",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "encryption list"
+  },
+  {
+   "words": [
+    "vault",
+    "usage"
+   ],
+   "need": "admin",
+   "row": "vault usage"
+  },
+  {
+   "words": [
+    "vault",
+    "usage",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "vault usage"
+  },
+  {
+   "words": [
+    "vault",
+    "uses"
+   ],
+   "need": "admin",
+   "row": "vault uses"
+  },
+  {
+   "words": [
+    "vault",
+    "uses",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "vault uses"
+  },
+  {
+   "words": [
+    "remote",
+    "list"
+   ],
+   "need": "admin",
+   "row": "remote list"
+  },
+  {
+   "words": [
+    "remote",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "remote list"
+  },
+  {
+   "words": [
+    "remote",
+    "mount-all"
+   ],
+   "need": "admin",
+   "row": "remote mount-all"
+  },
+  {
+   "words": [
+    "remote",
+    "mount-all",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "remote mount-all"
+  },
+  {
+   "words": [
+    "remote",
+    "codes"
+   ],
+   "need": "admin",
+   "row": "remote codes"
+  },
+  {
+   "words": [
+    "remote",
+    "codes",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "remote codes"
+  },
+  {
+   "words": [
+    "remote",
+    "claim"
+   ],
+   "need": "admin",
+   "row": "remote claim"
+  },
+  {
+   "words": [
+    "remote",
+    "claim",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "remote claim"
+  },
+  {
+   "words": [
+    "remote",
+    "accept"
+   ],
+   "need": "admin",
+   "row": "remote accept"
+  },
+  {
+   "words": [
+    "remote",
+    "accept",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "remote accept"
+  },
+  {
+   "words": [
+    "ups",
+    "status"
+   ],
+   "need": "viewer",
+   "row": "ups status"
+  },
+  {
+   "words": [
+    "ups",
+    "status",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ups status"
+  },
+  {
+   "words": [
+    "expiry",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "expiry list"
+  },
+  {
+   "words": [
+    "expiry",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "expiry list"
+  },
+  {
+   "words": [
+    "expiry",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "expiry plan <action>"
+  },
+  {
+   "words": [
+    "expiry",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "expiry plan <action>"
+  },
+  {
+   "words": [
+    "expiry",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "expiry start <action>"
+  },
+  {
+   "words": [
+    "expiry",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "expiry start <action>"
+  },
+  {
+   "words": [
+    "iso",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "iso list"
+  },
+  {
+   "words": [
+    "iso",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "iso list"
+  },
+  {
+   "words": [
+    "iso",
+    "dir"
+   ],
+   "need": "viewer",
+   "row": "iso dir"
+  },
+  {
+   "words": [
+    "iso",
+    "dir",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "iso dir"
+  },
+  {
+   "words": [
+    "iso",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "iso plan <action>"
+  },
+  {
+   "words": [
+    "iso",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "iso plan <action>"
+  },
+  {
+   "words": [
+    "iso",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "iso start <action>"
+  },
+  {
+   "words": [
+    "iso",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "iso start <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "recipes plan <recipe> <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "recipes plan <recipe> <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "recipes start <recipe> <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "recipes start <recipe> <action>"
+  },
+  {
+   "words": [
+    "routes",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "routes plan <action>"
+  },
+  {
+   "words": [
+    "routes",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "routes plan <action>"
+  },
+  {
+   "words": [
+    "routes",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "routes start <action>"
+  },
+  {
+   "words": [
+    "routes",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "routes start <action>"
+  },
+  {
+   "words": [
+    "peers",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "peers plan <action>"
+  },
+  {
+   "words": [
+    "peers",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "peers plan <action>"
+  },
+  {
+   "words": [
+    "peers",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "peers start <action>"
+  },
+  {
+   "words": [
+    "peers",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "peers start <action>"
+  },
+  {
+   "words": [
+    "secrets",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "secrets plan <action>"
+  },
+  {
+   "words": [
+    "secrets",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "secrets plan <action>"
+  },
+  {
+   "words": [
+    "secrets",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "secrets start <action>"
+  },
+  {
+   "words": [
+    "secrets",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "secrets start <action>"
+  },
+  {
+   "words": [
+    "recipes",
+    "asks",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "recipes asks <recipe>"
+  },
+  {
+   "words": [
+    "recipes",
+    "asks",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "recipes asks <recipe>"
+  },
+  {
+   "words": [
+    "recipes",
+    "steps",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "recipes steps <recipe>"
+  },
+  {
+   "words": [
+    "recipes",
+    "steps",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "recipes steps <recipe>"
+  },
+  {
+   "words": [
+    "admin",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "admin plan <action>"
+  },
+  {
+   "words": [
+    "admin",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "admin plan <action>"
+  },
+  {
+   "words": [
+    "admin",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "admin start <action>"
+  },
+  {
+   "words": [
+    "admin",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "admin start <action>"
+  },
+  {
+   "words": [
+    "backup",
+    "find",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "backup find <word>"
+  },
+  {
+   "words": [
+    "backup",
+    "find",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "backup find <word>"
+  },
+  {
+   "words": [
+    "dc",
+    "state"
+   ],
+   "need": "admin",
+   "row": "dc state"
+  },
+  {
+   "words": [
+    "dc",
+    "state",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "dc state"
+  },
+  {
+   "words": [
+    "dc",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "dc plan <action>"
+  },
+  {
+   "words": [
+    "dc",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "dc plan <action>"
+  },
+  {
+   "words": [
+    "dc",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "dc start <action>"
+  },
+  {
+   "words": [
+    "dc",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "dc start <action>"
+  },
+  {
+   "words": [
+    "net",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "net plan <action>"
+  },
+  {
+   "words": [
+    "net",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "net plan <action>"
+  },
+  {
+   "words": [
+    "net",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "net start <action>"
+  },
+  {
+   "words": [
+    "net",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "net start <action>"
+  },
+  {
+   "words": [
+    "state",
+    "reads"
+   ],
+   "need": "viewer",
+   "row": "state reads"
+  },
+  {
+   "words": [
+    "state",
+    "reads",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state reads"
+  },
+  {
+   "words": [
+    "state",
+    "read-put",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "state read-put <key>"
+  },
+  {
+   "words": [
+    "state",
+    "read-put",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "state read-put <key>"
+  },
+  {
+   "words": [
+    "state",
+    "read-get",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "state read-get <key>"
+  },
+  {
+   "words": [
+    "state",
+    "read-get",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "state read-get <key>"
+  },
+  {
+   "words": [
+    "live",
+    "refresh"
+   ],
+   "need": "admin",
+   "row": "live refresh"
+  },
+  {
+   "words": [
+    "live",
+    "refresh",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "live refresh"
+  },
+  {
+   "words": [
+    "live",
+    "status"
+   ],
+   "need": "viewer",
+   "row": "live status"
+  },
+  {
+   "words": [
+    "live",
+    "status",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "live status"
+  },
+  {
+   "words": [
+    "live",
+    "inspect"
+   ],
+   "need": "viewer",
+   "row": "live inspect"
+  },
+  {
+   "words": [
+    "live",
+    "inspect",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "live inspect"
+  },
+  {
+   "words": [
+    "live",
+    "raw",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "live raw <topic>"
+  },
+  {
+   "words": [
+    "live",
+    "raw",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "live raw <topic>"
+  },
+  {
+   "words": [
+    "live",
+    "check"
+   ],
+   "need": "viewer",
+   "row": "live check"
+  },
+  {
+   "words": [
+    "live",
+    "check",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "live check"
+  },
+  {
+   "words": [
+    "ext",
+    "list"
+   ],
+   "need": "admin",
+   "row": "ext list"
+  },
+  {
+   "words": [
+    "ext",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "ext list"
+  },
+  {
+   "words": [
+    "ext",
+    "status"
+   ],
+   "need": "admin",
+   "row": "ext status"
+  },
+  {
+   "words": [
+    "ext",
+    "status",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "ext status"
+  },
+  {
+   "words": [
+    "pkg",
+    "list"
+   ],
+   "need": "admin",
+   "row": "pkg list"
+  },
+  {
+   "words": [
+    "pkg",
+    "list",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg list"
+  },
+  {
+   "words": [
+    "pkg",
+    "index"
+   ],
+   "need": "viewer",
+   "row": "pkg index"
+  },
+  {
+   "words": [
+    "pkg",
+    "index",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "pkg index"
+  },
+  {
+   "words": [
+    "pkg",
+    "available"
+   ],
+   "need": "admin",
+   "row": "pkg available"
+  },
+  {
+   "words": [
+    "pkg",
+    "available",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg available"
+  },
+  {
+   "words": [
+    "pkg",
+    "market"
+   ],
+   "need": "admin",
+   "row": "pkg market"
+  },
+  {
+   "words": [
+    "pkg",
+    "market",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg market"
+  },
+  {
+   "words": [
+    "pkg",
+    "cards"
+   ],
+   "need": "admin",
+   "row": "pkg cards"
+  },
+  {
+   "words": [
+    "pkg",
+    "cards",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg cards"
+  },
+  {
+   "words": [
+    "pkg",
+    "fit"
+   ],
+   "need": "admin",
+   "row": "pkg fit"
+  },
+  {
+   "words": [
+    "pkg",
+    "fit",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg fit"
+  },
+  {
+   "words": [
+    "pkg",
+    "show",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "pkg show <name>"
+  },
+  {
+   "words": [
+    "pkg",
+    "show",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg show <name>"
+  },
+  {
+   "words": [
+    "pkg",
+    "history",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "pkg history <name>"
+  },
+  {
+   "words": [
+    "pkg",
+    "history",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg history <name>"
+  },
+  {
+   "words": [
+    "pkg",
+    "asset",
+    "x2",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "pkg asset <name> <file>"
+  },
+  {
+   "words": [
+    "pkg",
+    "asset",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg asset <name> <file>"
+  },
+  {
+   "words": [
+    "pkg",
+    "states"
+   ],
+   "need": "admin",
+   "row": "pkg states"
+  },
+  {
+   "words": [
+    "pkg",
+    "states",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg states"
+  },
+  {
+   "words": [
+    "pkg",
+    "integrations"
+   ],
+   "need": "admin",
+   "row": "pkg integrations"
+  },
+  {
+   "words": [
+    "pkg",
+    "integrations",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg integrations"
+  },
+  {
+   "words": [
+    "pkg",
+    "repos"
+   ],
+   "need": "admin",
+   "row": "pkg repos"
+  },
+  {
+   "words": [
+    "pkg",
+    "repos",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg repos"
+  },
+  {
+   "words": [
+    "pkg",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "pkg plan <action>"
+  },
+  {
+   "words": [
+    "pkg",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg plan <action>"
+  },
+  {
+   "words": [
+    "pkg",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "pkg start <action>"
+  },
+  {
+   "words": [
+    "pkg",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg start <action>"
+  },
+  {
+   "words": [
+    "pkg",
+    "capabilities"
+   ],
+   "need": "admin",
+   "row": "pkg capabilities"
+  },
+  {
+   "words": [
+    "pkg",
+    "capabilities",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg capabilities"
+  },
+  {
+   "words": [
+    "pkg",
+    "bundle",
+    "plan",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "pkg bundle plan <names>"
+  },
+  {
+   "words": [
+    "pkg",
+    "bundle",
+    "plan",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg bundle plan <names>"
+  },
+  {
+   "words": [
+    "pkg",
+    "bundle",
+    "start",
+    "x3"
+   ],
+   "need": "admin",
+   "row": "pkg bundle start <names>"
+  },
+  {
+   "words": [
+    "pkg",
+    "bundle",
+    "start",
+    "x3",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "pkg bundle start <names>"
+  },
+  {
+   "words": [
+    "docker",
+    "status"
+   ],
+   "need": "viewer",
+   "row": "docker status"
+  },
+  {
+   "words": [
+    "docker",
+    "status",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker status"
+  },
+  {
+   "words": [
+    "docker",
+    "health"
+   ],
+   "need": "viewer",
+   "row": "docker health"
+  },
+  {
+   "words": [
+    "docker",
+    "health",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker health"
+  },
+  {
+   "words": [
+    "docker",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "docker list"
+  },
+  {
+   "words": [
+    "docker",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker list"
+  },
+  {
+   "words": [
+    "docker",
+    "mount"
+   ],
+   "need": "app-manager",
+   "row": "docker mount"
+  },
+  {
+   "words": [
+    "docker",
+    "mount",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker mount"
+  },
+  {
+   "words": [
+    "docker",
+    "plan",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker plan <action>"
+  },
+  {
+   "words": [
+    "docker",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker plan <action>"
+  },
+  {
+   "words": [
+    "docker",
+    "start",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker start <action>"
+  },
+  {
+   "words": [
+    "docker",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker start <action>"
+  },
+  {
+   "words": [
+    "docker",
+    "apps"
+   ],
+   "need": "viewer",
+   "row": "docker apps"
+  },
+  {
+   "words": [
+    "docker",
+    "apps",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker apps"
+  },
+  {
+   "words": [
+    "docker",
+    "containers"
+   ],
+   "need": "viewer",
+   "row": "docker containers"
+  },
+  {
+   "words": [
+    "docker",
+    "containers",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker containers"
+  },
+  {
+   "words": [
+    "docker",
+    "logs",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker logs <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "logs",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker logs <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "follow",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker follow <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "follow",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker follow <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "app",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "docker app <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "app",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker app <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "rev",
+    "x2"
+   ],
+   "need": "viewer",
+   "row": "docker rev <app>"
+  },
+  {
+   "words": [
+    "docker",
+    "rev",
+    "x2",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker rev <app>"
+  },
+  {
+   "words": [
+    "docker-app",
+    "plan",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "docker-app plan <app> <action>"
+  },
+  {
+   "words": [
+    "docker-app",
+    "plan",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker-app plan <app> <action>"
+  },
+  {
+   "words": [
+    "docker-app",
+    "start",
+    "x2",
+    "x3"
+   ],
+   "need": "app-manager",
+   "row": "docker-app start <app> <action>"
+  },
+  {
+   "words": [
+    "docker-app",
+    "start",
+    "x2",
+    "x3",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker-app start <app> <action>"
+  },
+  {
+   "words": [
+    "docker",
+    "registries"
+   ],
+   "need": "viewer",
+   "row": "docker registries"
+  },
+  {
+   "words": [
+    "docker",
+    "registries",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "docker registries"
+  },
+  {
+   "words": [
+    "docker-registry",
+    "plan",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker-registry plan <action>"
+  },
+  {
+   "words": [
+    "docker-registry",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker-registry plan <action>"
+  },
+  {
+   "words": [
+    "docker-registry",
+    "start",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "docker-registry start <action>"
+  },
+  {
+   "words": [
+    "docker-registry",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "docker-registry start <action>"
+  },
+  {
+   "words": [
+    "release",
+    "show"
+   ],
+   "need": "admin",
+   "row": "release show"
+  },
+  {
+   "words": [
+    "release",
+    "show",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "release show"
+  },
+  {
+   "words": [
+    "release",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "release plan <action>"
+  },
+  {
+   "words": [
+    "release",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "release plan <action>"
+  },
+  {
+   "words": [
+    "release",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "release start <action>"
+  },
+  {
+   "words": [
+    "release",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "release start <action>"
+  },
+  {
+   "words": [
+    "incident",
+    "state"
+   ],
+   "need": "viewer",
+   "row": "incident state"
+  },
+  {
+   "words": [
+    "incident",
+    "state",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "incident state"
+  },
+  {
+   "words": [
+    "incident",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "incident plan <action>"
+  },
+  {
+   "words": [
+    "incident",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "incident plan <action>"
+  },
+  {
+   "words": [
+    "incident",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "incident start <action>"
+  },
+  {
+   "words": [
+    "incident",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "incident start <action>"
+  },
+  {
+   "words": [
+    "testlab",
+    "results"
+   ],
+   "need": "viewer",
+   "row": "testlab results"
+  },
+  {
+   "words": [
+    "testlab",
+    "results",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "testlab results"
+  },
+  {
+   "words": [
+    "testlab",
+    "plan",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "testlab plan <action>"
+  },
+  {
+   "words": [
+    "testlab",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "testlab plan <action>"
+  },
+  {
+   "words": [
+    "testlab",
+    "start",
+    "x2"
+   ],
+   "need": "admin",
+   "row": "testlab start <action>"
+  },
+  {
+   "words": [
+    "testlab",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "testlab start <action>"
+  },
+  {
+   "words": [
+    "edge",
+    "status"
+   ],
+   "need": "admin",
+   "row": "edge status"
+  },
+  {
+   "words": [
+    "edge",
+    "status",
+    "--json"
+   ],
+   "need": "admin",
+   "row": "edge status"
+  },
+  {
+   "words": [],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "nothing"
+   ],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "nothing",
+    "at",
+    "all"
+   ],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "ct"
+   ],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "token"
+   ],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "ext"
+   ],
+   "need": "admin",
+   "row": null
+  },
+  {
+   "words": [
+    "ext",
+    "demo",
+    "plan",
+    "x"
+   ],
+   "need": "admin",
+   "row": null
+  }
+ ],
+ "session_role": [
+  {
+   "in": null,
+   "out": "admin"
+  },
+  {
+   "in": "admin",
+   "out": "admin"
+  },
+  {
+   "in": "app-manager",
+   "out": "app-manager"
+  },
+  {
+   "in": "viewer",
+   "out": "viewer"
+  },
+  {
+   "in": "root",
+   "out": "viewer"
+  },
+  {
+   "in": "",
+   "out": "viewer"
+  },
+  {
+   "in": "Admin",
+   "out": "viewer"
+  }
+ ],
+ "token_denied": [
+  "secrets",
+  "terminal",
+  "token",
+  "unlock",
+  "users",
+  "vault",
+  "vmconsole"
+ ],
+ "token_change_allowed": [
+  "apps",
+  "backup",
+  "ct",
+  "docker",
+  "docker-app",
+  "docker-registry",
+  "expiry",
+  "health",
+  "iso",
+  "jobs",
+  "notify",
+  "recipes",
+  "shares"
+ ],
+ "token_change_denied": [
+  "admin",
+  "blueprint",
+  "config",
+  "dc",
+  "disk",
+  "ext",
+  "fm",
+  "gateway",
+  "incident",
+  "migrate",
+  "net",
+  "node",
+  "parts",
+  "peers",
+  "pkg",
+  "pool",
+  "preset",
+  "release",
+  "routes",
+  "secrets",
+  "setup",
+  "ssh-key",
+  "system",
+  "testlab",
+  "token",
+  "users",
+  "vps"
+ ],
+ "token_check": [
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit."
+  },
+  {
+   "name": "-x",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit."
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit."
+  },
+  {
+   "name": "a b",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit."
+  },
+  {
+   "name": "a.b_c-d",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "root",
+   "days": 90,
+   "cap": null,
+   "refusal": "The role is viewer, app-manager or admin."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "x",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The realm is domain or local."
+  },
+  {
+   "name": "ci",
+   "owner": "",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The owner is not a user name."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME\\mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "mia@ad",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The owner is not a user name."
+  },
+  {
+   "name": "ci",
+   "owner": "_x",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The owner is not a user name."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 0,
+   "cap": null,
+   "refusal": "A token lives 1 to 365 days (default 90); there is no token without an expiry."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 1,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 365,
+   "cap": null,
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 366,
+   "cap": null,
+   "refusal": "A token lives 1 to 365 days (default 90); there is no token without an expiry."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": -5,
+   "cap": null,
+   "refusal": "A token lives 1 to 365 days (default 90); there is no token without an expiry."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "admin",
+   "days": 90,
+   "cap": "app-manager",
+   "refusal": "A token cannot have more than your own role (app-manager)."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "app-manager",
+   "days": 90,
+   "cap": "app-manager",
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "viewer",
+   "days": 90,
+   "cap": "viewer",
+   "refusal": null
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "admin",
+   "days": 90,
+   "cap": "root",
+   "refusal": "A token cannot have more than your own role (root)."
+  },
+  {
+   "name": "bad name",
+   "owner": "HOME_mia",
+   "realm": "domain",
+   "role": "root",
+   "days": 90,
+   "cap": null,
+   "refusal": "The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit."
+  },
+  {
+   "name": "ci",
+   "owner": "HOME_mia",
+   "realm": "x",
+   "role": "root",
+   "days": 90,
+   "cap": null,
+   "refusal": "The role is viewer, app-manager or admin."
+  },
+  {
+   "name": "ci",
+   "owner": "",
+   "realm": "x",
+   "role": "viewer",
+   "days": 90,
+   "cap": null,
+   "refusal": "The realm is domain or local."
+  }
+ ],
+ "first_run": {
+  "normalize": [
+   {
+    "in": "abcde-fghjk-lmnpq-rstuv",
+    "out": "ABCDEFGHJKLMNPQRSTUV",
+    "hash": "ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17"
+   },
+   {
+    "in": "ABCDEFGHJKLMNPQRSTUV",
+    "out": "ABCDEFGHJKLMNPQRSTUV",
+    "hash": "ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17"
+   },
+   {
+    "in": "ab cd\te-FGHJK-LMNPQ-RSTUV",
+    "out": "ABCDEFGHJKLMNPQRSTUV",
+    "hash": "ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17"
+   },
+   {
+    "in": "ABCDE-FGHJK-LMNPQ-RSTU0",
+    "out": null,
+    "hash": null
+   },
+   {
+    "in": "ABCDE",
+    "out": null,
+    "hash": null
+   },
+   {
+    "in": "",
+    "out": null,
+    "hash": null
+   },
+   {
+    "in": "ABCDE-FGHJK-LMNPQ-RSTUV------------------------------------------",
+    "out": null,
+    "hash": null
+   },
+   {
+    "in": "ABCDE-FGHJK-LMNPQ-RSTUV-----------------------------------------",
+    "out": "ABCDEFGHJKLMNPQRSTUV",
+    "hash": "ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17"
+   },
+   {
+    "in": "ßBCDE-FGHJK-LMNPQ-RSTU",
+    "out": "SSBCDEFGHJKLMNPQRSTU",
+    "hash": "14d0f02233abb6b40ee0ce16792086ac1685fcaa5bed6989b0bd2145f0a5ddc8"
+   },
+   {
+    "in": "ﬀBCDE-FGHJK-LMNPQ-RSTU",
+    "out": "FFBCDEFGHJKLMNPQRSTU",
+    "hash": "5368cb502e09d94e08534a1a1a5ab913c3d3ae2879c2c6ebc09e29defa90c8d5"
+   }
+  ],
+  "password_problem": [
+   {
+    "in": "",
+    "out": "The password needs at least 10 characters."
+   },
+   {
+    "in": "short",
+    "out": "The password needs at least 10 characters."
+   },
+   {
+    "in": "123456789",
+    "out": "The password needs at least 10 characters."
+   },
+   {
+    "in": "1234567890",
+    "out": null
+   },
+   {
+    "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "out": null
+   },
+   {
+    "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "out": "The password may be up to 256 characters, on one line."
+   },
+   {
+    "in": "ten chars\n",
+    "out": "The password may be up to 256 characters, on one line."
+   },
+   {
+    "in": "tab\there pw",
+    "out": "The password may be up to 256 characters, on one line."
+   },
+   {
+    "in": "delhere pw",
+    "out": "The password may be up to 256 characters, on one line."
+   },
+   {
+    "in": "ünïcödé pw!",
+    "out": null
+   },
+   {
+    "in": "😀😀😀😀😀😀😀😀😀😀",
+    "out": null
+   }
+  ],
+  "redeem": [
+   {
+    "record": null,
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "none",
+    "got": null,
+    "after": null
+   },
+   {
+    "record": "{\"state\": \"done\", \"user\": \"adminuser\", \"done\": 1.0}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "done",
+    "got": null,
+    "after": "{\"state\": \"done\", \"user\": \"adminuser\", \"done\": 1.0}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 5}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "burned",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 5}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}",
+    "now": 4600.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "expired",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}",
+    "now": 2000.0,
+    "token": "WRONG-WRONG",
+    "user": "adminuser",
+    "result": "bad",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 1}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 4}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUW",
+    "user": "adminuser",
+    "result": "burned",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 5}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}",
+    "now": 2000.0,
+    "token": "abcde-fghjk-lmnpq-rstuv",
+    "user": "adminuser",
+    "result": "ok",
+    "got": "adminuser",
+    "after": "{\"state\": \"done\", \"user\": \"adminuser\", \"done\": 2000.0, \"wizard\": \"open\"}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": null,
+    "result": "failed",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"\", \"issued\": 0, \"expires\": 0, \"fails\": 0}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "expired",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"\", \"issued\": 0, \"expires\": 0, \"fails\": 0}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"expires\": 4600}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "ok",
+    "got": "adminuser",
+    "after": "{\"state\": \"done\", \"user\": \"adminuser\", \"done\": 2000.0, \"wizard\": \"open\"}"
+   },
+   {
+    "record": "{\"state\": \"other\"}",
+    "now": 2000.0,
+    "token": "ABCDE-FGHJK-LMNPQ-RSTUV",
+    "user": "adminuser",
+    "result": "none",
+    "got": null,
+    "after": "{\"state\": \"other\"}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 2.0}",
+    "now": 2000.0,
+    "token": "x",
+    "user": "adminuser",
+    "result": "bad",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 3.0}"
+   },
+   {
+    "record": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 0, \"extra\": [1, 2]}",
+    "now": 2000.0,
+    "token": "x",
+    "user": "adminuser",
+    "result": "bad",
+    "got": null,
+    "after": "{\"state\": \"pending\", \"hash\": \"ce43f9d4a0e88b8d4b4cd728696a272252c67dcea69459909150f52fadbd8c17\", \"issued\": 1000.0, \"expires\": 4600.0, \"fails\": 1, \"extra\": [1, 2]}"
+   }
+  ]
+ },
+ "throttle": [
+  {
+   "at": 0.0,
+   "op": "failed",
+   "keys": [
+    "ip:a",
+    "user:domain:anna"
+   ]
+  },
+  {
+   "at": 0.5,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 0
+  },
+  {
+   "at": 0.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 1.0,
+   "want": 0
+  },
+  {
+   "at": 0.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.0,
+   "want": 0
+  },
+  {
+   "at": 0.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.3,
+   "want": 0
+  },
+  {
+   "at": 1.0,
+   "op": "failed",
+   "keys": [
+    "ip:a",
+    "user:domain:anna"
+   ]
+  },
+  {
+   "at": 1.5,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 0
+  },
+  {
+   "at": 1.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 1.0,
+   "want": 0
+  },
+  {
+   "at": 1.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.0,
+   "want": 0
+  },
+  {
+   "at": 1.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.3,
+   "want": 0
+  },
+  {
+   "at": 2.0,
+   "op": "failed",
+   "keys": [
+    "ip:a",
+    "user:domain:anna"
+   ]
+  },
+  {
+   "at": 2.5,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 0
+  },
+  {
+   "at": 2.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 1.0,
+   "want": 1.0
+  },
+  {
+   "at": 2.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.0,
+   "want": 0.0
+  },
+  {
+   "at": 2.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.3,
+   "want": 0.3
+  },
+  {
+   "at": 3.0,
+   "op": "failed",
+   "keys": [
+    "ip:a",
+    "user:domain:anna"
+   ]
+  },
+  {
+   "at": 3.5,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 0
+  },
+  {
+   "at": 3.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 1.0,
+   "want": 2.0
+  },
+  {
+   "at": 3.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.0,
+   "want": 0.0
+  },
+  {
+   "at": 3.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.3,
+   "want": 0.6
+  },
+  {
+   "at": 4.0,
+   "op": "failed",
+   "keys": [
+    "ip:a",
+    "user:domain:anna"
+   ]
+  },
+  {
+   "at": 4.5,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 30
+  },
+  {
+   "at": 4.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 1.0,
+   "want": 4.0
+  },
+  {
+   "at": 4.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.0,
+   "want": 0.0
+  },
+  {
+   "at": 4.5,
+   "op": "slow",
+   "key": "user:domain:anna",
+   "delay": 0.3,
+   "want": 1.2
+  },
+  {
+   "at": 33.9,
+   "op": "wait",
+   "keys": [
+    "ip:a",
+    "ip:b"
+   ],
+   "want": 1
+  },
+  {
+   "at": 34.0,
+   "op": "wait",
+   "keys": [
+    "ip:a",
+    "ip:b"
+   ],
+   "want": 0
+  },
+  {
+   "at": 34.1,
+   "op": "wait",
+   "keys": [
+    "ip:a",
+    "ip:b"
+   ],
+   "want": 0
+  },
+  {
+   "at": 40.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 40.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 60
+  },
+  {
+   "at": 41.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 41.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 120
+  },
+  {
+   "at": 42.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 42.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 240
+  },
+  {
+   "at": 43.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 43.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 480
+  },
+  {
+   "at": 44.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 44.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 900
+  },
+  {
+   "at": 45.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 45.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 900
+  },
+  {
+   "at": 46.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 46.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 900
+  },
+  {
+   "at": 47.0,
+   "op": "failed",
+   "keys": [
+    "ip:a"
+   ]
+  },
+  {
+   "at": 47.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 900
+  },
+  {
+   "at": 48.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 899
+  },
+  {
+   "at": 48.0,
+   "op": "slow",
+   "key": "ip:a",
+   "delay": 1.0,
+   "want": 4.0
+  },
+  {
+   "at": 48.0,
+   "op": "ok",
+   "keys": [
+    "ip:a",
+    "nothing"
+   ]
+  },
+  {
+   "at": 48.0,
+   "op": "wait",
+   "keys": [
+    "ip:a"
+   ],
+   "want": 0
+  },
+  {
+   "at": 48.0,
+   "op": "keys",
+   "want": 1
+  },
+  {
+   "op": "failed_many",
+   "prefix": "k:",
+   "digits": 0,
+   "count": 4100,
+   "from": 20000.0,
+   "step": 0.01
+  },
+  {
+   "at": 20100.0,
+   "op": "keys",
+   "want": 3691
+  },
+  {
+   "at": 20100.0,
+   "op": "failed",
+   "keys": [
+    "ip:locked"
+   ]
+  },
+  {
+   "at": 20101.0,
+   "op": "failed",
+   "keys": [
+    "ip:locked"
+   ]
+  },
+  {
+   "at": 20102.0,
+   "op": "failed",
+   "keys": [
+    "ip:locked"
+   ]
+  },
+  {
+   "at": 20103.0,
+   "op": "failed",
+   "keys": [
+    "ip:locked"
+   ]
+  },
+  {
+   "at": 20104.0,
+   "op": "failed",
+   "keys": [
+    "ip:locked"
+   ]
+  },
+  {
+   "at": 20106.0,
+   "op": "keys",
+   "want": 3692
+  },
+  {
+   "at": 20106.0,
+   "op": "wait",
+   "keys": [
+    "ip:locked"
+   ],
+   "want": 28
+  },
+  {
+   "at": 20106.0,
+   "op": "slow",
+   "key": "k:5",
+   "delay": 1.0,
+   "want": 0
+  },
+  {
+   "at": 20800.0,
+   "op": "failed",
+   "keys": [
+    "ip:new"
+   ]
+  },
+  {
+   "at": 20800.0,
+   "op": "keys",
+   "want": 3693
+  }
+ ],
+ "limiter": [
+  {
+   "at": 0.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 0.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 1.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 1.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 2.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 2.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 3.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 3.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 4.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 4.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 5.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 5.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 6.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 6.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 7.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 7.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 8.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 8.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 9.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 9.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 10.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 10.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 11.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 11.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 12.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 12.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 13.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 13.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 14.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 14.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 15.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 15.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 16.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 16.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 17.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 17.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 18.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 18.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 19.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 19.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 20.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 20.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 21.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 21.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 22.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 22.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 23.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 23.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 24.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 24.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 25.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 25.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 26.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 26.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 27.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 27.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 28.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 28.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 29.0,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 29.5,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 0
+  },
+  {
+   "at": 29.5,
+   "op": "failed",
+   "id": "AAAAAAAA"
+  },
+  {
+   "at": 29.5,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 300
+  },
+  {
+   "at": 30.0,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 300
+  },
+  {
+   "at": 328.6,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 1
+  },
+  {
+   "at": 329.0,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 1
+  },
+  {
+   "at": 329.5,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 0
+  },
+  {
+   "at": 330.0,
+   "op": "locked",
+   "id": "AAAAAAAA",
+   "want": 0
+  },
+  {
+   "at": 1000.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1002.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1004.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1006.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1008.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1010.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1012.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1014.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1016.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1018.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1020.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1022.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1024.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1026.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1028.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1030.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1032.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1034.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1036.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1038.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1040.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1042.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1044.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1046.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1048.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1050.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1052.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1054.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1056.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1058.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1060.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1062.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1064.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1066.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1068.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1070.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1072.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1074.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1076.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1078.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1080.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1082.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1084.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1086.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1088.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1090.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1092.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1094.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1096.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1098.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1100.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1102.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1104.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1106.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1108.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1110.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1112.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1114.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1116.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1118.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1120.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1122.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1124.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1126.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1128.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1130.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1132.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1134.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1136.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1138.0,
+   "op": "failed",
+   "id": "BBBBBBBB"
+  },
+  {
+   "at": 1140.0,
+   "op": "locked",
+   "id": "BBBBBBBB",
+   "want": 0
+  },
+  {
+   "at": 2000.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2001.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2002.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2003.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2004.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2005.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2006.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2007.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2008.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2009.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2010.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2011.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2012.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2013.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2014.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2015.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2016.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2017.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2018.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2019.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2020.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2021.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2022.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2023.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2024.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2025.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2026.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2027.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2028.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2029.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2030.0,
+   "op": "ok",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2031.9,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2032.9,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2033.9,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2034.9,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2035.9,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.0,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.1,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.2,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.3,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.4,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.5,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.6,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.7,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2036.8,
+   "op": "failed",
+   "id": "CCCCCCCC"
+  },
+  {
+   "at": 2040.0,
+   "op": "locked",
+   "id": "CCCCCCCC",
+   "want": 0
+  },
+  {
+   "op": "failed_many",
+   "prefix": "x",
+   "digits": 7,
+   "count": 4100,
+   "from": 3000.0,
+   "step": 0.001
+  },
+  {
+   "at": 3100.0,
+   "op": "failed",
+   "id": "DDDDDDDD"
+  },
+  {
+   "at": 3100.0,
+   "op": "locked",
+   "id": "DDDDDDDD",
+   "want": 0
+  }
+ ],
+ "owner_role": [
+  {
+   "at": 0.0,
+   "owner": "anna",
+   "verdict": "role",
+   "role": "admin",
+   "want": "admin",
+   "asked": true
+  },
+  {
+   "at": 3599.0,
+   "owner": "anna",
+   "verdict": "gone",
+   "role": null,
+   "want": "admin",
+   "asked": false
+  },
+  {
+   "at": 3600.0,
+   "owner": "anna",
+   "verdict": "role",
+   "role": "app-manager",
+   "want": "app-manager",
+   "asked": true
+  },
+  {
+   "at": 4000.0,
+   "owner": "anna",
+   "verdict": "down",
+   "role": null,
+   "want": "app-manager",
+   "asked": false
+  },
+  {
+   "at": 7600.0,
+   "owner": "anna",
+   "verdict": "down",
+   "role": null,
+   "want": "app-manager",
+   "asked": true
+  },
+  {
+   "at": 94000.0,
+   "owner": "anna",
+   "verdict": "down",
+   "role": null,
+   "want": "viewer",
+   "asked": true
+  },
+  {
+   "at": 93600.0,
+   "owner": "anna",
+   "verdict": "down",
+   "role": null,
+   "want": "viewer",
+   "asked": false
+  },
+  {
+   "at": 97200.0,
+   "owner": "anna",
+   "verdict": "down",
+   "role": null,
+   "want": "viewer",
+   "asked": false
+  },
+  {
+   "at": 200000.0,
+   "owner": "anna",
+   "verdict": "role",
+   "role": "viewer",
+   "want": "viewer",
+   "asked": true
+  },
+  {
+   "at": 204000.0,
+   "owner": "anna",
+   "verdict": "gone",
+   "role": null,
+   "want": null,
+   "asked": true
+  },
+  {
+   "at": 204001.0,
+   "owner": "anna",
+   "verdict": "role",
+   "role": "admin",
+   "want": "admin",
+   "asked": true
+  },
+  {
+   "at": 0.0,
+   "owner": "bob",
+   "verdict": "down",
+   "role": null,
+   "want": "viewer",
+   "asked": true
+  },
+  {
+   "at": 100.0,
+   "owner": "bob",
+   "verdict": "role",
+   "role": "admin",
+   "want": "viewer",
+   "asked": false
+  },
+  {
+   "at": 3600.0,
+   "owner": "bob",
+   "verdict": "role",
+   "role": "admin",
+   "want": "admin",
+   "asked": true
+  },
+  {
+   "at": 3700.0,
+   "owner": "carl",
+   "verdict": "gone",
+   "role": null,
+   "want": null,
+   "asked": true
+  },
+  {
+   "at": 3701.0,
+   "owner": "carl",
+   "verdict": "down",
+   "role": null,
+   "want": "viewer",
+   "asked": true
+  },
+  {
+   "at": 100000.0,
+   "owner": "carl",
+   "verdict": "role",
+   "role": "app-manager",
+   "want": "app-manager",
+   "asked": true
+  }
+ ],
+ "session_life": [
+  {
+   "realm": "domain",
+   "created": 0.0,
+   "seen": 0.0,
+   "now": 100.0,
+   "locked": false,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": true
+  },
+  {
+   "realm": "domain",
+   "created": 0.0,
+   "seen": 0.0,
+   "now": 100.0,
+   "locked": true,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": false
+  },
+  {
+   "realm": "local",
+   "created": 0.0,
+   "seen": 0.0,
+   "now": 100.0,
+   "locked": true,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": true
+  },
+  {
+   "realm": "local",
+   "created": 0.0,
+   "seen": 1000.0,
+   "now": 29800.0,
+   "locked": false,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": true
+  },
+  {
+   "realm": "local",
+   "created": 0.0,
+   "seen": 1000.0,
+   "now": 29800.5,
+   "locked": false,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": false
+  },
+  {
+   "realm": "local",
+   "created": 0.0,
+   "seen": 43000.0,
+   "now": 43200.0,
+   "locked": false,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": true
+  },
+  {
+   "realm": "local",
+   "created": 0.0,
+   "seen": 43000.0,
+   "now": 43200.25,
+   "locked": false,
+   "idle": 28800,
+   "max_age": 43200,
+   "live": false
+  }
+ ],
+ "session_file": "{\"0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a\": {\"user\": \"HOME\\\\anna\", \"realm\": \"domain\", \"role\": \"app-manager\", \"created\": 1700000000.5, \"seen\": 1700000000.5, \"ip\": \"192.168.1.20\", \"ua\": \"Firefox\"}, \"ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0\": {\"user\": \"adminuser\", \"realm\": \"local\", \"role\": \"admin\", \"created\": 1700000000.5, \"seen\": 1700000000.5, \"ip\": \"10.0.0.2\", \"ua\": \"curl/8.0 and a long tail\", \"fp\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}}",
+ "token_file": "{\"tokens\": [{\"id\": \"AAECAwQF\", \"name\": \"ci\", \"owner\": \"HOME_mia\", \"realm\": \"domain\", \"role\": \"app-manager\", \"hash\": \"8fd2f417cde3841bac67a03e54190bef575b17df111dece83cc35bab7bb958ae\", \"created\": 1700000000, \"expires\": 1702592000}]}"
+}
