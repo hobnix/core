@@ -1,0 +1,6 @@
+date  = "2026-12-05"
+type  = "change"
+title = "The web interface's port is served by a process without root"
+body  = """The web port now belongs to the new service `hobnix-web` (`hobnixd web`). It runs as its own user `hobnix-web` without root and cannot read `/var/lib/hs`, `/etc/hs` or `/etc/nixos`. It passes every request on to the web backend `hs-web` (web-serve.py, still root), which now listens only on a local socket. Address, port and firewall stay as they were, IPv4 only; signed-in browsers stay signed in. `journalctl -u hobnix-web` shows the new service. The new setting `webRustRoutes` (empty) is for the next steps and changes nothing yet.
+
+Not tested on hardware yet."""

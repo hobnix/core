@@ -24,6 +24,7 @@
   "webUi": "general",
   "webPort": "general",
   "webAllowedHosts": "access",
+  "webRustRoutes": "access",
   "webViewerGroup": "access",
   "webAppManagerGroup": "access",
   "webAccent": "general",

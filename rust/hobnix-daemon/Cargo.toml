@@ -22,6 +22,7 @@ hyper-util = { workspace = true }
 http-body-util = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 
 # the fakes of hobnix-core's system layer, for the tests only: a release build never has them
 [dev-dependencies]

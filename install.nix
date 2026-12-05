@@ -27,6 +27,8 @@ let
   webUi = machine.webUi;
   webPort = machine.webPort;
   hsWeb = pkgs.callPackage ./pkgs/hs-web.nix { };
+  # the Rust part of the core: hobnixd runs the web port (web-units.nix)
+  hobnix = pkgs.callPackage ./pkgs/hobnix.nix { };
   adminUser = machine.adminUser;
   hsCommand = import ./hs-command.nix { inherit pkgs; };
   # The pool rows (no pools line = the classic data pool of kind bulkType, as in configuration.nix)
@@ -34,7 +36,16 @@ let
   bulkSnapraid = lib.any (p: (p.kind or "") == "snapraid") (lib.attrValues pools);
 in
 {
-  imports = [ ./hardware-configuration.nix ];
+  imports = [
+    ./hardware-configuration.nix
+    (import ./web-units.nix {
+      inherit lib pkgs hobnix hsWeb webUi webPort;
+      scripts = ./scripts;
+      network = { HS_WEB_BIND = ""; HS_WEB_SECURE = ""; HS_WEB_TRUST_PROXY = ""; };
+      legacyEnvironment = { HS_WEB_LOCAL_USER = adminUser; };
+      legacyPath = [ "/run/current-system/sw" ];
+    })
+  ];
 
   boot.loader.grub = lib.mkIf grub { enable = true; device = machine.bootDevice; efiSupport = true; efiInstallAsRemovable = true; };
   boot.loader.systemd-boot.enable = lib.mkIf (!grub) true;
@@ -62,33 +73,8 @@ in
     ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport ${toString webPort} accept
   '';
 
-  # ONE process on the host as root, the same unit as in configuration.nix (which replaces it after `hs rebuild`): scripts/web-serve.py.
-  # Only the local adminuser can sign in here (no Samba, no domain).
-  systemd.services.hs-web = lib.mkIf webUi {
-    description = "Web interface (port ${toString webPort})";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
-    path = [ "/run/current-system/sw" ];
-    environment = {
-      HS_CALLER = "web";
-      HS_WEB_PORT = toString webPort;
-      HS_WEB_ROOT = "${hsWeb}";
-      HS_WEB_BIND = "";
-      HS_WEB_SECURE = "";
-      HS_WEB_LOCAL_USER = adminUser;
-      HS_WEB_UNLOCK_IN_UNIT = "1";
-      HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
-    };
-    serviceConfig = {
-      ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/web-serve.py";
-      Restart = "on-failure";
-      PrivateTmp = true;
-      NoNewPrivileges = true;
-      RuntimeDirectory = "hs-web";
-      RuntimeDirectoryMode = "0700";
-      RuntimeDirectoryPreserve = "yes";
-    };
-  };
+  # The web interface: the same units as in configuration.nix (web-units.nix; it replaces them after `hs rebuild`): hobnix-web on the port
+  # without root, web-serve.py as root behind it. Only the local adminuser can sign in here (no Samba, no domain).
 
   # The one-time setup code (docs/adr/0022-first-run-console-token.md): shown on the screen and the serial port at every boot while the
   # installer's flag says `pending`. Rule 3 of the record: the output goes to the console device ONLY, never to the journal (StandardOutput=tty

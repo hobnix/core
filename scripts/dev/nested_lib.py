@@ -155,9 +155,12 @@ def build_scenario(stage, params):
                  what="systemd finished starting (running or degraded)"),
             # issue #580: with webUi = true (role homeserver) the system serves the web interface, the sign-in page says a setup is waiting,
             # the code is not in the journal. The minimal role has no web UI: hs-web must then be absent (the unit exists only for webUi = true).
-            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then systemctl is-active --quiet hs-web; "
-                        "else ! systemctl is-active --quiet hs-web; fi",
-                 what="the web interface runs when webUi is on, and is absent when it is off (role minimal)"),
+            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then systemctl is-active --quiet hs-web && systemctl is-active --quiet hobnix-web; "
+                        "else ! systemctl is-active --quiet hs-web && ! systemctl is-active --quiet hobnix-web; fi",
+                 what="the web interface runs when webUi is on (hs-web and hobnix-web), and is absent when it is off (role minimal)"),
+            # #1429: the web port belongs to the user hobnix-web (unit hobnix-web, no root); `ss -e` names the socket's owner without sudo
+            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then ss -ltneH 'sport = :8480' | grep -q \" uid:$(id -u hobnix-web) \"; fi",
+                 what="the web port is owned by the user hobnix-web (only with webUi on)"),
             step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then python3 -c \"import urllib.request as u,json,sys; "
                         "sys.exit(0 if json.load(u.urlopen('http://127.0.0.1:8480/api/hello', timeout=10))['setup']['open'] else 1)\"; fi",
                  timeout=60, what="the sign-in page says a first setup is waiting (only with webUi on)"),

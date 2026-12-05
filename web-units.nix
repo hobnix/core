@@ -1,0 +1,109 @@
+# The units of the web interface (docs/adr/0037-web-server.md, #1429 step 4), shared by install.nix and configuration.nix:
+#   hobnix-web   `hobnixd web`, user hobnix-web, no root: owns the web port (the same IPv4 address and port web-serve.py had, no other
+#                listener, no firewall change) and forwards every request to web-serve.py on the legacy socket.
+#   hs-web       scripts/web-serve.py as root, as before, but on /run/hs-web-legacy/legacy.sock instead of TCP; it still decides everything
+#                (sessions, Host check, roles).
+#   hobnix-web-values (path)  restarts hobnix-web when a setting of its start file changes, so those settings still need no rebuild.
+# Not tested on hardware yet.
+{ lib, pkgs, hobnix, hsWeb, scripts, webUi, webPort,
+  # HS_WEB_BIND, HS_WEB_SECURE, HS_WEB_TRUST_PROXY: what both processes know of the network in front
+  network,
+  # what only web-serve.py needs, and its PATH
+  legacyEnvironment, legacyPath,
+  # values the start file is made of that only a rebuild changes (site name, realm): a change restarts hobnix-web
+  startTriggers ? [ ] }:
+let
+  legacySocket = "/run/hs-web-legacy/legacy.sock";
+  web = network // { HS_WEB_PORT = toString webPort; HS_WEB_ROOT = "${hsWeb}"; HS_WEB_LEGACY_SOCKET = legacySocket; };
+  # a port below 1024 needs the one capability to bind it; the default 8480 needs none
+  lowPort = webPort < 1024;
+in
+{
+  config = lib.mkIf webUi {
+    users.users.hobnix-web = { isSystemUser = true; group = "hobnix-web"; description = "Hobnix web interface (no root)"; };
+    users.groups.hobnix-web = { };
+    # the legacy socket's folder: root writes, the group of hobnix-web enters; nothing else goes in it
+    systemd.tmpfiles.rules = [ "d /run/hs-web-legacy 0750 root hobnix-web -" ];
+
+    # ONE process on the HOST (not in Incus: it must work while the storage is locked), as root: it signs people in (Domain Admins through
+    # winbind, the local adminuser through unix_chkpwd; only the local one while locked) and wraps `hs sys ...` for the pages.
+    # scripts/web-serve.py, tests/web-login.sh. HS_WEB_PORT and HS_WEB_BIND are not used on the socket.
+    systemd.services.hs-web = {
+      description = "Web interface backend (web-serve.py on the legacy socket of hobnix-web)";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network.target" "systemd-tmpfiles-setup.service" ];
+      path = legacyPath;
+      environment = legacyEnvironment // web // {
+        HS_CALLER = "web";
+        # PrivateTmp gives hs-web its own mount namespace: the unlock (vault mount) must run outside it, in a transient unit
+        HS_WEB_UNLOCK_IN_UNIT = "1";
+        HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
+      };
+      serviceConfig = {
+        ExecStart = "${pkgs.python3}/bin/python3 ${scripts}/web-serve.py";
+        Restart = "on-failure";
+        PrivateTmp = true;
+        NoNewPrivileges = true;
+        # /run/hs-web/sessions.json: hashes of the session cookies, so a restart (hs update) does not sign everybody out; a reboot clears /run
+        RuntimeDirectory = "hs-web";
+        RuntimeDirectoryMode = "0700";
+        RuntimeDirectoryPreserve = "yes";
+      };
+    };
+
+    # The web port, without root (ADR 0037 rules 1 and 12): it reaches its port, the legacy socket and (from step 5) the daemon's socket,
+    # nothing of /var/lib/hs, /etc/hs or /etc/nixos. Root writes its start file first (`hobnixd web-values`, the `+` runs it with full
+    # privileges): the runtime settings it needs, never a secret.
+    systemd.services.hobnix-web = {
+      description = "Web interface (port ${toString webPort})";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network.target" "hs-web.service" ];
+      wants = [ "hs-web.service" ];
+      restartTriggers = startTriggers;
+      environment = web // { HS_WEB_START_FILE = "/run/hobnix-web/start.json"; };
+      serviceConfig = {
+        ExecStartPre = "+${hobnix}/bin/hobnixd web-values";
+        ExecStart = "${hobnix}/bin/hobnixd web";
+        Type = "exec";
+        User = "hobnix-web";
+        Group = "hobnix-web";
+        Restart = "on-failure";
+        RuntimeDirectory = "hobnix-web";
+        RuntimeDirectoryMode = "0750";
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+        CapabilityBoundingSet = if lowPort then "CAP_NET_BIND_SERVICE" else "";
+        SystemCallFilter = [ "@system-service" ];
+        MemoryDenyWriteExecute = true;
+        InaccessiblePaths = [ "-/var/lib/hs" "-/etc/hs" "-/etc/nixos" ];
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        UMask = "0077";
+      } // lib.optionalAttrs lowPort { AmbientCapabilities = "CAP_NET_BIND_SERVICE"; };
+    };
+
+    # The settings of the start file (setting_path in scripts/lib/setting.sh): a change restarts hobnix-web, which writes the file anew.
+    systemd.paths.hobnix-web-values = {
+      description = "Watch the settings of the web interface's start file";
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathChanged = map (key: "/var/lib/hs/settings/${key}") [ "hostName" "webAllowedHosts" "webRustRoutes" ];
+    };
+    systemd.services.hobnix-web-values = {
+      description = "Restart the web interface after a setting of its start file changed";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl try-restart hobnix-web.service";
+      };
+    };
+  };
+}

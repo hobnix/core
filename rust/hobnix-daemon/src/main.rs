@@ -1,5 +1,6 @@
 //! `hobnixd`, the Hobnix daemon (ADR 0033, hobnix/core#1341). One binary, one mode per first word (ADR 0033 D5): `daemon` (also no
-//! word) is the root daemon of the job monitor and the background programs. `web` is the web server without root (#1429, `hobnix_daemon::web`).
+//! word) is the root daemon of the job monitor and the background programs. `web` is the web server without root (#1429, `hobnix_daemon::web`);
+//! `web-values` writes its start file as root before it starts (`ExecStartPre=+`).
 //! The binary writes only journal lines; nothing of the CLI or of a job needs it to run.
 
 use hobnix_core::jobs::Store;
@@ -34,6 +35,8 @@ enum Mode {
     Daemon,
     /// The web server without root (#1429).
     Web,
+    /// The start file of the web server, written by root.
+    WebValues,
 }
 
 /// The mode the words name, or the words when they name none.
@@ -42,6 +45,7 @@ fn mode(args: &[String]) -> Result<Mode, String> {
         [] => Ok(Mode::Daemon),
         [word] if word == "daemon" => Ok(Mode::Daemon),
         [word] if word == "web" => Ok(Mode::Web),
+        [word] if word == "web-values" => Ok(Mode::WebValues),
         _ => Err(args.join(" ")),
     }
 }
@@ -56,6 +60,7 @@ fn main() -> ExitCode {
     match mode(&args) {
         Ok(Mode::Daemon) => ExitCode::from(daemon(&config, journal)),
         Ok(Mode::Web) => ExitCode::from(hobnix_daemon::web::run(journal)),
+        Ok(Mode::WebValues) => ExitCode::from(hobnix_daemon::web::write_start_values(journal)),
         Err(words) => {
             journal.write(Level::Error, "refused", &[("unknown_words", &words)]);
             ExitCode::from(EXIT_USAGE)
@@ -162,11 +167,16 @@ mod tests {
     #[test]
     fn the_word_web_runs_the_web_server() {
         assert_eq!(mode(&words(&["web"])), Ok(Mode::Web));
+        assert_eq!(mode(&words(&["web-values"])), Ok(Mode::WebValues));
     }
 
     #[test]
     fn other_words_are_refused_with_the_words() {
-        assert_eq!(mode(&words(&["web-values"])), Err("web-values".to_string()));
+        assert_eq!(mode(&words(&["values"])), Err("values".to_string()));
+        assert_eq!(
+            mode(&words(&["web-values", "extra"])),
+            Err("web-values extra".to_string())
+        );
         assert_eq!(
             mode(&words(&["web", "extra"])),
             Err("web extra".to_string())
