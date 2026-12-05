@@ -22,6 +22,10 @@ const DEFAULT_STATE_DIR: &str = "/var/lib/hs";
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
 const DEFAULT_LOCK_DIR: &str = "/run/hs/lock";
+/// The folder of the job records, as scripts/lib/job.sh and `hobnix job-record` find it.
+const DEFAULT_JOBS_FOLDER: &str = "/var/lib/hs/jobs";
+/// The poke socket of `hobnixd` (ADR 0041): under its runtime folder, root only.
+const DEFAULT_DAEMON_SOCKET: &str = "/run/hobnixd/poke.sock";
 
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
@@ -201,6 +205,34 @@ impl Config {
         }
     }
 
+    /// The folder of the job records: `HS_JOBS_DIR` if set and not empty, else the one of the scripts.
+    pub fn jobs_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_JOBS_DIR").unwrap_or(DEFAULT_JOBS_FOLDER))
+    }
+
+    /// The poke socket of `hobnixd`: `HS_DAEMON_SOCKET` if set and not empty, else the one under its runtime folder.
+    pub fn daemon_socket(&self) -> PathBuf {
+        PathBuf::from(
+            self.filled("HS_DAEMON_SOCKET")
+                .unwrap_or(DEFAULT_DAEMON_SOCKET),
+        )
+    }
+
+    /// The notify socket systemd gave a unit of `Type=notify`: `NOTIFY_SOCKET`, None outside such a unit.
+    pub fn notify_socket(&self) -> Option<&str> {
+        self.filled("NOTIFY_SOCKET")
+    }
+
+    /// How often systemd wants to hear from this program: `WATCHDOG_USEC`, None when it is not set, not a number, zero, or meant for
+    /// another process (`WATCHDOG_PID`).
+    pub fn watchdog_interval(&self) -> Option<std::time::Duration> {
+        let for_us = self
+            .filled("WATCHDOG_PID")
+            .is_none_or(|pid| pid.parse() == Ok(std::process::id()));
+        let micros: u64 = self.filled("WATCHDOG_USEC")?.parse().ok()?;
+        (for_us && micros > 0).then(|| std::time::Duration::from_micros(micros))
+    }
+
     /// Those of `names` that are set, with their values, empty ones too.
     pub(crate) fn named<'a>(
         &'a self,
@@ -305,6 +337,46 @@ mod tests {
             unit.credentials_directory(),
             Some(std::path::Path::new("/run/credentials/u"))
         );
+    }
+
+    #[test]
+    fn the_jobs_and_the_daemon_socket_are_in_their_places_unless_others_are_named() {
+        let standard = config(&[("HS_JOBS_DIR", "")]);
+        assert_eq!(standard.jobs_folder(), PathBuf::from("/var/lib/hs/jobs"));
+        assert_eq!(
+            standard.daemon_socket(),
+            PathBuf::from("/run/hobnixd/poke.sock")
+        );
+        let named = config(&[("HS_JOBS_DIR", "/t/j"), ("HS_DAEMON_SOCKET", "/t/p")]);
+        assert_eq!(named.jobs_folder(), PathBuf::from("/t/j"));
+        assert_eq!(named.daemon_socket(), PathBuf::from("/t/p"));
+    }
+
+    #[test]
+    fn the_watchdog_is_on_only_for_this_process_and_a_time() {
+        let ours = std::process::id().to_string();
+        assert_eq!(config(&[]).watchdog_interval(), None);
+        assert_eq!(config(&[]).notify_socket(), None);
+        let unit = config(&[
+            ("NOTIFY_SOCKET", "@/org/freedesktop/systemd1/notify"),
+            ("WATCHDOG_USEC", "60000000"),
+            ("WATCHDOG_PID", &ours),
+        ]);
+        assert_eq!(
+            unit.notify_socket(),
+            Some("@/org/freedesktop/systemd1/notify")
+        );
+        assert_eq!(
+            unit.watchdog_interval(),
+            Some(std::time::Duration::from_mins(1))
+        );
+        for bad in [
+            [("WATCHDOG_USEC", "0"), ("WATCHDOG_PID", "")],
+            [("WATCHDOG_USEC", "soon"), ("WATCHDOG_PID", "")],
+            [("WATCHDOG_USEC", "60000000"), ("WATCHDOG_PID", "1")],
+        ] {
+            assert_eq!(config(&bad).watchdog_interval(), None, "{bad:?}");
+        }
     }
 
     #[test]

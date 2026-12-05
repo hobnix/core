@@ -2,9 +2,11 @@
 //! here; a start or a stop answers with its exit code.
 
 mod credentials;
+mod state;
 mod unit;
 
 use self::credentials::StagedCredentials;
+pub use self::state::{ActiveState, UnitState};
 pub(crate) use self::unit::is_credential_name;
 pub use self::unit::{JobUnit, UnitCredential, UnitName};
 use super::config::{CommandLine, Config};
@@ -16,10 +18,14 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// How long `systemctl is-active` may take before it is killed.
-const IS_ACTIVE_TIME_LIMIT: Duration = Duration::from_secs(20);
+/// How long a read (`systemctl is-active`, `systemctl show`) may take before it is killed.
+const READ_TIME_LIMIT: Duration = Duration::from_secs(20);
 /// The answer is one word.
 const IS_ACTIVE_OUTPUT_LIMIT: usize = 4096;
+/// At most this many units are asked for in one `systemctl show`.
+const UNIT_STATES_PER_CALL: usize = 200;
+/// Five short lines per unit.
+const UNIT_STATES_OUTPUT_LIMIT: usize = 1 << 20;
 /// `systemd-run --no-block` returns once systemd has the unit, without waiting for it to start; without `--no-block` (a unit with
 /// credentials) it returns once the unit has started its program.
 const START_UNIT_TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -64,6 +70,13 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// When systemd gives no answer: no `systemctl`, it cannot run, it takes too long, or its answer is cut off. A caller that must
     /// never end a job that might run counts that as active.
     fn unit_activity(&self, unit: &str) -> Result<bool, SystemError>;
+
+    /// Read. The state of each of `units` (`systemctl show`, one call per 200 units). A unit systemd gives no
+    /// block for is missing from the answer: its state is unknown, which a caller counts as alive.
+    ///
+    /// # Errors
+    /// When systemd gives no answer: no `systemctl`, it cannot run, it fails, it takes longer than 20 s, or its answer is cut off.
+    fn unit_states(&self, units: &[&str]) -> Result<Vec<UnitState>, SystemError>;
 
     /// Change. Starts the transient service `unit.name` that runs this program with `unit.args`, without waiting for it to end
     /// (`systemd-run --no-block`). Only the start has a time limit.
@@ -163,6 +176,41 @@ impl SystemctlTool {
         process::run(&call, SystemName::Systemd, action, object)
     }
 
+    /// Runs `systemctl` with `args` after its own, as a read: no input, no error output, 20 s; an answer longer than `output_limit`
+    /// is no answer.
+    fn run_read(
+        &self,
+        args: &[&str],
+        (action, object): (&'static str, &str),
+        output_limit: usize,
+    ) -> Result<Finished, SystemError> {
+        let failed = |kind| SystemError::new(SystemName::Systemd, action, object, kind);
+        let command = self
+            .command
+            .as_ref()
+            .ok_or_else(|| failed(SystemErrorKind::NotFound))?;
+        let mut all: Vec<&str> = command.arguments.iter().map(String::as_str).collect();
+        all.extend_from_slice(args);
+        let environment = self.call_environment();
+        let call = Call {
+            program: &command.program,
+            args: &all,
+            search_path: &self.search_path,
+            env: &environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(READ_TIME_LIMIT),
+            output_limit,
+        };
+        let finished = process::run(&call, SystemName::Systemd, action, object)?;
+        if finished.is_stdout_cut {
+            return Err(failed(SystemErrorKind::Unparsable));
+        }
+        Ok(finished)
+    }
+
     fn call_environment(&self) -> Vec<(&str, &OsStr)> {
         self.environment
             .iter()
@@ -194,43 +242,40 @@ impl Systemd for SystemctlTool {
         if unit.is_empty() {
             return Ok(false);
         }
-        let Some(command) = self.command.as_ref() else {
-            return Err(SystemError::new(
-                SystemName::Systemd,
-                "is-active",
-                unit,
-                SystemErrorKind::NotFound,
-            ));
-        };
-        let mut args: Vec<&str> = command.arguments.iter().map(String::as_str).collect();
-        args.extend(["is-active", unit]);
-        let environment = self.call_environment();
-        let call = Call {
-            program: &command.program,
-            args: &args,
-            search_path: &self.search_path,
-            env: &environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(IS_ACTIVE_TIME_LIMIT),
-            output_limit: IS_ACTIVE_OUTPUT_LIMIT,
-        };
         // the exit status does not count: `is-active` ends with 3 for a unit that is activating
-        let finished = process::run(&call, SystemName::Systemd, "is-active", unit)?;
-        if finished.is_stdout_cut {
-            return Err(SystemError::new(
-                SystemName::Systemd,
-                "is-active",
-                unit,
-                SystemErrorKind::Unparsable,
-            ));
-        }
+        let finished = self.run_read(
+            &["is-active", unit],
+            ("is-active", unit),
+            IS_ACTIVE_OUTPUT_LIMIT,
+        )?;
         Ok(matches!(
             String::from_utf8_lossy(&finished.stdout).trim(),
             "active" | "activating"
         ))
+    }
+
+    fn unit_states(&self, units: &[&str]) -> Result<Vec<UnitState>, SystemError> {
+        let mut states = Vec::new();
+        for chunk in units.chunks(UNIT_STATES_PER_CALL) {
+            let mut args = vec!["show"];
+            args.extend(state::PROPERTIES);
+            args.push("--");
+            args.extend_from_slice(chunk);
+            let named = ("show", chunk.first().copied().unwrap_or_default());
+            let finished = self.run_read(&args, named, UNIT_STATES_OUTPUT_LIMIT)?;
+            // `show` answers 0 for a unit that is not loaded too; anything else is no answer
+            if finished.code != Some(0) {
+                return Err(SystemError::new(
+                    SystemName::Systemd,
+                    named.0,
+                    named.1,
+                    SystemErrorKind::Exited(finished.code),
+                ));
+            }
+            let output = String::from_utf8_lossy(&finished.stdout);
+            states.extend(state::parse_states(&output, chunk));
+        }
+        Ok(states)
     }
 
     fn start_job_unit(&self, unit: &JobUnit<'_>) -> Result<StartReport, SystemError> {
@@ -312,6 +357,33 @@ mod tests {
             "/nonexistent/program",
         )]));
         assert!(!none.is_unit_active("u"));
+    }
+
+    #[test]
+    fn unit_states_asks_once_and_reads_the_blocks() {
+        let script = "test \"$0 $1 $2 ${11} ${12} ${13}\" = \"show -p Id -- hs-job-a hs-job-b\" || exit 9; \
+                      printf \"Id=hs-job-a.service\\nLoadState=loaded\\nActiveState=failed\\nExecMainStatus=2\\n\"";
+        let states = played_by(script)
+            .unit_states(&["hs-job-a", "hs-job-b"])
+            .expect("an answer");
+        assert_eq!(
+            states,
+            [UnitState {
+                name: "hs-job-a".to_string(),
+                active: ActiveState::Failed,
+                result: None,
+                main_status: Some(2),
+            }]
+        );
+        let asked_none = played_by("exit 9").unit_states(&[]).expect("no call");
+        assert!(asked_none.is_empty());
+        let error = played_by("exit 1")
+            .unit_states(&["hs-job-a"])
+            .expect_err("no answer");
+        assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+        let none = SystemctlTool::new(&Config::from_variables([("PATH", "/nonexistent")]));
+        let missing = none.unit_states(&["hs-job-a"]).expect_err("no systemctl");
+        assert_eq!(*missing.kind(), SystemErrorKind::NotFound);
     }
 
     const JOB: &str = "20261203-120000-test-abcd";

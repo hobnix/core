@@ -2,6 +2,7 @@
 
 use hobnix_core::log::{self, Level};
 use hobnix_core::system::Config;
+use hobnix_core::system::socket::{self, PokeWord};
 use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
@@ -30,9 +31,22 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
         Some("pair") => pair::run(rest, config),
+        Some("poke") => poke(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
+}
+
+/// `hobnix poke <word>` (hidden, not an `hs` command): one poke to `hobnixd` for lib/job.sh (ADR 0041). Best effort: a daemon that
+/// is not there is no error; only a word outside the list is refused.
+fn poke(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
+    let [word] = args else {
+        return Err(Error::refused("usage: hobnix poke jobs|topics"));
+    };
+    let word = PokeWord::parse(word.as_bytes())
+        .ok_or_else(|| Error::refused(format!("unknown poke word: {word}")))?;
+    socket::poke_daemon(&config.daemon_socket(), word);
+    Ok(EXIT_OK)
 }
 
 fn main() -> ExitCode {

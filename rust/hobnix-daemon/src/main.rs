@@ -3,12 +3,21 @@
 //! `web-values` writes its start file as root before it starts (`ExecStartPre=+`).
 //! The binary writes only journal lines; nothing of the CLI or of a job needs it to run.
 
+use hobnix_core::jobs::Store;
 use hobnix_core::log::Level;
 use hobnix_core::system::{Config, Host};
 use hobnix_daemon::journal::Journal;
+use hobnix_daemon::monitor::{self, Monitor, Timing};
 use hobnix_daemon::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
+use hobnix_daemon::{pokes, watchdog};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
+
+/// Pokes waiting for the monitor (CODE-PRACTICES "async and daemon": bounded queues of 64).
+const POKE_QUEUE: usize = 64;
 
 /// The exit code of words the binary does not know.
 const EXIT_USAGE: u8 = 2;
@@ -101,12 +110,44 @@ fn daemon(config: &Config, journal: Journal) -> u8 {
                 return Outcome::NoSignals;
             }
         };
-        let supervisor = Supervisor::new(journal, SHUTDOWN_DEADLINE);
-        // the actors start here (the job monitor, #1341 step 2)
+        let mut supervisor = Supervisor::new(journal, SHUTDOWN_DEADLINE);
+        start_actors(&mut supervisor, config, host, journal);
         supervisor.run(signals.recv()).await
     });
     runtime.shutdown_timeout(RUNTIME_DEADLINE);
     outcome.exit_code()
+}
+
+/// The job monitor with its poke socket, and systemd's watchdog last, so that `READY=1` comes once the others were started.
+fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journal: Journal) {
+    let store = Arc::new(Store::new(config.jobs_folder()));
+    let (sender, receiver) = mpsc::channel(POKE_QUEUE);
+    let monitor = Monitor::new(store, Arc::new(host), journal, Timing::STANDARD);
+    // the time of the monitor's last completed look: the watchdog is fed only while it is recent
+    let (looked, progress) = watch::channel(Instant::now());
+    supervisor.spawn(
+        "job-monitor",
+        monitor::run(monitor, receiver, supervisor.shutdown_token(), looked),
+    );
+    supervisor.spawn(
+        "poke-socket",
+        pokes::run(
+            config.daemon_socket(),
+            sender,
+            supervisor.shutdown_token(),
+            journal,
+        ),
+    );
+    let socket = config.notify_socket().map(str::to_string);
+    supervisor.spawn(
+        "watchdog",
+        watchdog::run(
+            socket,
+            config.watchdog_interval(),
+            progress,
+            supervisor.shutdown_token(),
+        ),
+    );
 }
 
 #[cfg(test)]

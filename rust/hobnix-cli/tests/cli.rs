@@ -325,6 +325,21 @@ fn job_record_reads_the_rate_before_the_command() -> io::Result<()> {
 }
 
 #[test]
+fn poke_without_a_daemon_is_no_error_and_other_words_are_refused() -> io::Result<()> {
+    let nowhere = [("HS_DAEMON_SOCKET", "/nonexistent/hobnixd/poke.sock")];
+    let lost = hobnix_env(&["poke", "jobs"], &nowhere, &[])?;
+    assert_eq!(lost.status.code(), Some(0));
+    assert_eq!(text(&lost.stderr), "");
+    let refused = hobnix_env(&["poke", "restart"], &nowhere, &[])?;
+    assert_ne!(refused.status.code(), Some(0));
+    assert_eq!(
+        text(&refused.stderr),
+        "hobnix: unknown poke word: restart\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn pair_refuses_wrong_words() -> io::Result<()> {
     let usage = "hobnix: usage: hobnix pair make|cancel|check|request|open|push\n";
     let make = "hobnix: usage: pair make <offer|receive> <share|-> <server|-> <minutes>\n";

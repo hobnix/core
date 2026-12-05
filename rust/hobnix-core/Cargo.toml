@@ -25,3 +25,7 @@ rusqlite = { workspace = true }
 regex = { workspace = true }
 # constant-time compares of the sign-in: CSRF tokens and token hashes (#1430, ADR 0037)
 subtle = "2.6"
+
+[features]
+# the fakes of hobnix_core::system for the tests of other crates (ADR 0036 SA10); only a dev-dependency turns it on
+fake = []
