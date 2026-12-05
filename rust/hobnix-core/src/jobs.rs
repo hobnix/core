@@ -31,7 +31,7 @@ pub use details::{
 };
 pub use job_id::valid_id;
 pub use question::{ASK_KINDS, Question};
-pub use reconcile::Reconciled;
+pub use reconcile::{ActiveJob, Ended, Reconciled};
 pub use record::{Cancel, ErrorInfo, Progress, Record, Step, Waiting};
 pub use request::{Claimed, REQUEST_ID_SECONDS, RequestId};
 pub use retention::{KEEP_COUNT, KEEP_DAYS};

@@ -8,14 +8,14 @@
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
-//! - [`socket`]: the datagram to the web server.
+//! - [`socket`]: the datagrams to the web server, to `hobnixd` and to systemd's notify socket, and the poke socket of `hobnixd`.
 //!
 //! Every program is started by one runner (SA6, module `process`).
 
 mod config;
 mod error;
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod flock;
 mod incus;
 mod kernel;
@@ -33,8 +33,11 @@ pub use incus::{Incus, Instance, InstanceType};
 pub use kernel::Kernel;
 pub(crate) use kernel::os_random;
 pub use scripts::{JobSpec, Scripts};
+use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
-pub use systemd::{JobUnit, StartReport, Systemd, UnitCredential, UnitName};
+pub use systemd::{
+    ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
+};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]
@@ -43,6 +46,7 @@ pub struct Host {
     kernel: Box<dyn Kernel>,
     scripts: Box<dyn Scripts>,
     incus: Box<dyn Incus>,
+    daemon_socket: Option<PathBuf>,
 }
 
 impl Host {
@@ -53,7 +57,16 @@ impl Host {
             kernel: Box::new(kernel::ProcKernel::new(config)),
             scripts: Box::new(scripts::BashScripts::new(config)),
             incus: Box::new(incus::IncusTool::new(config)),
+            daemon_socket: Some(config.daemon_socket()),
         }
+    }
+
+    /// Pokes `hobnixd` with `word` (ADR 0041), best effort: a lost poke is found by the daemon's periodic look. A host of fakes
+    /// pokes nobody unless [`Host::with_daemon_socket`] named a socket. Gives whether the datagram was handed over.
+    pub fn poke_daemon(&self, word: socket::PokeWord) -> bool {
+        self.daemon_socket
+            .as_deref()
+            .is_some_and(|path| socket::poke_daemon(path, word))
     }
 
     /// The service manager.
@@ -77,8 +90,8 @@ impl Host {
     }
 
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
-    #[cfg(test)]
-    pub(crate) fn with(
+    #[cfg(any(test, feature = "fake"))]
+    pub fn with(
         systemd: Box<dyn Systemd>,
         kernel: Box<dyn Kernel>,
         scripts: Box<dyn Scripts>,
@@ -88,12 +101,24 @@ impl Host {
             kernel,
             scripts,
             incus: Box::new(fake::FakeIncus::default()),
+            daemon_socket: None,
         }
     }
 
     /// The same bundle with this Incus.
-    #[cfg(test)]
-    pub(crate) fn with_incus(self, incus: Box<dyn Incus>) -> Host {
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_incus(self, incus: Box<dyn Incus>) -> Host {
         Host { incus, ..self }
+    }
+
+    /// The same bundle, poking `hobnixd` at this socket.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_daemon_socket(self, path: PathBuf) -> Host {
+        Host {
+            daemon_socket: Some(path),
+            ..self
+        }
     }
 }

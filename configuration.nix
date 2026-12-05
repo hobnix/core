@@ -624,16 +624,21 @@ in
     serviceConfig = { ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/unit-watch.py"; Restart = "always"; RestartSec = 5; };
   };
 
-  # The Hobnix daemon hobnixd (docs/adr/0033-core-and-daemon.md, #1341; rust/hobnix-daemon): root, Tokio, one supervisor that owns its tasks.
-  # So far it starts, writes one line to the journal and stops within 10 s; the job monitor and the background programs move in one per pull
-  # request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are transient units of their own
-  # (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them running. 5 starts in 5 minutes, then
-  # `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
+  # The Hobnix daemon hobnixd (docs/adr/0033-core-and-daemon.md, docs/adr/0041-hobnixd-and-job-monitor.md, #1341; rust/hobnix-daemon): root,
+  # Tokio, one supervisor that owns its tasks. The job monitor ends the record of a job whose unit died without saying so (two looks 10 s
+  # apart, every 30 s and after a poke on /run/hobnixd/poke.sock); its events go through the scripts (HS_SCRIPTS). The background programs
+  # move in one per pull request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are
+  # transient units of their own (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them
+  # running. Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s. 5 starts in 5 minutes,
+  # then `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
   systemd.services.hobnixd = lib.mkIf (!isEdge) {
     description = "Hobnix daemon: job monitor and background programs (ADR 0033)";
     wantedBy = [ "multi-user.target" ];
     after = [ "hs-job-reconcile.service" ];
-    environment.HOBNIX_BIN = "${hobnix}/bin/hobnix";
+    environment = {
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+      HS_SCRIPTS = "${./scripts}";
+    };
     path = [ "/run/current-system/sw" ];
     onFailure = notifyFailure;
     unitConfig = {
@@ -642,7 +647,8 @@ in
     };
     serviceConfig = {
       ExecStart = "${hobnix}/bin/hobnixd";
-      Type = "exec";
+      Type = "notify";
+      WatchdogSec = 60;
       Restart = "on-failure";
       RestartSec = 5;
       RuntimeDirectory = "hobnixd";

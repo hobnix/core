@@ -8,6 +8,7 @@ use super::timestamp::{
 };
 use super::unit::{fail_cut_off, start_overdue};
 use crate::Result;
+use crate::system::UnitState;
 
 /// What a reconcile run did: one line per record marked interrupted (id, slug, description) and the failures.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -48,20 +49,56 @@ fn began_at(record: &Record) -> Option<i64> {
     text.and_then(parse_iso)
 }
 
-/// Mark as interrupted. It ended when the machine booted, or now when that cannot be told.
-fn interrupt(record: &mut Record, ended_by_boot: Option<f64>) {
-    record.ended = Some(match ended_by_boot {
-        Some(boot) => format_iso(floor_seconds(boot)),
-        None => now_iso(),
-    });
+/// Mark as interrupted: when it ended, the exit status systemd still knows, and why.
+fn interrupt(record: &mut Record, ended: String, exit: Option<i64>, message: &str) {
+    record.ended = Some(ended);
     record.state = Some("interrupted".to_string());
     record.waiting = None;
-    record.exit = None;
+    record.exit = exit;
     record.error = Some(ErrorInfo {
         category: "interrupted".to_string(),
-        message: "the job did not finish; the server restarted or the unit stopped".to_string(),
+        message: message.to_string(),
         ..Default::default()
     });
+}
+
+/// The error message of a record that boot's reconcile ends.
+const ENDED_BY_RESTART: &str = "the job did not finish; the server restarted or the unit stopped";
+/// The error message of a record that the job monitor of `hobnixd` ends.
+const ENDED_UNSAID: &str = "the job ended without saying so; its unit is no longer running";
+
+/// When an active record counts as gone, and how it ends then.
+enum GoneRule<'a> {
+    /// At boot: the job began before this boot (or that cannot be told) and its unit is not alive now. It ended when the machine
+    /// booted.
+    Boot {
+        boot: Option<f64>,
+        system: &'a dyn System,
+    },
+    /// The job monitor saw the unit dead at two looks apart (`state` is the last one): it ended now, with the unit's exit status.
+    SeenDead { state: &'a UnitState, now: i64 },
+}
+
+/// A record of a job that may still run (queued, running or waiting), as the job monitor follows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveJob {
+    /// The job id.
+    pub id: String,
+    /// The systemd unit that runs it; None while it has none (`-` or not set).
+    pub unit: Option<String>,
+    /// When it started, or was queued if it never started (whole seconds since the epoch); None when that cannot be read.
+    pub began: Option<i64>,
+}
+
+/// A record that was ended because its job was gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ended {
+    /// The job id.
+    pub id: String,
+    /// The description as one line, `-` when there is none: what reconcile's line and its `job.interrupted` text show.
+    pub description: String,
+    /// True for a core start that was cut off (ended `failed`), false for a job ended `interrupted`.
+    pub cut_off: bool,
 }
 
 impl Store {
@@ -74,9 +111,14 @@ impl Store {
         // by file name, not by id: `a-b.json` sorts before `a.json`
         names.sort();
         let boot = sys.boot_time();
+        let rule = GoneRule::Boot { boot, system: sys };
         for id in names.iter().filter_map(|name| record_id(name)) {
-            match self.reconcile_one(id, boot, sys) {
-                Ok(Some(line)) => out.lines.push(line),
+            match self.end_if_gone(id, &rule) {
+                Ok(Some((record, _))) => out.lines.push((
+                    id.to_string(),
+                    one_line(record.slug.as_deref()),
+                    one_line(record.description.as_deref()),
+                )),
                 Ok(None) => {}
                 Err(error) => out.errors.push(error.to_string()),
             }
@@ -84,71 +126,124 @@ impl Store {
         out
     }
 
-    fn reconcile_one(
-        &self,
-        id: &str,
-        boot: Option<f64>,
-        system: &dyn System,
-    ) -> Result<Option<(String, String, String)>> {
+    /// The records that may still run (queued, running, waiting), sorted by id; none while the directory does not exist. A record
+    /// that cannot be read is skipped: the next look tries it again.
+    ///
+    /// # Errors
+    /// `Failed` when the directory exists but cannot be read.
+    pub fn active_records(&self) -> Result<Vec<ActiveJob>> {
+        let Some(mut names) = self.record_file_names() else {
+            if self.dir.exists() {
+                return Err(crate::Error::failed("cannot read the job directory"));
+            }
+            return Ok(Vec::new());
+        };
+        names.sort();
+        Ok(names
+            .iter()
+            .filter_map(|name| record_id(name))
+            .filter_map(|id| self.load(id).ok())
+            .filter(Record::is_active)
+            .filter_map(|record| {
+                Some(ActiveJob {
+                    began: began_at(&record),
+                    unit: record.unit.filter(|unit| !unit.is_empty() && unit != "-"),
+                    id: record.id?,
+                })
+            })
+            .collect())
+    }
+
+    /// The job monitor's end of a job whose unit `state` was seen dead at two looks: under the record's lock, a record that is still
+    /// active and still names that unit ends `interrupted` with the unit's exit status, or `failed` when it is a core start that was
+    /// cut off (as [`Store::reconcile`] ends it). None when the record ended or changed in the meantime. The caller sends the event.
+    ///
+    /// # Errors
+    /// `Failed` when the record cannot be locked, read or written.
+    pub fn end_dead(&self, id: &str, state: &UnitState, now: i64) -> Result<Option<Ended>> {
+        if state.is_alive() {
+            return Ok(None);
+        }
+        let ended = self.end_if_gone(id, &GoneRule::SeenDead { state, now })?;
+        Ok(ended.map(|(record, cut_off)| Ended {
+            id: id.to_string(),
+            description: one_line(record.description.as_deref()),
+            cut_off,
+        }))
+    }
+
+    /// The record as saved when its job was ended, and whether it was a cut-off start; None when it is left alone.
+    fn end_if_gone(&self, id: &str, rule: &GoneRule<'_>) -> Result<Option<(Record, bool)>> {
         // no lock yet, so a finished record leaves no lock file behind
         if !self.load(id)?.is_active() {
             return Ok(None);
         }
-        let marked = self.locked(id, || self.interrupt_if_gone(id, boot, system))?;
-        let Some(record) = marked else {
-            return Ok(None);
-        };
-        self.remove_stamps_and_lock(id);
-        Ok(Some((
-            id.to_string(),
-            one_line(record.slug.as_deref()),
-            one_line(record.description.as_deref()),
-        )))
+        let ended = self.locked(id, || self.end_locked(id, rule))?;
+        if ended.is_some() {
+            self.remove_stamps_and_lock(id);
+        }
+        Ok(ended)
     }
 
-    /// The record as saved when its job was marked; None when it is left alone. The caller holds the lock.
-    fn interrupt_if_gone(
-        &self,
-        id: &str,
-        boot: Option<f64>,
-        system: &dyn System,
-    ) -> Result<Option<Record>> {
+    /// See [`Store::end_if_gone`]. The caller holds the lock.
+    fn end_locked(&self, id: &str, rule: &GoneRule<'_>) -> Result<Option<(Record, bool)>> {
         let mut record = self.load(id)?;
         if !record.is_active() {
             return Ok(None);
         }
+        let unit = record.unit.as_deref().filter(|name| *name != "-");
+        let unit_alive = |named: Option<&str>| match rule {
+            GoneRule::Boot { system, .. } => named.is_some_and(|name| system.unit_alive(name)),
+            // seen dead at two looks; a record that names another unit now is left alone just below
+            GoneRule::SeenDead { .. } => false,
+        };
+        if let GoneRule::SeenDead { state, .. } = rule
+            && unit != Some(state.name.as_str())
+        {
+            return Ok(None);
+        }
+        let checked_at = match rule {
+            GoneRule::Boot { .. } => now_whole_seconds(),
+            GoneRule::SeenDead { now, .. } => *now,
+        };
         // a core claim whose start was cut off between its claim and its unit ends failed, also after this boot (step 8)
         let has_details = self.details_path(id)?.is_file();
-        if start_overdue(&record, has_details, now_whole_seconds()) {
-            let alive = match record.unit.as_deref() {
-                None | Some("-") => false,
-                Some(unit) => system.unit_alive(unit),
-            };
-            if !alive {
-                fail_cut_off(&mut record);
-                self.save(&record)?;
-                return Ok(Some(record));
+        if start_overdue(&record, has_details, checked_at) && !unit_alive(unit) {
+            fail_cut_off(&mut record);
+            self.save(&record)?;
+            return Ok(Some((record, true)));
+        }
+        match rule {
+            GoneRule::Boot { boot, system } => {
+                let began = began_at(&record);
+                if let (Some(boot), Some(began)) = (boot, began)
+                    && seconds_as_float(began) >= *boot
+                {
+                    // started after this boot (a job may be between its record and its unit): not a restart victim
+                    return Ok(None);
+                }
+                if system.unit_alive(unit.unwrap_or("")) {
+                    return Ok(None);
+                }
+                let ended = boot
+                    .filter(|_| began.is_some())
+                    .map_or_else(now_iso, |boot| format_iso(floor_seconds(boot)));
+                interrupt(&mut record, ended, None, ENDED_BY_RESTART);
+            }
+            GoneRule::SeenDead { state, now } => {
+                let exit = state.main_status.map(i64::from);
+                interrupt(&mut record, format_iso(*now), exit, ENDED_UNSAID);
             }
         }
-        let began = began_at(&record);
-        if let (Some(boot), Some(began)) = (boot, began)
-            && seconds_as_float(began) >= boot
-        {
-            // started after this boot (a job may be between its record and its unit): not a restart victim
-            return Ok(None);
-        }
-        if system.unit_alive(record.unit.as_deref().unwrap_or("")) {
-            return Ok(None);
-        }
-        interrupt(&mut record, boot.filter(|_| began.is_some()));
         self.save(&record)?;
-        Ok(Some(record))
+        Ok(Some((record, false)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jobs::START_GRACE_SECONDS;
     use crate::jobs::test_support::{FakeSystem, TemporaryDirectory, new_job, sample_details};
     use crate::jobs::timestamp::now_epoch_seconds;
     use std::fs;
@@ -260,6 +355,114 @@ mod tests {
             boot: None,
         });
         assert_eq!(reconciled, Reconciled::default());
+    }
+
+    fn dead(unit: &str, status: Option<i32>) -> UnitState {
+        UnitState {
+            name: unit.to_string(),
+            active: crate::system::ActiveState::Failed,
+            result: Some("exit-code".to_string()),
+            main_status: status,
+        }
+    }
+
+    #[test]
+    fn the_active_records_name_their_unit_and_when_they_began() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        assert_eq!(store.active_records().unwrap(), []);
+        let running = new_job(&store, "hs-job-a");
+        let claim = new_job(&store, "-");
+        let done = new_job(&store, "hs-job-done");
+        store.finish(&done, 0).unwrap();
+        let active = store.active_records().unwrap();
+        let ids: Vec<&str> = active.iter().map(|job| job.id.as_str()).collect();
+        let mut want = vec![running.as_str(), claim.as_str()];
+        want.sort_unstable();
+        assert_eq!(ids, want);
+        let unit = |id: &str| active.iter().find(|job| job.id == id).unwrap().unit.clone();
+        assert_eq!(unit(&running).as_deref(), Some("hs-job-a"));
+        assert_eq!(unit(&claim), None);
+        assert!(active.iter().all(|job| job.began.is_some()));
+    }
+
+    #[test]
+    fn a_dead_unit_ends_its_job_interrupted_with_its_exit_status() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = new_job(&store, "hs-job-dead");
+        store.run(&id).unwrap();
+        let now = now_whole_seconds();
+        let ended = store
+            .end_dead(&id, &dead("hs-job-dead", Some(137)), now)
+            .unwrap();
+        assert_eq!(
+            ended,
+            Some(Ended {
+                id: id.clone(),
+                description: "hs pool sync".to_string(),
+                cut_off: false,
+            })
+        );
+        let record = store.load(&id).unwrap();
+        assert_eq!(record.state.as_deref(), Some("interrupted"));
+        assert_eq!(record.exit, Some(137));
+        assert_eq!(record.ended, Some(format_iso(now)));
+        assert_eq!(record.error.unwrap().message, ENDED_UNSAID);
+        assert!(!store.lock_path(&id).exists());
+        // ended already: left alone
+        assert_eq!(
+            store
+                .end_dead(&id, &dead("hs-job-dead", None), now)
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn an_alive_unit_another_unit_or_an_ended_record_is_left_alone() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let id = new_job(&store, "hs-job-live");
+        let now = now_whole_seconds();
+        let mut alive = dead("hs-job-live", None);
+        alive.active = crate::system::ActiveState::Deactivating;
+        assert_eq!(store.end_dead(&id, &alive, now).unwrap(), None);
+        assert_eq!(
+            store
+                .end_dead(&id, &dead("hs-job-other", None), now)
+                .unwrap(),
+            None
+        );
+        store.finish(&id, 0).unwrap();
+        assert_eq!(
+            store
+                .end_dead(&id, &dead("hs-job-live", None), now)
+                .unwrap(),
+            None
+        );
+        assert_eq!(store.load(&id).unwrap().state.as_deref(), Some("ok"));
+    }
+
+    #[test]
+    fn a_dead_core_start_cut_off_ends_failed() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let core = new_job(&store, "-");
+        store
+            .save_details(&core, &sample_details(None, serde_json::json!({})))
+            .unwrap();
+        let unit = format!("hs-job-{core}");
+        store.set_unit(&core, &unit).unwrap();
+        let now = now_whole_seconds() + START_GRACE_SECONDS;
+        let ended = store
+            .end_dead(&core, &dead(&unit, None), now)
+            .unwrap()
+            .unwrap();
+        assert!(ended.cut_off);
+        let record = store.load(&core).unwrap();
+        assert_eq!(record.state.as_deref(), Some("failed"));
+        assert_eq!(record.exit, None);
     }
 
     #[test]

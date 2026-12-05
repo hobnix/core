@@ -78,6 +78,17 @@ impl JobEvent {
         )
     }
 
+    /// The job ended without saying so and its record was ended `interrupted` (reconcile, the job monitor of `hobnixd`): the text of
+    /// lib/job.sh's `reconcile`, the description as reconcile's line has it (`-` when there is none), no payload.
+    pub fn interrupted(job: &str, description: &str) -> Self {
+        Self::new(
+            "job.interrupted",
+            job,
+            &format!("{description} did not finish"),
+            None,
+        )
+    }
+
     /// `by` stopped the job's unit, and that ended it (the text of jobs-change.sh).
     pub fn stopped_by(job: &str, by: &str) -> Self {
         Self::new("job.cancelled", job, &format!("job stopped by {by}"), None)
@@ -160,6 +171,7 @@ mod tests {
                 &Outcome::Skipped("Already running".to_string()),
             ),
             "cancelled" => JobEvent::ended(JOB, Some(KEY), &Outcome::Cancelled),
+            "interrupted" => JobEvent::interrupted(JOB, "shape interrupted"),
             other => panic!("no transition {other}"),
         }
     }
@@ -183,7 +195,7 @@ mod tests {
             assert_eq!(event.payload, expected, "{transition}");
             rows += 1;
         }
-        assert_eq!(rows, 7);
+        assert_eq!(rows, 8);
     }
 
     #[test]

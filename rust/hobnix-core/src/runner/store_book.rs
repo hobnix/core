@@ -3,6 +3,7 @@
 use super::{JobBook, JobDesk, Outcome, StopBook};
 use crate::jobs::{Claimed, Details, NewJob, Store, now_whole_seconds};
 use crate::ops::CancelClass;
+use crate::system::socket::PokeWord;
 use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 
@@ -17,10 +18,15 @@ pub struct StoreBook<'a> {
 }
 
 impl StoreBook<'_> {
-    /// Counts `reads:jobs-records` up after a write that succeeded, as job-record.py does, and returns what the write gave.
+    /// Counts `reads:jobs-records` up after a write that succeeded, as job-record.py does, pokes `hobnixd` (ADR 0041), and returns
+    /// what the write gave.
     fn written<T>(self, result: Result<T>) -> Result<T> {
-        if result.is_ok() && self.host.scripts().bump_job_records().is_err() {
-            // best effort, as job-record.py: a counter that was not counted up stops no job; the next read finds the record
+        if result.is_ok() {
+            if self.host.scripts().bump_job_records().is_err() {
+                // best effort, as job-record.py: a counter that was not counted up stops no job; the next read finds the record
+            }
+            // best effort too: a lost poke is found by the daemon's periodic look, and never fails the job
+            self.host.poke_daemon(PokeWord::Jobs);
         }
         result
     }
@@ -181,5 +187,51 @@ impl JobDesk for StoreBook<'_> {
 
     fn overdue_starts(&self) -> Result<Vec<String>> {
         Ok(self.store.overdue_core_starts(now_whole_seconds()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jobs::test_support::TemporaryDirectory;
+    use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
+    use crate::system::socket::{PokeSocket, Received};
+    use std::time::Duration;
+
+    #[test]
+    fn a_write_pokes_the_daemon_and_a_failed_write_or_a_lost_poke_does_not_matter() {
+        let temporary = TemporaryDirectory::new();
+        let store = temporary.store();
+        let sockets = crate::db::tests::TempDir::new("store-book-poke");
+        let path = sockets.0.join("hobnixd").join("poke.sock");
+        let host = Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(FakeScripts::default()),
+        )
+        .with_daemon_socket(path.clone());
+        let book = StoreBook {
+            store: &store,
+            host: &host,
+        };
+        let job = NewJob {
+            slug: "poke",
+            description: "poke",
+            source: "cli",
+            ..NewJob::default()
+        };
+        // nobody listening: the write still succeeds
+        let id = store.new_record(&job).expect("a record");
+        book.set_unit(&id, &UnitName::for_job(&id).expect("a unit"))
+            .expect("written without a daemon");
+        let socket = PokeSocket::bind(&path, Duration::from_millis(50)).expect("bound");
+        book.set_unit(&id, &UnitName::for_job(&id).expect("a unit"))
+            .expect("written");
+        assert_eq!(
+            socket.receive().expect("a poke"),
+            Received::Word(PokeWord::Jobs)
+        );
+        assert!(book.begin("no-such-job").is_err());
+        assert_eq!(socket.receive().expect("a look"), Received::Nothing);
     }
 }

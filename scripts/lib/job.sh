@@ -39,6 +39,14 @@ _hs_job_bump() {
   timeout 5 python3 "${BASH_SOURCE[0]%/*}/../state-db.py" topic-bump reads:jobs-records >/dev/null 2>&1 || true
 }
 
+# hs_poke_daemon: tell hobnixd (ADR 0041) that a job record changed, after each hs_job_record write: one datagram `jobs` through the
+# hidden `hobnix poke`. Best effort and silent: without the daemon's socket or the binary nothing happens, and the daemon's 30 s look
+# finds a lost poke. Never changes an exit code.
+hs_poke_daemon() {
+  [ -S "${HS_DAEMON_SOCKET:-/run/hobnixd/poke.sock}" ] || return 0
+  "${HOBNIX_BIN:-hobnix}" poke jobs >/dev/null 2>&1 || true
+}
+
 # hs_job_record: the writer above plus the event log (docs/adr/0005-events.md rule 9): a transition writes job.<state> with the job id as
 # subject, once it is in the record. One place for both writers. Best effort: a failed emit never changes the exit code or the output.
 # finish on a record that ended already (cancelled stays cancelled) emits nothing; finish of a record with a stop request emits job.cancelled;
@@ -54,17 +62,21 @@ hs_job_record() {
     skip)   # a job that found the same work running ends as skipped (exit 0)
       _hs_job_record_write_or_python "$@" || return $?
       [ "$_HS_JOB_RECORD_USE" != rust ] || _hs_job_bump
+      hs_poke_daemon
       # shellcheck source=scripts/lib/event.sh
       . "${BASH_SOURCE[0]%/*}/event.sh" 2>/dev/null && { event_emit job.skipped "$id" "${3:-Already running}" || true; }
       return 0 ;;
-    error|result) _hs_job_record_write_or_python "$@"; return ;;   # ADR 0018; result: PLAN-app-lifecycle Q2
-    request-cancel|stopped) _hs_job_record_write_or_python "$@"; return ;;   # ADR 0038 JR18 (#1339 step 7): an older binary does not know them
-    key) _hs_job_record_write "$@"; return ;;
+    error|result) _hs_job_record_write_or_python "$@" || return $?; hs_poke_daemon; return 0 ;;   # ADR 0018; result: PLAN-app-lifecycle Q2
+    # ADR 0038 JR18 (#1339 step 7): an older binary does not know them; `stopped` exits 1 when the record did not end (no change)
+    request-cancel|stopped) _hs_job_record_write_or_python "$@" || return $?; hs_poke_daemon; return 0 ;;
+    key) _hs_job_record_write "$@" || return $?; hs_poke_daemon; return 0 ;;
     step|progress)   # the Rust writer does not count the change counter up (the Python one does): done here, once per second at most
       _hs_job_record_write "$@" || return $?
       [ "$_HS_JOB_RECORD_USE" != rust ] || _hs_job_bump
+      hs_poke_daemon
       return 0 ;;
-    *) _hs_job_record_write "$@"; return ;;
+    get|find-unit|cancelled) _hs_job_record_write "$@"; return ;;   # reads: no poke
+    *) _hs_job_record_write "$@" || return $?; hs_poke_daemon; return 0 ;;
   esac
   local code="" cf="${HS_JOBS_DIR:-/var/lib/hs/jobs}/$id.code"   # the code of the refusal that ended the job (refuse_code, ADR 0028); gone on every finish path
   if [ "$cmd" = finish ] && [[ "$id" =~ ^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]+-[a-z]{4}$ ]] && [ -f "$cf" ] && [ ! -L "$cf" ]; then
@@ -89,6 +101,7 @@ hs_job_record() {
   [ -z "$out" ] || printf '%s
 ' "$out"
   [ "$rc" -eq 0 ] || return "$rc"
+  hs_poke_daemon
   # shellcheck source=scripts/lib/event.sh
   . "${BASH_SOURCE[0]%/*}/event.sh" 2>/dev/null || return 0
   case "$cmd" in
