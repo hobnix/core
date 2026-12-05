@@ -222,6 +222,40 @@ fn the_live_state_is_refreshed_for_the_resources_it_names() {
 }
 
 #[test]
+fn topics_are_counted_up_as_named_and_odd_words_are_left_out() {
+    let scripted = Scripted::new("topics");
+    let log = scripted.folder.0.join("live.log");
+    scripted.write(
+        "live.sh",
+        "printf '%s|' \"$@\" > \"$(dirname \"$0\")/live.log\"\n",
+    );
+    let adapter = scripted.adapter(&[]);
+    let topics = ["jobs-running", "event:service.failed", "@ext-confinefx"];
+    let topics: Vec<String> = topics.iter().map(ToString::to_string).collect();
+    adapter.refresh_topics(&topics).expect("refreshed");
+    assert_eq!(
+        fs::read_to_string(&log).expect("log"),
+        "refresh|jobs-running|event:service.failed|@ext-confinefx|"
+    );
+    let overlong = "x".repeat(129);
+    let odd = ["--all", "@ext-a b", "", overlong.as_str(), "jobs-running"];
+    let odd: Vec<String> = odd.iter().map(ToString::to_string).collect();
+    let error = adapter.refresh_topics(&odd).expect_err("left out");
+    assert_eq!(
+        fs::read_to_string(&log).expect("log"),
+        "refresh|jobs-running|"
+    );
+    assert_eq!(*error.kind(), SystemErrorKind::Refused);
+    assert!(!error.to_string().contains("a b"), "{error}");
+    // nothing left: no call
+    fs::remove_file(&log).expect("removed");
+    adapter
+        .refresh_topics(&["-x".to_string()])
+        .expect_err("left out");
+    assert!(!log.exists());
+}
+
+#[test]
 fn the_job_records_are_counted_up_by_the_script_with_the_switch_of_the_job_library() {
     let scripted = Scripted::new("bump");
     scripted.write(

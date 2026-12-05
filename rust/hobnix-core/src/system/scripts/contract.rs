@@ -59,6 +59,15 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// resource that could not be named (see above).
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
 
+    /// Change. Counts up `topics` in the state database (`live.sh refresh <topic>...`, as `live_refresh` in lib/live.sh): topics of
+    /// lib/live-topics.tsv, `event:<kind>` and `@<group>`, as lib/unit-topics.tsv names them. A word that is no plain topic (letters,
+    /// digits and `@:._-`, not starting with `-`) is left out; no topic left is no call.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused`, with the count only, after a refresh that
+    /// left words out.
+    fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError>;
+
     /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
     /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
     ///

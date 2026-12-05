@@ -1,5 +1,6 @@
-//! systemd, through `systemctl` and `systemd-run` (ADR 0036 SA9). `is-active` answers with one word of text, which is what is read
-//! here; a start or a stop answers with its exit code.
+//! systemd, through `systemctl`, `systemd-run` and `busctl` (ADR 0036 SA9). `is-active` answers with one word of text, which is what
+//! is read here; a start or a stop answers with its exit code. `busctl monitor --json=short` prints each signal as one line of JSON,
+//! which the caller reads (the unit watcher of `hobnixd`).
 
 mod credentials;
 mod state;
@@ -11,6 +12,7 @@ pub(crate) use self::unit::is_credential_name;
 pub use self::unit::{JobUnit, UnitCredential, UnitName};
 use super::config::{CommandLine, Config};
 use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::follow::{Follower, LineFollower, Watch};
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
 use std::ffi::{OsStr, OsString};
@@ -36,6 +38,8 @@ const STOP_TIME_LIMIT: Duration = Duration::from_mins(15);
 const CHANGE_OUTPUT_LIMIT: usize = 64 * 1024;
 /// `systemctl stop` of a unit that is not loaded: there is nothing to stop.
 const NOT_LOADED: i32 = 5;
+/// The signals [`Systemd::follow_units`] asks the bus for: a changed property of a unit object.
+const UNIT_SIGNALS: &str = "--match=type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path_namespace='/org/freedesktop/systemd1/unit'";
 /// What `systemctl` and `systemd-run` read from their environment on the way to the system bus.
 const SYSTEMCTL_ENVIRONMENT: [&str; 2] = ["DBUS_SYSTEM_BUS_ADDRESS", "SYSTEMD_BUS_TIMEOUT"];
 /// What the unit of a job gets from this program's environment when it is set, as `hs_job` (lib/job.sh) hands it to its unit, and
@@ -99,6 +103,13 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Systemd::start_job_unit`]; a unit that is not loaded is not an error.
     fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError>;
+
+    /// Read. Follows the changed properties of every unit: `busctl --system monitor --json=short`, one line of JSON per signal of an
+    /// object under `/org/freedesktop/systemd1/unit` (ADR 0036 SA7). No time limit; dropping the handle stops `busctl`.
+    ///
+    /// # Errors
+    /// `not-found` without `busctl` or when it cannot start.
+    fn follow_units(&self) -> Result<Box<dyn LineFollower>, SystemError>;
 }
 
 /// The [`Systemd`] of this machine.
@@ -108,6 +119,8 @@ pub(crate) struct SystemctlTool {
     command: Option<CommandLine>,
     /// None when there is no `systemd-run`: then no unit starts.
     systemd_run: Option<CommandLine>,
+    /// None when there is no `busctl`: then no unit is followed.
+    busctl: Option<CommandLine>,
     /// This program, by its absolute path, as the unit of a job runs it.
     hobnix: Option<Program>,
     search_path: OsString,
@@ -128,6 +141,7 @@ impl SystemctlTool {
         SystemctlTool {
             command: config.systemctl(),
             systemd_run: config.systemd_run(),
+            busctl: config.busctl(),
             hobnix: config.hobnix_program(),
             search_path: config.search_path().to_os_string(),
             environment: config
@@ -323,6 +337,31 @@ impl Systemd for SystemctlTool {
             STOP_TIME_LIMIT,
         )?;
         ended(&finished, &[0, NOT_LOADED], named)
+    }
+
+    fn follow_units(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        let (action, object) = ("monitor", "units");
+        let command = self.busctl.as_ref().ok_or_else(|| {
+            SystemError::new(
+                SystemName::Systemd,
+                action,
+                object,
+                SystemErrorKind::NotFound,
+            )
+        })?;
+        let mut args: Vec<&str> = command.arguments.iter().map(String::as_str).collect();
+        args.extend(["--system", "monitor", "--json=short", UNIT_SIGNALS]);
+        let environment = self.call_environment();
+        let follower = Follower::start(&Watch {
+            program: &command.program,
+            args: &args,
+            search_path: &self.search_path,
+            env: &environment,
+            system: SystemName::Systemd,
+            action,
+            object,
+        })?;
+        Ok(Box::new(follower))
     }
 }
 
@@ -570,5 +609,50 @@ mod tests {
         assert!(played_by("exit 5").stop_unit(&unit).is_ok());
         let error = played_by("exit 1").stop_unit(&unit).expect_err("failed");
         assert_eq!(*error.kind(), SystemErrorKind::Exited(Some(1)));
+    }
+
+    #[test]
+    fn follow_units_runs_busctl_monitor_and_yields_its_lines() {
+        let path = std::env::var("PATH").expect("PATH");
+        let expected = format!("--system monitor --json=short {UNIT_SIGNALS}");
+        let script = format!("test \"$0 $1 $2 $3\" = \"{expected}\" || exit 9; echo line");
+        let tool = SystemctlTool::new(&Config::from_variables([
+            ("PATH", path),
+            (
+                "HS_BUSCTL",
+                format!("sh -c '{}'", script.replace('\'', "'\\''")),
+            ),
+        ]));
+        let mut follower = tool.follow_units().expect("started");
+        let wait = Duration::from_secs(5);
+        assert_eq!(
+            follower.next_line(wait),
+            crate::system::Followed::Line("line".into())
+        );
+        assert_eq!(follower.next_line(wait), crate::system::Followed::Ended);
+        let none = SystemctlTool::new(&Config::from_variables([(
+            "HS_BUSCTL",
+            "/nonexistent/program",
+        )]));
+        let error = none.follow_units().expect_err("no busctl");
+        assert_eq!(*error.kind(), SystemErrorKind::NotFound);
+    }
+
+    /// The rule is the `MATCH` of scripts/unit-watch.py, read from beside the source (pkgs/hobnix.nix puts it there in the check
+    /// phase), so both watchers ask the bus for the same signals.
+    #[test]
+    fn the_unit_signals_are_the_match_of_unit_watch_py() {
+        let path = format!("{}/../../scripts/unit-watch.py", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).expect("scripts/unit-watch.py");
+        let python = text
+            .lines()
+            .find_map(|line| line.strip_prefix("MATCH = \""))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .expect("a MATCH line");
+        assert!(
+            !UNIT_SIGNALS.contains(char::is_whitespace),
+            "{UNIT_SIGNALS}"
+        );
+        assert_eq!(UNIT_SIGNALS, format!("--match={python}"));
     }
 }

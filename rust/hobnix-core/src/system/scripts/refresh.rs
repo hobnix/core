@@ -56,3 +56,41 @@ fn unknown_kinds(resources: &[String]) -> Vec<String> {
     }
     unknown
 }
+
+/// The longest topic word that is sent; a longer one is no topic of lib/live-topics.tsv or lib/event-topics.tsv.
+const TOPIC_LIMIT: usize = 128;
+
+/// The arguments of `live.sh` for `topics` (`refresh <topic>...`), and how many words were left out: a word is sent only when it is
+/// a plain topic, `event:<kind>`, `<kind>:<name>` or `@<group>` (letters, digits and `@:._-`, not starting with `-`), so that nothing
+/// a unit name brings in reaches the script as an option.
+pub(super) fn topic_arguments(topics: &[String]) -> (Vec<&str>, usize) {
+    let mut args = vec!["refresh"];
+    let mut left_out = 0_usize;
+    for topic in topics {
+        let plain = !topic.is_empty()
+            && topic.len() <= TOPIC_LIMIT
+            && !topic.starts_with('-')
+            && topic
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"@:._-".contains(&b));
+        if plain {
+            args.push(topic.as_str());
+        } else {
+            left_out = left_out.saturating_add(1);
+        }
+    }
+    (args, left_out)
+}
+
+/// Ok when every topic was sent; else one error with the count of the words left out, never the words.
+pub(super) fn sent_all(left_out: usize) -> Result<(), SystemError> {
+    if left_out == 0 {
+        return Ok(());
+    }
+    Err(SystemError::new(
+        SystemName::Scripts,
+        "refresh the topics, leaving out words that are no topic",
+        left_out.to_string(),
+        SystemErrorKind::Refused,
+    ))
+}

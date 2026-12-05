@@ -252,6 +252,27 @@ impl Scripts for BashScripts {
         refresh::unnamed(&unknown)
     }
 
+    fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
+        const ACTION: &str = "refresh the topics with";
+        let (args, left_out) = refresh::topic_arguments(topics);
+        if args.len() > 1 {
+            let script = self.in_folder("live.sh");
+            let finished = self.run(Run {
+                action: ACTION,
+                script: script.as_deref(),
+                args: &args,
+                environment: &self.live_environment,
+                streams: Streams::Unkept {
+                    stdin: Stdin::Closed,
+                    stderr: Stderr::Dropped,
+                },
+                time_limit: Some(REFRESH_LIVE_TIME_LIMIT),
+            })?;
+            succeeded(&finished, ACTION, "live.sh")?;
+        }
+        refresh::sent_all(left_out)
+    }
+
     fn notify(
         &self,
         category: &str,
