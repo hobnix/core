@@ -1,0 +1,21 @@
+{
+ "0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a": {
+  "user": "adminuser",
+  "realm": "local",
+  "role": "admin",
+  "created": 1700000000.5,
+  "seen": 1700000060.25,
+  "ip": "192.168.1.5",
+  "ua": "Firefox",
+  "fp": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+ },
+ "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0": {
+  "user": "anna",
+  "realm": "domain",
+  "role": "viewer",
+  "created": 1700000000.0,
+  "seen": 1700000030.0,
+  "ip": "10.0.0.2",
+  "ua": "Edge"
+ }
+}

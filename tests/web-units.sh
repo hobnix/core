@@ -23,7 +23,8 @@ units() {
         m = import $ROOT/web-units.nix {
           inherit lib; pkgs = { python3 = \"/py\"; systemd = \"/sd\"; }; hobnix = \"/hobnix\"; hsWeb = \"/web\"; scripts = \"/scripts\";
           webUi = true; webPort = $1; network = { HS_WEB_BIND = \"\"; HS_WEB_SECURE = \"\"; HS_WEB_TRUST_PROXY = \"\"; };
-          legacyEnvironment = { HS_WEB_LOCAL_USER = \"adminuser\"; HS_WEB_WORKGROUP = \"HOME\"; }; legacyPath = [ ]; ${2:-}
+          signin = { HS_WEB_LOCAL_USER = \"adminuser\"; HS_WEB_WORKGROUP = \"HOME\"; }; legacyEnvironment = { HS_MACHINE_CACHE = \"/mc\"; };
+          legacyPath = [ \"/sw\" ]; ${2:-}
         };
     in m.config.content" 2>&1
 }
@@ -64,6 +65,9 @@ d='u["systemd"]["services"]["hobnixd"]["content"]'
 check_eq "the hobnixd settings apply" "True" "$(get "$u" 'str(u["systemd"]["services"]["hobnixd"]["condition"])')"
 check_eq "hobnixd opens the web socket with the sign-in values" "/run/hobnixd/web.sock HOME  adminuser" \
   "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_DAEMON_SOCKET', 'HS_WEB_WORKGROUP', 'HS_WEB_REALM', 'HS_WEB_LOCAL_USER'])")"
+check_eq "hobnixd has every sign-in value of hs-web, web-serve.py's only values stay with hs-web" "True False"   "$(get "$u" "str(all(${d}['environment'].get(k) == v for k, v in ${p}['environment'].items() if k.startswith('HS_WEB_') and k not in ('HS_WEB_PORT', 'HS_WEB_ROOT', 'HS_WEB_LEGACY_SOCKET', 'HS_WEB_BIND', 'HS_WEB_SECURE', 'HS_WEB_TRUST_PROXY', 'HS_WEB_UNLOCK_IN_UNIT'))) + ' ' + str('HS_MACHINE_CACHE' in ${d}['environment'])")"
+check_eq "both read the same session, first-run and lock files" "/run/hs-web/sessions.json /var/lib/hs/first-run.json /run/hs/storage-locked"   "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_SESSION_FILE', 'HS_FIRST_RUN_FILE', 'HS_LOCKED_MARKER'])")"
+check_eq "hobnixd finds ntlm_auth and wbinfo on the PATH of hs-web" "['/sw']" "$(get "$u" "str(${d}['path'])")"
 check_eq "hobnixd starts before hobnix-web, which wants it" "['hobnix-web.service'] True True" \
   "$(get "$u" "str(${d}['before']) + ' ' + str('hobnixd.service' in ${w}['after']) + ' ' + str('hobnixd.service' in ${w}['wants'])")"
 

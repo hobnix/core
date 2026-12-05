@@ -27,14 +27,15 @@ pub fn pct(text: &str) -> String {
 }
 
 /// What `ntlm_auth` said: the password is right, wrong, or the helper could not decide (winbind or the domain controller is in trouble).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     /// `OK`.
     Right,
     /// `ERR`.
     Wrong,
-    /// Anything else, or the helper did not run.
-    Undecided,
+    /// Anything else, or the helper did not run: why, for the log (the exit code and the first 120 characters of its answer, as
+    /// web-serve.py logs them; never the line it got).
+    Undecided(String),
 }
 
 /// Asks `ntlm_auth` (squid-2.5-basic) whether `password` is the domain password of `user`. The line `<WG>\<pct user> <pct password>`
@@ -63,10 +64,14 @@ pub fn domain_password(
                 Decision::Wrong
             } else {
                 // the helper failing, not the person typing a wrong password; the caller logs it, never the line it got
-                Decision::Undecided
+                let code = output
+                    .code
+                    .map_or_else(|| "-".to_owned(), |code| code.to_string());
+                let out: String = text.chars().take(120).collect();
+                Decision::Undecided(format!("did not decide: rc={code} out={out:?}"))
             }
         }
-        Err(_) => Decision::Undecided,
+        Err(error) => Decision::Undecided(format!("could not run: {}", error.kind())),
     }
 }
 

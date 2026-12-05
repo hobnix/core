@@ -36,6 +36,14 @@ pub(super) fn cookie(value: &str, max_age: u64) -> Option<SetCookie> {
     Presented::new(value).map(|value| SetCookie { value, max_age })
 }
 
+const WRONG: &str = "Wrong user name or password.";
+
+/// How a sign-in is refused: an answer as it is, or a failure the throttle counts (`deny` of `_login`, [`WRONG`] and the like).
+enum Refusal {
+    Answer(Box<SigninAnswer>),
+    Denied(String, u16),
+}
+
 fn not_signed_in() -> SigninAnswer {
     answer(401, json!({"error": "not signed in"}))
 }
@@ -125,71 +133,90 @@ impl Signin {
         if wait > 0 {
             return too_many(wait);
         }
-        let deny = |message: String, status: u16| {
-            let now = now_seconds();
-            let extra = {
-                let mut state = self.state();
-                let extra = state.throttle.slow(now, &keys[1], self.settings.fail_delay);
-                state
-                    .throttle
-                    .failed(now, &[keys[0].as_str(), keys[1].as_str()]);
-                extra
-            };
-            self.fail_wait(extra);
-            self.journal.write(
-                Level::Info,
-                "web_login_refused",
-                &[("realm", realm), ("user", user), ("from", ip)],
-            );
-            answer(status, json!({"error": message}))
-        };
-        let wrong = || deny("Wrong user name or password.".to_owned(), 401);
-        let (name, role) = if realm == "domain" {
-            if self.settings.workgroup.is_empty() || self.locked() {
-                return answer(
-                    409,
-                    json!({"error": "Domain sign-in is not available (the storage is locked, so dc1 is down). Use the local admin."}),
-                );
-            }
-            match password::domain_password(&self.config, &self.settings, user, password.expose()) {
-                Decision::Undecided => {
-                    self.journal.write(
-                        Level::Warn,
-                        "web_login_undecided",
-                        &[("helper", "ntlm_auth")],
-                    );
-                    return answer(
-                        503,
-                        json!({"error": "The domain could not check the password right now. Try again, or sign in as the local admin (see the server log)."}),
-                    );
-                }
-                Decision::Wrong => return wrong(),
-                Decision::Right => {}
-            }
-            let groups = self.groups();
-            let Some(role) = domain::role(&self.config, &self.settings, &groups, user) else {
-                let message = format!(
-                    "Only members of {}, {} or {} can sign in.",
-                    groups.admin, groups.manager, groups.viewer
-                );
-                return deny(message, 403);
-            };
-            (
-                format!("{}\\{}", self.settings.workgroup, user.to_lowercase()),
-                role,
-            )
+        let checked = if realm == "domain" {
+            self.domain_login(user, password)
+        } else if user == self.settings.local_user
+            && password::local_password(&self.config, &self.settings, user, password.expose())
+        {
+            Ok((user.to_owned(), Role::Admin))
         } else {
-            if user != self.settings.local_user
-                || !password::local_password(&self.config, &self.settings, user, password.expose())
-            {
-                return wrong();
+            Err(Refusal::Denied(WRONG.to_owned(), 401))
+        };
+        let (name, role) = match checked {
+            Ok(found) => found,
+            Err(Refusal::Answer(refused)) => return *refused,
+            Err(Refusal::Denied(message, status)) => {
+                return self.login_refused(&keys, realm, user, ip, (message, status));
             }
-            (user.to_owned(), Role::Admin)
         };
         self.state()
             .throttle
             .ok(&[keys[0].as_str(), keys[1].as_str()]);
         self.signed_in(&name, realm, role, ip, ua, presented)
+    }
+
+    /// `deny` of `_login`: counts the failure, waits the fail delay and the slowing of the user key, logs it, answers `refusal`.
+    fn login_refused(
+        &self,
+        keys: &[String; 2],
+        realm: &str,
+        user: &str,
+        ip: &str,
+        (message, status): (String, u16),
+    ) -> SigninAnswer {
+        let now = now_seconds();
+        let extra = {
+            let mut state = self.state();
+            let extra = state.throttle.slow(now, &keys[1], self.settings.fail_delay);
+            state
+                .throttle
+                .failed(now, &[keys[0].as_str(), keys[1].as_str()]);
+            extra
+        };
+        self.fail_wait(extra);
+        self.journal.write(
+            Level::Info,
+            "web_login_refused",
+            &[("realm", realm), ("user", user), ("from", ip)],
+        );
+        answer(status, json!({"error": message}))
+    }
+
+    /// The domain branch of `_login`: the name and role of a right password, else how it is refused.
+    fn domain_login(&self, user: &str, password: &Password) -> Result<(String, Role), Refusal> {
+        if self.settings.workgroup.is_empty() || self.locked() {
+            return Err(Refusal::Answer(Box::new(answer(
+                409,
+                json!({"error": "Domain sign-in is not available (the storage is locked, so dc1 is down). Use the local admin."}),
+            ))));
+        }
+        match password::domain_password(&self.config, &self.settings, user, password.expose()) {
+            Decision::Undecided(why) => {
+                self.journal.write(
+                    Level::Warn,
+                    "web_login_undecided",
+                    &[("helper", "ntlm_auth"), ("why", &why)],
+                );
+                return Err(Refusal::Answer(Box::new(answer(
+                    503,
+                    json!({"error": "The domain could not check the password right now. Try again, or sign in as the local admin (see the server log)."}),
+                ))));
+            }
+            Decision::Wrong => return Err(Refusal::Denied(WRONG.to_owned(), 401)),
+            Decision::Right => {}
+        }
+        let groups = self.groups();
+        let Some(role) = domain::role(&self.config, &self.settings, &groups, user) else {
+            let message = format!(
+                "Only members of {}, {} or {} can sign in.",
+                groups.admin, groups.manager, groups.viewer
+            );
+            return Err(Refusal::Denied(message, 403));
+        };
+        Ok((
+            format!("{}\\{}", self.settings.workgroup, user.to_lowercase()),
+            role,
+        ))
     }
 
     /// Ends the presented cookie (no session fixation), makes the session and answers like `_login` / `_setup`.

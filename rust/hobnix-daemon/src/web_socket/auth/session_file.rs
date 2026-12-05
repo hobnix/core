@@ -128,6 +128,56 @@ mod tests {
         );
     }
 
+    /// tests/fixtures/web-signin/sessions.json, which tests/web-session-file-test.py reads with web-serve.py in reader mode.
+    fn shared_file() -> (std::path::PathBuf, HashMap<String, SessionRecord>) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/web-signin/sessions.json");
+        let local = SessionRecord {
+            created: 1_700_000_000.5,
+            seen: 1_700_000_060.25,
+            fp: Some("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_owned()),
+            ..record(0.0)
+        };
+        let domain = SessionRecord {
+            user: "anna".to_owned(),
+            realm: "domain".to_owned(),
+            role: Some("viewer".to_owned()),
+            created: 1_700_000_000.0,
+            seen: 1_700_000_030.0,
+            ip: "10.0.0.2".to_owned(),
+            ua: "Edge".to_owned(),
+            fp: None,
+        };
+        let rows = HashMap::from([
+            (
+                "0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a".to_owned(),
+                local,
+            ),
+            (
+                "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0".to_owned(),
+                domain,
+            ),
+        ]);
+        (path, rows)
+    }
+
+    #[test]
+    fn the_daemon_writes_the_shared_file_python_reads() {
+        let (shared, rows) = shared_file();
+        let written = folder("shared").join("sessions.json");
+        save(&written, &rows, 1_700_000_100.0, &settings());
+        let parse = |file: &Path| {
+            serde_json::from_slice::<serde_json::Value>(&fs::read(file).unwrap()).unwrap()
+        };
+        assert_eq!(parse(&written), parse(&shared));
+    }
+
+    #[test]
+    fn the_shared_file_loads_as_written() {
+        let (shared, rows) = shared_file();
+        assert_eq!(load(&shared), rows);
+    }
+
     #[test]
     fn a_missing_file_is_no_sessions() {
         assert!(load(Path::new("/nonexistent/hobnix/sessions.json")).is_empty());

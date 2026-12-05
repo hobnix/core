@@ -42,7 +42,8 @@ in
       inherit lib pkgs hobnix hsWeb webUi webPort;
       scripts = ./scripts;
       network = { HS_WEB_BIND = ""; HS_WEB_SECURE = ""; HS_WEB_TRUST_PROXY = ""; };
-      legacyEnvironment = { HS_WEB_LOCAL_USER = adminUser; };
+      signin = { HS_WEB_LOCAL_USER = adminUser; };
+      legacyEnvironment = { };
       legacyPath = [ "/run/current-system/sw" ];
     })
   ];

@@ -150,11 +150,13 @@ in
         HS_WEB_SECURE = if webTailscale then "1" else "";
         HS_WEB_TRUST_PROXY = if webTailscale || builtins.elem "gateway" capabilities then "1" else "";
       };
-      legacyEnvironment = {
-        HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
+      signin = {
         HS_WEB_WORKGROUP = if ad != null then ad.workgroup else "";
         HS_WEB_REALM = if ad != null then ad.realm else "";
         HS_WEB_LOCAL_USER = adminUser;
+      };
+      legacyEnvironment = {
+        HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
       };
       legacyPath = [ "/run/current-system/sw" config.services.samba.package ];
       # the gateway's local domain in the start file of hobnix-web (local_domain: site name and realm)

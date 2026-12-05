@@ -84,15 +84,27 @@ impl Signin {
             return answer(400, json!({"error": problem}));
         }
         let user = self.settings.local_user.clone();
-        match self.redeem_locked(&path, code, &user, new_password) {
+        let redeemed = self.redeem_locked(&path, code, &user, new_password);
+        self.redeemed(&redeemed, &keys, &user, (ip, ua, presented))
+    }
+
+    /// The answer to what the redeem gave (the end of `_setup`).
+    fn redeemed(
+        &self,
+        redeemed: &Redeemed,
+        keys: &[&str; 2],
+        user: &str,
+        (ip, ua, presented): (&str, &str, &str),
+    ) -> SigninAnswer {
+        match redeemed {
             Redeemed::Set => {
-                self.state().throttle.ok(&keys);
+                self.state().throttle.ok(keys);
                 self.journal.write(
                     Level::Info,
                     "web_setup_done",
-                    &[("user", &user), ("from", ip)],
+                    &[("user", user), ("from", ip)],
                 );
-                self.signed_in(&user, "local", Role::Admin, ip, ua, presented)
+                self.signed_in(user, "local", Role::Admin, ip, ua, presented)
             }
             Redeemed::Failed => {
                 self.journal.write(
@@ -106,14 +118,14 @@ impl Signin {
                 )
             }
             Redeemed::Outcome(Outcome::Wrong { burned, .. }) => {
-                self.state().throttle.failed(now_seconds(), &keys);
+                self.state().throttle.failed(now_seconds(), keys);
                 self.fail_wait(0.0);
                 self.journal.write(
                     Level::Info,
                     "web_setup_refused",
                     &[("why", "wrong code"), ("from", ip)],
                 );
-                if burned {
+                if *burned {
                     return answer(
                         403,
                         json!({"error": "That code is used up. On the server console run `hs setup-code issue` for a new one."}),
@@ -122,7 +134,7 @@ impl Signin {
                 answer(401, json!({"error": "That code is not right."}))
             }
             Redeemed::Outcome(Outcome::Burned) => {
-                self.state().throttle.failed(now_seconds(), &keys);
+                self.state().throttle.failed(now_seconds(), keys);
                 self.fail_wait(0.0);
                 answer(
                     403,
@@ -136,7 +148,9 @@ impl Signin {
             Redeemed::Outcome(Outcome::Done) => {
                 answer(409, json!({"error": "The setup is already done. Sign in."}))
             }
-            Redeemed::Outcome(Outcome::None | Outcome::Good) => unknown(),
+            Redeemed::Outcome(Outcome::None | Outcome::Good) => {
+                answer(404, json!({"error": "unknown"}))
+            }
         }
     }
 
