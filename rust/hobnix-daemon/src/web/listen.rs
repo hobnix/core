@@ -84,11 +84,7 @@ pub(crate) async fn serve(
     mut shutdown: watch::Receiver<bool>,
 ) {
     let (inbox, mut work) = mpsc::channel::<Task>(TASK_INBOX);
-    let upstream = Upstream {
-        socket: context.legacy_socket.clone(),
-        tasks: inbox,
-        journal: context.journal,
-    };
+    let upstream = Upstream::new(context.legacy_socket.clone(), inbox, context.journal);
     let mut tasks = JoinSet::new();
     loop {
         tokio::select! {

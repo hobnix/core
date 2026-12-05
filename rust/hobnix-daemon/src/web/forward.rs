@@ -6,8 +6,8 @@
 use super::client::Client;
 use super::reply::{self, Body};
 use crate::journal::Journal;
+use connect::Connect;
 use hobnix_core::log::Level;
-use hobnix_core::system::socket;
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
@@ -18,12 +18,10 @@ use hyper_util::rt::TokioIo;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
-use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
-/// How long the connect to the socket may take (it waits only while the listener's queue is full).
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+mod connect;
 
 /// How long `web-serve.py` may take before the head of its answer: longer than its slowest request, the unlock (180 s). The body of an
 /// answer has no limit: a stream lasts as long as the browser keeps it.
@@ -37,11 +35,13 @@ pub(crate) type Task = Pin<Box<dyn Future<Output = ()> + Send>>;
 #[derive(Debug, Clone)]
 pub(crate) struct Upstream {
     /// The socket of `web-serve.py`.
-    pub(crate) socket: PathBuf,
+    socket: PathBuf,
+    /// The connects to it, a few at a time.
+    connect: Connect,
     /// The inbox of the listener for [`Task`]s.
-    pub(crate) tasks: mpsc::Sender<Task>,
+    tasks: mpsc::Sender<Task>,
     /// The journal.
-    pub(crate) journal: Journal,
+    journal: Journal,
 }
 
 /// Why a request could not be forwarded; each becomes the 502 of [`reply::BACKEND_AWAY`].
@@ -72,6 +72,16 @@ impl Away {
 }
 
 impl Upstream {
+    /// Requests go to `socket`; work that outlives a handler goes to `tasks`.
+    pub(crate) fn new(socket: PathBuf, tasks: mpsc::Sender<Task>, journal: Journal) -> Upstream {
+        Upstream {
+            socket,
+            connect: Connect::new(),
+            tasks,
+            journal,
+        }
+    }
+
     /// Forwards `request` of `client` and gives the answer of `web-serve.py`, or the 502 when it cannot be reached. `id` names the request
     /// in the journal; no header, cookie or body is logged.
     pub(crate) async fn forward(
@@ -107,7 +117,7 @@ impl Upstream {
         request: Request<Incoming>,
         downstream: Option<OnUpgrade>,
     ) -> Result<Response<Body>, Away> {
-        let stream = self.connect().await?;
+        let stream = self.connect.to(&self.socket).await?;
         let (mut sender, connection) = http1::Builder::new()
             .handshake(TokioIo::new(stream))
             .await
@@ -136,20 +146,6 @@ impl Upstream {
                 .await?;
         }
         Ok(answer.map(BodyExt::boxed))
-    }
-
-    async fn connect(&self) -> Result<UnixStream, Away> {
-        let path = self.socket.clone();
-        let blocking = tokio::task::spawn_blocking(move || socket::connect(&path));
-        let joined = match timeout(CONNECT_TIMEOUT, blocking).await {
-            Ok(joined) => joined,
-            Err(_elapsed) => return Err(Away::ConnectTimeout),
-        };
-        let stream = joined
-            .map_err(|error| Away::Connect(std::io::Error::other(error)))?
-            .map_err(Away::Connect)?;
-        stream.set_nonblocking(true).map_err(Away::Connect)?;
-        UnixStream::from_std(stream).map_err(Away::Connect)
     }
 
     async fn submit(&self, task: Task) -> Result<(), Away> {

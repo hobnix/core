@@ -3,6 +3,7 @@
 
 use super::config::StartValues;
 use super::text::{python_lower, python_strip};
+use hobnix_core::system;
 use std::net::{IpAddr, Ipv6Addr};
 
 /// The names this server answers to, from the start values.
@@ -17,12 +18,19 @@ pub(crate) struct HostNames {
 }
 
 impl HostNames {
-    /// The names of `values`, as `board_host_ok` gathers them for each request.
+    /// The names of `values`, as `board_host_ok` gathers them for each request. Without `machine_name` (no start file) the kernel's
+    /// host name stands in, as `socket.gethostname()` there. An empty name is left out: it would let `Host: .` in.
     pub(crate) fn new(values: &StartValues) -> HostNames {
-        let mut names = vec![python_lower(&values.machine_name)];
-        if !values.host_name.is_empty() {
-            names.push(python_lower(&values.host_name));
-        }
+        let machine = if values.machine_name.is_empty() {
+            system::host_name().unwrap_or_default()
+        } else {
+            values.machine_name.clone()
+        };
+        let names = [machine.as_str(), values.host_name.as_str()]
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .map(python_lower)
+            .collect();
         HostNames {
             names,
             allowed: python_lower(&values.allowed_hosts).replace(' ', ""),
@@ -156,6 +164,17 @@ mod tests {
         assert!(!listed.is_ours("evil.example.com", false));
         assert!(names("homebox", "*", "").is_ours("evil.example.com", false));
         assert!(!names("homebox", "*,a", "").is_ours("evil.example.com", false));
+    }
+
+    #[test]
+    fn without_names_in_the_start_file_the_kernel_host_name_stands_in() {
+        let ours = HostNames::new(&StartValues::default());
+        for host in [".", ".local", ".ts.net", "..", ""] {
+            assert!(!ours.is_ours(host, false), "{host:?}");
+        }
+        let kernel = system::host_name().expect("a host name");
+        assert!(ours.is_ours(&format!("{kernel}.local"), false));
+        assert!(ours.is_ours(&kernel, false));
     }
 
     // tests/web-board-test.py, test_host_header

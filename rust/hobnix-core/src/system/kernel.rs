@@ -1,4 +1,5 @@
-//! The files of the kernel (ADR 0036 SA1), read as they are: `/proc/uptime`, `/dev/urandom` and the lock lines under `/proc/<pid>`.
+//! The files of the kernel (ADR 0036 SA1), read as they are: `/proc/uptime`, `/dev/urandom`, the lock lines under `/proc/<pid>` and
+//! the host name.
 
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -9,6 +10,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const RANDOM_DEVICE: &str = "/dev/urandom";
+
+const HOST_NAME_FILE: &str = "/proc/sys/kernel/hostname";
 
 /// The kernel.
 pub trait Kernel: fmt::Debug + Send + Sync {
@@ -81,6 +84,15 @@ pub(crate) fn os_random(buf: &mut [u8]) -> Result<(), SystemError> {
         })
 }
 
+/// The kernel's name of this machine, what `gethostname` gives (the web role reads it when the start file has none, as web-serve.py's
+/// `socket.gethostname()`). None when it cannot be read or is empty.
+#[must_use]
+pub fn host_name() -> Option<String> {
+    let text = fs::read_to_string(HOST_NAME_FILE).ok()?;
+    let name = text.trim_end_matches('\n');
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +126,12 @@ mod tests {
             error.to_string(),
             "kernel read the uptime from /nonexistent/uptime: not found"
         );
+    }
+
+    #[test]
+    fn the_host_name_has_no_line_end() {
+        let name = host_name().expect("a host name");
+        assert!(!name.contains('\n'));
     }
 
     #[test]
