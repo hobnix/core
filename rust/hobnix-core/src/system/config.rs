@@ -20,6 +20,10 @@ const DEFAULT_CREDENTIAL_FOLDER: &str = "/run/hs/credentials";
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
 const DEFAULT_LOCK_DIR: &str = "/run/hs/lock";
+/// The folder of the job records, as scripts/lib/job.sh and `hobnix job-record` find it.
+const DEFAULT_JOBS_FOLDER: &str = "/var/lib/hs/jobs";
+/// The poke socket of `hobnixd` (ADR 0041): under its runtime folder, root only.
+const DEFAULT_DAEMON_SOCKET: &str = "/run/hobnixd/poke.sock";
 
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
@@ -184,6 +188,16 @@ impl Config {
         }
     }
 
+    /// The folder of the job records: `HS_JOBS_DIR` if set and not empty, else the one of the scripts.
+    pub fn jobs_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_JOBS_DIR").unwrap_or(DEFAULT_JOBS_FOLDER))
+    }
+
+    /// The poke socket of `hobnixd`: `HS_DAEMON_SOCKET` if set and not empty, else the one under its runtime folder.
+    pub fn daemon_socket(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_DAEMON_SOCKET").unwrap_or(DEFAULT_DAEMON_SOCKET))
+    }
+
     /// Those of `names` that are set, with their values, empty ones too.
     pub(crate) fn named<'a>(
         &'a self,
@@ -271,6 +285,19 @@ mod tests {
             unit.credentials_directory(),
             Some(std::path::Path::new("/run/credentials/u"))
         );
+    }
+
+    #[test]
+    fn the_jobs_and_the_daemon_socket_are_in_their_places_unless_others_are_named() {
+        let standard = config(&[("HS_JOBS_DIR", "")]);
+        assert_eq!(standard.jobs_folder(), PathBuf::from("/var/lib/hs/jobs"));
+        assert_eq!(
+            standard.daemon_socket(),
+            PathBuf::from("/run/hobnixd/poke.sock")
+        );
+        let named = config(&[("HS_JOBS_DIR", "/t/j"), ("HS_DAEMON_SOCKET", "/t/p")]);
+        assert_eq!(named.jobs_folder(), PathBuf::from("/t/j"));
+        assert_eq!(named.daemon_socket(), PathBuf::from("/t/p"));
     }
 
     #[test]

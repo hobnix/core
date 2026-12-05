@@ -83,6 +83,8 @@ const JOB: &[&str] = &[
     "HOBNIX_LOG",
     "HS_ASK_DIR",
     "HS_ASK_TIMEOUT",
+    // hs_poke_daemon: the socket of hobnixd
+    "HS_DAEMON_SOCKET",
     // the paths of passphrase files, never a passphrase
     "HS_DISK_PASSPHRASE_FILE",
     "HS_UNRAID_PASSPHRASE_FILE",
