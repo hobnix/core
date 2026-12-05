@@ -94,4 +94,8 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// # Errors
     /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
+
+    /// Read. What overview-status.sh (`hs sys status`) prints, tab separated facts, and its exit code (-1 after a signal), whatever
+    /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
+    fn overview_status(&self) -> Option<(i32, String)>;
 }

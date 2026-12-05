@@ -8,6 +8,7 @@
 
 mod client;
 mod config;
+pub mod daemon;
 mod forward;
 mod groups;
 mod host;

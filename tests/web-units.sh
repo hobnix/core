@@ -8,20 +8,22 @@
 echo "-- both configurations use the shared units"
 check "configuration.nix and install.nix import web-units.nix" bash -c "grep -q 'import ./web-units.nix' '$ROOT/configuration.nix' && grep -q 'import ./web-units.nix' '$ROOT/install.nix'"
 check "no hs-web unit is defined outside web-units.nix" bash -c "! grep -q 'systemd.services.hs-web = ' '$ROOT/configuration.nix' '$ROOT/install.nix'"
+check "configuration.nix gives the daemon's web socket to every system with hobnixd" grep -q 'daemon = !isEdge;' "$ROOT/configuration.nix"
+check "the group of hobnix-web may enter hobnixd's runtime folder" grep -q 'RuntimeDirectoryMode = "0750";' "$ROOT/configuration.nix"
 check "tailscale serve starts after hobnix-web" grep -q 'after = \[ "hobnix-web.service"' "$ROOT/capabilities/tailscale/module.nix"
 
 if ! have nix-instantiate || ! nix-instantiate --eval -E '(import <nixpkgs> {}).lib.version' >/dev/null 2>&1; then
   skip "the evaluation needs nix-instantiate and <nixpkgs>"; finish; exit 0
 fi
 
-# units <port>: the config of web-units.nix as JSON, with stand-ins for the packages
+# units <port> [<more arguments>]: the config of web-units.nix as JSON, with stand-ins for the packages
 units() {
   nix-instantiate --eval --strict --json -E "
     let lib = (import <nixpkgs> {}).lib;
         m = import $ROOT/web-units.nix {
           inherit lib; pkgs = { python3 = \"/py\"; systemd = \"/sd\"; }; hobnix = \"/hobnix\"; hsWeb = \"/web\"; scripts = \"/scripts\";
           webUi = true; webPort = $1; network = { HS_WEB_BIND = \"\"; HS_WEB_SECURE = \"\"; HS_WEB_TRUST_PROXY = \"\"; };
-          legacyEnvironment = { HS_WEB_LOCAL_USER = \"adminuser\"; }; legacyPath = [ ];
+          legacyEnvironment = { HS_WEB_LOCAL_USER = \"adminuser\"; HS_WEB_WORKGROUP = \"HOME\"; }; legacyPath = [ ]; ${2:-}
         };
     in m.config.content" 2>&1
 }
@@ -52,7 +54,18 @@ check_eq "the user and the group" "True hobnix-web True" \
 check_eq "the path unit watches the three settings" \
   "['/var/lib/hs/settings/hostName', '/var/lib/hs/settings/webAllowedHosts', '/var/lib/hs/settings/webRustRoutes']" \
   "$(get "$u" 'u["systemd"]["paths"]["hobnix-web-values"]["pathConfig"]["PathChanged"]')"
+# the hobnixd settings are a lib.mkIf; the module system drops them when the condition is false
+check_eq "without the daemon no hobnixd settings, hobnix-web does not wait for it" "False False"   "$(get "$u" "str(u['systemd']['services']['hobnixd']['condition']) + ' ' + str('hobnixd.service' in ${w}['after'] + ${w}['wants'])")"
 check_out "and restarts hobnix-web" "try-restart hobnix-web.service" get "$u" 'u["systemd"]["services"]["hobnix-web-values"]["serviceConfig"]["ExecStart"]'
+
+echo "-- evaluated with the daemon"
+u=$(units 8480 "daemon = true;")
+d='u["systemd"]["services"]["hobnixd"]["content"]'
+check_eq "the hobnixd settings apply" "True" "$(get "$u" 'str(u["systemd"]["services"]["hobnixd"]["condition"])')"
+check_eq "hobnixd opens the web socket with the sign-in values" "/run/hobnixd/web.sock HOME  adminuser" \
+  "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_DAEMON_SOCKET', 'HS_WEB_WORKGROUP', 'HS_WEB_REALM', 'HS_WEB_LOCAL_USER'])")"
+check_eq "hobnixd starts before hobnix-web, which wants it" "['hobnix-web.service'] True True" \
+  "$(get "$u" "str(${d}['before']) + ' ' + str('hobnixd.service' in ${w}['after']) + ' ' + str('hobnixd.service' in ${w}['wants'])")"
 
 echo "-- evaluated at port 80"
 u=$(units 80)

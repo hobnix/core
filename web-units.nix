@@ -11,9 +11,13 @@
   # what only web-serve.py needs, and its PATH
   legacyEnvironment, legacyPath,
   # values the start file is made of that only a rebuild changes (site name, realm): a change restarts hobnix-web
-  startTriggers ? [ ] }:
+  startTriggers ? [ ],
+  # whether this system has the root daemon hobnixd (configuration.nix, not on an edge node; install.nix has none): then it opens
+  # the web socket that hobnix-web asks for the values of the sign-in page
+  daemon ? false }:
 let
   legacySocket = "/run/hs-web-legacy/legacy.sock";
+  daemonSocket = "/run/hobnixd/web.sock";
   web = network // { HS_WEB_PORT = toString webPort; HS_WEB_ROOT = "${hsWeb}"; HS_WEB_LEGACY_SOCKET = legacySocket; };
   # a port below 1024 needs the one capability to bind it; the default 8480 needs none
   lowPort = webPort < 1024;
@@ -57,8 +61,8 @@ in
     systemd.services.hobnix-web = {
       description = "Web interface (port ${toString webPort})";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network.target" "hs-web.service" ];
-      wants = [ "hs-web.service" ];
+      after = [ "network.target" "hs-web.service" ] ++ lib.optional daemon "hobnixd.service";
+      wants = [ "hs-web.service" ] ++ lib.optional daemon "hobnixd.service";
       restartTriggers = startTriggers;
       environment = web // { HS_WEB_START_FILE = "/run/hobnix-web/start.json"; };
       serviceConfig = {
@@ -90,6 +94,20 @@ in
         ProtectHostname = true;
         UMask = "0077";
       } // lib.optionalAttrs lowPort { AmbientCapabilities = "CAP_NET_BIND_SERVICE"; };
+    };
+
+    # The daemon's web socket (#1429 step 5, rust/hobnix-daemon/src/web_socket.rs): hobnixd (root, configuration.nix) opens
+    # /run/hobnixd/web.sock, sets the folder 0750 and the socket 0660 with the group hobnix-web (systemd makes the folder for root at
+    # every start, so the daemon sets the group itself; its poke socket in there stays 0600 root), and closes every connection of
+    # another uid than hobnix-web's. It answers only `page` and `facts`, the values of the sign-in page that hobnix-web cannot read.
+    systemd.services.hobnixd = lib.mkIf daemon {
+      before = [ "hobnix-web.service" ];
+      environment = {
+        HS_WEB_DAEMON_SOCKET = daemonSocket;
+        HS_WEB_WORKGROUP = legacyEnvironment.HS_WEB_WORKGROUP or "";
+        HS_WEB_REALM = legacyEnvironment.HS_WEB_REALM or "";
+        HS_WEB_LOCAL_USER = legacyEnvironment.HS_WEB_LOCAL_USER or "adminuser";
+      };
     };
 
     # The settings of the start file (setting_path in scripts/lib/setting.sh): a change restarts hobnix-web, which writes the file anew.

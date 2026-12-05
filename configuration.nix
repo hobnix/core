@@ -159,6 +159,7 @@ in
       legacyPath = [ "/run/current-system/sw" config.services.samba.package ];
       # the gateway's local domain in the start file of hobnix-web (local_domain: site name and realm)
       startTriggers = [ siteName (if ad != null then ad.realm else "") ];
+      daemon = !isEdge;
     })
   ];
   _module.args.hs = hs;
@@ -620,7 +621,9 @@ in
   # The Hobnix daemon hobnixd (docs/adr/0033-core-and-daemon.md, docs/adr/0041-hobnixd-and-job-monitor.md, #1341; rust/hobnix-daemon): root,
   # Tokio, one supervisor that owns its tasks. The job monitor ends the record of a job whose unit died without saying so (two looks 10 s
   # apart, every 30 s and after a poke on /run/hobnixd/poke.sock); its events go through the scripts (HS_SCRIPTS). The background programs
-  # move in one per pull request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are
+  # move in one per pull request. Where the web interface is on, it also answers hobnix-web on /run/hobnixd/web.sock (web-units.nix,
+  # #1429; the sign-in page then shows its defaults while the daemon is away). Nothing needs it: the commands, the web interface and
+  # every job work while it is stopped. Jobs are
   # transient units of their own (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them
   # running. With daemonUnitWatch it also follows the units on the system bus (busctl monitor) and marks their live-state topics, as
   # hs-unit-watch did (HS_DAEMON_UNIT_WATCH; the rules are scripts/lib/unit-topics.tsv). Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s, or whose job monitor
@@ -648,10 +651,12 @@ in
       Restart = "on-failure";
       RestartSec = 5;
       RuntimeDirectory = "hobnixd";
-      RuntimeDirectoryMode = "0700";
+      # the group hobnix-web enters it to reach web.sock (the daemon sets the group, web-units.nix); poke.sock in it stays 0600
+      RuntimeDirectoryMode = "0750";
       RuntimeDirectoryPreserve = "yes";
       NoNewPrivileges = true;
       PrivateTmp = true;
+      ProtectHome = "read-only";
       KillMode = "mixed";
       TimeoutStopSec = 20;
     };

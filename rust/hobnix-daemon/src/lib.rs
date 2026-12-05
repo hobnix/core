@@ -11,3 +11,4 @@ pub mod supervisor;
 pub mod unit_watch;
 pub mod watchdog;
 pub mod web;
+pub mod web_socket;

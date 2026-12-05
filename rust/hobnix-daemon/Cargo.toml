@@ -27,3 +27,5 @@ toml = { workspace = true }
 # the fakes of hobnix-core's system layer, for the tests only: a release build never has them
 [dev-dependencies]
 hobnix-core = { workspace = true, features = ["fake"] }
+# a state database with a live document, for the tests of the facts
+rusqlite = { workspace = true }

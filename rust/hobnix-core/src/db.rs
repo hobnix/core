@@ -1,6 +1,8 @@
 //! Opening /var/lib/hs/state.db for writing (hobnix/core#1336). Python owns the schema while both write: this code never creates a file or a
 //! table, never migrates, and changes no setting that stays in the file (`journal_mode`, `user_version`, `meta.oldest_writer`).
 
+pub mod live;
+
 use crate::{Error, Result};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};

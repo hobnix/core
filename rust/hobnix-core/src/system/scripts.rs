@@ -31,6 +31,8 @@ const BUMP_JOB_RECORDS_TIME_LIMIT: Duration = Duration::from_secs(10);
 const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// web-serve.py gives `hs sys status` 15 s for the facts of the sign-in page.
+const OVERVIEW_STATUS_TIME_LIMIT: Duration = Duration::from_secs(15);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
 const OUTPUT_LIMIT: usize = 1 << 20;
 
@@ -51,6 +53,7 @@ pub(crate) struct BashScripts {
     bump_environment: Environment,
     instance_environment: Environment,
     notify_environment: Environment,
+    overview_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -84,6 +87,7 @@ impl BashScripts {
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
+            overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -342,6 +346,23 @@ impl Scripts for BashScripts {
             .filter(|user| !user.is_empty())
             .map(str::to_string)
             .collect())
+    }
+
+    fn overview_status(&self) -> Option<(i32, String)> {
+        let script = self.in_folder("overview-status.sh");
+        let finished = self.run(Run {
+            action: "read the facts with",
+            script: script.as_deref(),
+            args: &[],
+            environment: &self.overview_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(OVERVIEW_STATUS_TIME_LIMIT),
+        });
+        let finished = finished.ok()?;
+        Some((finished.code.unwrap_or(-1), whole_text(&finished)?))
     }
 }
 

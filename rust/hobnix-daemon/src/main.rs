@@ -118,8 +118,8 @@ fn daemon(config: &Config, journal: Journal) -> u8 {
     outcome.exit_code()
 }
 
-/// The job monitor with its poke socket, the unit watcher when machine.toml has `daemonUnitWatch` (`HS_DAEMON_UNIT_WATCH`), and
-/// systemd's watchdog last, so that `READY=1` comes once the others were started.
+/// The job monitor with its poke socket, the unit watcher when machine.toml has `daemonUnitWatch` (`HS_DAEMON_UNIT_WATCH`), the web
+/// socket when the unit names one, and systemd's watchdog last, so that `READY=1` comes once the others were started.
 fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journal: Journal) {
     let store = Arc::new(Store::new(config.jobs_folder()));
     let (sender, receiver) = mpsc::channel(POKE_QUEUE);
@@ -150,6 +150,7 @@ fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journa
             journal,
         ),
     );
+    hobnix_daemon::web_socket::start(supervisor, config, journal);
     let socket = config.notify_socket().map(str::to_string);
     supervisor.spawn(
         "watchdog",
