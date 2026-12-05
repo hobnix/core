@@ -894,6 +894,16 @@ class PairDoor(Base):
         self.assertEqual(self.from_peer("127.0.0.1", xff="8.8.8.8")[0], 200)
         self.assertEqual(self.calls[-1][0][-1], "127.0.0.1")
 
+    def test_on_the_legacy_socket_the_forwarder_names_the_source_and_no_name_fails_closed(self):
+        """#1429: behind hobnix-web the peer is ("legacy-socket", 0); the last X-Forwarded-For entry is the client, none gives "-" (refused)."""
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"
+        self.assertEqual(self.from_peer("legacy-socket"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="not an address"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8, 192.168.1.2")[0], 200)
+        self.assertEqual(self.calls[-1][0][-1], "192.168.1.2")
+
     def test_one_refusal_shape_whatever_hs_said(self):
         shapes = (((1, '{"v":1,"error":"code.unknown"}'), 404, "code.unknown"),
                   ((1, '{"v":1,"error":"code.rate"}'), 429, "code.rate"),
@@ -1158,6 +1168,21 @@ class Tls(Base):
         for _ in range(5):
             self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.9"})
         self.assertEqual(self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.10"})[0], 429)
+
+    def test_the_legacy_socket_rules_need_the_socket(self):
+        """#1429: on TCP a client-sent X-Forwarded-Proto: https from a peer that is not loopback never makes a request HTTPS."""
+        handler = ws.make_handler(self.app)
+        h = handler.__new__(handler)
+        h.client_address = ("192.168.1.9", 40000)
+        h.headers = http.client.HTTPMessage()
+        h.headers["X-Forwarded-Proto"] = "https"
+        h.headers["X-Forwarded-For"] = "100.64.0.3"
+        self.assertFalse(h._https())
+        self.assertEqual(h._client(), "192.168.1.9")
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"      # the same headers from the forwarder's socket count
+        self.assertTrue(h._https())
+        self.assertEqual(h._client(), "100.64.0.3")
+        self.assertEqual(h.address_string(), "100.64.0.3")
 
 
 class Theme(unittest.TestCase):
