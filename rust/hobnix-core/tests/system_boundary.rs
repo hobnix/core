@@ -1,4 +1,4 @@
-//! ADR 0036 SA1: in the code built into the core and the CLI, only `hobnix_core::system` starts a program, opens a socket of another
+//! ADR 0036 SA1: in the code built into the core, the CLI and the daemon, only `hobnix_core::system` starts a program, opens a socket of another
 //! service or reads kernel files. The test reads the sources and names the file and line of anything else that does.
 //!
 //! Test code is left out: an inline module under `#[cfg(test)]` or `#[cfg(all(test, ...))]`, the files of a module that is declared
@@ -32,8 +32,8 @@ mod tests {
         "\"/sys\"",
     ];
 
-    /// The crates in scope. The daemon and the web server join when they exist.
-    const SCANNED: [&str; 2] = ["src", "../hobnix-cli/src"];
+    /// The crates in scope: the core, the CLI and the daemon. The web server joins when it exists.
+    const SCANNED: [&str; 3] = ["src", "../hobnix-cli/src", "../hobnix-daemon/src"];
 
     /// The system layer, inside the first of [`SCANNED`].
     const SYSTEM_LAYER: [&str; 2] = ["src/system.rs", "src/system"];
@@ -161,6 +161,9 @@ mod tests {
         let mut cli = Vec::new();
         rust_files(&in_crate("../hobnix-cli/src"), &mut cli);
         assert!(cli.iter().any(|file| file.ends_with("main.rs")));
+        let mut daemon = Vec::new();
+        rust_files(&in_crate("../hobnix-daemon/src"), &mut daemon);
+        assert!(daemon.iter().any(|file| file.ends_with("supervisor.rs")));
     }
 
     #[test]

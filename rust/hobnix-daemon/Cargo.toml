@@ -1,0 +1,19 @@
+[package]
+name = "hobnix-daemon"
+description = "The root daemon hobnixd: job monitor and background programs (ADR 0033)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "hobnixd"
+path = "src/main.rs"
+
+[dependencies]
+hobnix-core = { workspace = true }
+tokio = { workspace = true }

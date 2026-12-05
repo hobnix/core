@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["hobnix-core", "hobnix-cli", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros"]
+members = ["hobnix-core", "hobnix-cli", "hobnix-daemon", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros"]
 
 [workspace.package]
 version = "0.1.0"
@@ -36,6 +36,9 @@ hobnix-pkg-macros = { path = "hobnix-pkg-macros" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "3", features = ["full"] }
+# The runtime of the daemon hobnixd (ADR 0033 P-c, hobnix/core#1341), never of hobnix-core (rust/hobnix-core/tests/dependencies.rs).
+# Not `net`, `process` or `fs`: programs, sockets and files go through hobnix_core::system (ADR 0036 SA1), called with spawn_blocking.
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
 # Compile-fail tests of the macros (docs/CODE-PRACTICES.md "Rust: procedural macros"): a dev-dependency, never in a program.
 trybuild = "1"
 
