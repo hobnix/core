@@ -62,6 +62,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import threading
@@ -343,6 +344,8 @@ class Config:
         # behind `tailscale serve` (machine.toml: webTailscale): HTTPS comes from Tailscale, the page listens on loopback only, the proxy names the real client
         self.secure = env("HS_WEB_SECURE", "") == "1"
         self.trust_proxy = env("HS_WEB_TRUST_PROXY", "") == "1"
+        # behind hobnix-web (#1429): listen on this Unix socket instead of TCP; the forwarder names the client and the scheme (ADR 0037 rule 3)
+        self.legacy_socket = env("HS_WEB_LEGACY_SOCKET", "")
         self.proxy_ttl = float(env("HS_WEB_PROXY_TTL", "8"))
         self.proxy_timeout = float(env("HS_WEB_PROXY_TIMEOUT", "5"))
         # the browser terminal (machine.toml: webTerminal, default false): the shell runs as local_user, never as root
@@ -3171,6 +3174,11 @@ def make_handler(app):
             if os.environ.get("HS_WEB_QUIET") != "1":
                 super().log_message(fmt, *args)
 
+        def address_string(self):               # the request line in the journal names the client hobnix-web saw, not the socket
+            if not cfg.legacy_socket:
+                return super().address_string()
+            return self._client() if getattr(self, "headers", None) is not None else "-"     # a bad request line is logged before any header
+
         # --- helpers
         def _headers(self, code, ctype, length, extra=()):
             self.send_response(code)
@@ -3299,7 +3307,10 @@ def make_handler(app):
         def _https(self):
             """True for a request that came through `tailscale serve` (HTTPS ends there): it connects from this machine itself. A request straight from the home network
             (webLan) is plain HTTP, and a Secure cookie or HSTS would make the browser drop the login there. The gateway (Traefik, port 80) also connects
-            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either."""
+            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either.
+            On the legacy socket only hobnix-web can connect, and it always sets X-Forwarded-Proto after its own rule 3 check: https counts, nothing else."""
+            if cfg.legacy_socket:
+                return self.headers.get("X-Forwarded-Proto", "").strip().lower() == "https"
             if not cfg.secure or self.client_address[0] not in ("127.0.0.1", "::1"):
                 return False
             return self.headers.get("X-Forwarded-Proto", "").strip().lower() != "http"
@@ -3337,6 +3348,10 @@ def make_handler(app):
 
         def _client(self):
             """The address the throttle counts. Behind the local proxy (tailscale serve) every request comes from 127.0.0.1: then the proxy's X-Forwarded-For names the client."""
+            if cfg.legacy_socket:
+                # behind hobnix-web: it replaced any client-sent header with one entry; no usable entry gives "-" (fails closed: private_client("-") is False)
+                fwd = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+                return fwd if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", fwd) else "-"
             ip = self.client_address[0]
             if cfg.trust_proxy and ip in ("127.0.0.1", "::1"):
                 # The LAST entry: the one our own proxy added (tailscale serve and Traefik set the header from the peer they saw; a proxy that appends
@@ -4354,15 +4369,48 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
+if hasattr(socketserver, "UnixStreamServer"):        # the module also loads where there are no Unix sockets (helpers and tests on a PC)
+    class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        """The legacy socket behind hobnix-web (#1429). A Unix peer has no address: the handler sees ("legacy-socket", 0), which is not
+        loopback, so nothing that trusts loopback (trust_proxy, the TCP rule of _https) can take it for a local proxy."""
+        daemon_threads = True
+
+        def get_request(self):
+            conn, _ = self.socket.accept()
+            return conn, ("legacy-socket", 0)
+
+
+def legacy_server(path, handler, group="hobnix-web"):
+    """Bind the legacy socket: a stale socket file goes, the file is born 0660 (umask around the bind), then root:<group> 0660 so that only
+    hobnix-web (and root) can connect. Called before any thread starts: the umask is process-wide."""
+    import grp
+    try:
+        if stat.S_ISSOCK(os.lstat(path).st_mode):
+            os.unlink(path)
+    except FileNotFoundError:
+        pass
+    old = os.umask(0o117)
+    try:
+        server = UnixServer(path, handler)
+    finally:
+        os.umask(old)
+    os.chown(path, 0, grp.getgrnam(group).gr_gid)
+    os.chmod(path, 0o660)
+    return server
+
+
 def main():
     cfg = Config()
     if len(sys.argv) > 1:
         cfg.port = int(sys.argv[1])
     app = App(cfg)
+    handler = make_handler(app)
+    server = legacy_server(cfg.legacy_socket, handler) if cfg.legacy_socket else None     # never TCP on the socket
     app.reads.load(cfg.cache_file)
     app.warmer.start()
     app.events.start_watch()
-    server = Server((cfg.bind, cfg.port), make_handler(app))
+    if server is None:
+        server = Server((cfg.bind, cfg.port), handler)
     server.serve_forever()
 
 
