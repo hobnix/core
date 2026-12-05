@@ -1,3 +1,5 @@
+mod signin;
+
 use super::codec::{LineError, read_line, write_line};
 use super::*;
 use serde::Serialize;

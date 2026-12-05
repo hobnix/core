@@ -4,9 +4,20 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! have python3; then skip "python3 missing"; finish; exit 0; fi
+web_target || { finish; exit 1; }
 
 echo "-- web backend"
 if out=$(python3 -I "$ROOT/tests/web-login-test.py" 2>&1); then pass "web backend tests ($(grep -E '^Ran ' <<<"$out"))"; else fail "web backend tests: $(tail -n 25 <<<"$out")"; fi
+
+echo "-- sign-in vectors and recordings (#1430 step 0)"
+check "tests/fixtures/web-signin/vectors.json is what the Python code answers (python3 tests/web_signin_vectors.py write)" \
+  python3 -I "$ROOT/tests/web_signin_vectors.py" check
+rec=$ROOT/tests/fixtures/web-signin/recorded
+if [ -d "$rec" ] && grep -rEiq 'hn_|hs_session=[^;" ]|"password" *:' "$rec"; then
+  fail "a recording holds a token, a cookie value or a password: $(grep -rEil 'hn_|hs_session=[^;" ]|"password" *:' "$rec" | head -n3 | paste -sd ' ' -)"
+else
+  pass "no recording holds a token, a cookie value or a password"
+fi
 
 echo "-- helper commands (stand-ins for ntlm_auth, wbinfo, unix_chkpwd)"
 mkdir -p "$WORK/bin"

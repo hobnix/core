@@ -37,6 +37,10 @@ mod tests {
             "regex",
             "the patterns of the web allowlists READS and CHANGES (ADR 0037 rule 17, #1431)",
         ),
+        (
+            "subtle",
+            "constant-time compares of CSRF tokens and token hashes in the sign-in (#1430)",
+        ),
     ];
 
     fn listed() -> Vec<&'static str> {

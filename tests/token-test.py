@@ -405,6 +405,66 @@ class WebTests(unittest.TestCase):
         s, d = self.req("POST", "/api/start", {"area": "token", "args": ["create", "dash", "--by", "anna", "--cap", "admin"]}, h)
         self.assertEqual(s, 400, d)      # a client never sends who asks
 
+    # --- #1430 step 0: the exact answers to a token today (status, body, Retry-After, WWW-Authenticate)
+    def answer(self, method, path, headers, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = dict(headers)
+        if body is not None:
+            h["Content-Type"] = "application/json"
+        c.request(method, path, json.dumps(body) if body is not None else None, h)
+        r = c.getresponse()
+        head = {k: r.getheader(k) for k in ("Retry-After", "WWW-Authenticate", "Content-Type")}
+        data = r.read() if head["Content-Type"] == "application/json" else b""
+        c.close()
+        return r.status, (json.loads(data) if data else None), head
+
+    def test_refusals_carry_www_authenticate(self):
+        no_header = {"Retry-After": None, "WWW-Authenticate": "Bearer", "Content-Type": "application/json"}
+        self.assertEqual(self.answer("GET", "/api/session", {"Authorization": "Bearer nonsense"}), (401, {"error": "That is not a token."}, no_header))
+        self.assertEqual(self.answer("GET", "/api/session", {"Authorization": "Bearer hn_" + "a" * 43}), (401, {"error": "That token is not valid."}, no_header))
+        h = self.token("HOME_gone", "viewer", "t9")
+        self.assertEqual(self.answer("GET", "/api/session", h), (401, {"error": "The owner of that token can no longer sign in."}, no_header))
+        h = self.token("HOME_vic", "viewer", "t8")
+        self.clock.t += 31 * 86400
+        self.assertEqual(self.answer("GET", "/api/session", h), (401, {"error": "That token has expired."}, no_header))
+
+    def test_the_token_limiter_answers_429_with_retry_after_300(self):
+        h = self.token("HOME_vic", "viewer")
+        wrong = {"Authorization": "Bearer " + wrong_of(h["Authorization"][7:])}
+        self.app.throttle.failed = lambda *keys: None      # the address count would answer first; here only the id counts
+        for _ in range(60):
+            self.assertEqual(self.answer("GET", "/api/session", wrong)[0], 401)
+        self.assertEqual(self.answer("GET", "/api/session", h),
+                         (429, {"error": "Too many wrong tries for this token. Wait 300 seconds."},
+                          {"Retry-After": "300", "WWW-Authenticate": "Bearer", "Content-Type": "application/json"}))
+
+    def test_the_address_throttle_answer(self):
+        wrong = {"Authorization": "Bearer hn_" + "b" * 43}
+        for _ in range(5):
+            self.answer("GET", "/api/session", wrong)
+        self.assertEqual(self.answer("GET", "/api/session", wrong),
+                         (429, {"error": "Too many tries. Wait 30 seconds.", "retry_after": 30},
+                          {"Retry-After": "30", "WWW-Authenticate": None, "Content-Type": "application/json"}))
+
+    def test_a_token_on_post_routes_other_than_plan_and_start(self):
+        h = self.token("HOME_anna", "admin")
+        for path in ("/api/sessions/end", "/api/sessions/end-others", "/api/logout", "/api/setup", "/api/events/subscribe"):
+            self.assertEqual(self.answer("POST", path, h, {})[:2], (403, {"error": "A token can only plan and start changes."}), path)
+
+    def test_what_a_token_reaches_on_get_today(self):
+        """Recorded, not judged (#1430 step 0, Q2 of #1431): a token reads /api/session, /api/sessions (all of them for an admin token; the
+        current mark is never set) and opens /api/events."""
+        h = self.token("HOME_anna", "admin")
+        self.login("mia")
+        s, d, _ = self.answer("GET", "/api/sessions", h)
+        self.assertEqual((s, [r["current"] for r in d["sessions"]], [r["user"] for r in d["sessions"]]), (200, [False], ["HOME\\mia"]))
+        s, d, _ = self.answer("GET", "/api/sessions", self.token("HOME_vic", "viewer", "t2"))
+        self.assertEqual((s, d), (200, {"sessions": []}))
+        s, d, head = self.answer("GET", "/api/events?topics=", h)
+        self.assertEqual((s, head["Content-Type"]), (200, "text/event-stream"))
+        s, d, _ = self.answer("GET", "/api/session", h)
+        self.assertEqual((s, d["user"], d["realm"], d["role"], d["csrf"]), (200, "HOME_anna", "domain", "admin", ""))
+
 
 if __name__ == "__main__":
     unittest.main()
