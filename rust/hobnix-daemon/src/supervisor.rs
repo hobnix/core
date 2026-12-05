@@ -33,14 +33,13 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// The exit code of the daemon: 0 for a clean stop, 1 for anything else (systemd restarts the unit then).
+    /// The exit code of the daemon: 0 after a requested stop, 1 for anything else (systemd restarts the unit then). A stop whose
+    /// tasks missed the deadline still exits 0: the stop was asked for (a reboot or a switch), the journal has the late tasks, and a
+    /// failed unit would push a failure alert for it.
     pub fn exit_code(&self) -> u8 {
         match self {
-            Outcome::Stopped => 0,
-            Outcome::TaskEnded(_)
-            | Outcome::TaskPanicked(_)
-            | Outcome::DeadlineMissed(_)
-            | Outcome::NoSignals => 1,
+            Outcome::Stopped | Outcome::DeadlineMissed(_) => 0,
+            Outcome::TaskEnded(_) | Outcome::TaskPanicked(_) | Outcome::NoSignals => 1,
         }
     }
 }
@@ -263,7 +262,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_task_that_ignores_the_stop_is_aborted_at_the_deadline() {
+    async fn a_task_that_ignores_the_stop_is_aborted_at_the_deadline_and_the_stop_still_exits_0() {
         let mut supervisor = supervisor();
         let task = obeying(&supervisor);
         supervisor.spawn("obeying", task);
@@ -271,7 +270,7 @@ mod tests {
         let started = Instant::now();
         let outcome = supervisor.run(async { "SIGTERM" }).await;
         assert_eq!(outcome, Outcome::DeadlineMissed(vec!["stuck"]));
-        assert_eq!(outcome.exit_code(), 1);
+        assert_eq!(outcome.exit_code(), 0);
         assert!(started.elapsed() >= SHORT);
         assert!(started.elapsed() < SHORT * 10);
     }
