@@ -165,6 +165,8 @@ jobs:
         run: cargo build --locked
       - name: tests/vault-change.sh against the binary, and shell and Rust side by side (tests/vault-change-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/vault-change-rust.sh
+      - name: hs token and hs sys token on hobnix token-store, with the Python reader beside it (tests/token.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/token.sh
       - name: tests/job-record.sh, job-reconcile.sh and jobs-change.sh against the binary, and python and Rust side by side (tests/job-record-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/job-record-rust.sh
       # ADR 0038 JR4: tests/job-details-compat.sh runs the writers of v0.14.1 beside today's; its binary is built once from the tag

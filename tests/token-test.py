@@ -4,9 +4,11 @@ token within the hour (a fake clock); 60 failures a minute lock a token id for 5
 unlock; a request with a token runs for `<user> via token <id>`. Real HTTP server on a free port, fake helpers, no domain controller."""
 import http.client
 import importlib.util
+import base64
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -32,6 +34,24 @@ class Clock:
         return self.t
 
 
+def put(path, name, owner, realm, role, days=90, now=None):
+    """A row as token_store.py wrote it before #1430 (no `scopes`): the test's own fixture, the store itself writes nothing in Python."""
+    now = time.time() if now is None else now
+    token = tk.PREFIX + base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+    rows = tk.Store(path).rows()
+    rows.append({"id": tk.token_id(token), "name": name, "owner": owner, "realm": realm, "role": role, "hash": tk.token_hash(token),
+                 "created": int(now), "expires": int(now) + days * 86400})
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"tokens": rows}, f)
+    return token
+
+
+def drop(path, name):
+    rows = [r for r in tk.Store(path).rows() if r["name"] != name]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"tokens": rows}, f)
+
+
 def wrong_of(token):
     """the same id, a different secret"""
     return token[:11] + ("A" if token[11] != "A" else "B") + token[12:]
@@ -42,44 +62,26 @@ class StoreTests(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.st = tk.Store(os.path.join(self.d, "api-tokens.json"))
 
-    def test_only_a_hash_is_stored_and_the_file_is_private(self):
-        token, rec = self.st.create("dash", "anna", "domain", "viewer")
-        self.assertTrue(tk.TOKEN_RE.fullmatch(token))
-        with open(self.st.path, encoding="utf-8") as f:
-            raw = f.read()
-        self.assertNotIn(token, raw)
-        self.assertNotIn(token[3:], raw)
-        self.assertIn(tk.token_hash(token), raw)
-        if os.name == "posix":
-            self.assertEqual(stat.S_IMODE(os.stat(self.st.path).st_mode), 0o600)
-        self.assertEqual(rec["id"], token[3:11])
+    def test_a_row_is_found_by_its_token_only(self):
+        token = put(self.st.path, "dash", "anna", "domain", "viewer")
         self.assertEqual(self.st.find(token)["name"], "dash")
+        self.assertIsNone(self.st.find(wrong_of(token)))
+        self.assertEqual(self.st.by_id(token[3:11])["name"], "dash")
 
-    def test_refusals(self):
-        self.st.create("dash", "anna", "domain", "viewer")
-        for args, why in (
-            (("dash", "anna", "domain", "viewer"), "name taken"),
-            (("bad name", "anna", "domain", "viewer"), "name shape"),
-            (("", "anna", "domain", "viewer"), "name empty"),
-            (("x", "anna", "domain", "root"), "unknown role"),
-            (("x", "anna", "ldap", "viewer"), "unknown realm"),
-            (("x", "anna", "domain", "viewer", 0), "no expiry"),
-            (("x", "anna", "domain", "viewer", 366), "more than a year"),
-            (("x", "anna", "domain", "viewer", None), "no expiry (None)"),
-        ):
-            with self.assertRaises(ValueError, msg=why):
-                self.st.create(*args)
-        with self.assertRaises(ValueError):
-            self.st.create("x", "mia", "domain", "admin", 30, "app-manager")      # more than the person who asks
-        self.assertEqual(len(self.st.rows()), 1)
+    def test_a_row_with_scopes_loads(self):
+        token = put(self.st.path, "dash", "anna", "domain", "viewer")
+        with open(self.st.path, encoding="utf-8") as f:
+            d = json.load(f)
+        d["tokens"][0]["scopes"] = []
+        with open(self.st.path, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        self.assertEqual(self.st.find(token)["scopes"], [])
 
-    def test_a_default_lifetime_of_90_days_and_revoke(self):
-        _, rec = self.st.create("dash", "anna", "domain", "viewer", now=1000)
-        self.assertEqual(rec["expires"] - rec["created"], 90 * 86400)
-        self.assertFalse(self.st.revoke("dash", owner="mia"))      # somebody else's token
-        self.assertTrue(self.st.revoke("dash", owner="anna"))
-        self.assertFalse(self.st.revoke("dash"))
-        self.assertEqual(self.st.rows(), [])
+    def test_no_python_code_writes_the_file(self):
+        with open(os.path.join(root, "scripts", "token_store.py"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("_write", text)
+        self.assertNotIn("json.dump", text)
 
     def test_a_string_that_is_not_a_token(self):
         self.assertIsNone(self.st.find("hn_short"))
@@ -103,8 +105,7 @@ class AuthTests(unittest.TestCase):
         self.auth = tk.TokenAuth(self.st, resolver, self.clock)
 
     def make(self, role="admin", name="t", days=90):
-        token, _ = self.st.create(name, "anna", "domain", role, days, now=self.clock.t)
-        return token
+        return put(self.st.path, name, "anna", "domain", role, days, now=self.clock.t)
 
     @staticmethod
     def hdr(token):
@@ -151,7 +152,7 @@ class AuthTests(unittest.TestCase):
     def test_a_revoked_token_is_refused_at_once(self):
         t = self.make("viewer")
         self.assertEqual(self.auth.check(self.hdr(t))[0], "ok")
-        self.st.revoke("t")
+        drop(self.st.path, "t")
         self.assertEqual(self.auth.check(self.hdr(t))[0], "refused")
 
     def test_the_domain_controller_is_down_a_day(self):
@@ -271,8 +272,7 @@ class WebTests(unittest.TestCase):
         return r.status, data
 
     def token(self, owner, role, name="t1", realm="domain"):
-        t, _ = self.app.tokens.store.create(name, owner, realm, role, 30, now=self.clock.t)
-        return {"Authorization": "Bearer " + t}
+        return {"Authorization": "Bearer " + put(self.app.tokens.store.path, name, owner, realm, role, 30, now=self.clock.t)}
 
     def login(self, user):
         c = http.client.HTTPConnection("127.0.0.1", self.port)
@@ -465,6 +465,39 @@ class WebTests(unittest.TestCase):
         s, d, _ = self.answer("GET", "/api/session", h)
         self.assertEqual((s, d["user"], d["realm"], d["role"], d["csrf"]), (200, "HOME_anna", "domain", "admin", ""))
 
+
+
+BIN = os.environ.get("HOBNIX_BIN", "")
+if BIN:      # tests/token.sh sets it when it has a hobnix binary (the CI job rust always has one)
+    class RustStoreTests(unittest.TestCase):
+        """#1430 step 2: the Rust writer and the Python reader share the file (the web server of WebTests, not its tests)."""
+        setUp, tearDown, req, token = WebTests.setUp, WebTests.tearDown, WebTests.req, WebTests.token
+
+        def rust(self, *args):
+            return subprocess.run([BIN, "token-store", *args], capture_output=True, text=True, timeout=30)
+
+        def test_python_takes_a_token_made_by_rust_at_once_and_refuses_it_revoked(self):
+            out = self.rust("create", "--name", "r1", "--owner", "HOME_vic", "--realm", "domain", "--role", "viewer")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            token = out.stdout.split("	")[1]
+            h = {"Authorization": "Bearer " + token}
+            self.assertEqual(self.req("GET", "/api/session", headers=h)[1]["role"], "viewer")
+            with open(os.environ["HS_TOKEN_FILE"], encoding="utf-8") as f:
+                raw = f.read()
+            self.assertNotIn(token[3:], raw)
+            self.assertEqual(json.loads(raw)["tokens"][0]["scopes"], [])
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(os.stat(os.environ["HS_TOKEN_FILE"]).st_mode), 0o600)
+            self.assertEqual(self.rust("revoke", "r1").returncode, 0)
+            self.assertEqual(self.req("GET", "/api/session", headers=h)[0], 401)
+
+        def test_an_older_row_gets_empty_scopes_on_the_next_write_and_still_works(self):
+            h = self.token("HOME_vic", "viewer", "old")
+            out = self.rust("create", "--name", "r2", "--owner", "HOME_vic", "--realm", "domain", "--role", "viewer")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            with open(os.environ["HS_TOKEN_FILE"], encoding="utf-8") as f:
+                self.assertEqual([r["scopes"] for r in json.load(f)["tokens"]], [[], []])
+            self.assertEqual(self.req("GET", "/api/session", headers=h)[1]["role"], "viewer")
 
 if __name__ == "__main__":
     unittest.main()

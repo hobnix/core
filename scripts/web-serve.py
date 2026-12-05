@@ -62,6 +62,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import threading
@@ -331,6 +332,9 @@ class Config:
         self.facts_ttl = int(env("HS_WEB_FACTS_TTL", "20"))
         self.changes_seen_file = env("HS_WEB_CHANGES_SEEN_FILE", os.path.join(env("HS_STATE_DIR", "/var/lib/hs"), "web-changes-seen.json"))   # {user: last revision seen in What's new}; "" = memory only
         self.session_file = env("HS_WEB_SESSION_FILE", "/run/hs-web/sessions.json")   # hashes only; "" = sessions stay in memory; the directory is made by systemd (RuntimeDirectory), never here
+        # ADR 0037 rule 13: while hobnixd serves the sign-in (group `signin` in webRustRoutes, read once at start), it is the one writer of the session file.
+        # The format is the one of #1429: a runtime setting, one line of group names joined by commas without spaces (`skeleton,signin`), written by setting_set
+        self.sessions_readonly = "signin" in (runtime_setting("webRustRoutes") or "").split(",")
         self.stale_factor = float(env("HS_WEB_STALE_FACTOR", "40"))   # a cached read may be served up to ttl*factor (and stale_max s) old while it is refreshed in the background
         self.stale_max = float(env("HS_WEB_STALE_MAX", "1800"))      # up to half an hour old is shown at once (X-HS-Age says how old) while a fresh answer is read
         self.plan_ttl = float(env("HS_WEB_PLAN_TTL", "60"))   # a finished plan is answered again for this many seconds (same area and args); 0 = off
@@ -343,6 +347,8 @@ class Config:
         # behind `tailscale serve` (machine.toml: webTailscale): HTTPS comes from Tailscale, the page listens on loopback only, the proxy names the real client
         self.secure = env("HS_WEB_SECURE", "") == "1"
         self.trust_proxy = env("HS_WEB_TRUST_PROXY", "") == "1"
+        # behind hobnix-web (#1429): listen on this Unix socket instead of TCP; the forwarder names the client and the scheme (ADR 0037 rule 3)
+        self.legacy_socket = env("HS_WEB_LEGACY_SOCKET", "")
         self.proxy_ttl = float(env("HS_WEB_PROXY_TTL", "8"))
         self.proxy_timeout = float(env("HS_WEB_PROXY_TIMEOUT", "5"))
         # the browser terminal (machine.toml: webTerminal, default false): the shell runs as local_user, never as root
@@ -833,25 +839,64 @@ class Sessions:
         self.cfg, self.lock, self.items, self.restored, self.saved_at = cfg, threading.Lock(), {}, {}, 0.0
         self.owner_role = None  # App sets this to a function (user, realm) -> the role of a domain person now, or None = gone (#945); None here = no re-check
         self.fp_of = None       # App sets this to Auth.local_fingerprint; tests may leave it None (no password check)
+        self.readonly = bool(getattr(cfg, "sessions_readonly", False))
+        self.file_mark = None   # (st_mtime_ns, st_size) of the file last read in reader mode
         self._load()
 
+    def _rows(self):
+        """The rows of the session file, or None when it cannot be read."""
+        try:
+            with open(self.cfg.session_file, encoding="utf-8") as f:
+                data = json.load(f)
+            return {h: {k: r[k] for k in self.KEYS if k in r} for h, r in data.items()
+                    if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen"))}
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def _load(self):
-        path = self.cfg.session_file
-        if not path:
+        if not self.cfg.session_file:
+            return
+        self.restored.update(self._rows() or {})
+
+    def _reload(self):
+        """Reader mode (the daemon writes the file): take what the file says when it changed. A row that is gone ends its session here, a new row
+        is a session here too; for a row in both, the later `seen` and the file's role count."""
+        if not self.readonly or not self.cfg.session_file:
             return
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            for h, r in data.items():
-                if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen")):
-                    self.restored[h] = {k: r[k] for k in self.KEYS if k in r}
-        except (OSError, ValueError, AttributeError):
-            pass
+            st = os.stat(self.cfg.session_file)
+            mark = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            mark = None
+        if mark == self.file_mark:
+            return
+        rows = self._rows() if mark else {}
+        if rows is None:
+            return      # caught between two writes of another program: the next request reads it
+        with self.lock:
+            self.file_mark = mark
+            for t in list(self.items):
+                self._merge(self.items, t, rows.pop(_h(t), None))
+            for h in list(self.restored):
+                self._merge(self.restored, h, rows.pop(h, None))
+            self.restored.update(rows)
+
+    @staticmethod
+    def _merge(where, key, row):
+        if row is None:
+            del where[key]
+            return
+        s = where[key]
+        s["seen"] = max(s["seen"], row["seen"])
+        if "role" in row:
+            s["role"] = row["role"]
+        else:
+            s.pop("role", None)
 
     def _save(self):
-        """Caller holds the lock. Never raises; a write that fails leaves the old file."""
+        """Caller holds the lock. Never raises; a write that fails leaves the old file. Writes nothing in reader mode."""
         path = self.cfg.session_file
-        if not path or not os.path.isdir(os.path.dirname(path)):
+        if self.readonly or not path or not os.path.isdir(os.path.dirname(path)):
             return
         now = self.saved_at = time.time()
         data = dict(self.restored)
@@ -885,6 +930,7 @@ class Sessions:
 
     def listing(self, current_token):
         """Every live or restored session that has not expired, newest activity first (no token, no full hash)."""
+        self._reload()
         now, cur, rows = time.time(), self.sid(current_token) if current_token else "", []
         with self.lock:
             recs = [(_h(t), s) for t, s in self.items.items()] + list(self.restored.items())
@@ -960,6 +1006,7 @@ class Sessions:
     def _get(self, token, locked, fp_of=None):
         if not token:
             return None
+        self._reload()
         fp_of = fp_of or self.fp_of
         with self.lock:
             s, now = self._find(token), time.time()
@@ -3171,6 +3218,11 @@ def make_handler(app):
             if os.environ.get("HS_WEB_QUIET") != "1":
                 super().log_message(fmt, *args)
 
+        def address_string(self):               # the request line in the journal names the client hobnix-web saw, not the socket
+            if not cfg.legacy_socket:
+                return super().address_string()
+            return self._client() if getattr(self, "headers", None) is not None else "-"     # a bad request line is logged before any header
+
         # --- helpers
         def _headers(self, code, ctype, length, extra=()):
             self.send_response(code)
@@ -3299,7 +3351,10 @@ def make_handler(app):
         def _https(self):
             """True for a request that came through `tailscale serve` (HTTPS ends there): it connects from this machine itself. A request straight from the home network
             (webLan) is plain HTTP, and a Secure cookie or HSTS would make the browser drop the login there. The gateway (Traefik, port 80) also connects
-            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either."""
+            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either.
+            On the legacy socket only hobnix-web can connect, and it always sets X-Forwarded-Proto after its own rule 3 check: https counts, nothing else."""
+            if cfg.legacy_socket:
+                return self.headers.get("X-Forwarded-Proto", "").strip().lower() == "https"
             if not cfg.secure or self.client_address[0] not in ("127.0.0.1", "::1"):
                 return False
             return self.headers.get("X-Forwarded-Proto", "").strip().lower() != "http"
@@ -3337,6 +3392,10 @@ def make_handler(app):
 
         def _client(self):
             """The address the throttle counts. Behind the local proxy (tailscale serve) every request comes from 127.0.0.1: then the proxy's X-Forwarded-For names the client."""
+            if cfg.legacy_socket:
+                # behind hobnix-web: it replaced any client-sent header with one entry; no usable entry gives "-" (fails closed: private_client("-") is False)
+                fwd = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+                return fwd if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", fwd) else "-"
             ip = self.client_address[0]
             if cfg.trust_proxy and ip in ("127.0.0.1", "::1"):
                 # The LAST entry: the one our own proxy added (tailscale serve and Traefik set the header from the peer they saw; a proxy that appends
@@ -4354,15 +4413,48 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
+if hasattr(socketserver, "UnixStreamServer"):        # the module also loads where there are no Unix sockets (helpers and tests on a PC)
+    class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        """The legacy socket behind hobnix-web (#1429). A Unix peer has no address: the handler sees ("legacy-socket", 0), which is not
+        loopback, so nothing that trusts loopback (trust_proxy, the TCP rule of _https) can take it for a local proxy."""
+        daemon_threads = True
+
+        def get_request(self):
+            conn, _ = self.socket.accept()
+            return conn, ("legacy-socket", 0)
+
+
+def legacy_server(path, handler, group="hobnix-web"):
+    """Bind the legacy socket: a stale socket file goes, the file is born 0660 (umask around the bind), then root:<group> 0660 so that only
+    hobnix-web (and root) can connect. Called before any thread starts: the umask is process-wide."""
+    import grp
+    try:
+        if stat.S_ISSOCK(os.lstat(path).st_mode):
+            os.unlink(path)
+    except FileNotFoundError:
+        pass
+    old = os.umask(0o117)
+    try:
+        server = UnixServer(path, handler)
+    finally:
+        os.umask(old)
+    os.chown(path, 0, grp.getgrnam(group).gr_gid)
+    os.chmod(path, 0o660)
+    return server
+
+
 def main():
     cfg = Config()
     if len(sys.argv) > 1:
         cfg.port = int(sys.argv[1])
     app = App(cfg)
+    handler = make_handler(app)
+    server = legacy_server(cfg.legacy_socket, handler) if cfg.legacy_socket else None     # never TCP on the socket
     app.reads.load(cfg.cache_file)
     app.warmer.start()
     app.events.start_watch()
-    server = Server((cfg.bind, cfg.port), make_handler(app))
+    if server is None:
+        server = Server((cfg.bind, cfg.port), handler)
     server.serve_forever()
 
 

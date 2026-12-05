@@ -13,6 +13,7 @@ mod jobs;
 mod output;
 mod pair;
 mod secrets;
+mod token_store;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -31,6 +32,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("remote-accept") => pair::accept(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("poke") => poke(rest, config),
+        Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }

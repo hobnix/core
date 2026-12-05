@@ -6,10 +6,12 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("web_serve", os.path.join(here, "..", "scripts", "web-serve.py"))
@@ -421,6 +423,70 @@ class SessionList(Base):
         self.assertIsNotNone(a.get("tok", False))
         self.assertEqual(a.end(h[:16]), 1)
         self.assertEqual(a.end(h[:16]), 0)
+
+
+class ReaderMode(Base):
+    """#1430 step 3 (ADR 0037 rule 13): while hobnixd serves the sign-in it writes sessions.json; Python only reads it."""
+
+    def file(self, rows):
+        now = time.time()
+        with open(self.cfg.session_file, "w", encoding="utf-8") as f:
+            json.dump({ws._h(t): {"user": "adminuser", "realm": "local", "role": role, "created": now, "seen": now} for t, role in rows}, f)
+
+    def reader(self, rows):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.file(rows)
+        self.cfg.sessions_readonly = True
+        return ws.Sessions(self.cfg)
+
+    def set_routes(self, d, value):
+        # the real writer of a runtime setting (scripts/lib/setting.sh, behind `hs config set`); the value goes as an argument, not in the script
+        lib = os.path.join(here, "..", "scripts", "lib", "setting.sh")
+        subprocess.run(["bash", "-c", 'source "$1" && setting_set webRustRoutes "$2"', "set", lib, value],
+                       env=dict(os.environ, HS_SETTINGS_DIR=d), check=True)
+
+    def test_the_setting_turns_it_on(self):
+        # the format of #1429: group names joined by commas, no spaces
+        d = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {"HS_SETTINGS_DIR": d}):
+            for value, on in (("skeleton,signin", True), ("signin", True), ("skeleton", False), ("skeleton,signins", False), ("", False)):
+                self.set_routes(d, value)
+                self.assertEqual(ws.Config().sessions_readonly, on, value)
+
+    def test_the_file_is_never_written(self):
+        s = self.reader([("tok", "admin")])
+        def state():
+            with open(self.cfg.session_file, "rb") as f:
+                return os.stat(self.cfg.session_file).st_mtime_ns, f.read()
+        before = state()
+        for _ in range(100):
+            self.assertIsNotNone(s.get("tok", False))
+            s.listing("tok")
+        s.end_others("tok")
+        s.drop("nope")
+        self.assertEqual(state(), before)
+
+    def test_a_row_gone_from_the_file_ends_the_session_and_a_new_row_is_taken(self):
+        s = self.reader([("tok", "admin")])
+        self.assertIsNotNone(s.get("tok", False))
+        self.assertIsNone(s.get("new", False))
+        self.file([("new", "app-manager")])
+        self.assertIsNone(s.get("tok", False))
+        self.assertEqual(s.get("new", False)["role"], "app-manager")
+        self.assertEqual([r["user"] for r in s.listing("new")], ["adminuser"])
+
+    def test_the_role_comes_from_the_file(self):
+        s = self.reader([("tok", "admin")])
+        self.assertEqual(s.get("tok", False)["role"], "admin")
+        self.file([("tok", "viewer"), ("other", "viewer")])
+        self.assertEqual(s.get("tok", False)["role"], "viewer")
+
+    def test_normal_mode_still_writes(self):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.cfg.sessions_readonly = False
+        token = ws.Sessions(self.cfg).create("adminuser", "local", "1.2.3.4")
+        with open(self.cfg.session_file, encoding="utf-8") as f:
+            self.assertIn(ws._h(token), json.load(f))
 
 
 class Pages(Base):
@@ -894,6 +960,16 @@ class PairDoor(Base):
         self.assertEqual(self.from_peer("127.0.0.1", xff="8.8.8.8")[0], 200)
         self.assertEqual(self.calls[-1][0][-1], "127.0.0.1")
 
+    def test_on_the_legacy_socket_the_forwarder_names_the_source_and_no_name_fails_closed(self):
+        """#1429: behind hobnix-web the peer is ("legacy-socket", 0); the last X-Forwarded-For entry is the client, none gives "-" (refused)."""
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"
+        self.assertEqual(self.from_peer("legacy-socket"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="not an address"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8, 192.168.1.2")[0], 200)
+        self.assertEqual(self.calls[-1][0][-1], "192.168.1.2")
+
     def test_one_refusal_shape_whatever_hs_said(self):
         shapes = (((1, '{"v":1,"error":"code.unknown"}'), 404, "code.unknown"),
                   ((1, '{"v":1,"error":"code.rate"}'), 429, "code.rate"),
@@ -1158,6 +1234,21 @@ class Tls(Base):
         for _ in range(5):
             self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.9"})
         self.assertEqual(self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.10"})[0], 429)
+
+    def test_the_legacy_socket_rules_need_the_socket(self):
+        """#1429: on TCP a client-sent X-Forwarded-Proto: https from a peer that is not loopback never makes a request HTTPS."""
+        handler = ws.make_handler(self.app)
+        h = handler.__new__(handler)
+        h.client_address = ("192.168.1.9", 40000)
+        h.headers = http.client.HTTPMessage()
+        h.headers["X-Forwarded-Proto"] = "https"
+        h.headers["X-Forwarded-For"] = "100.64.0.3"
+        self.assertFalse(h._https())
+        self.assertEqual(h._client(), "192.168.1.9")
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"      # the same headers from the forwarder's socket count
+        self.assertTrue(h._https())
+        self.assertEqual(h._client(), "100.64.0.3")
+        self.assertEqual(h.address_string(), "100.64.0.3")
 
 
 class Theme(unittest.TestCase):

@@ -77,24 +77,15 @@ def session_roles():
     return [{"in": r, "out": handler._role({"role": r} if r is not None else {})} for r in (None, "admin", "app-manager", "viewer", "root", "", "Admin")]
 
 
+def frozen(key):
+    """A part whose Python code is gone (#1430 step 2: the token writer and its checks are `hobnix token-store`): the recorded answers stay
+    as they were, and the Rust tests keep holding to them."""
+    with open(FILE, encoding="utf-8") as f:
+        return json.load(f)[key]
+
+
 def token_checks():
-    st = tk.Store(os.path.join(tempfile.mkdtemp(), "none.json"))
-    ok = {"name": "ci", "owner": "HOME_mia", "realm": "domain", "role": "viewer", "days": 90, "cap": None}
-    changes = [{}, {"name": ""}, {"name": "-x"}, {"name": "a" * 40}, {"name": "a" * 41}, {"name": "a b"}, {"name": "a.b_c-d"}, {"role": "root"},
-               {"realm": "x"}, {"owner": ""}, {"owner": "HOME\\mia"}, {"owner": "mia@ad"}, {"owner": "a" * 128}, {"owner": "a" * 129},
-               {"owner": "_x"}, {"days": 0}, {"days": 1}, {"days": 365}, {"days": 366}, {"days": -5}, {"role": "admin", "cap": "app-manager"},
-               {"role": "app-manager", "cap": "app-manager"}, {"role": "viewer", "cap": "viewer"}, {"role": "admin", "cap": "root"},
-               {"name": "bad name", "role": "root"}, {"role": "root", "realm": "x"}, {"realm": "x", "owner": ""}]
-    out = []
-    for c in changes:
-        a = dict(ok, **c)
-        try:
-            st.check(a["name"], a["owner"], a["realm"], a["role"], a["days"], a["cap"])
-            res = None
-        except ValueError as e:
-            res = str(e)
-        out.append(dict(a, refusal=res))
-    return out
+    return frozen("token_check")
 
 
 def first_runs():
@@ -273,12 +264,8 @@ def session_file():
 
 
 def token_file():
-    d = tempfile.mkdtemp()
-    st = tk.Store(os.path.join(d, "api-tokens.json"))
-    with mock.patch.object(tk.secrets, "token_bytes", lambda n: BYTES[1]):
-        st.create("ci", "HOME_mia", "domain", "app-manager", 30, None, now=1700000000.75)
-    with open(st.path, encoding="utf-8") as f:
-        return f.read()
+    """api-tokens.json as token_store.py wrote it before the update (no `scopes`): Rust must load it."""
+    return frozen("token_file")
 
 
 def vectors():

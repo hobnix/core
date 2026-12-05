@@ -16,6 +16,8 @@ const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
 /// Under `/run`, so that a restart ends every pairing code.
 const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
 const DEFAULT_CREDENTIAL_FOLDER: &str = "/run/hs/credentials";
+/// On the system disk, not in the vault: an API token works after a boot before anyone unlocks.
+const DEFAULT_STATE_DIR: &str = "/var/lib/hs";
 /// The lock files of scripts/lib/bulklock.sh and scripts/lib/ilock.sh.
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
@@ -79,6 +81,21 @@ impl Config {
         self.variable("HS_REMOTE_CODES")
             .filter(|value| !value.is_empty())
             .map_or_else(|| PathBuf::from(DEFAULT_REMOTE_CODES), PathBuf::from)
+    }
+
+    /// The file of the API tokens: `HS_TOKEN_FILE` if set and not empty, else `api-tokens.json` in `HS_STATE_DIR` (default `/var/lib/hs`).
+    pub fn token_file_path(&self) -> PathBuf {
+        if let Some(file) = self
+            .variable("HS_TOKEN_FILE")
+            .filter(|value| !value.is_empty())
+        {
+            return PathBuf::from(file);
+        }
+        let folder = self
+            .variable("HS_STATE_DIR")
+            .filter(|value| !value.is_empty())
+            .unwrap_or(OsStr::new(DEFAULT_STATE_DIR));
+        PathBuf::from(folder).join("api-tokens.json")
     }
 
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
@@ -268,6 +285,23 @@ mod tests {
         assert_eq!(
             config(&[("HS_REMOTE_CODES", "/tmp/c")]).remote_codes_path(),
             PathBuf::from("/tmp/c")
+        );
+    }
+
+    #[test]
+    fn the_token_file_is_named_by_the_file_or_the_state_folder() {
+        assert_eq!(
+            config(&[]).token_file_path(),
+            PathBuf::from("/var/lib/hs/api-tokens.json")
+        );
+        assert_eq!(
+            config(&[("HS_STATE_DIR", "/tmp/s")]).token_file_path(),
+            PathBuf::from("/tmp/s/api-tokens.json")
+        );
+        assert_eq!(
+            config(&[("HS_STATE_DIR", "/tmp/s"), ("HS_TOKEN_FILE", "/tmp/t.json")])
+                .token_file_path(),
+            PathBuf::from("/tmp/t.json")
         );
     }
 

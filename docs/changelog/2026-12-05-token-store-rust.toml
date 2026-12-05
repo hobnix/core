@@ -1,0 +1,7 @@
+date  = "2026-12-05"
+type  = "change"
+title = "API tokens are written by the Rust program"
+docs  = "operations"
+body  = """`hs token` and the token page of the web interface now create and revoke API tokens through `hobnix token-store`. Commands, output and the file /var/lib/hs/api-tokens.json stay as they were; each token row now carries an empty `scopes` list, older rows get it the next time a token is created or revoked. Tokens made before the update keep working.
+
+Not tested on hardware yet."""
