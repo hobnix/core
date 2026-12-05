@@ -6,3 +6,4 @@
 
 pub mod journal;
 pub mod supervisor;
+pub mod web;
