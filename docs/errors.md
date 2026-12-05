@@ -80,6 +80,22 @@ The web server refused a Start because its request id (Idempotency-Key, ADR 0039
 - Text: This request id was used for another change.
 - Fix: none
 
+### daemon.away
+
+The web service could not reach hobnixd.
+
+- Layer: run
+- Text: The server's core service is not running. Wait a moment and reload the page.
+- Fix: `hs status`
+
+### daemon.protocol
+
+hobnixd answered the hello with another protocol number than the web service speaks.
+
+- Layer: run
+- Text: The server is in the middle of an update. Reload the page in a minute.
+- Fix: none
+
 ### vault.locked
 
 The vault is closed and the step needs a secret in it.
