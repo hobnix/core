@@ -14,28 +14,16 @@ CLI (scripts/token.sh is the front end; the token goes to stdout only, never int
   token_store.py revoke <name> [--owner U]         exit 0 revoked, 1 no such token
 Test knobs: HS_TOKEN_FILE (the file), HS_STATE_DIR.
 """
-import argparse
-import base64
 import hashlib
 import hmac
 import json
 import os
 import re
-import secrets
-import sys
-import tempfile
 import threading
 import time
 
-try:
-    import fcntl
-except ImportError:      # Windows: the tests of the store run without the lock
-    fcntl = None
-
 ROLES = ("viewer", "app-manager", "admin")
 PREFIX = "hn_"
-DEFAULT_DAYS, MAX_DAYS = 90, 365
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 TOKEN_RE = re.compile(r"^hn_[A-Za-z0-9_-]{43}$")
 RECHECK = 3600            # seconds: how old the owner's role may be before it is read again (ADR 0012 decision 6)
 DC_GRACE = 86400          # seconds without a domain controller after which a token above viewer is refused
@@ -59,11 +47,10 @@ def token_id(token):
 
 
 class Store:
-    """The token file. Every change takes the lock, reads, changes, writes through a temp file and renames (0600)."""
+    """The token file, read only (the writer is `hobnix token-store`)."""
 
     def __init__(self, path=None):
         self.path = path or store_path()
-        self.mem = threading.Lock()
 
     def _read(self):
         try:
@@ -73,76 +60,8 @@ class Store:
         except (OSError, ValueError, AttributeError):
             return []
 
-    def _write(self, rows):
-        d = os.path.dirname(self.path) or "."
-        os.makedirs(d, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=d, prefix=".api-tokens.")
-        try:
-            os.fchmod(fd, 0o600) if hasattr(os, "fchmod") else None
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"tokens": rows}, f)
-            os.replace(tmp, self.path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-
-    def _locked(self, fn):
-        with self.mem:
-            lf = None
-            if fcntl:
-                try:
-                    os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-                    lf = open(self.path + ".lock", "a")
-                    fcntl.flock(lf, fcntl.LOCK_EX)
-                except OSError:
-                    lf = None
-            try:
-                return fn()
-            finally:
-                if lf:
-                    lf.close()
-
     def rows(self):
         return self._read()
-
-    def check(self, name, owner, realm, role, days=DEFAULT_DAYS, cap=None):
-        """Raises ValueError with a sentence for a refusal; writes nothing. `cap` is the role of whoever asks: a token never exceeds it."""
-        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
-            raise ValueError("The name is 1 to 40 letters, digits, dot, dash or underscore, and starts with a letter or digit.")
-        if role not in ROLES:
-            raise ValueError("The role is viewer, app-manager or admin.")
-        if realm not in ("domain", "local"):
-            raise ValueError("The realm is domain or local.")
-        if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\\@-]{0,127}", owner):
-            raise ValueError("The owner is not a user name.")
-        if not isinstance(days, int) or isinstance(days, bool) or days < 1 or days > MAX_DAYS:
-            raise ValueError("A token lives 1 to %d days (default %d); there is no token without an expiry." % (MAX_DAYS, DEFAULT_DAYS))
-        if cap is not None and role_rank(role) > role_rank(cap):
-            raise ValueError("A token cannot have more than your own role (%s)." % cap)
-        if any(r["name"] == name for r in self._read()):
-            raise ValueError("There is a token with this name already.")
-
-    def create(self, name, owner, realm, role, days=DEFAULT_DAYS, cap=None, now=None):
-        """-> (token, record). Raises ValueError (see check)."""
-        now = time.time() if now is None else now
-        self.check(name, owner, realm, role, days, cap)
-
-        def work():
-            rows = self._read()
-            if any(r["name"] == name for r in rows):
-                raise ValueError("There is a token with this name already.")
-            token = PREFIX + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
-            rec = {"id": token_id(token), "name": name, "owner": owner, "realm": realm, "role": role, "hash": token_hash(token),
-                   "created": int(now), "expires": int(now) + days * 86400}
-            if any(r.get("id") == rec["id"] for r in rows):
-                raise ValueError("Try again (the new token's id was taken).")      # 1 in 2^48: never in practice
-            rows.append(rec)
-            self._write(rows)
-            return token, rec
-        return self._locked(work)
 
     def find(self, token, now=None):
         """The record of a token (any state), or None. Compares the hash in constant time."""
@@ -157,16 +76,6 @@ class Store:
 
     def by_id(self, tid):
         return next((r for r in self._read() if r.get("id") == tid), None)
-
-    def revoke(self, name, owner=None):
-        def work():
-            rows = self._read()
-            keep = [r for r in rows if not (r["name"] == name and (owner is None or r["owner"] == owner))]
-            if len(keep) == len(rows):
-                return False
-            self._write(keep)
-            return True
-        return self._locked(work)
 
 
 class Limiter:
@@ -266,65 +175,3 @@ class TokenAuth:
         self.limiter.ok(tid)
         return ("ok", {"id": rec["id"], "name": rec["name"], "owner": rec["owner"], "realm": rec["realm"], "role": role,
                        "expires": rec["expires"]})
-
-
-def line(r, now):
-    return "\t".join([r["id"], r["name"], r["owner"], r["realm"], r["role"], str(r["created"]), str(r["expires"]),
-                      "expired" if r["expires"] <= now else "active"])
-
-
-def main(argv):
-    p = argparse.ArgumentParser(prog="token_store.py")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("create")
-    c.add_argument("--name", required=True)
-    c.add_argument("--owner", required=True)
-    c.add_argument("--realm", required=True)
-    c.add_argument("--role", required=True)
-    c.add_argument("--days", type=int, default=DEFAULT_DAYS)
-    c.add_argument("--cap")
-    v = sub.add_parser("validate")
-    for k in ("name", "owner", "realm", "role"):
-        v.add_argument("--" + k, required=True)
-    v.add_argument("--days", type=int, default=DEFAULT_DAYS)
-    v.add_argument("--cap")
-    ls = sub.add_parser("list")
-    ls.add_argument("--owner")
-    f = sub.add_parser("find")
-    f.add_argument("name")
-    r = sub.add_parser("revoke")
-    r.add_argument("name")
-    r.add_argument("--owner")
-    a = p.parse_args(argv)
-    st, now = Store(), time.time()
-    if a.cmd == "create":
-        try:
-            token, rec = st.create(a.name, a.owner, a.realm, a.role, a.days, a.cap)
-        except ValueError as e:
-            sys.stderr.write(str(e) + "\n")
-            return 1
-        sys.stdout.write("token\t%s\t%s\t%d\n" % (token, rec["id"], rec["expires"]))
-        return 0
-    if a.cmd == "validate":
-        try:
-            st.check(a.name, a.owner, a.realm, a.role, a.days, a.cap)
-        except ValueError as e:
-            sys.stderr.write(str(e) + chr(10))
-            return 1
-        return 0
-    if a.cmd == "list":
-        for rec in sorted(st.rows(), key=lambda x: x["created"]):
-            if a.owner is None or rec["owner"] == a.owner:
-                sys.stdout.write(line(rec, now) + "\n")
-        return 0
-    if a.cmd == "find":
-        rec = next((x for x in st.rows() if x["name"] == a.name), None)
-        if rec is None:
-            return 1
-        sys.stdout.write(line(rec, now) + "\n")
-        return 0
-    return 0 if st.revoke(a.name, a.owner) else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
