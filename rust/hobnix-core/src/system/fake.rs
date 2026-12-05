@@ -3,11 +3,12 @@
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{
-    FlockMode, Incus, Instance, JobSpec, JobUnit, Kernel, Scripts, StartReport, Systemd, UnitName,
-    UnitState,
+    FlockMode, Followed, Incus, Instance, JobSpec, JobUnit, Kernel, LineFollower, Scripts,
+    StartReport, Systemd, UnitName, UnitState,
 };
 use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -68,8 +69,10 @@ pub struct FakeSystemd {
     pub start_failure: Option<SystemErrorKind>,
     /// When set, a stop of a unit fails this way.
     pub stop_failure: Option<SystemErrorKind>,
-    /// When set, asking whether a unit is active fails this way: systemctl timed out, say.
+    /// When set, asking whether a unit is active fails this way: systemctl timed out, say. Following the units fails too.
     pub read_failure: Option<SystemErrorKind>,
+    /// The lines each [`Systemd::follow_units`] gives, before its end.
+    pub followed: Vec<String>,
 }
 
 impl Systemd for FakeSystemd {
@@ -129,6 +132,35 @@ impl Systemd for FakeSystemd {
                 kind,
             ))
         })
+    }
+
+    fn follow_units(&self) -> std::result::Result<Box<dyn LineFollower>, SystemError> {
+        match self.read_failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Systemd,
+                "monitor",
+                "units",
+                kind,
+            )),
+            None => Ok(Box::new(FakeFollower {
+                lines: self.followed.iter().cloned().collect(),
+            })),
+        }
+    }
+}
+
+/// A followed program that prints its lines at once and then ends.
+#[derive(Debug, Default)]
+pub struct FakeFollower {
+    /// The lines still to come.
+    pub lines: VecDeque<String>,
+}
+
+impl LineFollower for FakeFollower {
+    fn next_line(&mut self, _wait: std::time::Duration) -> Followed {
+        self.lines
+            .pop_front()
+            .map_or(Followed::Ended, Followed::Line)
     }
 }
 
@@ -326,6 +358,12 @@ impl Scripts for FakeScripts {
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         self.changes
             .record(format!("refresh_live {}", resources.join(" ")));
+        self.outcome("live.sh")
+    }
+
+    fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("refresh_topics {}", topics.join(" ")));
         self.outcome("live.sh")
     }
 

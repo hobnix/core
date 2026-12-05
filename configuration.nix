@@ -83,6 +83,10 @@ let
   deckApi = machine.deckApi;
   # Web interface (machine.toml: webUi, default false; webPort 8480; docs/PLAN-web-backend.md)
   webUi = machine.webUi;
+  # who marks the pages of a changed unit (machine.toml: daemonUnitWatch, default true; #1341 step 3): the unit watcher of hobnixd, or
+  # the old hs-unit-watch while it is false. Never both. Temporary: the key goes with hs-unit-watch before 0.15.0.
+  unitWatch = webUi && isHome;
+  daemonUnitWatch = unitWatch && machine.daemonUnitWatch;
   webPort = machine.webPort;
   # HTTPS through `tailscale serve` (machine.toml: webTailscale, default false): the page then listens on loopback only
   webTailscale = machine.webTailscale;
@@ -605,7 +609,8 @@ in
   # Live interface step 4 (docs/PLAN-live-interface.md, D4): one watcher on the system bus (busctl monitor, PropertiesChanged of the units) marks the
   # topics of the units the interface shows (scripts/lib/unit-topics.tsv) so a stop or a crash shows without waiting for the collector, which stays
   # the safety net. It only calls live_refresh; it never changes a unit. Exit 1 when the monitor ends: Restart = always. Not tested on hardware yet.
-  systemd.services.hs-unit-watch = lib.mkIf (webUi && isHome) {
+  # Off while hobnixd does the same (daemonUnitWatch, rust/hobnix-daemon/src/unit_watch.rs); it is the way back for one beta.
+  systemd.services.hs-unit-watch = lib.mkIf (unitWatch && !daemonUnitWatch) {
     description = "Mark the live-state topics of changed units (scripts/unit-watch.py)";
     wantedBy = [ "multi-user.target" ];
     path = [ "/run/current-system/sw" pkgs.python3 ];
@@ -617,7 +622,8 @@ in
   # apart, every 30 s and after a poke on /run/hobnixd/poke.sock); its events go through the scripts (HS_SCRIPTS). The background programs
   # move in one per pull request. Nothing needs it: the commands, the web interface and every job work while it is stopped. Jobs are
   # transient units of their own (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them
-  # running. Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s, or whose job monitor
+  # running. With daemonUnitWatch it also follows the units on the system bus (busctl monitor) and marks their live-state topics, as
+  # hs-unit-watch did (HS_DAEMON_UNIT_WATCH; the rules are scripts/lib/unit-topics.tsv). Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s, or whose job monitor
   # completed no look for 3 minutes (a look takes at most 2; rust/hobnix-daemon/src/watchdog.rs). 5 starts in 5 minutes,
   # then `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
   systemd.services.hobnixd = lib.mkIf (!isEdge) {
@@ -627,6 +633,7 @@ in
     environment = {
       HOBNIX_BIN = "${hobnix}/bin/hobnix";
       HS_SCRIPTS = "${./scripts}";
+      HS_DAEMON_UNIT_WATCH = if daemonUnitWatch then "1" else "0";
     };
     path = [ "/run/current-system/sw" ];
     onFailure = notifyFailure;

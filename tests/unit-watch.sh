@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # scripts/unit-watch.py (service hs-unit-watch): a fake feed of `busctl monitor --json=short` lines marks exactly the topics of scripts/lib/unit-topics.tsv
 # (HS_LIVE_LOG records the live_refresh call), a unit nobody shows marks nothing, a repeated state marks nothing, the monitor ending is exit 1 (systemd restarts it).
+# The feed cases are tests/fixtures/unit-watch.tsv, shared with the unit watcher of hobnixd (#1341 step 3).
 # Not run against a real systemd/busctl: the line format is the one busctl prints for a signal (see the header of unit-watch.py).
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -36,20 +37,12 @@ run() {   # run <feed lines...>: the topics of the one refresh call (sorted), "-
   if [ -s "$WORK/live.log" ]; then cat "$WORK/live.log" | tr ' ' '\n' | sort -u | paste -sd, -; else echo "-"; fi
 }
 
-check_eq "a job unit marks jobs-running" "jobs-running" "$(run "$(sig hs-job-pool-bulk-1.service active)")"
-check_eq "a plain hs unit that runs marks nothing (only failed counts)" "-" "$(run "$(sig hs-event-notify.service active)" "$(sig hs-event-notify.service inactive)")"
-check_eq "an hs unit that fails marks the health topics" "event:service.failed" "$(run "$(sig hs-backup.service active)" "$(sig hs-backup.service failed)")"
-check_eq "...and so does the one that leaves failed" "event:service.failed" "$(run "$(sig hs-backup.service failed)" "$(sig hs-backup.service inactive)" | head -n 1)"
-check_eq "a template unit marks the group of its instance" "@ext-confinefx" "$(run "$(sig 'hs-ext-svc@confinefx.service' active)")"
-check_eq "samba stopping marks the share and health topics" "event:samba.changed" "$(run "$(sig samba-smbd.service inactive)")"
-check_eq "docker marks the docker topics" "event:docker-service.changed" "$(run "$(sig docker.service failed)")"
-check_eq "a unit nobody shows marks nothing" "-" "$(run "$(sig sshd.service failed)" "$(sig NetworkManager.service inactive)")"
-check_eq "a SubState-only change marks nothing" "-" "$(run "$(sig incus.service -)")"
-check_eq "the same state twice marks once, a new one again (one call, union)" "event:docker-service.changed" "$(run "$(sig docker.service inactive)" "$(sig docker.service inactive)")"
-check_eq "another interface of the unit object marks nothing" "-" "$(run "$(sig incus.service other)")"
-check_eq "a signal of another object marks nothing" "-" "$(run '{"type":"signal","path":"/org/freedesktop/systemd1","member":"PropertiesChanged"}')"
-check_eq "garbage lines are skipped, the next one still counts" "event:gateway.changed" "$(run 'not json' '' '[1]' "$(sig traefik.service active)")"
-check_eq "a unit message without a readable payload marks its topics" "event:docker-service.changed" "$(run "$(sig docker.service raw)")"
+# the cases of tests/fixtures/unit-watch.tsv, which the unit watcher of hobnixd passes too (rust/hobnix-daemon/src/unit_watch/tests.rs)
+while IFS= read -r row; do
+  case "$row" in "#"*|"") continue ;; esac
+  IFS=$'\t' read -r -a fields <<< "$row"
+  check_eq "${fields[0]}" "${fields[1]}" "$(run "${fields[@]:2}")"
+done < "$ROOT/tests/fixtures/unit-watch.tsv"
 check_eq "several units in the window are ONE refresh call" "1" "$(run "$(sig docker.service active)" "$(sig traefik.service active)" "$(sig samba-smbd.service active)" >/dev/null; grep -c . "$WORK/live.log")"
 
 # every topic a rule names exists in live-topics.tsv (or is an @group of it / @ext-%i); a timed topic exists and is not also watched

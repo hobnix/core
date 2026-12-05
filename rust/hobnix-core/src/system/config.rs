@@ -218,6 +218,27 @@ impl Config {
         )
     }
 
+    /// Whether `hobnixd` follows the units for the live state (machine.toml `daemonUnitWatch`, #1341 step 3): `HS_DAEMON_UNIT_WATCH`
+    /// is `1`. The unit of `hobnixd` sets it; otherwise the old watcher `hs-unit-watch` runs.
+    pub fn daemon_unit_watch(&self) -> bool {
+        self.filled("HS_DAEMON_UNIT_WATCH") == Some("1")
+    }
+
+    /// Which unit marks which topics: `HS_UNIT_TOPICS`, else lib/unit-topics.tsv of the scripts folder; None without either.
+    pub fn unit_topics_file(&self) -> Option<PathBuf> {
+        self.filled("HS_UNIT_TOPICS")
+            .map(PathBuf::from)
+            .or_else(|| {
+                self.scripts_folder()
+                    .map(|folder| PathBuf::from(format!("{folder}/lib/unit-topics.tsv")))
+            })
+    }
+
+    /// `HS_BUSCTL` split as [`Config::systemctl`] splits its setting, `busctl` when it is not set.
+    pub(crate) fn busctl(&self) -> Option<CommandLine> {
+        self.command_line("HS_BUSCTL", "busctl")
+    }
+
     /// The notify socket systemd gave a unit of `Type=notify`: `NOTIFY_SOCKET`, None outside such a unit.
     pub fn notify_socket(&self) -> Option<&str> {
         self.filled("NOTIFY_SOCKET")
