@@ -26,6 +26,7 @@
   "webAllowedHosts": "access",
   "webRustRoutes": "access",
   "daemonUnitWatch": "general",
+  "daemonEventNotify": "general",
   "webViewerGroup": "access",
   "webAppManagerGroup": "access",
   "webAccent": "general",

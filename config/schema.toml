@@ -296,6 +296,21 @@ daemonUnitWatch = true'''
 
 [[item]]
 kind = "option"
+key = "daemonEventNotify"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who sends the push messages of the event log: true = the daemon hobnixd (ADR 0041; the timer hs-event-notify runs the same work only
+# while hobnixd is stopped), false = the timer with the old scripts/event-notify.py, the way back for one beta. Temporary: it goes with
+# event-notify.py before 0.15.0. Default true. Needs a rebuild.'''
+value = '''
+daemonEventNotify = true'''
+
+[[item]]
+kind = "option"
 key = "webViewerGroup"
 page = "access"
 type = "string"

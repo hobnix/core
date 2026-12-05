@@ -87,6 +87,10 @@ let
   # the old hs-unit-watch while it is false. Never both. Temporary: the key goes with hs-unit-watch before 0.15.0.
   unitWatch = webUi && isHome;
   daemonUnitWatch = unitWatch && machine.daemonUnitWatch;
+  # who sends the push messages of the event log (machine.toml: daemonEventNotify, default true; #1341 step 4): the notifier of hobnixd,
+  # with the timer hs-event-notify running the same core work only while hobnixd is stopped; false = the timer with event-notify.py.
+  # Temporary: the key goes with event-notify.py before 0.15.0.
+  daemonEventNotify = machine.daemonEventNotify;
   webPort = machine.webPort;
   # HTTPS through `tailscale serve` (machine.toml: webTailscale, default false): the page then listens on loopback only
   webTailscale = machine.webTailscale;
@@ -637,8 +641,10 @@ in
       HOBNIX_BIN = "${hobnix}/bin/hobnix";
       HS_SCRIPTS = "${./scripts}";
       HS_DAEMON_UNIT_WATCH = if daemonUnitWatch then "1" else "0";
+      HS_DAEMON_EVENT_NOTIFY = if daemonEventNotify then "1" else "0";
     };
-    path = [ "/run/current-system/sw" ];
+    # python3: the event writer (state-db.py) behind lib/event-emit.sh, which the event notifier calls for the spool events
+    path = [ "/run/current-system/sw" pkgs.python3 ];
     onFailure = notifyFailure;
     unitConfig = {
       StartLimitIntervalSec = 300;
@@ -664,12 +670,24 @@ in
 
   # Notifications are a subscriber of the event log (docs/adr/0005-events.md, docs/notify-rules.md): this reads the rows after its cursor,
   # matches them with scripts/lib/notify-rules.tsv and calls `hs notify`; it also takes in the events the media helpers in containers
-  # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there).
+  # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there). With daemonEventNotify the work is
+  # `hobnix event-notify`, the same core function hobnixd runs on a poke `topics` and every 30 s; the timer then runs only while hobnixd
+  # is not active (ExecCondition), so alerts still work with the daemon stopped. Not tested on hardware yet.
   systemd.services.hs-event-notify = lib.mkIf (!isEdge) {
     description = "Send the push messages that the event log asks for (scripts/event-notify.sh)";
-    environment.HS_CALLER = "timer";
+    environment = {
+      HS_CALLER = "timer";
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+      HS_SCRIPTS = "${./scripts}";
+      HS_EVENT_NOTIFY_CORE = if daemonEventNotify then "1" else "0";
+    };
     path = [ "/run/current-system/sw" pkgs.python3 ];
-    serviceConfig.Type = "oneshot";
+    serviceConfig = {
+      Type = "oneshot";
+    } // lib.optionalAttrs daemonEventNotify {
+      # exit 1 (hobnixd is active) skips the run; 0 runs it
+      ExecCondition = "${pkgs.bash}/bin/bash -c '! ${pkgs.systemd}/bin/systemctl is-active --quiet hobnixd.service'";
+    };
     script = "bash ${./scripts}/event-notify.sh";
   };
   systemd.timers.hs-event-notify = lib.mkIf (!isEdge) {
