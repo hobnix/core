@@ -1,7 +1,7 @@
 //! The dependencies of `hobnix-core`, each with its reason (ADR 0036, rule 28 and SA5): a dependency comes into the core only together
 //! with its line in the list below, and the list changes by a decision. The tests read rust/Cargo.lock. The list holds every crate the
 //! lock gives `hobnix-core`, by its real name, dev-dependencies included (stricter than the manifest tables), and the same walk follows
-//! the tree to check that tokio is not in it at any depth. The lock is current because the checks that run these tests
+//! the tree to check that tokio and the HTTP crates of the web role are not in it at any depth. The lock is current because the checks that run these tests
 //! (tests/rust-cargo.sh, which `scripts/dev/t quick rust-cargo` runs, and the CI job `rust`) run `cargo test` with `--locked`.
 
 #[cfg(test)]
@@ -150,11 +150,27 @@ mod tests {
         assert_eq!(direct(LOCK, "hobnix-core").unwrap(), listed());
     }
 
+    /// The runtime and the HTTP crates of `hobnixd` (its web role, #1429): never in the core, at any depth.
+    const NEVER_IN_THE_CORE: [&str; 4] = ["tokio", "hyper", "hyper-util", "http-body-util"];
+
     #[test]
-    fn the_core_dependency_tree_has_no_tokio() {
+    fn the_core_dependency_tree_has_no_tokio_and_no_http() {
         let tree = tree(LOCK, "hobnix-core").unwrap();
         assert!(listed().iter().all(|name| tree.contains(name)), "{tree:?}");
-        assert!(!tree.contains("tokio"), "{tree:?}");
+        for name in NEVER_IN_THE_CORE {
+            assert!(!tree.contains(name), "{name}: {tree:?}");
+        }
+    }
+
+    #[test]
+    fn the_crates_kept_out_of_the_core_are_in_the_lock() {
+        let packages = packages(LOCK);
+        for name in NEVER_IN_THE_CORE {
+            assert!(
+                packages.iter().any(|package| package.name == name),
+                "{name}: the check would pass because the name is wrong"
+            );
+        }
     }
 
     #[test]

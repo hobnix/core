@@ -1,5 +1,5 @@
 //! `hobnixd`, the Hobnix daemon (ADR 0033, hobnix/core#1341). One binary, one mode per first word (ADR 0033 D5): `daemon` (also no
-//! word) is the root daemon of the job monitor and the background programs. The web server's mode (`web`, #1429) joins as a second word.
+//! word) is the root daemon of the job monitor and the background programs. `web` is the web server without root (#1429, `hobnix_daemon::web`).
 //! The binary writes only journal lines; nothing of the CLI or of a job needs it to run.
 
 use hobnix_core::log::Level;
@@ -23,6 +23,8 @@ const RUNTIME_DEADLINE: Duration = Duration::from_secs(1);
 enum Mode {
     /// The root daemon.
     Daemon,
+    /// The web server without root (#1429).
+    Web,
 }
 
 /// The mode the words name, or the words when they name none.
@@ -30,6 +32,7 @@ fn mode(args: &[String]) -> Result<Mode, String> {
     match args {
         [] => Ok(Mode::Daemon),
         [word] if word == "daemon" => Ok(Mode::Daemon),
+        [word] if word == "web" => Ok(Mode::Web),
         _ => Err(args.join(" ")),
     }
 }
@@ -43,6 +46,7 @@ fn main() -> ExitCode {
         .collect();
     match mode(&args) {
         Ok(Mode::Daemon) => ExitCode::from(daemon(&config, journal)),
+        Ok(Mode::Web) => ExitCode::from(hobnix_daemon::web::run(journal)),
         Err(words) => {
             journal.write(Level::Error, "refused", &[("unknown_words", &words)]);
             ExitCode::from(EXIT_USAGE)
@@ -115,8 +119,17 @@ mod tests {
     }
 
     #[test]
+    fn the_word_web_runs_the_web_server() {
+        assert_eq!(mode(&words(&["web"])), Ok(Mode::Web));
+    }
+
+    #[test]
     fn other_words_are_refused_with_the_words() {
-        assert_eq!(mode(&words(&["web"])), Err("web".to_string()));
+        assert_eq!(mode(&words(&["web-values"])), Err("web-values".to_string()));
+        assert_eq!(
+            mode(&words(&["web", "extra"])),
+            Err("web extra".to_string())
+        );
         assert_eq!(
             mode(&words(&["daemon", "extra"])),
             Err("daemon extra".to_string())
