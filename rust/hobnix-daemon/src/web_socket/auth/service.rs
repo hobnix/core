@@ -49,7 +49,7 @@ impl Signin {
         journal: Journal,
     ) -> Option<Signin> {
         let routes = runtime_setting(&page.settings, "webRustRoutes").unwrap_or_default();
-        if !routes.split(',').any(|group| group.trim() == "signin") {
+        if !routes.split(',').any(|group| group == "signin") {
             return None;
         }
         let sessions = settings
