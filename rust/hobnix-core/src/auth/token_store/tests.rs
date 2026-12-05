@@ -132,7 +132,7 @@ fn an_older_row_loads_and_gets_empty_scopes_on_the_next_write() {
     assert_eq!(st.rows().len(), 1);
     st.create(&ask("dash", "viewer"), 1000, &mut Bytes(0))
         .expect("made");
-    let file: serde_json::Value =
+    let file: Value =
         serde_json::from_str(&fs::read_to_string(st.path()).expect("the file")).expect("json");
     let rows = file["tokens"].as_array().expect("rows");
     assert_eq!(rows.len(), 2);
@@ -141,6 +141,53 @@ fn an_older_row_loads_and_gets_empty_scopes_on_the_next_write() {
             .all(|row| row["scopes"] == serde_json::json!([]))
     );
     assert_eq!(rows[0]["name"], "ci");
+}
+
+fn file_rows(st: &TokenStore) -> Vec<Value> {
+    let file: Value =
+        serde_json::from_str(&fs::read_to_string(st.path()).expect("the file")).expect("json");
+    file["tokens"].as_array().expect("rows").clone()
+}
+
+#[test]
+fn an_unknown_field_survives_create_and_revoke() {
+    let st = store("unknown");
+    st.create(&ask("ci", "viewer"), 1000, &mut Bytes(0))
+        .expect("made");
+    let mut rows = file_rows(&st);
+    rows[0]["note"] = serde_json::json!({"from": "a newer writer"});
+    fs::write(st.path(), serde_json::json!({ "tokens": rows }).to_string()).expect("write");
+    st.create(&ask("dash", "viewer"), 1000, &mut Bytes(5))
+        .expect("made");
+    assert_eq!(file_rows(&st)[0]["note"]["from"], "a newer writer");
+    st.create(&ask("gone", "viewer"), 1000, &mut Bytes(9))
+        .expect("made");
+    assert!(st.revoke("gone", None).expect("revoke"));
+    let left = file_rows(&st);
+    assert_eq!(left.len(), 2);
+    assert_eq!(left[0]["note"]["from"], "a newer writer");
+}
+
+#[test]
+fn a_row_that_is_no_record_is_kept_as_it_was() {
+    let st = store("odd");
+    fs::create_dir_all(st.path().parent().expect("a folder")).expect("folder");
+    let odd = serde_json::json!({"id": "AAECAwQF", "name": "odd", "owner": "mia", "role": "viewer",
+        "hash": "8f".repeat(32), "created": 1_700_000_000.5, "expires": 1_702_592_000});
+    fs::write(
+        st.path(),
+        serde_json::json!({ "tokens": [odd] }).to_string(),
+    )
+    .expect("write");
+    assert!(st.rows().is_empty());
+    let taken = refusal(st.create(&ask("odd", "viewer"), 1000, &mut Bytes(0)));
+    assert_eq!(taken, "There is a token with this name already.");
+    st.create(&ask("dash", "viewer"), 1000, &mut Bytes(0))
+        .expect("made");
+    assert!(st.revoke("dash", None).expect("revoke"));
+    assert_eq!(file_rows(&st), vec![odd.clone()]);
+    assert!(st.revoke("odd", Some("mia")).expect("revoke"));
+    assert!(file_rows(&st).is_empty());
 }
 
 #[test]

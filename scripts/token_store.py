@@ -6,12 +6,8 @@ audit line and in the rate limit; the other 35 characters (210 bits) are what no
 $HS_STATE_DIR/api-tokens.json (mode 0600, on the system disk, not in the vault: a token must work after a boot before anyone unlocks).
 The token is printed once, by `create`, and never again.
 
-CLI (scripts/token.sh is the front end; the token goes to stdout only, never into an argument or the environment):
-  token_store.py create --name N --owner U --realm domain|local --role R [--days D] [--cap R]   one line: token<TAB>id<TAB>expires
-  token_store.py validate <the same options>        exit 0 when create would be allowed, else the reason on stderr (writes nothing)
-  token_store.py list [--owner U]                  id, name, owner, realm, role, created, expires, state (active|expired); one per line
-  token_store.py find <name>                       the list line of one token, exit 1 when there is none
-  token_store.py revoke <name> [--owner U]         exit 0 revoked, 1 no such token
+This module only reads the file (#1430 step 3): its one writer is `hobnix token-store` (rust/hobnix-cli/src/token_store.rs, behind
+scripts/token.sh), which keeps every row and every key it does not know. There is no CLI here any more.
 Test knobs: HS_TOKEN_FILE (the file), HS_STATE_DIR.
 """
 import hashlib

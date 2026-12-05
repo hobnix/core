@@ -1,12 +1,15 @@
 //! The file of the API tokens, `api-tokens.json`, and its one writer (#1430 step 2, ADR 0037 rule 13, ADR 0039 D4). The only file IO of
 //! [`crate::auth`]. Every change takes `flock` on `api-tokens.json.lock`, reads, changes, writes a temporary file of mode 0600 in the same
-//! folder and renames it: a failed write leaves the old file. Python's `token_store.Store` reads the same file, so its keys and types stay;
-//! every row written carries `"scopes": []`, older rows too once the file is written again.
+//! folder and renames it: a failed write leaves the old file. Python's `token_store.Store` reads the same file, so its keys and types stay.
+//! A write keeps every row as it was, keys this code does not know included, as the Python writer did: only a row that is not an object
+//! with a valid hash is dropped. A row that fits [`TokenRecord`] and has no `scopes` gets `"scopes": []`; a row that does not fit (a float
+//! `created`, no `realm`) is kept but never matches a token.
 
 use super::token::{ApiToken, TokenRecord, check_request, is_token, token_hash, token_id};
 use crate::pair::Random;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Read, Write};
@@ -21,8 +24,11 @@ const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 #[derive(Debug, Serialize, Deserialize)]
 struct TokenFile {
     #[serde(default)]
-    tokens: Vec<serde_json::Value>,
+    tokens: Vec<Value>,
 }
+
+/// A row as the file has it, unknown keys included.
+type Row = Map<String, Value>;
 
 /// What a new token is asked for, as `token_store.py create` takes it.
 #[derive(Debug, Clone, Copy)]
@@ -83,13 +89,24 @@ impl TokenStore {
     /// The rows of the file. A file that is missing or cannot be read has none (as `token_store.py`); a row that is not a token row is
     /// left out.
     pub fn rows(&self) -> Vec<TokenRecord> {
+        self.raw_rows().iter().filter_map(record).collect()
+    }
+
+    /// The rows `token_store.py` kept: objects with a valid hash, as they are.
+    fn raw_rows(&self) -> Vec<Row> {
         let Some(file) = self.read_file() else {
             return Vec::new();
         };
         file.tokens
             .into_iter()
-            .filter_map(|row| serde_json::from_value::<TokenRecord>(row).ok())
-            .filter(|row| valid_hash(&row.hash))
+            .filter_map(|value| {
+                if let Value::Object(row) = value {
+                    Some(row)
+                } else {
+                    None
+                }
+            })
+            .filter(|row| text(row, "hash").is_some_and(valid_hash))
             .collect()
     }
 
@@ -128,7 +145,7 @@ impl TokenStore {
     /// # Errors
     /// `Refused` with the sentence of `token_store.py`.
     pub fn check(&self, request: &NewToken<'_>) -> Result<()> {
-        check_new(request, &self.rows())
+        check_new(request, &self.raw_rows())
     }
 
     /// Makes a token and adds its row, under the lock.
@@ -142,7 +159,7 @@ impl TokenStore {
         random: &mut dyn Random,
     ) -> Result<Created> {
         let _lock = self.lock()?;
-        let mut rows = self.rows();
+        let mut rows = self.raw_rows();
         check_new(request, &rows)?;
         let token = ApiToken::generate(random)?;
         let record = TokenRecord {
@@ -160,11 +177,19 @@ impl TokenStore {
                 .ok_or_else(|| Error::failed("the clock is out of range"))?,
             scopes: Vec::new(),
         };
-        if rows.iter().any(|row| row.id == record.id) {
+        if rows
+            .iter()
+            .any(|row| text(row, "id") == Some(record.id.as_str()))
+        {
             // 1 in 2^48: never in practice
             return Err(Error::refused("Try again (the new token's id was taken)."));
         }
-        rows.push(record.clone());
+        let Value::Object(row) = serde_json::to_value(&record)
+            .map_err(|error| Error::failed("cannot write the token file").because(error))?
+        else {
+            return Err(Error::failed("cannot write the token file"));
+        };
+        rows.push(row);
         self.write(&rows)?;
         Ok(Created { token, record })
     }
@@ -175,11 +200,14 @@ impl TokenStore {
     /// `Failed` when the lock or the write fails.
     pub fn revoke(&self, name: &str, owner: Option<&str>) -> Result<bool> {
         let _lock = self.lock()?;
-        let rows = self.rows();
+        let rows = self.raw_rows();
         let count = rows.len();
-        let keep: Vec<TokenRecord> = rows
+        let keep: Vec<Row> = rows
             .into_iter()
-            .filter(|row| !(row.name == name && owner.is_none_or(|who| row.owner == who)))
+            .filter(|row| {
+                !(text(row, "name") == Some(name)
+                    && owner.is_none_or(|who| text(row, "owner") == Some(who)))
+            })
             .collect();
         if keep.len() == count {
             return Ok(false);
@@ -207,12 +235,8 @@ impl TokenStore {
     }
 
     /// Writes all rows: a temporary file of mode 0600 (set before the first byte), then a rename. Called with the lock held.
-    fn write(&self, rows: &[TokenRecord]) -> Result<()> {
-        let tokens = rows
-            .iter()
-            .map(serde_json::to_value)
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|error| Error::failed("cannot write the token file").because(error))?;
+    fn write(&self, rows: &[Row]) -> Result<()> {
+        let tokens = rows.iter().map(as_written).collect();
         let text = serde_json::to_string(&TokenFile { tokens })
             .map_err(|error| Error::failed("cannot write the token file").because(error))?;
         let temporary = self.temporary_path();
@@ -248,7 +272,26 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-fn check_new(request: &NewToken<'_>, rows: &[TokenRecord]) -> Result<()> {
+/// The string under `key`, or None when the key is missing or not a string.
+fn text<'a>(row: &'a Row, key: &str) -> Option<&'a str> {
+    row.get(key).and_then(Value::as_str)
+}
+
+/// The row as a [`TokenRecord`], or None when it does not fit one.
+fn record(row: &Row) -> Option<TokenRecord> {
+    serde_json::from_value(Value::Object(row.clone())).ok()
+}
+
+/// The row as it is written: unchanged, but a row that fits a record and has no `scopes` gets an empty list.
+fn as_written(row: &Row) -> Value {
+    let mut row = row.clone();
+    if !row.contains_key("scopes") && record(&row).is_some() {
+        row.insert("scopes".to_owned(), Value::Array(Vec::new()));
+    }
+    Value::Object(row)
+}
+
+fn check_new(request: &NewToken<'_>, rows: &[Row]) -> Result<()> {
     check_request(
         request.name,
         request.owner,
@@ -258,7 +301,10 @@ fn check_new(request: &NewToken<'_>, rows: &[TokenRecord]) -> Result<()> {
         request.cap,
     )
     .map_err(Error::refused)?;
-    if rows.iter().any(|row| row.name == request.name) {
+    if rows
+        .iter()
+        .any(|row| text(row, "name") == Some(request.name))
+    {
         return Err(Error::refused("There is a token with this name already."));
     }
     Ok(())

@@ -331,8 +331,9 @@ class Config:
         self.facts_ttl = int(env("HS_WEB_FACTS_TTL", "20"))
         self.changes_seen_file = env("HS_WEB_CHANGES_SEEN_FILE", os.path.join(env("HS_STATE_DIR", "/var/lib/hs"), "web-changes-seen.json"))   # {user: last revision seen in What's new}; "" = memory only
         self.session_file = env("HS_WEB_SESSION_FILE", "/run/hs-web/sessions.json")   # hashes only; "" = sessions stay in memory; the directory is made by systemd (RuntimeDirectory), never here
-        # ADR 0037 rule 13: while hobnixd serves the sign-in (group `signin` in webRustRoutes, read once at start), it is the one writer of the session file
-        self.sessions_readonly = "signin" in re.split(r"[\s,]+", runtime_setting("webRustRoutes") or "")
+        # ADR 0037 rule 13: while hobnixd serves the sign-in (group `signin` in webRustRoutes, read once at start), it is the one writer of the session file.
+        # The format is the one of #1429: a runtime setting, one line of group names joined by commas without spaces (`skeleton,signin`), written by setting_set
+        self.sessions_readonly = "signin" in (runtime_setting("webRustRoutes") or "").split(",")
         self.stale_factor = float(env("HS_WEB_STALE_FACTOR", "40"))   # a cached read may be served up to ttl*factor (and stale_max s) old while it is refreshed in the background
         self.stale_max = float(env("HS_WEB_STALE_MAX", "1800"))      # up to half an hour old is shown at once (X-HS-Age says how old) while a fresh answer is read
         self.plan_ttl = float(env("HS_WEB_PLAN_TTL", "60"))   # a finished plan is answered again for this many seconds (same area and args); 0 = off

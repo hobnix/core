@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import time
@@ -438,14 +439,19 @@ class ReaderMode(Base):
         self.cfg.sessions_readonly = True
         return ws.Sessions(self.cfg)
 
+    def set_routes(self, d, value):
+        # the real writer of a runtime setting (scripts/lib/setting.sh, behind `hs config set`); the value goes as an argument, not in the script
+        lib = os.path.join(here, "..", "scripts", "lib", "setting.sh")
+        subprocess.run(["bash", "-c", 'source "$1" && setting_set webRustRoutes "$2"', "set", lib, value],
+                       env=dict(os.environ, HS_SETTINGS_DIR=d), check=True)
+
     def test_the_setting_turns_it_on(self):
+        # the format of #1429: group names joined by commas, no spaces
         d = tempfile.mkdtemp()
-        with open(os.path.join(d, "webRustRoutes"), "w", encoding="utf-8") as f:
-            f.write("health, signin\n")
         with mock.patch.dict(os.environ, {"HS_SETTINGS_DIR": d}):
-            self.assertTrue(ws.Config().sessions_readonly)
-            os.unlink(os.path.join(d, "webRustRoutes"))
-            self.assertFalse(ws.Config().sessions_readonly)
+            for value, on in (("skeleton,signin", True), ("signin", True), ("skeleton", False), ("skeleton,signins", False), ("", False)):
+                self.set_routes(d, value)
+                self.assertEqual(ws.Config().sessions_readonly, on, value)
 
     def test_the_file_is_never_written(self):
         s = self.reader([("tok", "admin")])
