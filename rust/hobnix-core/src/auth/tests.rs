@@ -1,5 +1,8 @@
 //! The vectors of tests/fixtures/web-signin/vectors.json (written from the Python code, #1430 step 0), byte for byte.
 
+mod counters;
+mod setup_code;
+
 use super::*;
 use serde_json::Value;
 

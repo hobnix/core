@@ -5,7 +5,10 @@
 pub mod codec;
 mod message;
 
-pub use message::{Domain, Fact, Hello, PageValues, Reply, Request};
+pub use message::{
+    AuthOutcome, AuthRequest, Credential, Domain, Fact, Hello, MAX_PRESENTED, PageValues, Password,
+    Presented, Reply, Request, SecretField,
+};
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.
 pub const PROTOCOL: u32 = 1;

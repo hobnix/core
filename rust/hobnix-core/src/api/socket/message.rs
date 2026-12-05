@@ -9,6 +9,12 @@ use serde_json::Value;
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
+mod signin;
+
+pub use signin::{
+    AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
+};
+
 /// The first line of both sides. It does not refuse unknown fields: a peer of another version still learns that the protocols differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {

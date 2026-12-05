@@ -3,9 +3,12 @@
 //! inputs (tests/fixtures/web-signin/vectors.json). No clock, no random source and no file here: callers pass them in.
 
 pub mod actor;
+pub mod first_run;
+pub mod owner_role;
 pub mod role;
 pub mod role_table;
 pub mod session;
+pub mod throttle;
 pub mod token;
 
 #[cfg(test)]
@@ -15,9 +18,11 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 pub use actor::{Actor, actor_name};
+pub use owner_role::{OwnerRoleCache, Resolver, Verdict};
 pub use role::{Role, role_ok};
 pub use role_table::{RoleTable, TOKEN_CHANGE_ALLOWED, TOKEN_CHANGE_DENIED, TOKEN_DENIED};
 pub use session::{SessionRecord, SessionToken, csrf_for, csrf_ok, session_hash, sid};
+pub use throttle::{Throttle, TokenLimiter};
 pub use token::{ApiToken, TokenRecord, token_hash, token_id};
 
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
