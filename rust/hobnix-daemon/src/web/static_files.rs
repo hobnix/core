@@ -91,7 +91,9 @@ pub(crate) fn unquote(text: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
-        let hex = bytes.get(at + 1..at + 3).and_then(|pair| std::str::from_utf8(pair).ok());
+        let hex = bytes
+            .get(at + 1..at + 3)
+            .and_then(|pair| std::str::from_utf8(pair).ok());
         match hex.filter(|pair| pair.bytes().all(|b| b.is_ascii_hexdigit())) {
             Some(pair) if byte == b'%' => {
                 out.push(u8::from_str_radix(pair, 16).unwrap_or_default());
@@ -109,21 +111,21 @@ pub(crate) fn unquote(text: &str) -> String {
 /// What `root` gives for the URL path `path` (decoded with [`unquote`] already). Blocking: it reads the file.
 pub(crate) fn find(root: &Path, path: &str) -> Found {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let rel = path.trim_start_matches('/');
-    let real = std::fs::canonicalize(root.join(rel)).ok();
-    let full = match real.filter(|full| full.starts_with(&root) && *full != root && full.is_file()) {
-        Some(full) => full,
-        None => {
-            let base = rel.rsplit('/').next().unwrap_or_default();
-            if base.contains('.') || rel.starts_with("assets/") {
-                return Found::Missing;
-            }
-            let index = root.join("index.html");
-            if !index.is_file() {
-                return Found::NotBuilt;
-            }
-            index
+    let wanted = path.trim_start_matches('/');
+    let resolved = std::fs::canonicalize(root.join(wanted)).ok();
+    let inside = resolved.filter(|full| full.starts_with(&root) && *full != root && full.is_file());
+    let full = if let Some(file) = inside {
+        file
+    } else {
+        let base = wanted.rsplit('/').next().unwrap_or_default();
+        if base.contains('.') || wanted.starts_with("assets/") {
+            return Found::Missing;
         }
+        let index = root.join("index.html");
+        if !index.is_file() {
+            return Found::NotBuilt;
+        }
+        index
     };
     let Ok(data) = std::fs::read(&full) else {
         return Found::Missing;

@@ -146,10 +146,18 @@ fn theme_tokens(accent: &str) -> Vec<(String, String)> {
     let accent = accent.to_ascii_lowercase();
     let (_, c_ref, h_ref) = hex_to_oklch(DEFAULT_ACCENT);
     let (_, c_user, h_user) = hex_to_oklch(&accent);
-    let k = if c_ref.abs() > 0.0 { c_user / c_ref } else { 1.0 };
+    let k = if c_ref.abs() > 0.0 {
+        c_user / c_ref
+    } else {
+        1.0
+    };
     let derive = |hex: &str| {
         let (lightness, chroma, hue) = hex_to_oklch(hex);
-        oklch_to_hex(lightness, chroma * k, python_mod(hue - h_ref + h_user, 360.0))
+        oklch_to_hex(
+            lightness,
+            chroma * k,
+            python_mod(hue - h_ref + h_user, 360.0),
+        )
     };
     tokens.push(("--color-accent".to_string(), accent.clone()));
     for (step, hex) in REF_RAMP {
@@ -193,7 +201,14 @@ mod tests {
     #[test]
     fn an_accent_is_a_hash_and_six_hex_digits() {
         assert!(valid_accent("#4F46e5"));
-        for bad in ["", "4f46e5", "#4f46e", "#4f46e5 ", "#4f46g5", "not a colour"] {
+        for bad in [
+            "",
+            "4f46e5",
+            "#4f46e",
+            "#4f46e5 ",
+            "#4f46g5",
+            "not a colour",
+        ] {
             assert!(!valid_accent(bad), "{bad}");
         }
     }
@@ -202,7 +217,11 @@ mod tests {
     fn the_default_and_an_invalid_accent_give_the_design_values() {
         let css = theme_css("not a colour");
         assert_eq!(css, theme_css("#9184D9"));
-        assert!(css.starts_with(":root {\n  --color-accent: #9184d9;\n  --color-accent-100: #f5f4ff;\n"));
+        assert!(
+            css.starts_with(
+                ":root {\n  --color-accent: #9184d9;\n  --color-accent-100: #f5f4ff;\n"
+            )
+        );
         assert!(css.ends_with("  --color-section-ghost: #4c5397;\n}\n"));
         assert_eq!(favicon_svg("bad"), favicon_svg(DEFAULT_ACCENT));
     }

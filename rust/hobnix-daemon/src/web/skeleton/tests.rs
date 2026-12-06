@@ -12,12 +12,19 @@ impl Folder {
         let base = std::env::temp_dir().join(format!("hobnix-skel-{name}-{}", std::process::id()));
         let _gone = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("dist/assets")).unwrap();
-        fs::write(base.join("dist/index.html"), "<head><meta name=\"hs-hello\" content=\"\" /></head>").unwrap();
+        fs::write(
+            base.join("dist/index.html"),
+            "<head><meta name=\"hs-hello\" content=\"\" /></head>",
+        )
+        .unwrap();
         Folder(base)
     }
 
     fn skeleton(&self) -> Skeleton {
-        Skeleton { root: self.0.join("dist"), daemon_socket: self.0.join("web.sock") }
+        Skeleton {
+            root: self.0.join("dist"),
+            daemon_socket: self.0.join("web.sock"),
+        }
     }
 }
 
@@ -49,21 +56,44 @@ fn daemon(folder: &Folder) {
 }
 
 fn get(path: &str) -> Request<()> {
-    Request::builder().uri(path).header(HOST, "homebox:8480").body(()).unwrap()
+    Request::builder()
+        .uri(path)
+        .header(HOST, "homebox:8480")
+        .body(())
+        .unwrap()
 }
 
 async fn served(folder: &Folder, path: &str) -> (StatusCode, hyper::HeaderMap, String) {
     let request = get(path);
     let route = route(&request).unwrap();
-    let client = Client { address: "192.168.1.5".to_string(), is_https: false };
-    let response = serve(route, &request, &client, &folder.skeleton(), Journal::new(Level::Error), 1).await;
+    let client = Client {
+        address: "192.168.1.5".to_string(),
+        is_https: false,
+    };
+    let response = serve(
+        route,
+        &request,
+        &client,
+        &folder.skeleton(),
+        Journal::new(Level::Error),
+        1,
+    )
+    .await;
     let (head, body) = response.into_parts();
     let bytes = body.collect().await.unwrap().to_bytes();
-    (head.status, head.headers, String::from_utf8(bytes.to_vec()).unwrap())
+    (
+        head.status,
+        head.headers,
+        String::from_utf8(bytes.to_vec()).unwrap(),
+    )
 }
 
 fn cache(headers: &hyper::HeaderMap) -> Vec<&str> {
-    headers.get_all(header::CACHE_CONTROL).iter().map(|value| value.to_str().unwrap()).collect()
+    headers
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect()
 }
 
 #[test]
@@ -71,45 +101,87 @@ fn the_routes_of_the_skeleton() {
     assert_eq!(route(&get("/api/hello?x=1")), Some(Route::Hello));
     assert_eq!(route(&get("/theme.css")), Some(Route::Theme));
     assert_eq!(route(&get("/favicon.svg")), Some(Route::Favicon));
-    assert_eq!(route(&get("/disks/a%20b")), Some(Route::Static("/disks/a b".to_string())));
-    for forwarded in ["/api/session", "/api/", "//evil/x", "http://homebox/theme.css", "/a%00b"] {
+    assert_eq!(
+        route(&get("/disks/a%20b")),
+        Some(Route::Static("/disks/a b".to_string()))
+    );
+    for forwarded in [
+        "/api/session",
+        "/api/",
+        "//evil/x",
+        "http://homebox/theme.css",
+        "/a%00b",
+    ] {
         assert_eq!(route(&get(forwarded)), None, "{forwarded}");
     }
-    let post = Request::builder().method(Method::POST).uri("/theme.css").body(()).unwrap();
+    let post = Request::builder()
+        .method(Method::POST)
+        .uri("/theme.css")
+        .body(())
+        .unwrap();
     assert_eq!(route(&post), None);
-    let bearer = Request::builder().uri("/theme.css").header(AUTHORIZATION, "BEARER hx_1").body(()).unwrap();
+    let bearer = Request::builder()
+        .uri("/theme.css")
+        .header(AUTHORIZATION, "BEARER hx_1")
+        .body(())
+        .unwrap();
     assert_eq!(route(&bearer), None);
 }
 
 #[tokio::test]
 async fn without_the_daemon_the_page_still_loads() {
     let folder = Folder::new("away");
-    let (status, headers, body) = served(&folder, "/").await;
-    assert_eq!((status, body.as_str()), (StatusCode::OK, "<head><meta name=\"hs-hello\" content=\"\" /></head>"));
-    assert_eq!(cache(&headers), ["no-store", "no-cache"]);
-    assert_eq!(headers[header::CONTENT_SECURITY_POLICY], reply::CSP);
-    let (status, _, css) = served(&folder, "/theme.css").await;
-    assert_eq!((status, css), (StatusCode::OK, theme::theme_css(theme::DEFAULT_ACCENT)));
-    let (status, headers, body) = served(&folder, "/api/hello").await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(cache(&headers), ["no-store"]);
-    let refused: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let (page_status, page_headers, page) = served(&folder, "/").await;
+    assert_eq!(
+        (page_status, page.as_str()),
+        (
+            StatusCode::OK,
+            "<head><meta name=\"hs-hello\" content=\"\" /></head>"
+        )
+    );
+    assert_eq!(cache(&page_headers), ["no-store", "no-cache"]);
+    assert_eq!(page_headers[header::CONTENT_SECURITY_POLICY], reply::CSP);
+    let (css_status, _, css) = served(&folder, "/theme.css").await;
+    assert_eq!(
+        (css_status, css),
+        (StatusCode::OK, theme::theme_css(theme::DEFAULT_ACCENT))
+    );
+    let (hello_status, hello_headers, hello) = served(&folder, "/api/hello").await;
+    assert_eq!(hello_status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(cache(&hello_headers), ["no-store"]);
+    let refused: serde_json::Value = serde_json::from_str(&hello).unwrap();
     assert_eq!(refused["code"], "daemon.away");
-    let (status, _, body) = served(&folder, "/assets/x.js").await;
-    assert_eq!((status, body.as_str()), (StatusCode::NOT_FOUND, r#"{"error": "not found"}"#));
+    let (asset_status, _, asset) = served(&folder, "/assets/x.js").await;
+    assert_eq!(
+        (asset_status, asset.as_str()),
+        (StatusCode::NOT_FOUND, r#"{"error": "not found"}"#)
+    );
 }
 
 #[tokio::test]
 async fn with_the_daemon_the_values_reach_the_answers() {
     let folder = Folder::new("here");
     daemon(&folder);
-    let (_, headers, body) = served(&folder, "/index.html").await;
-    assert!(body.contains("content=\"{&quot;locked&quot;: false, &quot;domain&quot;: null,"), "{body}");
-    assert!(headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("wss://homebox:8480 ws://homebox:8480;"));
-    let (_, headers, svg) = served(&folder, "/favicon.svg").await;
+    let (_, page_headers, page) = served(&folder, "/index.html").await;
+    assert!(
+        page.contains("content=\"{&quot;locked&quot;: false, &quot;domain&quot;: null,"),
+        "{page}"
+    );
+    assert!(
+        page_headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("wss://homebox:8480 ws://homebox:8480;")
+    );
+    let (_, svg_headers, svg) = served(&folder, "/favicon.svg").await;
     assert!(svg.contains("stroke=\"#e11d48\""));
-    assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
+    assert_eq!(svg_headers[header::CONTENT_TYPE], "image/svg+xml");
     let (status, _, hello) = served(&folder, "/api/hello").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(hello.ends_with(r#""setup": {"open": true}, "facts": [{"dot": "ok", "text": "Pool healthy"}]}"#), "{hello}");
+    assert!(
+        hello.ends_with(
+            r#""setup": {"open": true}, "facts": [{"dot": "ok", "text": "Pool healthy"}]}"#
+        ),
+        "{hello}"
+    );
 }

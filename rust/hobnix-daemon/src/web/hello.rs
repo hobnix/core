@@ -6,10 +6,12 @@ use hobnix_core::api::socket::{DAEMON_AWAY, DAEMON_PROTOCOL, Fact, PageValues};
 use std::fmt::Write as _;
 
 /// The sentence of `daemon.away` (scripts/lib/error-codes.tsv, column text).
-const AWAY_TEXT: &str = "The server's core service is not running. Wait a moment and reload the page.";
+const AWAY_TEXT: &str =
+    "The server's core service is not running. Wait a moment and reload the page.";
 
 /// The sentence of `daemon.protocol` (scripts/lib/error-codes.tsv, column text).
-const PROTOCOL_TEXT: &str = "The server is in the middle of an update. Reload the page in a minute.";
+const PROTOCOL_TEXT: &str =
+    "The server is in the middle of an update. Reload the page in a minute.";
 
 /// A JSON string as `json.dumps` writes it: every character past ASCII as `\uXXXX` (two for one outside the basic plane).
 fn string(out: &mut String, text: &str) {
@@ -42,15 +44,15 @@ fn flag(value: bool) -> &'static str {
 
 /// The members of `_hello_static`, without the closing brace.
 fn hello_members(out: &mut String, page: &PageValues) {
-    let _written = write!(out, "{{\"locked\": {}, \"domain\": ", flag(page.locked));
+    out.push_str("{\"locked\": ");
+    out.push_str(flag(page.locked));
+    out.push_str(", \"domain\": ");
     match &page.domain {
         None => out.push_str("null"),
         Some(domain) => {
-            let _written = write!(
-                out,
-                "{{\"available\": {}, \"workgroup\": ",
-                flag(domain.available)
-            );
+            out.push_str("{\"available\": ");
+            out.push_str(flag(domain.available));
+            out.push_str(", \"workgroup\": ");
             string(out, &domain.workgroup);
             out.push_str(", \"realm\": ");
             string(out, &domain.realm);
@@ -59,7 +61,9 @@ fn hello_members(out: &mut String, page: &PageValues) {
     }
     out.push_str(", \"local_user\": ");
     string(out, &page.local_user);
-    let _written = write!(out, ", \"setup\": {{\"open\": {}}}", flag(page.setup_open));
+    out.push_str(", \"setup\": {\"open\": ");
+    out.push_str(flag(page.setup_open));
+    out.push('}');
 }
 
 /// `json.dumps(_hello_static())`.
@@ -152,13 +156,20 @@ mod tests {
     fn hello_has_the_bytes_of_json_dumps() {
         assert_eq!(
             hello_static(&page()),
-            r#"{"locked": false, "domain": {"available": true, "workgroup": "HOME", "realm": "ad.home.lan"}, "local_user": "adminé\"'<&", "setup": {"open": false}}"#
+            r#"{"locked": false, "domain": {"available": true, "workgroup": "HOME", "realm": "ad.home.lan"}, "local_user": "admin\u00e9\"'<&", "setup": {"open": false}}"#
         );
-        let none = PageValues { domain: None, locked: true, ..page() };
-        let facts = [Fact { dot: "ok".to_string(), text: "Pool \u{1f600}".to_string() }];
+        let none = PageValues {
+            domain: None,
+            locked: true,
+            ..page()
+        };
+        let facts = [Fact {
+            dot: "ok".to_string(),
+            text: "Pool \u{1f600}".to_string(),
+        }];
         assert_eq!(
             hello(&none, &facts),
-            r#"{"locked": true, "domain": null, "local_user": "adminé\"'<&", "setup": {"open": false}, "facts": [{"dot": "ok", "text": "Pool 😀"}]}"#
+            r#"{"locked": true, "domain": null, "local_user": "admin\u00e9\"'<&", "setup": {"open": false}, "facts": [{"dot": "ok", "text": "Pool \ud83d\ude00"}]}"#
         );
         assert!(hello(&none, &[]).ends_with(r#""facts": []}"#));
     }
@@ -167,7 +178,7 @@ mod tests {
     fn the_meta_is_escaped_as_html_escape_does() {
         let tag = meta_tag(&page());
         assert!(tag.starts_with("<meta name=\"hs-hello\" content=\"{&quot;locked&quot;: false,"));
-        assert!(tag.contains(r#"adminé\&quot;&#x27;&lt;&amp;"#));
+        assert!(tag.contains(r"admin\u00e9\&quot;&#x27;&lt;&amp;"));
         assert!(tag.ends_with("}\">"));
     }
 
@@ -175,6 +186,8 @@ mod tests {
     fn the_refusals_name_their_code() {
         let away: serde_json::Value = serde_json::from_str(&refusal(false)).unwrap();
         assert_eq!(away["code"], DAEMON_AWAY);
-        assert!(refusal(true).starts_with(r#"{"code": "daemon.protocol", "error": "The server is"#));
+        assert!(
+            refusal(true).starts_with(r#"{"code": "daemon.protocol", "error": "The server is"#)
+        );
     }
 }

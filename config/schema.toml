@@ -270,12 +270,12 @@ settable = true
 secret = false
 store = "settings"
 default = '""'
-pattern = '^((skeleton|signin|reads|changes|events|streams|rest)(,(skeleton|signin|reads|changes|events|streams|rest))*)?$'
-hint = "route groups separated by commas: skeleton, signin, reads, changes, events, streams, rest"
+pattern = '^(none|(skeleton|signin|reads|changes|events|streams|rest)(,(skeleton|signin|reads|changes|events|streams|rest))*)?$'
+hint = "route groups separated by commas: skeleton, signin, reads, changes, events, streams, rest; none for no group"
 doc = '''
 # The route groups of the web interface that the Rust web server answers itself instead of passing them on to web-serve.py (ADR 0037
-# rule 4). Temporary: it goes away when every group has moved (P8). A group after signin needs signin too. Default empty: Rust passes
-# everything on. No rebuild: the web interface restarts within seconds.'''
+# rule 4). Temporary: it goes away when every group has moved (P8). A group after signin needs signin too. Default empty: the shipped
+# list (skeleton where hobnixd runs). none: Rust passes everything on (the way back). No rebuild: the web interface restarts within seconds.'''
 value = '''
 webRustRoutes = ""'''
 

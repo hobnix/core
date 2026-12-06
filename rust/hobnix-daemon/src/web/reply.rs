@@ -35,7 +35,13 @@ pub(crate) fn full(bytes: impl Into<Bytes>) -> Body {
 /// A JSON answer with `status` and the text `json`. hyper leaves the body out for HEAD and keeps the length.
 pub(crate) fn json(status: StatusCode, json: &'static str, is_https: bool) -> Response<Body> {
     let body = Bytes::from_static(json.as_bytes());
-    answer(status, "application/json", body, HeaderValue::from_static(CSP), is_https)
+    answer(
+        status,
+        "application/json",
+        body,
+        HeaderValue::from_static(CSP),
+        is_https,
+    )
 }
 
 /// An answer with the headers of `_headers` in their order: type, length, `no-store`, `nosniff`, `no-referrer`, the policy `csp`, HSTS over
@@ -52,10 +58,7 @@ pub(crate) fn answer(
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::SERVER, HeaderValue::from_static(SERVER));
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(content_type),
-    );
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(

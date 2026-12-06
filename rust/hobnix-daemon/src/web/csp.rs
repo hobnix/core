@@ -1,10 +1,10 @@
-//! The Content-Security-Policy of `_headers` in scripts/web-serve.py: `CSP` with `connect-src` from `wt.csp_connect` of
-//! scripts/web_terminal.py when the browser terminal is on, else `'self'`. Without the daemon the terminal counts as off (ADR 0037 rule 11).
+//! The Content-Security-Policy of `_headers` in `scripts/web-serve.py`: `CSP` with `connect-src` from `wt.csp_connect` of
+//! `scripts/web_terminal.py` when the browser terminal is on, else `'self'`. Without the daemon the terminal counts as off (ADR 0037 rule 11).
 
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// `HOST_RE` of web_terminal.py: a plain `host[:port]` (a name or a bracketed IPv6 address).
+/// `HOST_RE` of `web_terminal.py`: a plain `host[:port]` (a name or a bracketed IPv6 address).
 static HOST: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r"^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]{2,45}\])(?::[0-9]{1,5})?$",
@@ -50,10 +50,28 @@ mod tests {
 
     #[test]
     fn the_terminal_names_the_websocket_of_a_plain_host() {
-        assert!(policy("homebox:8480", false, true).contains("connect-src 'self' wss://homebox:8480 ws://homebox:8480;"));
-        assert!(policy("[fd00::1]:8480", true, true).contains("connect-src 'self' wss://[fd00::1]:8480;"));
-        for odd in ["", "a b", "-x", "x.", "host:123456", "h\u{e9}", "x;y", "host\n"] {
-            assert!(policy(odd, false, true).contains("connect-src 'self';"), "{odd:?}");
+        assert!(
+            policy("homebox:8480", false, true)
+                .contains("connect-src 'self' wss://homebox:8480 ws://homebox:8480;")
+        );
+        assert!(
+            policy("[fd00::1]:8480", true, true)
+                .contains("connect-src 'self' wss://[fd00::1]:8480;")
+        );
+        for odd in [
+            "",
+            "a b",
+            "-x",
+            "x.",
+            "host:123456",
+            "h\u{e9}",
+            "x;y",
+            "host\n",
+        ] {
+            assert!(
+                policy(odd, false, true).contains("connect-src 'self';"),
+                "{odd:?}"
+            );
         }
     }
 }

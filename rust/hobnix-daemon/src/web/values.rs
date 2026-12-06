@@ -42,6 +42,9 @@ const HOST_NAME: &str = "hostName";
 const ALLOWED_HOSTS: &str = "webAllowedHosts";
 const RUST_ROUTES: &str = "webRustRoutes";
 
+/// The value of `webRustRoutes` that names no group: Python serves every route (the way back; empty means the shipped list).
+const NO_ROUTES: &str = "none";
+
 /// Where the values are read and the file is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Places {
@@ -124,6 +127,8 @@ fn gather(places: &Places, machine_name: String) -> StartValues {
     if routes.is_empty() {
         // an empty setting has no file (setting_set removes it): the shipped list applies
         routes.clone_from(&places.default_routes);
+    } else if routes.trim() == NO_ROUTES {
+        routes.clear();
     }
     StartValues {
         host_name: setting(HOST_NAME),
@@ -298,6 +303,8 @@ mod tests {
             gather(&places, String::new()).rust_routes,
             ["skeleton", "signin"]
         );
+        folder.put("settings/webRustRoutes", "none\n");
+        assert!(gather(&places, String::new()).rust_routes.is_empty());
     }
 
     #[test]

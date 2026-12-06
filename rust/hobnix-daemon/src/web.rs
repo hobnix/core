@@ -29,10 +29,10 @@ use crate::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
 use client::Proxies;
 use config::{Config, Start};
 use groups::Group;
-use skeleton::Skeleton;
 use hobnix_core::log::Level;
 use host::HostNames;
 use listen::Context;
+use skeleton::Skeleton;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -138,27 +138,37 @@ fn prepare(journal: Journal) -> Option<(Config, Arc<Context>)> {
         is_secure: config.is_secure,
         is_proxy_trusted: config.is_proxy_trusted,
     };
-    let mut context = Context::new(
+    let context = Context::new(
         proxies,
         HostNames::new(&values),
         journal,
         config.legacy_socket.clone(),
     );
-    if groups.contains(Group::Skeleton) {
-        match &config.root {
-            Some(root) => {
-                context = context.with_skeleton(Skeleton {
-                    root: root.clone(),
-                    daemon_socket: config.daemon_socket.clone(),
-                });
-            }
-            // web-serve.py keeps the group: it knows its own frontend folder
-            None => journal.write(
-                Level::Warn,
-                "skeleton_forwarded",
-                &[("why", "HS_WEB_ROOT is not set")],
-            ),
-        }
-    }
+    let context = with_groups(context, &groups, &config, journal);
     Some((config, Arc::new(context)))
+}
+
+/// The context with the route groups that Rust serves attached.
+fn with_groups(
+    context: Context,
+    groups: &groups::Groups,
+    config: &Config,
+    journal: Journal,
+) -> Context {
+    if !groups.contains(Group::Skeleton) {
+        return context;
+    }
+    let Some(root) = &config.root else {
+        // web-serve.py keeps the group: it knows its own frontend folder
+        journal.write(
+            Level::Warn,
+            "skeleton_forwarded",
+            &[("why", "HS_WEB_ROOT is not set")],
+        );
+        return context;
+    };
+    context.with_skeleton(Skeleton {
+        root: root.clone(),
+        daemon_socket: config.daemon_socket.clone(),
+    })
 }
