@@ -79,14 +79,18 @@ in
 
     # The web port, without root (ADR 0037 rules 1 and 12): it reaches its port, the legacy socket and (from step 5) the daemon's socket,
     # nothing of /var/lib/hs, /etc/hs or /etc/nixos. Root writes its start file first (`hobnixd web-values`, the `+` runs it with full
-    # privileges): the runtime settings it needs, never a secret.
+    # privileges): the runtime settings it needs, never a secret. While webRustRoutes is not set, web-values takes the shipped list
+    # (#1429 step 6): the skeleton group in Rust where hobnixd runs (it gives the values of the sign-in page), none where it does not.
     systemd.services.hobnix-web = {
       description = "Web interface (port ${toString webPort})";
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" "hs-web.service" ] ++ lib.optional daemon "hobnixd.service";
       wants = [ "hs-web.service" ] ++ lib.optional daemon "hobnixd.service";
       restartTriggers = startTriggers;
-      environment = web // { HS_WEB_START_FILE = "/run/hobnix-web/start.json"; };
+      environment = web // {
+        HS_WEB_START_FILE = "/run/hobnix-web/start.json";
+        HS_WEB_RUST_ROUTES_DEFAULT = lib.optionalString daemon "skeleton";
+      };
       serviceConfig = {
         ExecStartPre = "+${hobnix}/bin/hobnixd web-values";
         ExecStart = "${hobnix}/bin/hobnixd web";

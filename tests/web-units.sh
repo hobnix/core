@@ -57,12 +57,14 @@ check_eq "the path unit watches the three settings" \
   "$(get "$u" 'u["systemd"]["paths"]["hobnix-web-values"]["pathConfig"]["PathChanged"]')"
 # the hobnixd settings are a lib.mkIf; the module system drops them when the condition is false
 check_eq "without the daemon no hobnixd settings, hobnix-web does not wait for it" "False False"   "$(get "$u" "str(u['systemd']['services']['hobnixd']['condition']) + ' ' + str('hobnixd.service' in ${w}['after'] + ${w}['wants'])")"
+check_eq "without the daemon no route group is in Rust by default" "''" "$(get "$u" "repr(${w}['environment']['HS_WEB_RUST_ROUTES_DEFAULT'])")"
 check_out "and restarts hobnix-web" "try-restart hobnix-web.service" get "$u" 'u["systemd"]["services"]["hobnix-web-values"]["serviceConfig"]["ExecStart"]'
 
 echo "-- evaluated with the daemon"
 u=$(units 8480 "daemon = true;")
 d='u["systemd"]["services"]["hobnixd"]["content"]'
 check_eq "the hobnixd settings apply" "True" "$(get "$u" 'str(u["systemd"]["services"]["hobnixd"]["condition"])')"
+check_eq "the skeleton group is in Rust while webRustRoutes is not set" "skeleton" "$(get "$u" "${w}['environment']['HS_WEB_RUST_ROUTES_DEFAULT']")"
 check_eq "hobnixd opens the web socket with the sign-in values" "/run/hobnixd/web.sock HOME  adminuser" \
   "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_DAEMON_SOCKET', 'HS_WEB_WORKGROUP', 'HS_WEB_REALM', 'HS_WEB_LOCAL_USER'])")"
 check_eq "hobnixd has every sign-in value of hs-web, web-serve.py's only values stay with hs-web" "True False"   "$(get "$u" "str(all(${d}['environment'].get(k) == v for k, v in ${p}['environment'].items() if k.startswith('HS_WEB_') and k not in ('HS_WEB_PORT', 'HS_WEB_ROOT', 'HS_WEB_LEGACY_SOCKET', 'HS_WEB_BIND', 'HS_WEB_SECURE', 'HS_WEB_TRUST_PROXY', 'HS_WEB_UNLOCK_IN_UNIT'))) + ' ' + str('HS_MACHINE_CACHE' in ${d}['environment'])")"

@@ -5,6 +5,7 @@ use super::client::{Client, Proxies};
 use super::forward::{Task, Upstream};
 use super::host::HostNames;
 use super::reply::{self, Body};
+use super::skeleton::{self, Skeleton};
 use super::text::header_text;
 use crate::journal::Journal;
 use hobnix_core::log::Level;
@@ -55,6 +56,8 @@ pub(crate) struct Context {
     pub(crate) journal: Journal,
     /// The socket of `web-serve.py`.
     pub(crate) legacy_socket: std::path::PathBuf,
+    /// The skeleton group when Rust serves it; None forwards it.
+    skeleton: Option<Skeleton>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -72,7 +75,16 @@ impl Context {
             names,
             journal,
             legacy_socket,
+            skeleton: None,
             next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The context with the skeleton group served by Rust.
+    pub(crate) fn with_skeleton(self, skeleton: Skeleton) -> Context {
+        Context {
+            skeleton: Some(skeleton),
+            ..self
         }
     }
 }
@@ -190,7 +202,7 @@ fn is_host_checked(method: &Method) -> bool {
     [Method::GET, Method::HEAD, Method::POST].contains(method)
 }
 
-/// One request: refused by the Host check, or forwarded. Rust serves no route group yet (#1429 step 6 brings the skeleton).
+/// One request: refused by the Host check, answered by the skeleton group when Rust serves it, or forwarded.
 async fn handle(
     request: Request<Incoming>,
     peer: SocketAddr,
@@ -214,6 +226,11 @@ async fn handle(
                 client.is_https,
             );
         }
+    }
+    if let Some(skeleton) = &context.skeleton
+        && let Some(route) = skeleton::route(&request)
+    {
+        return skeleton::serve(route, &request, &client, skeleton, context.journal, id).await;
     }
     upstream.forward(request, &client, id).await
 }

@@ -47,8 +47,7 @@ impl Group {
         }
     }
 
-    /// True when Rust has the routes of this group in this build. None yet: the skeleton's routes come with #1429 step 6, until then
-    /// every request is forwarded and listing `skeleton` changes nothing.
+    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6).
     fn is_built(self) -> bool {
         matches!(self, Group::Skeleton)
     }
@@ -87,6 +86,11 @@ impl std::error::Error for GroupError {}
 pub(crate) struct Groups(Vec<Group>);
 
 impl Groups {
+    /// True when Rust serves `group`.
+    pub(crate) fn contains(&self, group: Group) -> bool {
+        self.0.contains(&group)
+    }
+
     /// The names, comma separated, for the start line (`-` for none).
     pub(crate) fn names(&self) -> String {
         if self.0.is_empty() {

@@ -1,6 +1,6 @@
 //! The web role `hobnixd web` (ADR 0037, hobnix/core#1429): it owns the web port and forwards every route that Rust does not serve to
 //! `web-serve.py` on its Unix socket. It runs without root (from #1429 step 4), so every decision about who may do what stays with
-//! `web-serve.py` and, later, the daemon. Step 2 forwards everything; the route groups move to Rust from step 6. Its start file is
+//! `web-serve.py` and the daemon. The route groups listed in `webRustRoutes` are served here (the skeleton from step 6). Its start file is
 //! written by root before the unit starts (`hobnixd web-values`, [`write_start_values`]).
 //!
 //! The listener binds exactly the IPv4 address and port of web-serve.py today (`HS_WEB_BIND`, `HS_WEB_PORT`): no other listener, no
@@ -8,13 +8,18 @@
 
 mod client;
 mod config;
+mod csp;
 pub mod daemon;
 mod forward;
 mod groups;
+mod hello;
 mod host;
 mod listen;
 mod reply;
+mod skeleton;
+mod static_files;
 mod text;
+mod theme;
 mod values;
 
 pub use values::run as write_start_values;
@@ -23,6 +28,8 @@ use crate::journal::Journal;
 use crate::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
 use client::Proxies;
 use config::{Config, Start};
+use groups::Group;
+use skeleton::Skeleton;
 use hobnix_core::log::Level;
 use host::HostNames;
 use listen::Context;
@@ -131,11 +138,27 @@ fn prepare(journal: Journal) -> Option<(Config, Arc<Context>)> {
         is_secure: config.is_secure,
         is_proxy_trusted: config.is_proxy_trusted,
     };
-    let context = Context::new(
+    let mut context = Context::new(
         proxies,
         HostNames::new(&values),
         journal,
         config.legacy_socket.clone(),
     );
+    if groups.contains(Group::Skeleton) {
+        match &config.root {
+            Some(root) => {
+                context = context.with_skeleton(Skeleton {
+                    root: root.clone(),
+                    daemon_socket: config.daemon_socket.clone(),
+                });
+            }
+            // web-serve.py keeps the group: it knows its own frontend folder
+            None => journal.write(
+                Level::Warn,
+                "skeleton_forwarded",
+                &[("why", "HS_WEB_ROOT is not set")],
+            ),
+        }
+    }
     Some((config, Arc::new(context)))
 }
