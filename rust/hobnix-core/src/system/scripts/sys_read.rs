@@ -1,0 +1,93 @@
+//! `hs sys <words>` for the web interface (#1431 step 3a): the one program of the web socket that is not a script of its own. Like
+//! scripts/web-serve.py `_run` it gets the environment of this program, so that every `sys` row finds what it reads; `HS_ACTOR` names
+//! the person or token the request runs for. The words are an argument list, never a command line.
+
+use super::super::config::Config;
+use super::super::error::SystemErrorKind;
+use super::super::process::{self, Call, Stderr, Stdin, Streams};
+use super::super::program::Program;
+use super::{BashScripts, OUTPUT_LIMIT};
+use super::{SystemName, whole_text};
+use std::ffi::{OsStr, OsString};
+use std::time::Duration;
+
+/// web-serve.py `Reads.fetch`: a read gets 30 s.
+const SYS_READ_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// web-serve.py `RC_TIMEOUT`: the exit code of a run that did not end in time.
+const NO_TIME: i32 = 124;
+/// web-serve.py `RC_NOT_RUN`: the exit code of a run that could not start.
+const NOT_RUN: i32 = 127;
+
+/// What a request must not hand on: a name that holds a secret (a `*_FILE`, `*_DIR` or `*_PATH` only names where one is).
+fn holds_secret(name: &str) -> bool {
+    let secret = ["PASSPHRASE", "PASSWORD", "SECRET"]
+        .iter()
+        .any(|word| name.contains(word));
+    secret
+        && !["_FILE", "_DIR", "_PATH"]
+            .iter()
+            .any(|end| name.ends_with(end))
+}
+
+/// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read runs in.
+#[derive(Debug)]
+pub(super) struct SysRead {
+    program: Option<Program>,
+    variables: Vec<(String, OsString)>,
+}
+
+impl SysRead {
+    pub(super) fn of(config: &Config) -> SysRead {
+        SysRead {
+            program: config.program(config.filled("HS_WEB_HS").unwrap_or("hs")),
+            variables: config
+                .all_text_names()
+                .filter(|(name, _)| {
+                    !holds_secret(name) && !matches!(*name, "HS_ACTOR" | "HS_REQUEST_ID")
+                })
+                .map(|(name, value)| (name.to_string(), value.to_os_string()))
+                .collect(),
+        }
+    }
+}
+
+impl BashScripts {
+    /// The exit code and output of `hs sys <argv>` for `actor`; 124 and no output when it did not end in time, 127 when it could not
+    /// run or answered more than can be kept.
+    pub(super) fn run_sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
+        let Some(program) = self.sys.program.as_ref() else {
+            return (NOT_RUN, String::new());
+        };
+        let mut words: Vec<&str> = vec!["sys"];
+        words.extend(argv.iter().map(String::as_str));
+        let mut env: Vec<(&str, &OsStr)> = self
+            .sys
+            .variables
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_os_str()))
+            .collect();
+        if !actor.is_empty() {
+            env.push(("HS_ACTOR", OsStr::new(actor)));
+        }
+        let call = Call {
+            program,
+            args: &words,
+            search_path: &self.search_path,
+            env: &env,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(SYS_READ_TIME_LIMIT),
+            output_limit: OUTPUT_LIMIT,
+        };
+        match process::run(&call, SystemName::Scripts, "read", "hs sys") {
+            Ok(finished) => match whole_text(&finished) {
+                Some(text) => (finished.code.unwrap_or(-1), text),
+                None => (NOT_RUN, String::new()),
+            },
+            Err(error) if *error.kind() == SystemErrorKind::TimedOut => (NO_TIME, String::new()),
+            Err(_) => (NOT_RUN, String::new()),
+        }
+    }
+}

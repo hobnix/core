@@ -15,7 +15,7 @@ pub use package::{
     load,
 };
 pub use pattern::Pattern;
-pub use reads::{CoreTopic, Kind, Query, Read, Reads, Topic, core_topics};
+pub use reads::{Cache, CoreTopic, Kind, Query, Read, Reads, Topic, core_topics};
 
 #[cfg(test)]
 mod tests;

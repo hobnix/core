@@ -6,6 +6,7 @@ mod environment;
 mod job;
 mod notify;
 mod refresh;
+mod sys_read;
 
 pub use self::contract::{JobSpec, Push, Scripts};
 use self::environment::{Caller, Environment};
@@ -57,6 +58,8 @@ pub(crate) struct BashScripts {
     notify_environment: Environment,
     spool_environment: Environment,
     overview_environment: Environment,
+    /// The program and environment of `hs sys` reads.
+    sys: sys_read::SysRead,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
 }
@@ -93,6 +96,7 @@ impl BashScripts {
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
+            sys: sys_read::SysRead::of(config),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
     }
@@ -353,6 +357,10 @@ impl Scripts for BashScripts {
         });
         let finished = finished.ok()?;
         Some((finished.code.unwrap_or(-1), whole_text(&finished)?))
+    }
+
+    fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
+        self.run_sys_read(argv, actor)
     }
 }
 

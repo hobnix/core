@@ -9,9 +9,11 @@ use serde_json::{Map, Value};
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
+mod read;
 mod session_ops;
 mod signin;
 
+pub use read::{ReadOutcome, ReadRequest};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
@@ -63,6 +65,8 @@ pub enum Request {
     Facts,
     /// Whether a request may run, and as whom ([`AuthRequest`]; hobnixd answers an [`AuthOutcome`]).
     Auth(AuthRequest),
+    /// A read of `GET /api/sys/<words>` ([`ReadRequest`]; hobnixd answers a [`ReadOutcome`]).
+    Read(ReadRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -76,6 +80,7 @@ impl Request {
             Request::Facts => "facts",
             Request::Signin(request) => request.operation(),
             Request::Auth(_) => "auth",
+            Request::Read(_) => "read",
         }
     }
 }
@@ -131,6 +136,12 @@ impl<'de> Visitor<'de> for RequestVisitor {
                 fields.remove("op");
                 AuthRequest::deserialize(Value::Object(fields))
                     .map(Request::Auth)
+                    .map_err(de::Error::custom)
+            }
+            "read" => {
+                fields.remove("op");
+                ReadRequest::deserialize(Value::Object(fields))
+                    .map(Request::Read)
                     .map_err(de::Error::custom)
             }
             // the error of a session operation never quotes a value: a secret field says only how long it may be

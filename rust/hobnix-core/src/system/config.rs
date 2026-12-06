@@ -270,6 +270,13 @@ impl Config {
             .filter_map(|name| self.variable(name).map(|value| (name, value)))
     }
 
+    /// Every variable whose name is UTF-8, with its value: for the one program that runs with the whole environment (`hs sys`).
+    pub(crate) fn all_text_names(&self) -> impl Iterator<Item = (&str, &OsStr)> {
+        self.variables
+            .iter()
+            .filter_map(|(name, value)| Some((name.to_str()?, value.as_os_str())))
+    }
+
     /// A variable that is set, not empty and UTF-8.
     pub(crate) fn filled(&self, name: &str) -> Option<&str> {
         self.text(name).filter(|value| !value.is_empty())

@@ -33,6 +33,22 @@ struct ReadRow {
     query: Vec<QueryRow>,
     #[serde(default)]
     topic: Option<Topic>,
+    ttl: u64,
+    #[serde(default)]
+    nocache: bool,
+    #[serde(default)]
+    ondemand: bool,
+}
+
+/// How long the answer of a read is kept (`ttl`, `nocache`, `ondemand` of an entry of `READS`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Cache {
+    /// Seconds an answer is fresh; 0 = never kept nor warmed.
+    pub ttl: u64,
+    /// The answer is never kept (it may hold a secret).
+    pub nocache: bool,
+    /// Only a page that shows it makes it run: no warm-up, and no answer older than the ttl is given.
+    pub ondemand: bool,
 }
 
 /// The live-state topic a read is served from (`topic` of an entry of `READS`).
@@ -105,9 +121,20 @@ pub struct Read {
     pub args: Vec<Pattern>,
     /// The query values it takes, sorted by name (the order they go on the command line).
     pub query: Vec<Query>,
+    /// How long its answer is kept.
+    pub cache: Cache,
+    /// The live topic when it is served from the state database.
+    pub topic: Option<Topic>,
 }
 
 impl Read {
+    /// The same with its cache settings.
+    #[must_use]
+    pub fn with_cache(mut self, cache: Cache) -> Read {
+        self.cache = cache;
+        self
+    }
+
     /// A read from its parts; the query is sorted by name.
     pub fn new(
         words: Vec<String>,
@@ -123,6 +150,8 @@ impl Read {
             tier,
             args,
             query,
+            cache: Cache::default(),
+            topic: None,
         }
     }
 }
@@ -157,7 +186,14 @@ impl Reads {
                     flag,
                 });
             }
-            entries.push(Read::new(row.words, row.kind, row.tier, args, query));
+            let cache = Cache {
+                ttl: row.ttl,
+                nocache: row.nocache,
+                ondemand: row.ondemand,
+            };
+            let mut read = Read::new(row.words, row.kind, row.tier, args, query).with_cache(cache);
+            read.topic = row.topic;
+            entries.push(read);
         }
         Ok(Reads { entries })
     }
