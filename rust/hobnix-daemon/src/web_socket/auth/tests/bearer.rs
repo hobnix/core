@@ -4,9 +4,9 @@ use super::*;
 use hobnix_core::api::socket::{AuthOutcome, AuthRequest};
 use hobnix_core::auth::{ApiToken, Role, token_hash, token_id};
 
-const DAY: i64 = 86_400;
+pub(super) const DAY: i64 = 86_400;
 
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     i64::try_from(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -16,12 +16,12 @@ fn now() -> i64 {
     .unwrap()
 }
 
-fn api_token(seed: u8) -> String {
+pub(super) fn api_token(seed: u8) -> String {
     ApiToken::from_random([seed; 32]).expose().to_owned()
 }
 
 /// Writes the token file with one row per `(token, owner, role, expires)`.
-fn tokens(world: &World, rows: &[(&str, &str, &str, i64)]) {
+pub(super) fn tokens(world: &World, rows: &[(&str, &str, &str, i64)]) {
     let rows: Vec<Value> = rows
         .iter()
         .map(|(token, owner, role, expires)| {

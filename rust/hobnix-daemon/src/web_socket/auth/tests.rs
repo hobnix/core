@@ -13,6 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 mod bearer;
+mod socket;
 
 const PASSWORD: &str = "right pass%word";
 /// A few rows of scripts/lib/sys-roles.tsv.
