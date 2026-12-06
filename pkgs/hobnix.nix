@@ -50,6 +50,7 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../scripts/unit-watch.py} ../scripts/unit-watch.py
     install -D -m644 ${../tests/fixtures/web-signin/vectors.json} ../tests/fixtures/web-signin/vectors.json
     install -D -m644 ${../tests/fixtures/web-signin/sessions.json} ../tests/fixtures/web-signin/sessions.json
+    install -D -m644 ${../tests/fixtures/web-features/cases.json} ../tests/fixtures/web-features/cases.json
   '';
   meta.mainProgram = "hobnix";
 }

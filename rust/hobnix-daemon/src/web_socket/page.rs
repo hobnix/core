@@ -142,6 +142,18 @@ fn first_run_open(path: &Path, now: f64) -> bool {
         && (number("expires") - now).trunc() > 0.0
 }
 
+/// `FirstRun.wizard() == "open"` of `scripts/first_run.py`: the setup is done and the first-run web wizard is still to be shown. A done
+/// record without the field (a server set up before the wizard existed) counts as done.
+pub(crate) fn first_run_wizard_open(path: &Path) -> bool {
+    let Some(Value::Object(flag)) =
+        read_text(path).and_then(|text| serde_json::from_str(&text).ok())
+    else {
+        return false;
+    };
+    flag.get("state").and_then(Value::as_str) == Some("done")
+        && flag.get("wizard").and_then(Value::as_str) == Some("open")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

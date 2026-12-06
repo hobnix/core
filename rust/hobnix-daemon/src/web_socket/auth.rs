@@ -3,11 +3,12 @@
 //! it every session operation is refused with `daemon.disabled` and the file is never written.
 //!
 //! The exchange runs on the blocking pool, so the fail delay is a sleep of that thread, never of the runtime. Bearer tokens, the role
-//! of each row and the audit actor (step 4b) are in [`access`]; `features` of the answers is step 4c.
+//! of each row and the audit actor (step 4b) are in [`access`]; the `features` of the answers (step 4c) are in [`features`].
 
 pub mod access;
 mod bearer;
 pub mod domain;
+pub mod features;
 mod handlers;
 pub mod password;
 mod service;
@@ -56,6 +57,8 @@ pub struct AuthSettings {
     /// The least role of every `hs sys` row (`HS_WEB_ROLES_FILE`, else `lib/sys-roles.tsv` in `HS_SCRIPTS`); None or unreadable = admin
     /// for every row, as web-serve.py `RoleTable`.
     pub roles_file: Option<PathBuf>,
+    /// Where the `features` of the answers come from (step 4c).
+    pub features: features::FeatureSettings,
 }
 
 impl AuthSettings {
@@ -100,6 +103,7 @@ impl AuthSettings {
                         .filter(|path| !path.is_empty())
                         .map(|folder| PathBuf::from(folder).join("lib/sys-roles.tsv"))
                 }),
+            features: features::FeatureSettings::from_vars(&var),
         }
     }
 }

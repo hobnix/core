@@ -124,7 +124,7 @@ pub const SIGNIN_OPERATIONS: &[&str] = &[
 pub struct SigninAnswer {
     /// The HTTP status.
     pub status: u16,
-    /// The JSON body, without `features` (#1430 step 4c adds it).
+    /// The JSON body; the answers of login, setup and session carry `features` (#1430 step 4c).
     pub body: Value,
     /// The `hs_session` cookie to set; an empty value with `max_age` 0 clears it.
     #[serde(default)]
