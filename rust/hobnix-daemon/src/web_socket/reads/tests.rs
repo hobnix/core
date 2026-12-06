@@ -41,7 +41,7 @@ fn world(name: &str, scripts: FakeScripts) -> World {
     });
     std::fs::write(folder.join("sessions.json"), sessions.to_string()).unwrap();
     let vars = |var: &str| -> Option<String> {
-        let file = |name: &str| Some(folder.join(name).display().to_string());
+        let file = |leaf: &str| Some(folder.join(leaf).display().to_string());
         match var {
             "HS_WEB_SESSION_FILE" => file("sessions.json"),
             "HS_WEB_ROLES_FILE" => file("sys-roles.tsv"),
@@ -96,11 +96,13 @@ fn answer(world: &World, request: &ReadRequest) -> ReadOutcome {
 }
 
 fn refused_status(outcome: &ReadOutcome) -> Option<u16> {
-    match outcome {
-        ReadOutcome::Refused {
-            refusal: hobnix_core::api::socket::AuthOutcome::Refused { status, .. },
-        } => Some(*status),
-        _ => None,
+    if let ReadOutcome::Refused {
+        refusal: hobnix_core::api::socket::AuthOutcome::Refused { status, .. },
+    } = outcome
+    {
+        Some(*status)
+    } else {
+        None
     }
 }
 
@@ -122,11 +124,11 @@ fn a_viewer_reads_a_viewer_row_as_tsv_rows() {
 #[test]
 fn a_viewer_naming_an_admin_row_is_refused_before_it_runs() {
     let world = world("admin-row", scripts());
-    let outcome = answer(&world, &read("viewer-token", &["pool", "list"], &[]));
-    assert_eq!(refused_status(&outcome), Some(403));
+    let refused = answer(&world, &read("viewer-token", &["pool", "list"], &[]));
+    assert_eq!(refused_status(&refused), Some(403));
     assert!(world.changes.calls().is_empty());
-    let outcome = answer(&world, &read("admin-token", &["pool", "list"], &[]));
-    assert!(matches!(outcome, ReadOutcome::Answer { code: 200, .. }));
+    let allowed = answer(&world, &read("admin-token", &["pool", "list"], &[]));
+    assert!(matches!(allowed, ReadOutcome::Answer { code: 200, .. }));
 }
 
 #[test]
@@ -228,11 +230,12 @@ fn the_warm_up_names_the_common_reads_and_never_the_ones_with_a_topic() {
         .iter()
         .map(|(_, key, _)| key.join(" "))
         .collect();
-    assert!(names.contains(&"ct list".to_owned()));
-    assert!(names.contains(&"vault list".to_owned()));
-    // `status` and `deck` have a live topic: the collector keeps them
-    assert!(!names.contains(&"status".to_owned()));
-    assert!(!names.contains(&"deck".to_owned()));
+    // `cache state` has no live topic, so the warm-up keeps it
+    assert!(names.contains(&"cache state".to_owned()));
+    // these have a live topic: the collector keeps them
+    for topic_read in ["status", "deck", "ct list", "vault list"] {
+        assert!(!names.contains(&topic_read.to_owned()), "{topic_read}");
+    }
 }
 
 #[test]

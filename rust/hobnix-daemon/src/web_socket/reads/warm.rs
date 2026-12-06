@@ -109,15 +109,15 @@ impl ReadStore {
             }
         }
         if inner.settings.warm_all {
-            for read in inner
+            for entry in inner
                 .reads
                 .entries()
                 .iter()
-                .filter(|read| read.args.is_empty())
+                .filter(|entry| entry.args.is_empty())
             {
-                let words: Vec<&str> = read.words.iter().map(String::as_str).collect();
-                if let Some((read, argv)) = inner.reads.resolve(&words, &[]) {
-                    add(read, argv, ttl(read).max(inner.settings.warm_idle_ttl));
+                let words: Vec<&str> = entry.words.iter().map(String::as_str).collect();
+                if let Some((found, argv)) = inner.reads.resolve(&words, &[]) {
+                    add(found, argv, ttl(found).max(inner.settings.warm_idle_ttl));
                 }
             }
         }
