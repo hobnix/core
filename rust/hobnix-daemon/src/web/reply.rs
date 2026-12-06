@@ -10,9 +10,9 @@ use hyper::{Response, StatusCode};
 /// The body of every answer: streamed from `web-serve.py`, or written here.
 pub(crate) type Body = BoxBody<Bytes, hyper::Error>;
 
-/// `CSP` of web-serve.py with `connect-src 'self'`. The terminal's WebSocket source joins when the daemon gives `terminal` (#1429
-/// step 6); until then only these answers of Rust carry the CSP, none of them a page.
-const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; \
+/// `CSP` of web-serve.py with `connect-src 'self'`, for the answers that do not ask the daemon (none of them a page); the skeleton's
+/// answers name the terminal's WebSocket when it is on (`super::csp`).
+pub(crate) const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; \
                    connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /// The 421 of `_host_refused`, as `json.dumps` writes it.
@@ -34,15 +34,32 @@ pub(crate) fn full(bytes: impl Into<Bytes>) -> Body {
 
 /// A JSON answer with `status` and the text `json`. hyper leaves the body out for HEAD and keeps the length.
 pub(crate) fn json(status: StatusCode, json: &'static str, is_https: bool) -> Response<Body> {
-    let mut response = Response::new(full(json));
+    let body = Bytes::from_static(json.as_bytes());
+    answer(
+        status,
+        "application/json",
+        body,
+        HeaderValue::from_static(CSP),
+        is_https,
+    )
+}
+
+/// An answer with the headers of `_headers` in their order: type, length, `no-store`, `nosniff`, `no-referrer`, the policy `csp`, HSTS over
+/// HTTPS only. A second `Cache-Control` is appended by the caller, as `_headers` sends its `extra` after these.
+pub(crate) fn answer(
+    status: StatusCode,
+    content_type: &'static str,
+    body: Bytes,
+    csp: HeaderValue,
+    is_https: bool,
+) -> Response<Body> {
+    let length = body.len();
+    let mut response = Response::new(full(body));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::SERVER, HeaderValue::from_static(SERVER));
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(json.len()));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -52,10 +69,7 @@ pub(crate) fn json(status: StatusCode, json: &'static str, is_https: bool) -> Re
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP),
-    );
+    headers.insert(header::CONTENT_SECURITY_POLICY, csp);
     if is_https {
         headers.insert(
             header::STRICT_TRANSPORT_SECURITY,

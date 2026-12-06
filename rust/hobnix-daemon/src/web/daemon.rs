@@ -16,6 +16,9 @@ use std::time::Duration;
 /// How long one request may take in all: `facts` may wait 15 s for `hs sys status`.
 pub const ASK_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// How long a page, a theme or `/api/hello` waits for the daemon's `page` or `facts` before it answers as if the daemon were away.
+pub const LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Why the daemon gave no answer.
 #[derive(Debug)]
 pub enum DaemonError {
@@ -98,8 +101,20 @@ pub fn ask_blocking(path: &Path, request: &Request, wait: Duration) -> Result<Va
 /// # Errors
 /// As [`ask_blocking`]; a request past the time limit is away.
 pub async fn ask(path: PathBuf, request: Request) -> Result<Value, DaemonError> {
-    let work = tokio::task::spawn_blocking(move || ask_blocking(&path, &request, ASK_TIMEOUT));
-    match tokio::time::timeout(ASK_TIMEOUT, work).await {
+    ask_within(path, request, ASK_TIMEOUT).await
+}
+
+/// [`ask`] with its own limit `wait` (the route groups use [`LOOKUP_TIMEOUT`]: a page must not wait on a daemon that stalls).
+///
+/// # Errors
+/// As [`ask`].
+pub async fn ask_within(
+    path: PathBuf,
+    request: Request,
+    wait: Duration,
+) -> Result<Value, DaemonError> {
+    let work = tokio::task::spawn_blocking(move || ask_blocking(&path, &request, wait));
+    match tokio::time::timeout(wait, work).await {
         Ok(Ok(answer)) => answer,
         Ok(Err(joined)) => Err(DaemonError::Away(io::Error::other(joined))),
         Err(_elapsed) => Err(DaemonError::Away(io::Error::from(io::ErrorKind::TimedOut))),

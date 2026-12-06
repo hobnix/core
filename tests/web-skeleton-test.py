@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """#1429 step 0: characterization of the skeleton group, the routes hobnix-web serves first: static files (index.html with the hs-hello meta,
 the fallback to index.html, the 404 of a missing file), /theme.css, /favicon.svg, /api/hello and the 421 of a foreign Host, each with GET and
-HEAD. HS_WEB_TARGET picks the server under test: `python` (default, scripts/web-serve.py) or `rust` (hobnix-web, from #1429 step 6). The target
-runs on a free port against a temporary frontend folder; every target must give these answers byte for byte (ADR 0037 rules 15, 20).
+HEAD. HS_WEB_TARGET picks the server under test: `python` (default, scripts/web-serve.py) or `rust` (`hobnixd web` from #1429 step 6, the
+binary in HS_WEB_HOBNIXD; DaemonAway runs it with no daemon). The target runs on a free port against a temporary frontend folder;
+every target must give these answers byte for byte (ADR 0037 rules 15, 20).
 When the owner's server was recorded (scripts/dev/web-p6-record.sh skeleton), status, Content-Type and Cache-Control are compared with it too."""
 import hashlib
 import html
@@ -11,8 +12,11 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
+import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -31,10 +35,22 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
 REFUSED_HOST = {"error": "unknown host name", "hint": "set webAllowedHosts (hs config set webAllowedHosts <name>) to let this name in"}
 # sha256 of /theme.css and /favicon.svg per accent, as web-serve.py writes them today; the default and an invalid accent give the same
 ACCENTS = {
-    "#4f46e5": ("7713bd45ebdff44d09c9d9a238089a501bcd299ed9a4ade5e1c8cc5954bd9ba0", "65f0825fb367000dbaf9f95796949e2429eb3b2a58a620a867f9ca1334f55579"),
-    "#e11d48": ("a22cc9c81fa285e1e9e5b610b0c68f3dc92b47a74c505a70b8070d232ee5ba9f", "eee93cf1fc76bb9f943012482b47371da3d82a0853146f62957fb78267685ef9"),
-    "#9184d9": ("8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd", "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a"),
-    "not a colour": ("8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd", "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a"),
+    "#4f46e5": (
+        "7713bd45ebdff44d09c9d9a238089a501bcd299ed9a4ade5e1c8cc5954bd9ba0",
+        "65f0825fb367000dbaf9f95796949e2429eb3b2a58a620a867f9ca1334f55579",
+    ),
+    "#e11d48": (
+        "a22cc9c81fa285e1e9e5b610b0c68f3dc92b47a74c505a70b8070d232ee5ba9f",
+        "eee93cf1fc76bb9f943012482b47371da3d82a0853146f62957fb78267685ef9",
+    ),
+    "#9184d9": (
+        "8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd",
+        "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a",
+    ),
+    "not a colour": (
+        "8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd",
+        "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a",
+    ),
 }
 
 
@@ -61,14 +77,92 @@ class PythonTarget:
         self.srv.server_close()
 
 
-class RustTarget:
-    """hobnix-web; it serves the skeleton group from #1429 step 6, which fills this in"""
+class FakeDaemon:
+    """hobnixd's web socket for the Rust target: both hellos, then `page` (with the accent of the test) or `facts`, one per connection"""
 
-    def start(self, root, accent):
-        raise RuntimeError("HS_WEB_TARGET=rust: hobnix-web serves the skeleton group from #1429 step 6")
+    def __init__(self, path, accent):
+        self.path, self.accent = path, accent
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(path)
+        self.sock.listen(8)
+        self.sock.settimeout(0.2)
+        self.running = True
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while self.running:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                continue
+            with conn:
+                conn.settimeout(10)
+                lines = conn.makefile("rb")
+                lines.readline()
+                asked = json.loads(lines.readline() or b"{}")
+                if asked.get("op") == "page":
+                    value = {"accent": self.accent, "terminal": False, "locked": HELLO["locked"], "domain": dict(HELLO["domain"]),
+                             "local_user": HELLO["local_user"], "setup_open": HELLO["setup"]["open"]}
+                else:
+                    value = [{"dot": "ok", "text": "Pool healthy"}]
+                conn.sendall(json.dumps({"protocol": 1}).encode() + b"\n" + json.dumps({"status": "ok", "value": value}).encode() + b"\n")
 
     def stop(self):
-        pass
+        self.running = False
+        self.thread.join(timeout=10)
+        self.sock.close()
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+
+
+class RustTarget:
+    """`hobnixd web` (HS_WEB_HOBNIXD names the binary) with the skeleton group on, a fake daemon on its web socket and web-serve.py on the
+    legacy socket for what it forwards; `daemon=False` starts it with no daemon (ADR 0037 rule 11)"""
+
+    def __init__(self, daemon=True):
+        self.daemon = daemon
+
+    def start(self, root, accent):
+        self.dir = tempfile.mkdtemp()
+        legacy, daemon_socket, start_file = (os.path.join(self.dir, n) for n in ("legacy.sock", "web.sock", "start.json"))
+        cfg = ws.Config()
+        cfg.root, cfg.workgroup, cfg.realm, cfg.local_user, cfg.first_run_file = root, "HOME", "ad.home.lan", "adminuser", ""
+        cfg.hs, cfg.accent, cfg.terminal, cfg.legacy_socket = "/nonexistent/hs", accent, False, legacy
+        self.legacy = ws.UnixServer(legacy, ws.make_handler(ws.App(cfg, FakeAuth())))
+        threading.Thread(target=self.legacy.serve_forever, daemon=True).start()
+        self.fake = FakeDaemon(daemon_socket, accent) if self.daemon else None
+        with open(start_file, "w", encoding="utf-8") as f:
+            json.dump({"host_name": "", "machine_name": "", "allowed_hosts": "", "local_domain": "", "rust_routes": ["skeleton"]}, f)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {"PATH": os.environ.get("PATH", ""), "HS_WEB_BIND": "127.0.0.1", "HS_WEB_PORT": str(port), "HS_WEB_ROOT": root,
+               "HS_WEB_LEGACY_SOCKET": legacy, "HS_WEB_DAEMON_SOCKET": daemon_socket, "HS_WEB_START_FILE": start_file}
+        self.proc = subprocess.Popen([os.environ["HS_WEB_HOBNIXD"], "web"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return port
+            except OSError:
+                if self.proc.poll() is not None or time.monotonic() > deadline:
+                    self.stop()
+                    raise RuntimeError("hobnixd web did not listen on port %d within 10 s" % port)
+                time.sleep(0.05)
+
+    def stop(self):
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+        if self.fake:
+            self.fake.stop()
+        self.legacy.shutdown()
+        self.legacy.server_close()
+        shutil.rmtree(self.dir, ignore_errors=True)
 
 
 def target():
@@ -87,8 +181,11 @@ class Skeleton(unittest.TestCase):
             f.write(INDEX)
         with open(os.path.join(self.root, "assets", "app.js"), "w", encoding="utf-8") as f:
             f.write("x")
-        self.target = target()
+        self.target = self.make_target()
         self.port = self.target.start(self.root, self.accent)
+
+    def make_target(self):
+        return target()
 
     def tearDown(self):
         self.target.stop()
@@ -141,6 +238,23 @@ class Skeleton(unittest.TestCase):
         for path in ("/assets/missing.js", "/nothing.png"):
             self.answer(path, 404, "application/json", ["no-store"], json.dumps({"error": "not found"}).encode())
 
+    def test_no_way_out_of_the_root(self):
+        secret = os.path.join(os.path.dirname(self.root), "hs-secret-%d.txt" % self.port)
+        with open(secret, "w", encoding="utf-8") as f:
+            f.write("TOPSECRET")
+        self.addCleanup(os.remove, secret)
+        try:
+            os.symlink(secret, os.path.join(self.root, "leak.txt"))
+            os.symlink(os.path.dirname(self.root), os.path.join(self.root, "up"))
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks here")
+        name = os.path.basename(secret)
+        for path in ("/leak.txt", "/up/" + name, "/%2e%2e/" + name, "/%2E%2E/" + name, "/assets/%2e%2e/%2e%2e/" + name, "/..%2f" + name):
+            with self.subTest(path=path):
+                r, data = self.req("GET", path)
+                self.assertEqual(r.status, 404)
+                self.assertNotIn(b"TOPSECRET", data)
+
     def test_hello(self):
         def shape(data):
             d = json.loads(data)
@@ -182,6 +296,34 @@ class Skeleton(unittest.TestCase):
                 self.assertEqual(r.status, doc["status"])
                 for h in ("Content-Type", "Cache-Control", "X-Content-Type-Options", "Referrer-Policy"):
                     self.assertEqual(r.msg.get_all(h), doc["headers"].get(h), h)
+
+
+@unittest.skipUnless(TARGET == "rust", "the daemon is hobnixd's: only the Rust target asks it")
+class DaemonAway(Skeleton):
+    """hobnixd stopped (ADR 0037 rule 11, #1429 step 6): the files with the meta left empty, the theme with the default accent, /api/hello
+    503 daemon.away; the CSP keeps connect-src 'self'"""
+    accent = "#e11d48"
+
+    def make_target(self):
+        return RustTarget(daemon=False)
+
+    def test_index_carries_the_hello_meta(self):
+        self.answer("/", 200, "text/html; charset=utf-8", ["no-store", "no-cache"], INDEX.encode())
+
+    def test_hello(self):
+        def away(data):
+            self.assertEqual(json.loads(data)["code"], "daemon.away")
+        self.answer("/api/hello", 503, "application/json", ["no-store"], away)
+
+    def test_theme_and_favicon_per_accent(self):
+        default_theme, default_icon = ACCENTS["not a colour"]
+        css = self.answer("/theme.css", 200, "text/css; charset=utf-8", ["no-store", "no-cache"])
+        self.assertEqual(hashlib.sha256(css).hexdigest(), default_theme)
+        svg = self.answer("/favicon.svg", 200, "image/svg+xml", ["no-store", "no-cache"])
+        self.assertEqual(hashlib.sha256(svg).hexdigest(), default_icon)
+
+    def test_recorded_answers_agree(self):
+        """the recordings were made with the daemon running"""
 
 
 if __name__ == "__main__":

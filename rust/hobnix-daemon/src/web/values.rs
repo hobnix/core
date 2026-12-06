@@ -42,6 +42,9 @@ const HOST_NAME: &str = "hostName";
 const ALLOWED_HOSTS: &str = "webAllowedHosts";
 const RUST_ROUTES: &str = "webRustRoutes";
 
+/// The value of `webRustRoutes` that names no group: Python serves every route (the way back; empty means the shipped list).
+const NO_ROUTES: &str = "none";
+
 /// Where the values are read and the file is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Places {
@@ -53,6 +56,8 @@ struct Places {
     site_name_file: PathBuf,
     /// The unit's runtime folder (`RUNTIME_DIRECTORY`); its group is the group of the web role.
     runtime_dir: PathBuf,
+    /// The route groups when `webRustRoutes` is not set (`HS_WEB_RUST_ROUTES_DEFAULT`, web-units.nix: `skeleton` where hobnixd runs).
+    default_routes: String,
 }
 
 impl Places {
@@ -72,6 +77,7 @@ impl Places {
             runtime_dir: PathBuf::from(
                 set("RUNTIME_DIRECTORY").unwrap_or_else(|| RUNTIME_DIR.to_string()),
             ),
+            default_routes: set("HS_WEB_RUST_ROUTES_DEFAULT").unwrap_or_default(),
         }
     }
 }
@@ -117,12 +123,19 @@ fn shown(value: &str) -> String {
 /// The values of the start file; `machine_name` is the kernel's host name as root sees it.
 fn gather(places: &Places, machine_name: String) -> StartValues {
     let setting = |key: &str| runtime_setting(&places.settings, key);
+    let mut routes = setting(RUST_ROUTES);
+    if routes.is_empty() {
+        // an empty setting has no file (setting_set removes it): the shipped list applies
+        routes.clone_from(&places.default_routes);
+    } else if routes.trim() == NO_ROUTES {
+        routes.clear();
+    }
     StartValues {
         host_name: setting(HOST_NAME),
         machine_name,
         allowed_hosts: setting(ALLOWED_HOSTS),
         local_domain: local_domain(&places.machine_file, &places.site_name_file),
-        rust_routes: setting(RUST_ROUTES)
+        rust_routes: routes
             .split(',')
             .map(str::trim)
             .filter(|name| !name.is_empty())
@@ -276,6 +289,22 @@ mod tests {
         let state =
             Places::from_vars(|name| (name == "HS_STATE_DIR").then(|| "/srv/hs".to_string()));
         assert_eq!(state.settings, Path::new("/srv/hs/settings"));
+        assert_eq!(places.default_routes, "");
+    }
+
+    #[test]
+    fn the_shipped_list_applies_while_the_setting_is_not_set() {
+        let folder = Folder::new("default");
+        let mut places = folder.places();
+        places.default_routes = "skeleton".to_string();
+        assert_eq!(gather(&places, String::new()).rust_routes, ["skeleton"]);
+        folder.put("settings/webRustRoutes", "skeleton,signin\n");
+        assert_eq!(
+            gather(&places, String::new()).rust_routes,
+            ["skeleton", "signin"]
+        );
+        folder.put("settings/webRustRoutes", "none\n");
+        assert!(gather(&places, String::new()).rust_routes.is_empty());
     }
 
     #[test]
