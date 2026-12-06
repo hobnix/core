@@ -73,7 +73,7 @@ impl From<LineError> for DaemonError {
 ///
 /// # Errors
 /// [`DaemonError`]: away, another protocol, a refusal or an answer that cannot be read.
-pub fn ask_blocking(path: &Path, request: Request, wait: Duration) -> Result<Value, DaemonError> {
+pub fn ask_blocking(path: &Path, request: &Request, wait: Duration) -> Result<Value, DaemonError> {
     let stream = socket::connect(path).map_err(DaemonError::Away)?;
     stream
         .set_read_timeout(Some(wait))
@@ -82,7 +82,7 @@ pub fn ask_blocking(path: &Path, request: Request, wait: Duration) -> Result<Val
         .set_write_timeout(Some(wait))
         .map_err(DaemonError::Away)?;
     send(&stream, &Hello::new())?;
-    send(&stream, &request)?;
+    send(&stream, request)?;
     let mut reader = BufReader::new(&stream);
     let hello: Hello = receive(&mut reader)?;
     hello.check().map_err(|_reply| DaemonError::Protocol)?;
@@ -98,7 +98,7 @@ pub fn ask_blocking(path: &Path, request: Request, wait: Duration) -> Result<Val
 /// # Errors
 /// As [`ask_blocking`]; a request past the time limit is away.
 pub async fn ask(path: PathBuf, request: Request) -> Result<Value, DaemonError> {
-    let work = tokio::task::spawn_blocking(move || ask_blocking(&path, request, ASK_TIMEOUT));
+    let work = tokio::task::spawn_blocking(move || ask_blocking(&path, &request, ASK_TIMEOUT));
     match tokio::time::timeout(ASK_TIMEOUT, work).await {
         Ok(Ok(answer)) => answer,
         Ok(Err(joined)) => Err(DaemonError::Away(io::Error::other(joined))),

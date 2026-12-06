@@ -88,6 +88,14 @@ The web service could not reach hobnixd.
 - Text: The server's core service is not running. Wait a moment and reload the page.
 - Fix: `hs status`
 
+### daemon.disabled
+
+hobnixd does not answer the sign-in operations because signin is not in webRustRoutes.
+
+- Layer: run
+- Text: Sign-in is served by the older web service on this server. Reload the page.
+- Fix: none
+
 ### daemon.protocol
 
 hobnixd answered the hello with another protocol number than the web service speaks.

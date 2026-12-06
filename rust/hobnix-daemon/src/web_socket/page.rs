@@ -100,7 +100,7 @@ impl PagePlaces {
 }
 
 /// The text of a file, at most [`READ_LIMIT`] bytes; None when it cannot be read.
-fn read_text(path: &Path) -> Option<String> {
+pub(crate) fn read_text(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|file| file.take(READ_LIMIT).read_to_end(&mut bytes))
@@ -110,7 +110,7 @@ fn read_text(path: &Path) -> Option<String> {
 
 /// A runtime setting as `runtime_setting` of `scripts/hs_ext.py` reads it: the first line without the white space around it; None when
 /// there is no file.
-fn runtime_setting(settings: &Path, key: &str) -> Option<String> {
+pub(crate) fn runtime_setting(settings: &Path, key: &str) -> Option<String> {
     let text = read_text(&settings.join(key))?;
     Some(
         text.split('\n')
@@ -122,7 +122,7 @@ fn runtime_setting(settings: &Path, key: &str) -> Option<String> {
 }
 
 /// Seconds since 1970, as `time.time()`.
-fn now_seconds() -> f64 {
+pub(crate) fn now_seconds() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64())

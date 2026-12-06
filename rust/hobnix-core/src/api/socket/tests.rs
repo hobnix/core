@@ -33,8 +33,11 @@ fn page_values() -> PageValues {
 #[test]
 fn every_type_survives_a_round_trip() {
     round_trip(&Hello::new());
-    round_trip(&Request::Page);
-    round_trip(&Request::Facts);
+    for request in [Request::Page, Request::Facts] {
+        let line = write_line(&request).unwrap();
+        let read: Request = serde_json::from_slice(&line).unwrap();
+        assert_eq!(read.operation(), request.operation());
+    }
     round_trip(&Reply::Ok {
         value: json!({"a": [1, 2]}),
     });
@@ -77,9 +80,50 @@ fn an_unknown_operation_is_refused() {
     ] {
         assert!(serde_json::from_str::<Request>(line).is_err(), "{line}");
     }
-    assert_eq!(
+    assert!(matches!(
         serde_json::from_str::<Request>(r#"{"op":"page"}"#).unwrap(),
         Request::Page
+    ));
+}
+
+#[test]
+fn a_session_operation_is_read_with_its_fields() {
+    let line = r#"{"op":"login","realm":"local","user":"adminuser","password":"pw","client":"192.168.1.5","ua":"Firefox"}"#;
+    let request = serde_json::from_str::<Request>(line).unwrap();
+    assert_eq!(request.operation(), "login");
+    assert!(!format!("{request:?}").contains("\"pw\""));
+    let written = String::from_utf8(write_line(&request).unwrap()).unwrap();
+    assert!(written.contains(r#""op":"login""#));
+    assert_eq!(written.matches(r#""op""#).count(), 1);
+}
+
+#[test]
+fn a_session_operation_refuses_unknown_and_repeated_fields() {
+    for line in [
+        r#"{"op":"session","cookie":"abc","extra":1}"#,
+        r#"{"op":"session","cookie":"abc","cookie":"def"}"#,
+        r#"{"op":"session"}"#,
+    ] {
+        assert!(serde_json::from_str::<Request>(line).is_err(), "{line}");
+    }
+}
+
+#[test]
+fn a_long_password_is_refused_at_login_but_reaches_the_setup() {
+    let long = "x".repeat(300);
+    let login = format!(
+        r#"{{"op":"login","realm":"local","user":"a","password":"{long}","client":"c","ua":"u"}}"#
+    );
+    let error = serde_json::from_str::<Request>(&login)
+        .unwrap_err()
+        .to_string();
+    assert!(!error.contains(&long));
+    // the setup checks the throttle before the password (web-serve.py `_setup`), so the daemon gets the long one
+    let setup =
+        format!(r#"{{"op":"setup","token":"ABC","password":"{long}","client":"c","ua":"u"}}"#);
+    assert_eq!(
+        serde_json::from_str::<Request>(&setup).unwrap().operation(),
+        "setup"
     );
 }
 

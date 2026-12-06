@@ -9,6 +9,9 @@ web_target || { finish; exit 1; }
 echo "-- web backend"
 if out=$(python3 -I "$ROOT/tests/web-login-test.py" 2>&1); then pass "web backend tests ($(grep -E '^Ran ' <<<"$out"))"; else fail "web backend tests: $(tail -n 25 <<<"$out")"; fi
 
+echo "-- sessions.json between hobnixd and web-serve.py (#1430 step 4)"
+if out=$(python3 -I "$ROOT/tests/web-session-file-test.py" 2>&1); then pass "session file tests ($(grep -E '^Ran ' <<<"$out"))"; else fail "session file tests: $(tail -n 25 <<<"$out")"; fi
+
 echo "-- sign-in vectors and recordings (#1430 step 0)"
 check "tests/fixtures/web-signin/vectors.json is what the Python code answers (python3 tests/web_signin_vectors.py write)" \
   python3 -I "$ROOT/tests/web_signin_vectors.py" check

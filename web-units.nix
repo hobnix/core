@@ -8,7 +8,10 @@
 { lib, pkgs, hobnix, hsWeb, scripts, webUi, webPort,
   # HS_WEB_BIND, HS_WEB_SECURE, HS_WEB_TRUST_PROXY: what both processes know of the network in front
   network,
-  # what only web-serve.py needs, and its PATH
+  # the sign-in values of this machine (HS_WEB_WORKGROUP, HS_WEB_REALM, HS_WEB_LOCAL_USER); web-serve.py and hobnixd get them together with
+  # the fixed ones of signinEnvironment below (#1430 step 4)
+  signin,
+  # what only web-serve.py needs; its PATH, which hobnixd shares for the sign-in helpers ntlm_auth, wbinfo and chpasswd
   legacyEnvironment, legacyPath,
   # values the start file is made of that only a rebuild changes (site name, realm): a change restarts hobnix-web
   startTriggers ? [ ],
@@ -18,6 +21,26 @@
 let
   legacySocket = "/run/hs-web-legacy/legacy.sock";
   daemonSocket = "/run/hobnixd/web.sock";
+  # ONE set for both writers of the sign-in (ADR 0037 rule 13): web-serve.py while `signin` is not in webRustRoutes, hobnixd while it is.
+  # The numbers and paths are the defaults of web-serve.py `Config`.
+  signinEnvironment = {
+    HS_WEB_WORKGROUP = "";
+    HS_WEB_REALM = "";
+    HS_WEB_LOCAL_USER = "adminuser";
+    HS_WEB_ADMIN_GROUP = "Domain Admins";
+    HS_WEB_IDLE_MINUTES = "480";
+    HS_WEB_MAX_HOURS = "12";
+    HS_WEB_FAIL_DELAY = "1.0";
+    HS_WEB_NTLM_AUTH = "ntlm_auth";
+    HS_WEB_WBINFO = "wbinfo";
+    HS_WEB_CHKPWD = "/run/wrappers/bin/unix_chkpwd";
+    HS_WEB_CHPASSWD = "chpasswd";
+    HS_WEB_SHADOW = "/etc/shadow";
+    # hashes only, so a restart (hs update) does not sign everybody out; the folder is hs-web's RuntimeDirectory
+    HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
+    HS_FIRST_RUN_FILE = "/var/lib/hs/first-run.json";
+    HS_LOCKED_MARKER = "/run/hs/storage-locked";
+  } // signin;
   web = network // { HS_WEB_PORT = toString webPort; HS_WEB_ROOT = "${hsWeb}"; HS_WEB_LEGACY_SOCKET = legacySocket; };
   # a port below 1024 needs the one capability to bind it; the default 8480 needs none
   lowPort = webPort < 1024;
@@ -37,11 +60,10 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" "systemd-tmpfiles-setup.service" ];
       path = legacyPath;
-      environment = legacyEnvironment // web // {
+      environment = legacyEnvironment // signinEnvironment // web // {
         HS_CALLER = "web";
         # PrivateTmp gives hs-web its own mount namespace: the unlock (vault mount) must run outside it, in a transient unit
         HS_WEB_UNLOCK_IN_UNIT = "1";
-        HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
       };
       serviceConfig = {
         ExecStart = "${pkgs.python3}/bin/python3 ${scripts}/web-serve.py";
@@ -99,15 +121,12 @@ in
     # The daemon's web socket (#1429 step 5, rust/hobnix-daemon/src/web_socket.rs): hobnixd (root, configuration.nix) opens
     # /run/hobnixd/web.sock, sets the folder 0750 and the socket 0660 with the group hobnix-web (systemd makes the folder for root at
     # every start, so the daemon sets the group itself; its poke socket in there stays 0600 root), and closes every connection of
-    # another uid than hobnix-web's. It answers only `page` and `facts`, the values of the sign-in page that hobnix-web cannot read.
+    # another uid than hobnix-web's. It answers `page` and `facts`, the values of the sign-in page that hobnix-web cannot read, and, while
+    # `signin` is in webRustRoutes, the session operations (#1430 step 4) with the same sign-in values and helpers as web-serve.py.
     systemd.services.hobnixd = lib.mkIf daemon {
       before = [ "hobnix-web.service" ];
-      environment = {
-        HS_WEB_DAEMON_SOCKET = daemonSocket;
-        HS_WEB_WORKGROUP = legacyEnvironment.HS_WEB_WORKGROUP or "";
-        HS_WEB_REALM = legacyEnvironment.HS_WEB_REALM or "";
-        HS_WEB_LOCAL_USER = legacyEnvironment.HS_WEB_LOCAL_USER or "adminuser";
-      };
+      path = legacyPath;
+      environment = signinEnvironment // { HS_WEB_DAEMON_SOCKET = daemonSocket; };
     };
 
     # The settings of the start file (setting_path in scripts/lib/setting.sh): a change restarts hobnix-web, which writes the file anew.
