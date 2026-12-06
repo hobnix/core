@@ -111,3 +111,32 @@ fn the_first_empty_meta_is_replaced() {
     );
     assert_eq!(with_meta(b"none", "<meta X>"), b"none".to_vec());
 }
+
+#[test]
+fn a_symlink_out_of_the_root_is_not_followed() {
+    let frontend = Frontend::new("symlink");
+    let root = frontend.root();
+    std::os::unix::fs::symlink(frontend.0.join("secret.txt"), root.join("leak.txt")).unwrap();
+    std::os::unix::fs::symlink(&frontend.0, root.join("up")).unwrap();
+    std::os::unix::fs::symlink("index.html", root.join("inside.html")).unwrap();
+    assert_eq!(find(&root, "/leak.txt"), Found::Missing);
+    assert_eq!(find(&root, "/up/secret.txt"), Found::Missing);
+    assert!(file(find(&root, "/inside.html")).2);
+}
+
+#[test]
+fn a_percent_encoded_traversal_is_decoded_and_stays_inside() {
+    let frontend = Frontend::new("encoded");
+    for raw in [
+        "/%2e%2e/secret.txt",
+        "/%2E%2E/secret.txt",
+        "/assets/%2e%2e/%2e%2e/secret.txt",
+        "/..%2fsecret.txt",
+    ] {
+        assert_eq!(
+            find(&frontend.root(), &unquote(raw)),
+            Found::Missing,
+            "{raw}"
+        );
+    }
+}

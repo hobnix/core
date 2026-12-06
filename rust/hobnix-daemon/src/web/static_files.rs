@@ -2,6 +2,9 @@
 //! has a dot, or one under `assets/`, is a 404; any other path gets index.html (the app routes itself). The type is Python's
 //! `mimetypes` table for the files a frontend build has, with `charset=utf-8` where web-serve.py adds it.
 
+mod mime;
+
+use mime::content_type;
 use regex::bytes::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -24,65 +27,6 @@ pub(crate) enum Found {
     Missing,
     /// No index.html in the root (`{"error": "the frontend is not built"}`).
     NotBuilt,
-}
-
-/// The extension (lower case, as `mimetypes` tries it second) and the Content-Type, charset included where `_static` adds it.
-const TYPES: [(&str, &str); 27] = [
-    ("avif", "image/avif"),
-    ("css", "text/css; charset=utf-8"),
-    ("csv", "text/csv; charset=utf-8"),
-    ("gif", "image/gif"),
-    ("htm", "text/html; charset=utf-8"),
-    ("html", "text/html; charset=utf-8"),
-    ("ico", "image/vnd.microsoft.icon"),
-    ("jpeg", "image/jpeg"),
-    ("jpg", "image/jpeg"),
-    ("js", "text/javascript; charset=utf-8"),
-    ("json", "application/json"),
-    ("md", "text/markdown; charset=utf-8"),
-    ("mjs", "text/javascript; charset=utf-8"),
-    ("otf", "font/otf"),
-    ("pdf", "application/pdf"),
-    ("png", "image/png"),
-    ("svg", "image/svg+xml; charset=utf-8"),
-    ("ttf", "font/ttf"),
-    ("txt", "text/plain; charset=utf-8"),
-    ("wasm", "application/wasm"),
-    ("webmanifest", "application/manifest+json"),
-    ("webp", "image/webp"),
-    ("woff", "font/woff"),
-    ("woff2", "font/woff2"),
-    ("xml", "text/xml; charset=utf-8"),
-    ("mp4", "video/mp4"),
-    ("webm", "video/webm"),
-];
-
-/// The extensions `mimetypes` takes as an encoding in any case (`.Z` only upper case): the type is that of the name without it.
-const ENCODINGS: [&str; 4] = ["gz", "bz2", "xz", "br"];
-
-/// The type of `path` as `mimetypes.guess_type` gives it, else `application/octet-stream`.
-fn content_type(path: &Path) -> &'static str {
-    let mut name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    loop {
-        let Some(ext) = Path::new(&name)
-            .extension()
-            .map(|ext| ext.to_string_lossy().into_owned())
-        else {
-            return "application/octet-stream";
-        };
-        let lower = ext.to_lowercase();
-        if ext == "Z" || ENCODINGS.contains(&lower.as_str()) {
-            name.truncate(name.len().saturating_sub(ext.len() + 1));
-            continue;
-        }
-        return TYPES
-            .iter()
-            .find(|(known, _)| *known == lower)
-            .map_or("application/octet-stream", |(_, found)| found);
-    }
 }
 
 /// `urllib.parse.unquote`: `%XX` as bytes, the result as UTF-8 with U+FFFD for what is not.

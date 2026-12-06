@@ -170,5 +170,6 @@ fn with_groups(
     context.with_skeleton(Skeleton {
         root: root.clone(),
         daemon_socket: config.daemon_socket.clone(),
+        away: skeleton::Away::default(),
     })
 }

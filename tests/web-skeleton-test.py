@@ -238,6 +238,23 @@ class Skeleton(unittest.TestCase):
         for path in ("/assets/missing.js", "/nothing.png"):
             self.answer(path, 404, "application/json", ["no-store"], json.dumps({"error": "not found"}).encode())
 
+    def test_no_way_out_of_the_root(self):
+        secret = os.path.join(os.path.dirname(self.root), "hs-secret-%d.txt" % self.port)
+        with open(secret, "w", encoding="utf-8") as f:
+            f.write("TOPSECRET")
+        self.addCleanup(os.remove, secret)
+        try:
+            os.symlink(secret, os.path.join(self.root, "leak.txt"))
+            os.symlink(os.path.dirname(self.root), os.path.join(self.root, "up"))
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks here")
+        name = os.path.basename(secret)
+        for path in ("/leak.txt", "/up/" + name, "/%2e%2e/" + name, "/%2E%2E/" + name, "/assets/%2e%2e/%2e%2e/" + name, "/..%2f" + name):
+            with self.subTest(path=path):
+                r, data = self.req("GET", path)
+                self.assertEqual(r.status, 404)
+                self.assertNotIn(b"TOPSECRET", data)
+
     def test_hello(self):
         def shape(data):
             d = json.loads(data)

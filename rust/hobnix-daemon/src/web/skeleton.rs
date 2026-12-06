@@ -5,7 +5,7 @@
 //! 503 `daemon.away`. A request with `Authorization: Bearer` is forwarded: the token check belongs to the sign-in group.
 
 use super::client::Client;
-use super::daemon::{self, DaemonError};
+use super::daemon::{self, DaemonError, LOOKUP_TIMEOUT};
 use super::reply::{self, Body};
 use super::text::header_text;
 use super::{csp, hello, static_files, theme};
@@ -17,14 +17,41 @@ use hyper::header::{self, AUTHORIZATION, HOST, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use static_files::Found;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// What the skeleton needs, read once at start.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Skeleton {
     /// The frontend files (`HS_WEB_ROOT`).
     pub(crate) root: PathBuf,
     /// The daemon's web socket (`HS_WEB_DAEMON_SOCKET`).
     pub(crate) daemon_socket: PathBuf,
+    /// Until when the daemon counts as away after an ask that failed.
+    pub(crate) away: Away,
+}
+
+/// How long the daemon counts as away after an ask that failed or timed out, without asking again.
+const AWAY_FOR: Duration = Duration::from_secs(5);
+
+/// The negative cache: the instant until which the daemon is not asked.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Away(Arc<Mutex<Option<Instant>>>);
+
+impl Away {
+    /// The daemon failed to answer just now.
+    fn set(&self) {
+        if let Ok(mut until) = self.0.lock() {
+            *until = Some(Instant::now() + AWAY_FOR);
+        }
+    }
+
+    /// The daemon failed a moment ago: do not ask.
+    fn is_set(&self) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|until| until.is_some_and(|end| Instant::now() < end))
+    }
 }
 
 /// A route of the skeleton.
@@ -73,16 +100,36 @@ pub(crate) fn route<B>(request: &Request<B>) -> Option<Route> {
     }
 }
 
-/// The page values, or why there are none.
-async fn page(socket: PathBuf) -> Result<PageValues, DaemonError> {
-    let value = daemon::ask(socket, DaemonRequest::Page).await?;
-    serde_json::from_value(value).map_err(DaemonError::Unreadable)
+/// The page values, or why there are none. Not asked while the daemon counts as away; a failed ask starts that time.
+async fn page(skeleton: &Skeleton) -> Result<PageValues, DaemonError> {
+    if skeleton.away.is_set() {
+        return Err(DaemonError::Away(std::io::Error::other(
+            "asked a moment ago, no answer",
+        )));
+    }
+    let socket = skeleton.daemon_socket.clone();
+    let value = daemon::ask_within(socket, DaemonRequest::Page, LOOKUP_TIMEOUT).await;
+    let page =
+        value.and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
+    note_away(skeleton, &page);
+    page
 }
 
 /// The facts, or why there are none.
-async fn facts(socket: PathBuf) -> Result<Vec<Fact>, DaemonError> {
-    let value = daemon::ask(socket, DaemonRequest::Facts).await?;
-    serde_json::from_value(value).map_err(DaemonError::Unreadable)
+async fn facts(skeleton: &Skeleton) -> Result<Vec<Fact>, DaemonError> {
+    let socket = skeleton.daemon_socket.clone();
+    let value = daemon::ask_within(socket, DaemonRequest::Facts, LOOKUP_TIMEOUT).await;
+    let facts =
+        value.and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
+    note_away(skeleton, &facts);
+    facts
+}
+
+/// A daemon that cannot be reached (no answer in time, a broken connection) is not asked again for [`AWAY_FOR`].
+fn note_away<T>(skeleton: &Skeleton, answer: &Result<T, DaemonError>) {
+    if matches!(answer, Err(DaemonError::Away(_))) {
+        skeleton.away.set();
+    }
 }
 
 /// The headers every answer of one request shares.
@@ -130,7 +177,7 @@ pub(crate) async fn serve<B>(
     journal: Journal,
     id: u64,
 ) -> Response<Body> {
-    let values = page(skeleton.daemon_socket.clone()).await;
+    let values = page(skeleton).await;
     let level = if route == Route::Hello {
         Level::Warn
     } else {
@@ -182,9 +229,7 @@ async fn hello_answer(
     id: u64,
 ) -> Response<Body> {
     let ready = match values {
-        Some(page) => facts(skeleton.daemon_socket.clone())
-            .await
-            .map(|facts| (page, facts)),
+        Some(page) => facts(skeleton).await.map(|facts| (page, facts)),
         None => Err(DaemonError::Away(std::io::Error::other("no page values"))),
     };
     match ready {
