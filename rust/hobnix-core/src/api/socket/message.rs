@@ -61,6 +61,8 @@ pub enum Request {
     Page,
     /// The lines next to the sign-in form (a list of [`Fact`]).
     Facts,
+    /// Whether a request may run, and as whom ([`AuthRequest`]; hobnixd answers an [`AuthOutcome`]).
+    Auth(AuthRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -73,6 +75,7 @@ impl Request {
             Request::Page => "page",
             Request::Facts => "facts",
             Request::Signin(request) => request.operation(),
+            Request::Auth(_) => "auth",
         }
     }
 }
@@ -122,6 +125,13 @@ impl<'de> Visitor<'de> for RequestVisitor {
                 } else {
                     Request::Facts
                 })
+            }
+            // the fields without `op`: an [`AuthRequest`] refuses unknown fields
+            "auth" => {
+                fields.remove("op");
+                AuthRequest::deserialize(Value::Object(fields))
+                    .map(Request::Auth)
+                    .map_err(de::Error::custom)
             }
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {

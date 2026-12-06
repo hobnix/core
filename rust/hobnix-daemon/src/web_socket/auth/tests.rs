@@ -12,7 +12,13 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+mod bearer;
+mod socket;
+
 const PASSWORD: &str = "right pass%word";
+/// A few rows of scripts/lib/sys-roles.tsv.
+const ROLES: &str =
+    "# words\trole\nct list\tviewer\nct restart <name>\tapp-manager\nsystem reboot\tadmin\n";
 
 struct World {
     folder: PathBuf,
@@ -35,6 +41,7 @@ fn world(name: &str, routes: &str) -> Option<World> {
     fs::remove_dir_all(&folder).unwrap_or_default();
     fs::create_dir_all(folder.join("settings")).unwrap();
     fs::write(folder.join("settings/webRustRoutes"), routes).unwrap();
+    fs::write(folder.join("sys-roles.tsv"), ROLES).unwrap();
     let chkpwd = script(
         &folder,
         "chkpwd",
@@ -63,6 +70,8 @@ fn world(name: &str, routes: &str) -> Option<World> {
             "HS_WEB_SHADOW" => Some(folder.join("shadow").display().to_string()),
             "HS_WEB_SESSION_FILE" => Some(folder.join("sessions.json").display().to_string()),
             "HS_LOCKED_MARKER" => Some(folder.join("locked").display().to_string()),
+            "HS_TOKEN_FILE" => Some(folder.join("api-tokens.json").display().to_string()),
+            "HS_WEB_ROLES_FILE" => Some(folder.join("sys-roles.tsv").display().to_string()),
             _ => None,
         }
     };
