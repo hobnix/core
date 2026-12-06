@@ -1,5 +1,5 @@
 //! The session operations in the order of web-serve.py `_login`, the logout branch of `do_POST`, `GET /api/session(s)` and
-//! `_sessions_end`. The bodies are the ones Python sends, without `features` (step 4c).
+//! `_sessions_end`. The bodies are the ones Python sends, `features` included (step 4c).
 
 use super::password::{self, Decision};
 use super::service::Signin;
@@ -243,8 +243,7 @@ impl Signin {
             "web_login",
             &[("user", name), ("role", role.word()), ("from", ip)],
         );
-        let body =
-            json!({"user": name, "realm": realm, "role": role, "csrf": csrf_for(token.expose())});
+        let body = json!({"user": name, "realm": realm, "role": role, "csrf": csrf_for(token.expose()), "features": self.features()});
         let max_age = std::time::Duration::try_from_secs_f64(self.settings.max_age)
             .map_or(0, |age| age.as_secs());
         SigninAnswer {
@@ -273,7 +272,7 @@ impl Signin {
         let role = Role::from_session(s.role.as_deref());
         answer(
             200,
-            json!({"user": s.user, "realm": s.realm, "role": role, "csrf": csrf_for(token)}),
+            json!({"user": s.user, "realm": s.realm, "role": role, "csrf": csrf_for(token), "features": self.features()}),
         )
     }
 

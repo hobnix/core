@@ -315,3 +315,32 @@ fn the_answers_of_web_serve_py_are_the_same() {
         differ.join("\n")
     );
 }
+
+#[test]
+fn the_core_topics_name_a_topic_for_each_read_that_has_one() {
+    let topics = core_topics().unwrap();
+    assert!(topics.len() > 80);
+    let find = |words: &[&str]| {
+        topics
+            .iter()
+            .find(|row| row.words == words)
+            .map(|row| row.topic.clone())
+    };
+    assert_eq!(find(&["status"]), Some(Topic::Name("status".to_owned())));
+    assert_eq!(
+        find(&["pool", "info"]),
+        Some(Topic::Pool("pool".to_owned(), "info".to_owned()))
+    );
+    assert_eq!(find(&["pool", "list"]), None);
+    let reads = reads();
+    let known: Vec<&[String]> = reads
+        .entries()
+        .iter()
+        .map(|read| read.words.as_slice())
+        .collect();
+    assert!(
+        topics
+            .iter()
+            .all(|row| known.contains(&row.words.as_slice()))
+    );
+}

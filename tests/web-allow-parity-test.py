@@ -127,6 +127,8 @@ class Parity(unittest.TestCase):
             self.assertEqual(r["kind"], s["kind"], r["words"])
             self.assertEqual(r.get("args", []), list(s.get("args", [])), r["words"])
             self.assertEqual({q["name"]: (q["pattern"], q["flag"]) for q in r.get("query", [])}, dict(s.get("query", {})), r["words"])
+            t = s.get("topic")      # the live topic of features.topics (#1430 step 4c)
+            self.assertEqual(r.get("topic"), list(t) if isinstance(t, tuple) else t, r["words"])
 
     def test_the_changes_are_the_same(self):
         rust = lines("changes.jsonl")

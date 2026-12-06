@@ -15,6 +15,8 @@ if out=$(python3 -I "$ROOT/tests/web-session-file-test.py" 2>&1); then pass "ses
 echo "-- sign-in vectors and recordings (#1430 step 0)"
 check "tests/fixtures/web-signin/vectors.json is what the Python code answers (python3 tests/web_signin_vectors.py write)" \
   python3 -I "$ROOT/tests/web_signin_vectors.py" check
+check "tests/fixtures/web-features/cases.json is what features() answers (python3 tests/web_features_cases.py write)" \
+  python3 -I "$ROOT/tests/web_features_cases.py" check
 rec=$ROOT/tests/fixtures/web-signin/recorded
 if [ -d "$rec" ] && grep -rEiq 'hn_|hs_session=[^;" ]|"password" *:' "$rec"; then
   fail "a recording holds a token, a cookie value or a password: $(grep -rEil 'hn_|hs_session=[^;" ]|"password" *:' "$rec" | head -n3 | paste -sd ' ' -)"

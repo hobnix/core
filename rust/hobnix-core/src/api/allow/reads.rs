@@ -31,6 +31,46 @@ struct ReadRow {
     args: Vec<String>,
     #[serde(default)]
     query: Vec<QueryRow>,
+    #[serde(default)]
+    topic: Option<Topic>,
+}
+
+/// The live-state topic a read is served from (`topic` of an entry of `READS`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Topic {
+    /// One topic: `/api/sys/<words>` follows it.
+    Name(String),
+    /// A topic for each pool: `<kind>-<word>-<pool>`; `/api/sys/<words>?pool=<pool>` follows it.
+    Pool(String, String),
+}
+
+/// A read of the core with its live topic, for the session answer (`features.topics`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreTopic {
+    /// The words after `hs sys`.
+    pub words: Vec<String>,
+    /// The topic of the read.
+    pub topic: Topic,
+}
+
+/// The core reads that have a live topic, in the order of reads.jsonl.
+///
+/// # Errors
+/// `Failed` when a line of reads.jsonl is not an entry.
+pub fn core_topics() -> Result<Vec<CoreTopic>> {
+    let mut out = Vec::new();
+    for line in CORE.lines() {
+        let row: ReadRow = serde_json::from_str(line)
+            .map_err(|error| Error::failed(format!("reads.jsonl: {error}")))?;
+        if let Some(topic) = row.topic {
+            out.push(CoreTopic {
+                words: row.words,
+                topic,
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Deserialize)]

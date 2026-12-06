@@ -119,6 +119,10 @@ fn the_local_admin_signs_in_and_out() {
         .signin
         .answer(request(json!({"op": "session", "cookie": token})));
     assert_eq!(session.body["user"], "adminuser");
+    // the login and the session answer carry the features of the server, the same ones
+    assert_eq!(answer.body["features"]["live"], true);
+    assert_eq!(answer.body["features"], session.body["features"]);
+    assert!(answer.body["features"]["capabilities"].is_array());
     // the file is written and a restart (a new Signin) keeps the session
     let rows = session_file::load(&world.folder.join("sessions.json"));
     assert!(rows.contains_key(&hobnix_core::auth::session_hash(&token)));
