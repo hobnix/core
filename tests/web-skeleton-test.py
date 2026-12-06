@@ -35,10 +35,22 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
 REFUSED_HOST = {"error": "unknown host name", "hint": "set webAllowedHosts (hs config set webAllowedHosts <name>) to let this name in"}
 # sha256 of /theme.css and /favicon.svg per accent, as web-serve.py writes them today; the default and an invalid accent give the same
 ACCENTS = {
-    "#4f46e5": ("7713bd45ebdff44d09c9d9a238089a501bcd299ed9a4ade5e1c8cc5954bd9ba0", "65f0825fb367000dbaf9f95796949e2429eb3b2a58a620a867f9ca1334f55579"),
-    "#e11d48": ("a22cc9c81fa285e1e9e5b610b0c68f3dc92b47a74c505a70b8070d232ee5ba9f", "eee93cf1fc76bb9f943012482b47371da3d82a0853146f62957fb78267685ef9"),
-    "#9184d9": ("8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd", "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a"),
-    "not a colour": ("8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd", "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a"),
+    "#4f46e5": (
+        "7713bd45ebdff44d09c9d9a238089a501bcd299ed9a4ade5e1c8cc5954bd9ba0",
+        "65f0825fb367000dbaf9f95796949e2429eb3b2a58a620a867f9ca1334f55579",
+    ),
+    "#e11d48": (
+        "a22cc9c81fa285e1e9e5b610b0c68f3dc92b47a74c505a70b8070d232ee5ba9f",
+        "eee93cf1fc76bb9f943012482b47371da3d82a0853146f62957fb78267685ef9",
+    ),
+    "#9184d9": (
+        "8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd",
+        "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a",
+    ),
+    "not a colour": (
+        "8975509800441894d45fedb45cfa3142d853a7af14bbdbd3ce022ac1f6d95abd",
+        "72ef960f2ea508b2d9e82232a6919af27e4b2f9b00ccf946ccb40cfb590d577a",
+    ),
 }
 
 

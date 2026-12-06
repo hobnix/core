@@ -85,6 +85,42 @@ async fn facts(socket: PathBuf) -> Result<Vec<Fact>, DaemonError> {
     serde_json::from_value(value).map_err(DaemonError::Unreadable)
 }
 
+/// The headers every answer of one request shares.
+struct Reply {
+    csp: HeaderValue,
+    is_https: bool,
+}
+
+impl Reply {
+    fn make(
+        &self,
+        status: StatusCode,
+        content_type: &'static str,
+        body: Vec<u8>,
+    ) -> Response<Body> {
+        reply::answer(
+            status,
+            content_type,
+            Bytes::from(body),
+            self.csp.clone(),
+            self.is_https,
+        )
+    }
+}
+
+/// The line for a daemon that did not answer `what`.
+fn away(journal: Journal, id: u64, what: &str, error: &DaemonError, level: Level) {
+    journal.write(
+        level,
+        "daemon_away",
+        &[
+            ("request", &id.to_string()),
+            ("route", what),
+            ("error", &error.to_string()),
+        ],
+    );
+}
+
 /// One request of the skeleton.
 pub(crate) async fn serve<B>(
     route: Route,
@@ -94,17 +130,6 @@ pub(crate) async fn serve<B>(
     journal: Journal,
     id: u64,
 ) -> Response<Body> {
-    let away = |what: &str, error: &DaemonError, level: Level| {
-        journal.write(
-            level,
-            "daemon_away",
-            &[
-                ("request", &id.to_string()),
-                ("route", what),
-                ("error", &error.to_string()),
-            ],
-        );
-    };
     let values = page(skeleton.daemon_socket.clone()).await;
     let level = if route == Route::Hello {
         Level::Warn
@@ -112,7 +137,7 @@ pub(crate) async fn serve<B>(
         Level::Debug
     };
     if let Err(error) = &values {
-        away("page", error, level);
+        away(journal, id, "page", error, level);
     }
     let values = values.as_ref().ok();
     let host = header_text(request.headers(), HOST);
@@ -121,20 +146,14 @@ pub(crate) async fn serve<B>(
         client.is_https,
         values.is_some_and(|page| page.terminal),
     );
-    let csp = HeaderValue::from_str(&policy).unwrap_or(HeaderValue::from_static(reply::CSP));
-    let accent = values.map_or(theme::DEFAULT_ACCENT, |page| page.accent.as_str());
-    let answer = |status, content_type, body: Vec<u8>| {
-        reply::answer(
-            status,
-            content_type,
-            Bytes::from(body),
-            csp.clone(),
-            client.is_https,
-        )
+    let reply = Reply {
+        csp: HeaderValue::from_str(&policy).unwrap_or(HeaderValue::from_static(reply::CSP)),
+        is_https: client.is_https,
     };
+    let accent = values.map_or(theme::DEFAULT_ACCENT, |page| page.accent.as_str());
     match route {
         Route::Theme => no_cache(
-            answer(
+            reply.make(
                 StatusCode::OK,
                 "text/css; charset=utf-8",
                 theme::theme_css(accent).into_bytes(),
@@ -142,83 +161,92 @@ pub(crate) async fn serve<B>(
             "no-cache",
         ),
         Route::Favicon => no_cache(
-            answer(
+            reply.make(
                 StatusCode::OK,
                 "image/svg+xml",
                 theme::favicon_svg(accent).into_bytes(),
             ),
             "no-cache",
         ),
-        Route::Hello => {
-            let ready = match values {
-                Some(page) => facts(skeleton.daemon_socket.clone())
-                    .await
-                    .map(|facts| (page, facts)),
-                None => Err(DaemonError::Away(std::io::Error::other("no page values"))),
-            };
-            match ready {
-                Ok((page, facts)) => answer(
-                    StatusCode::OK,
-                    "application/json",
-                    hello::hello(page, &facts).into_bytes(),
-                ),
-                Err(error) => {
-                    if values.is_some() {
-                        away("facts", &error, Level::Warn);
-                    }
-                    let is_protocol = matches!(error, DaemonError::Protocol);
-                    answer(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "application/json",
-                        hello::refusal(is_protocol).into_bytes(),
-                    )
-                }
+        Route::Hello => hello_answer(values, skeleton, &reply, journal, id).await,
+        Route::Static(path) => static_answer(path, values, skeleton, &reply, journal, id).await,
+    }
+}
+
+/// `/api/hello`: the page and the facts, or 503 when the daemon is away.
+async fn hello_answer(
+    values: Option<&PageValues>,
+    skeleton: &Skeleton,
+    reply: &Reply,
+    journal: Journal,
+    id: u64,
+) -> Response<Body> {
+    let ready = match values {
+        Some(page) => facts(skeleton.daemon_socket.clone())
+            .await
+            .map(|facts| (page, facts)),
+        None => Err(DaemonError::Away(std::io::Error::other("no page values"))),
+    };
+    match ready {
+        Ok((page, facts)) => reply.make(
+            StatusCode::OK,
+            "application/json",
+            hello::hello(page, &facts).into_bytes(),
+        ),
+        Err(error) => {
+            if values.is_some() {
+                away(journal, id, "facts", &error, Level::Warn);
             }
+            let is_protocol = matches!(error, DaemonError::Protocol);
+            reply.make(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "application/json",
+                hello::refusal(is_protocol).into_bytes(),
+            )
         }
-        Route::Static(path) => {
-            let root = skeleton.root.clone();
-            let found = tokio::task::spawn_blocking(move || static_files::find(&root, &path)).await;
-            match found {
-                Ok(Found::File {
-                    data,
-                    content_type,
-                    is_index,
-                    is_asset,
-                }) => {
-                    let data = match values.filter(|_| is_index) {
-                        Some(page) => static_files::with_meta(&data, &hello::meta_tag(page)),
-                        None => data,
-                    };
-                    let cache = if is_asset {
-                        "public, max-age=31536000, immutable"
-                    } else {
-                        "no-cache"
-                    };
-                    no_cache(answer(StatusCode::OK, content_type, data), cache)
-                }
-                Ok(Found::NotBuilt) => answer(
-                    StatusCode::NOT_FOUND,
-                    "application/json",
-                    br#"{"error": "the frontend is not built"}"#.to_vec(),
-                ),
-                Ok(Found::Missing) => answer(
-                    StatusCode::NOT_FOUND,
-                    "application/json",
-                    br#"{"error": "not found"}"#.to_vec(),
-                ),
-                Err(joined) => {
-                    journal.write(
-                        Level::Error,
-                        "static_failed",
-                        &[("request", &id.to_string()), ("error", &joined.to_string())],
-                    );
-                    answer(
-                        StatusCode::NOT_FOUND,
-                        "application/json",
-                        br#"{"error": "not found"}"#.to_vec(),
-                    )
-                }
-            }
+    }
+}
+
+/// A frontend file, with the meta put into `index.html`.
+async fn static_answer(
+    path: String,
+    values: Option<&PageValues>,
+    skeleton: &Skeleton,
+    reply: &Reply,
+    journal: Journal,
+    id: u64,
+) -> Response<Body> {
+    let root = skeleton.root.clone();
+    let found = tokio::task::spawn_blocking(move || static_files::find(&root, &path)).await;
+    let missing =
+        |text: &'static [u8]| reply.make(StatusCode::NOT_FOUND, "application/json", text.to_vec());
+    match found {
+        Ok(Found::File {
+            data,
+            content_type,
+            is_index,
+            is_asset,
+        }) => {
+            let data = match values.filter(|_| is_index) {
+                Some(page) => static_files::with_meta(&data, &hello::meta_tag(page)),
+                None => data,
+            };
+            let cache = if is_asset {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache"
+            };
+            no_cache(reply.make(StatusCode::OK, content_type, data), cache)
+        }
+        Ok(Found::NotBuilt) => missing(br#"{"error": "the frontend is not built"}"#),
+        Ok(Found::Missing) => missing(br#"{"error": "not found"}"#),
+        Err(joined) => {
+            journal.write(
+                Level::Error,
+                "static_failed",
+                &[("request", &id.to_string()), ("error", &joined.to_string())],
+            );
+            missing(br#"{"error": "not found"}"#)
         }
     }
 }
