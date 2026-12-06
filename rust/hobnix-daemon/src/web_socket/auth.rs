@@ -2,9 +2,11 @@
 //! handlers of web-serve.py. hobnixd is the one writer of `sessions.json` while `signin` is in `webRustRoutes` (ADR 0037 rule 13); without
 //! it every session operation is refused with `daemon.disabled` and the file is never written.
 //!
-//! The exchange runs on the blocking pool, so the fail delay is a sleep of that thread, never of the runtime. Bearer tokens, roles of
-//! rows and the audit actor are step 4b; `features` of the answers is step 4c.
+//! The exchange runs on the blocking pool, so the fail delay is a sleep of that thread, never of the runtime. Bearer tokens, the role
+//! of each row and the audit actor (step 4b) are in [`access`]; `features` of the answers is step 4c.
 
+pub mod access;
+mod bearer;
 pub mod domain;
 mod handlers;
 pub mod password;
@@ -12,6 +14,7 @@ mod service;
 pub mod session_file;
 mod setup;
 
+pub use access::Principal;
 pub use service::Signin;
 pub use setup::private_client;
 
@@ -48,6 +51,11 @@ pub struct AuthSettings {
     pub shadow: PathBuf,
     /// The session file (`HS_WEB_SESSION_FILE`); None = sessions stay in memory.
     pub session_file: Option<PathBuf>,
+    /// The token file when `HS_TOKEN_FILE` names one; None = the place of the configuration (`HS_STATE_DIR`).
+    pub token_file: Option<PathBuf>,
+    /// The least role of every `hs sys` row (`HS_WEB_ROLES_FILE`, else `lib/sys-roles.tsv` in `HS_SCRIPTS`); None or unreadable = admin
+    /// for every row, as web-serve.py `RoleTable`.
+    pub roles_file: Option<PathBuf>,
 }
 
 impl AuthSettings {
@@ -81,6 +89,17 @@ impl AuthSettings {
             session_file: Some(text("HS_WEB_SESSION_FILE", "/run/hs-web/sessions.json"))
                 .filter(|path| !path.is_empty())
                 .map(PathBuf::from),
+            token_file: var("HS_TOKEN_FILE")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from),
+            roles_file: var("HS_WEB_ROLES_FILE")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    var("HS_SCRIPTS")
+                        .filter(|path| !path.is_empty())
+                        .map(|folder| PathBuf::from(folder).join("lib/sys-roles.tsv"))
+                }),
         }
     }
 }

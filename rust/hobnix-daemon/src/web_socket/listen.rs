@@ -120,12 +120,11 @@ impl Exchange {
             Request::Facts => serde_json::to_value(self.facts.get(self.page.is_locked())),
             Request::Signin(request) => match &self.signin {
                 Some(signin) => serde_json::to_value(signin.answer(request)),
-                None => {
-                    return Reply::Error {
-                        code: DAEMON_DISABLED.to_owned(),
-                        error: "signin is not in webRustRoutes".to_owned(),
-                    };
-                }
+                None => return disabled(),
+            },
+            Request::Auth(request) => match &self.signin {
+                Some(signin) => serde_json::to_value(signin.check(&request)),
+                None => return disabled(),
             },
         };
         Reply::Ok {
@@ -146,6 +145,14 @@ impl Exchange {
         let op = request.operation();
         send(&mut connection, &self.answer(request))?;
         Ok(op)
+    }
+}
+
+/// The reply to a session or `auth` operation while `signin` is not in `webRustRoutes`.
+fn disabled() -> Reply {
+    Reply::Error {
+        code: DAEMON_DISABLED.to_owned(),
+        error: "signin is not in webRustRoutes".to_owned(),
     }
 }
 
