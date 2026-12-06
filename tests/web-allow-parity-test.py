@@ -125,6 +125,8 @@ class Parity(unittest.TestCase):
         for r in rust:
             s = ws.READS[tuple(r["words"])]
             self.assertEqual(r["kind"], s["kind"], r["words"])
+            self.assertEqual((r["ttl"], r.get("nocache", False), r.get("ondemand", False)),
+                             (s["ttl"], bool(s.get("nocache")), bool(s.get("ondemand"))), r["words"])      # the cache of the daemon (#1431 step 3a)
             self.assertEqual(r.get("args", []), list(s.get("args", [])), r["words"])
             self.assertEqual({q["name"]: (q["pattern"], q["flag"]) for q in r.get("query", [])}, dict(s.get("query", {})), r["words"])
             t = s.get("topic")      # the live topic of features.topics (#1430 step 4c)

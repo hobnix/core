@@ -17,6 +17,8 @@ pub struct FakeScripts {
     pub instance_users: Vec<&'static str>,
     /// What overview-status.sh answers: its exit code and its facts.
     pub overview_status: Option<(i32, &'static str)>,
+    /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
+    pub sys_reads: Vec<(&'static str, i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
     pub failure: Option<SystemErrorKind>,
     /// What `event-notify.sh --spools` names.
@@ -148,5 +150,17 @@ impl Scripts for FakeScripts {
         self.outcome("overview-status.sh").ok()?;
         self.overview_status
             .map(|(code, output)| (code, output.to_string()))
+    }
+
+    /// Recorded as `sys_read <words> as <actor>`; the answer is the one named for the words joined by a space, else 127 and nothing.
+    fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
+        let words = argv.join(" ");
+        self.changes.record(format!("sys_read {words} as {actor}"));
+        self.sys_reads
+            .iter()
+            .find(|(name, _, _)| *name == words)
+            .map_or((127, String::new()), |(_, code, output)| {
+                (*code, (*output).to_string())
+            })
     }
 }

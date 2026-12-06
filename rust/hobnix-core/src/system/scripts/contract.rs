@@ -127,6 +127,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// Read. What overview-status.sh (`hs sys status`) prints, tab separated facts, and its exit code (-1 after a signal), whatever
     /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
     fn overview_status(&self) -> Option<(i32, String)>;
+
+    /// Read. What `hs sys <argv>` prints and its exit code (-1 after a signal), run for `actor` (`HS_ACTOR`) with the environment of this
+    /// program, in 30 s at most: 124 and no output when it did not end in time, 127 and none when it could not run or answered more
+    /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
+    fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
 }
 
 /// One push message of the event notifier.

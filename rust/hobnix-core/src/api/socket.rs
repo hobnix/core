@@ -7,8 +7,8 @@ mod message;
 
 pub use message::{
     AuthOutcome, AuthRequest, Credential, Domain, Fact, Hello, MAX_PRESENTED, PageValues, Password,
-    Presented, Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer,
-    SigninRequest,
+    Presented, ReadOutcome, ReadRequest, Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie,
+    SigninAnswer, SigninRequest,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.

@@ -3,7 +3,7 @@
 
 use super::changes::{Area, Entry, Opt, Options};
 use super::pattern::{PATTERN_MAX, Pattern};
-use super::reads::{Kind, Read};
+use super::reads::{Cache, Kind, Read};
 use crate::api::Tier;
 use crate::ops::Role;
 use crate::{Error, Result};
@@ -155,7 +155,13 @@ fn read(name: &str, declaration: &ReadDeclaration, rows: &[Vec<String>]) -> Resu
         ));
     }
     Ok(PackageRead {
-        read: Read::new(words, declaration.kind, Tier::Internal, args, Vec::new()),
+        read: Read::new(words, declaration.kind, Tier::Internal, args, Vec::new()).with_cache(
+            Cache {
+                // checked above: 0 to TTL_MAX
+                ttl: u64::try_from(declaration.ttl).unwrap_or_default(),
+                ..Cache::default()
+            },
+        ),
         role: role(declaration.role.as_deref())?,
     })
 }

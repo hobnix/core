@@ -7,6 +7,7 @@ use super::auth::{AuthSettings, Signin};
 use super::facts::Facts;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
+use super::reads::{ReadSettings, ReadStore};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use deadline::Deadline;
@@ -41,6 +42,7 @@ pub struct Exchange {
     page: PagePlaces,
     facts: Facts,
     signin: Option<Signin>,
+    reads: Option<ReadStore>,
     line_wait: Duration,
 }
 
@@ -94,6 +96,7 @@ impl Exchange {
             page,
             facts,
             signin: None,
+            reads: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -102,6 +105,13 @@ impl Exchange {
     #[must_use]
     pub fn with_signin(mut self, signin: Option<Signin>) -> Exchange {
         self.signin = signin;
+        self
+    }
+
+    /// The same answering `read` with `reads` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_reads(mut self, reads: Option<ReadStore>) -> Exchange {
+        self.reads = reads;
         self
     }
 
@@ -125,6 +135,10 @@ impl Exchange {
             Request::Auth(request) => match &self.signin {
                 Some(signin) => serde_json::to_value(signin.check(&request)),
                 None => return disabled(),
+            },
+            Request::Read(request) => match (&self.signin, &self.reads) {
+                (Some(signin), Some(reads)) => serde_json::to_value(reads.answer(signin, &request)),
+                _ => return disabled(),
             },
         };
         Reply::Ok {
@@ -193,17 +207,29 @@ pub async fn run(
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
         let config = Config::from_env();
+        let reads = ReadStore::new(
+            Host::from_config(&config),
+            ReadSettings::from_env(),
+            settings.page.clone(),
+        );
         let signin = Signin::start(
             AuthSettings::from_env(),
             settings.page.clone(),
             config,
             journal,
         );
+        // the reads and the sign-in are one group of `webRustRoutes` for now: no sign-in, no read
+        let reads = reads.filter(|_| signin.is_some());
+        if let Some(reads) = &reads {
+            reads.start_warmer();
+        }
         let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
         Ok((
             user,
             listener,
-            Exchange::new(settings.page, facts).with_signin(signin),
+            Exchange::new(settings.page, facts)
+                .with_signin(signin)
+                .with_reads(reads),
         ))
     })
     .await;
