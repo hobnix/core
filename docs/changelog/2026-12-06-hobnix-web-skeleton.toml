@@ -1,0 +1,6 @@
+date  = "2026-12-06"
+type  = "change"
+title = "The web interface's pages, theme and icon come from the service without root"
+body  = """`hobnix-web` now serves the frontend files, `/theme.css`, `/favicon.svg` and `/api/hello` itself and asks `hobnixd` for the accent colour and the sign-in page values; everything else still goes to `hs-web`. The answers are the same as before. While `hobnixd` is stopped the sign-in page still loads with the default colour, and `/api/hello` answers 503 with the code `daemon.away` until it is back. The way back to the old server for these pages: `hs config set webRustRoutes none` (the web interface restarts within seconds); `hs config set webRustRoutes ""` returns to the shipped default.
+
+Not tested on hardware yet."""
