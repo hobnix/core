@@ -139,11 +139,17 @@ pub enum AuthOutcome {
         status: u16,
         /// The `error` of the JSON body.
         error: String,
-        /// Seconds for `Retry-After` and the body's `retry_after` (429 only).
+        /// Seconds for `Retry-After` (429 only). The body carries them as `retry_after` too, except on a refused token (`bearer`).
         #[serde(default)]
         retry_after: Option<u64>,
         /// True when the answer carries `WWW-Authenticate: Bearer`.
         #[serde(default)]
         bearer: bool,
+        /// The role the row needs, the body's `required` (a refusal of the role check only).
+        #[serde(default)]
+        required: Option<Role>,
+        /// The role the request has, the body's `role` (a refusal of the role check only).
+        #[serde(default)]
+        role: Option<Role>,
     },
 }

@@ -107,6 +107,16 @@ fn auth_outcomes_round_trip() {
             error: "Too many tries. Wait 30 seconds.".to_owned(),
             retry_after: Some(30),
             bearer: false,
+            required: None,
+            role: None,
+        },
+        AuthOutcome::Refused {
+            status: 403,
+            error: "Your role (viewer) may not do this. It needs admin.".to_owned(),
+            retry_after: None,
+            bearer: false,
+            required: Some(Role::Admin),
+            role: Some(Role::Viewer),
         },
     ] {
         let line = serde_json::to_string(&outcome).unwrap();
@@ -120,7 +130,25 @@ fn auth_outcomes_round_trip() {
         AuthOutcome::Refused {
             retry_after: None,
             bearer: false,
+            required: None,
             ..
         }
     ));
+}
+
+#[test]
+fn an_auth_request_is_the_operation_auth() {
+    let line = serde_json::to_value(Request::Auth(request())).unwrap();
+    assert_eq!(line["op"], json!("auth"));
+    assert_eq!(line["words"], json!(["ct", "restart"]));
+    let back: Request = serde_json::from_value(line.clone()).unwrap();
+    assert_eq!(back.operation(), "auth");
+    assert!(matches!(
+        back,
+        Request::Auth(AuthRequest { change: true, .. })
+    ));
+    let mut extra = line;
+    extra["role"] = json!("admin");
+    let err = serde_json::from_value::<Request>(extra).unwrap_err();
+    assert!(!err.to_string().contains("tok-abc"), "{err}");
 }

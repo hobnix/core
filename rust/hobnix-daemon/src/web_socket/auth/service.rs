@@ -1,12 +1,14 @@
 //! The sessions of hobnixd (web-serve.py `Sessions`): kept by the sha256 of their token, written to `sessions.json` on every change
 //! and at most every 60 s for `seen` alone. A domain session has the role its person has now, read at most once an hour.
 
+use super::bearer::TokenRows;
 use super::domain::{DomainResolver, Groups};
 use super::{AuthSettings, password, session_file};
 use crate::journal::Journal;
-use crate::web_socket::page::{PagePlaces, now_seconds, runtime_setting};
+use crate::web_socket::page::{PagePlaces, now_seconds, read_text, runtime_setting};
 use hobnix_core::auth::{
-    OwnerRoleCache, Role, SessionRecord, SessionToken, Throttle, session_hash,
+    OwnerRoleCache, Role, RoleTable, SessionRecord, SessionToken, Throttle, TokenLimiter,
+    session_hash,
 };
 use hobnix_core::system::{Config, Host};
 use std::collections::HashMap;
@@ -23,8 +25,10 @@ pub(super) struct State {
     pub(super) sessions: HashMap<String, SessionRecord>,
     /// When the file was last written.
     saved_at: f64,
-    /// The failed sign-ins by key (`ip:`, `user:`, `setup-ip:`, `setup`).
+    /// The failed sign-ins by key (`ip:`, `user:`, `setup-ip:`, `setup`, `tok:`).
     pub(super) throttle: Throttle,
+    /// The failures of each token id (D4).
+    pub(super) limiter: TokenLimiter,
 }
 
 /// The sign-in side of hobnixd.
@@ -37,6 +41,10 @@ pub struct Signin {
     pub(super) journal: Journal,
     state: Mutex<State>,
     roles: Mutex<OwnerRoleCache>,
+    /// The least role of every `hs sys` row, read once at the start.
+    pub(super) table: RoleTable,
+    /// The rows of the token file, read again when it changed.
+    pub(super) tokens: Mutex<TokenRows>,
 }
 
 impl Signin {
@@ -57,7 +65,19 @@ impl Signin {
             .as_deref()
             .map(session_file::load)
             .unwrap_or_default();
+        let table = settings
+            .roles_file
+            .as_deref()
+            .and_then(read_text)
+            .map(|text| RoleTable::parse(&text))
+            .unwrap_or_default();
+        let token_file = settings
+            .token_file
+            .clone()
+            .unwrap_or_else(|| config.token_file_path());
         Some(Signin {
+            table,
+            tokens: Mutex::new(TokenRows::new(token_file)),
             settings,
             page,
             host: Host::from_config(&config),
@@ -214,6 +234,12 @@ impl Signin {
             return None;
         }
         let plain = user.rsplit('\\').next().unwrap_or(user);
+        self.owner_role(&format!("{workgroup}_{plain}"), realm, now)
+    }
+
+    /// The role of a token's owner now (web-serve.py `TokenAuth.owner_role` over `App._token_owner`): read at most once an hour, a day
+    /// of grace while the domain controller is down, then viewer; None = gone.
+    pub(super) fn owner_role(&self, owner: &str, realm: &str, now: f64) -> Option<Role> {
         let groups = self.groups();
         let mut resolver = DomainResolver {
             config: &self.config,
@@ -222,6 +248,6 @@ impl Signin {
             locked: self.locked(),
         };
         let mut roles = self.roles.lock().unwrap_or_else(PoisonError::into_inner);
-        roles.owner_role(now, &format!("{workgroup}_{plain}"), realm, &mut resolver)
+        roles.owner_role(now, owner, realm, &mut resolver)
     }
 }
