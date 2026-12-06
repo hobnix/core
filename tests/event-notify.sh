@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # The subscriber that turns events into push messages (scripts/event-notify.sh and event-notify.py): rules, the cursor, no loop on notify.*,
 # the first run, a failing notify call, the spool folder of the media helpers. `hs notify` is a stub that logs its arguments. python3 stdlib only, no root.
+# The same cases then run against the notifier of the core (`hobnix event-notify`, #1341 step 4; NOTIFIER=rust): the binary is HOBNIX_BIN, else
+# rust/target/debug|release/hobnix on Linux; without one only event-notify.py runs. The core calls notify.sh of HS_SCRIPTS with its own
+# environment, so that run gets a folder of links whose notify.sh is the stub.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
@@ -23,8 +26,22 @@ chmod +x "$WORK/notify-stub"
 export NOTIFY_LOG=$(wp "$NLOG") HS_NOTIFY_CMD="\"$(wp "$(command -v bash)")\" $(wp "$WORK/notify-stub")"
 EN=$SCRIPTS/event-notify.py
 SD=$SCRIPTS/state-db.py
+NOTIFIER=${NOTIFIER:-python}
+bin=${HOBNIX_BIN:-}
+if [ -z "$bin" ] && [ "$(uname -s)" = Linux ]; then
+  for b in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$b" ] && { bin=$b; break; }; done
+fi
+[ -x "$bin" ] || bin=""
+if [ "$NOTIFIER" = rust ]; then
+  mkdir -p "$WORK/sh"
+  ln -s "$SCRIPTS/lib" "$WORK/sh/lib"
+  ln -s "$SCRIPTS/state-db.py" "$WORK/sh/state-db.py"
+  sed "s|\"\$NOTIFY_LOG\"|\"$NLOG\"|" "$WORK/notify-stub" > "$WORK/sh/notify.sh"
+  # state-db.py (from HS_SCRIPTS) writes the spool events; HS_EVENT_NOROOT lets lib/event.sh write as a user too
+  export HS_SCRIPTS=$WORK/sh HOBNIX_BIN=$bin HS_EVENT_NOTIFY_CORE=1 HS_EVENT_NOROOT=1
+fi
 emit() { python3 "$SD" emit "$@"; }
-run() { python3 "$EN" run "$@"; }
+run() { if [ "$NOTIFIER" = rust ]; then "$bin" event-notify "$@"; else python3 "$EN" run "$@"; fi; }
 lines() { if [ -f "$NLOG" ]; then wc -l < "$NLOG" | tr -d ' '; else echo 0; fi; }
 cursor() { tr -d '\r\n' < "$WORK/st/event-notify.cursor"; }
 
@@ -135,4 +152,11 @@ echo "-- label and icon are filled in from the declaration"
 emit pkg.sabnzbd.finished sabnzbd "done" --payload '{"name":"N","body":"B"}'
 run
 check_eq "the title has the label of the declaration" "N: Download finished" "$(tail -n1 "$NLOG" | cut -d'|' -f3)"
+
+if [ "$NOTIFIER" = python ] && [ -n "$bin" ]; then
+  echo "-- the notifier of the core passes the same cases"
+  out=$(NOTIFIER=rust HOBNIX_BIN=$bin bash "$0" 2>&1); rc=$?
+  check_eq "hobnix event-notify: every case" "0" "$rc"
+  [ "$rc" = 0 ] || printf '%s\n' "$out" | grep FAIL | head -n 8
+fi
 finish

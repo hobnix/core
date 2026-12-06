@@ -4,6 +4,7 @@ use super::super::error::SystemError;
 use crate::locks::InstanceName;
 use crate::{Result, Secret};
 use std::fmt;
+use std::path::PathBuf;
 
 /// A background job: what `hs_job` gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,20 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         payload: Option<&str>,
     ) -> std::result::Result<(), SystemError>;
 
+    /// Change. Writes one event with `state-db.py emit` itself (`HS_PYTHON`, else `python3`), not through lib/event-emit.sh, so that
+    /// a write that failed is an error: `<kind> <subject> <text> [--payload <payload>]`, the level of the kind. The event notifier
+    /// keeps a spool file then, as event-notify.py did.
+    ///
+    /// # Errors
+    /// When Python or the script cannot run, does not end in time or does not succeed (exit code other than 0).
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError>;
+
     /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
     /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`. No resource, a kind without a
     /// row or a name that is no instance name asks for every topic (`--all`, as `hs_job` does).
@@ -80,6 +95,20 @@ pub trait Scripts: fmt::Debug + Send + Sync {
         message: &str,
     ) -> std::result::Result<(), SystemError>;
 
+    /// Change. Sends one push of the event notifier through notify.sh with the words event-notify.py used (ADR 0005):
+    /// `--category C [--payload-file F] TITLE MESSAGE [PRIORITY]`. Waits up to 3 minutes.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError>;
+
+    /// Read. The spool folders where the media helpers leave their events (`event-notify.sh --spools`: `HS_EVENT_SPOOL`, else the
+    /// folder `.hs-events` of the share `media`); none when there is no such share.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError>;
+
     /// Change. Counts the change counter `reads:jobs-records` up after a job record was written (ADR 0005 rule 5), so that the web
     /// interface reads the records again: `_hs_job_bump` of lib/job.sh (lib/job-bump.sh), which is best effort, does nothing with
     /// `HS_JOB_NOBUMP` set and ends with success also when it counted nothing.
@@ -98,4 +127,19 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// Read. What overview-status.sh (`hs sys status`) prints, tab separated facts, and its exit code (-1 after a signal), whatever
     /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
     fn overview_status(&self) -> Option<(i32, String)>;
+}
+
+/// One push message of the event notifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Push {
+    /// The category of notify.sh: alarm, lock, problem, ok, start, stop or info.
+    pub category: String,
+    /// min, low, default, high or urgent; None: the category's own.
+    pub priority: Option<String>,
+    /// The first line of the message.
+    pub title: String,
+    /// The text below the title.
+    pub message: String,
+    /// A JSON file with the payload of the event, for the providers that show more.
+    pub payload_file: Option<PathBuf>,
 }

@@ -3,9 +3,11 @@
 
 mod contract;
 mod environment;
+mod job;
+mod notify;
 mod refresh;
 
-pub use self::contract::{JobSpec, Scripts};
+pub use self::contract::{JobSpec, Push, Scripts};
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -27,8 +29,6 @@ const EMIT_EVENT_TIME_LIMIT: Duration = Duration::from_mins(1);
 const REFRESH_LIVE_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// `_hs_job_bump` gives state-db.py 5 s, as job-record.py does.
 const BUMP_JOB_RECORDS_TIME_LIMIT: Duration = Duration::from_secs(10);
-/// notify.sh sends at once or holds the message for the quiet hours; a provider that does not answer is cut off here.
-const NOTIFY_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// manage-ct.sh asks Incus twice and lists the processes inside the instance.
 const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// web-serve.py gives `hs sys status` 15 s for the facts of the sign-in page.
@@ -40,6 +40,8 @@ const OUTPUT_LIMIT: usize = 1 << 20;
 #[derive(Debug)]
 pub(crate) struct BashScripts {
     bash: Option<Program>,
+    /// `HS_PYTHON`, else `python3`: for state-db.py, which [`Scripts::write_event`] runs itself.
+    python: Option<Program>,
     search_path: OsString,
     /// None when `HS_SCRIPTS` names no folder: then no script runs.
     folder: Option<String>,
@@ -53,6 +55,7 @@ pub(crate) struct BashScripts {
     bump_environment: Environment,
     instance_environment: Environment,
     notify_environment: Environment,
+    spool_environment: Environment,
     overview_environment: Environment,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
     start_job_time_limit: Duration,
@@ -75,6 +78,7 @@ impl BashScripts {
         let environment = |lists, caller| Environment::of(config, lists, caller);
         BashScripts {
             bash: config.program("bash"),
+            python: config.program(config.filled("HS_PYTHON").unwrap_or("python3")),
             search_path: config.search_path().to_os_string(),
             folder: config.scripts_folder().map(str::to_string),
             vault: config.vault_script(),
@@ -87,6 +91,7 @@ impl BashScripts {
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
+            spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
@@ -100,6 +105,16 @@ impl BashScripts {
     }
 
     fn run(&self, run: Run<'_>) -> std::result::Result<Finished, SystemError> {
+        self.run_with(self.bash.as_ref(), "bash", run)
+    }
+
+    /// `run` with `program` (called `called`) in place of bash.
+    fn run_with(
+        &self,
+        program: Option<&Program>,
+        called: &'static str,
+        run: Run<'_>,
+    ) -> std::result::Result<Finished, SystemError> {
         let missing = |object| {
             SystemError::new(
                 SystemName::Scripts,
@@ -109,7 +124,7 @@ impl BashScripts {
             )
         };
         let script = run.script.ok_or_else(|| missing("HS_SCRIPTS"))?;
-        let bash = self.bash.as_ref().ok_or_else(|| missing("bash"))?;
+        let program = program.ok_or_else(|| missing(called))?;
         let mut args = vec![script];
         args.extend_from_slice(run.args);
         let environment: Vec<(&str, &OsStr)> = run
@@ -119,7 +134,7 @@ impl BashScripts {
             .map(|(name, value)| (*name, value.as_os_str()))
             .collect();
         let call = Call {
-            program: bash,
+            program,
             args: &args,
             search_path: &self.search_path,
             env: &environment,
@@ -128,35 +143,6 @@ impl BashScripts {
             output_limit: OUTPUT_LIMIT,
         };
         process::run(&call, SystemName::Scripts, run.action, script)
-    }
-
-    /// The name of the unit of the started job.
-    fn started_unit(&self, job: &JobSpec) -> std::result::Result<String, SystemError> {
-        const ACTION: &str = "start the job";
-        let script = self.in_folder("lib/job-start.sh");
-        let mut args = vec![job.slug.as_str(), job.description.as_str(), "--"];
-        args.extend(job.argv.iter().map(String::as_str));
-        let finished = self.run(Run {
-            action: ACTION,
-            script: script.as_deref(),
-            args: &args,
-            environment: &self.job_environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Terminal,
-                stderr: Stderr::Terminal,
-            },
-            time_limit: Some(self.start_job_time_limit),
-        })?;
-        let failure = |kind| SystemError::new(SystemName::Scripts, ACTION, job.slug.as_str(), kind);
-        if finished.code != Some(0) {
-            return Err(failure(SystemErrorKind::Exited(finished.code)));
-        }
-        if finished.is_stdout_cut {
-            return Err(failure(SystemErrorKind::Unparsable));
-        }
-        Ok(String::from_utf8_lossy(&finished.stdout)
-            .trim_end_matches('\n')
-            .to_string())
     }
 }
 
@@ -237,6 +223,16 @@ impl Scripts for BashScripts {
         succeeded(&finished, ACTION, kind)
     }
 
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError> {
+        self.state_db_emit(kind, subject, text, payload)
+    }
+
     fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "refresh the live state with";
         let script = self.in_folder("live.sh");
@@ -283,21 +279,15 @@ impl Scripts for BashScripts {
         title: &str,
         message: &str,
     ) -> std::result::Result<(), SystemError> {
-        const ACTION: &str = "send the push with";
-        let script = self.in_folder("notify.sh");
-        let finished = self.run(Run {
-            action: ACTION,
-            script: script.as_deref(),
-            args: &["--category", category, title, message],
-            environment: &self.notify_environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(NOTIFY_TIME_LIMIT),
-        })?;
-        // the object is the script, never the message
-        succeeded(&finished, ACTION, "notify.sh")
+        self.send_notify(category, title, message)
+    }
+
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError> {
+        self.send_push(push)
+    }
+
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError> {
+        self.spool_folders()
     }
 
     fn bump_job_records(&self) -> std::result::Result<(), SystemError> {

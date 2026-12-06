@@ -15,12 +15,13 @@ const RECEIVE_WAIT: Duration = Duration::from_secs(1);
 /// At most one line about dropped datagrams in this time.
 const DROPPED_LINE_EVERY: Duration = Duration::from_mins(1);
 
-/// Receives pokes at `path` and hands each `jobs` to `jobs` until the shutdown token turns true. A full queue loses the poke: a look
+/// Receives pokes at `path` and hands each `jobs` to `jobs` and each `topics` to `topics` (the event notifier, when it runs) until the shutdown token turns true. A full queue loses the poke: a look
 /// is pending then anyway. When the socket cannot be bound, one warning says so and the task waits for the stop: the monitor's ticks
 /// still run, and nothing else depends on the socket.
 pub async fn run(
     path: PathBuf,
     jobs: mpsc::Sender<PokeWord>,
+    topics: Option<mpsc::Sender<PokeWord>>,
     mut shutdown: watch::Receiver<bool>,
     journal: Journal,
 ) {
@@ -41,7 +42,7 @@ pub async fn run(
         Err(_) => return,
     };
     // the loop ends at the stop or when the monitor is gone; the supervisor waits for it with its deadline
-    tokio::task::spawn_blocking(move || receive(&socket, &jobs, &stop, journal))
+    tokio::task::spawn_blocking(move || receive(&socket, &jobs, topics.as_ref(), &stop, journal))
         .await
         .unwrap_or_default();
 }
@@ -50,6 +51,7 @@ pub async fn run(
 fn receive(
     socket: &PokeSocket,
     jobs: &mpsc::Sender<PokeWord>,
+    topics: Option<&mpsc::Sender<PokeWord>>,
     stop: &watch::Receiver<bool>,
     journal: Journal,
 ) {
@@ -61,8 +63,13 @@ fn receive(
                 // full: a look is pending anyway; closed: the loop ends at its check
                 jobs.try_send(PokeWord::Jobs).unwrap_or_default();
             }
-            // counters: their reader joins the daemon in a later step (#1341 step 5)
-            Ok(Received::Word(PokeWord::Topics) | Received::Nothing) => {}
+            Ok(Received::Word(PokeWord::Topics)) => {
+                // full: a run is pending anyway
+                if let Some(topics) = topics {
+                    topics.try_send(PokeWord::Topics).unwrap_or_default();
+                }
+            }
+            Ok(Received::Nothing) => {}
             Ok(Received::Dropped) => dropped += 1,
             Err(error) => {
                 journal.write(
