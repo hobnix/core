@@ -14,7 +14,7 @@ hobnixd=${HS_WEB_HOBNIXD:-$ROOT/rust/target/debug/hobnixd}
 if [ -n "${HS_WEB_HOBNIXD:-}" ] && [ ! -x "$hobnixd" ]; then
   fail "HS_WEB_HOBNIXD=$hobnixd is not a program"
 elif [ "$(uname -s)" != Linux ] || [ ! -x "$hobnixd" ]; then
-  skip "no hobnixd binary (HS_WEB_HOBNIXD, or cargo build in rust/): the Rust target"
+  echo "  note  the Rust target is not run here: no hobnixd binary (HS_WEB_HOBNIXD, or cargo build in rust/); the CI job rust runs it"
 elif out=$(HS_WEB_TARGET=rust HS_WEB_HOBNIXD="$hobnixd" timeout 200 python3 -I "$ROOT/tests/web-skeleton-test.py" 2>&1); then
   pass "skeleton tests of hobnixd web ($(grep -E '^Ran ' <<<"$out"))"
 else
