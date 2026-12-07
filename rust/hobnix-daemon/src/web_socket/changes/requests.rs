@@ -1,6 +1,7 @@
 //! `RequestIds` of scripts/web-serve.py: the answer of each start that carried a request id, for 24 hours, per actor. The same click
-//! sent again runs nothing and gets the first answer; the id with another change is refused. In memory only: after a restart the job
-//! record still keeps one job per id (`jobs::request`). Never a secret, never the input (only its digest).
+//! sent again runs nothing and gets the first answer; the id with another change is refused. In memory only: after a restart of
+//! hobnixd a core job still has one job per id (its record, `jobs::request`), any other start sent again runs again, as with
+//! web-serve.py. Never a secret, never the input (only its digest).
 
 use hobnix_core::jobs::{REQUEST_ID_SECONDS, RequestId};
 use serde_json::Value;

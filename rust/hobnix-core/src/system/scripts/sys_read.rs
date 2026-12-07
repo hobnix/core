@@ -29,7 +29,8 @@ fn holds_secret(name: &str) -> bool {
             .any(|end| name.ends_with(end))
 }
 
-/// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read runs in.
+/// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read or change runs in. `HS_CALLER` is `web` here, as in the
+/// unit hs-web, and not in the unit of hobnixd: the daemon's other scripts are not asked for by the web interface.
 #[derive(Debug)]
 pub(super) struct SysRead {
     pub(super) program: Option<Program>,
@@ -43,9 +44,11 @@ impl SysRead {
             variables: config
                 .all_text_names()
                 .filter(|(name, _)| {
-                    !holds_secret(name) && !matches!(*name, "HS_ACTOR" | "HS_REQUEST_ID")
+                    !holds_secret(name)
+                        && !matches!(*name, "HS_ACTOR" | "HS_CALLER" | "HS_REQUEST_ID")
                 })
                 .map(|(name, value)| (name.to_string(), value.to_os_string()))
+                .chain([("HS_CALLER".to_string(), OsString::from("web"))])
                 .collect(),
         }
     }
