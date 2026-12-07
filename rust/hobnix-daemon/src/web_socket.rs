@@ -7,6 +7,7 @@
 //! The socket is opened only when the unit names it (`HS_WEB_DAEMON_SOCKET`, set by web-units.nix where the web interface is on).
 
 pub mod auth;
+pub mod changes;
 mod facts;
 mod listen;
 mod page;

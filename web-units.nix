@@ -11,7 +11,8 @@
   # the sign-in values of this machine (HS_WEB_WORKGROUP, HS_WEB_REALM, HS_WEB_LOCAL_USER); web-serve.py and hobnixd get them together with
   # the fixed ones of signinEnvironment below (#1430 step 4)
   signin,
-  # what only web-serve.py needs; its PATH, which hobnixd shares for the sign-in helpers ntlm_auth, wbinfo and chpasswd
+  # what the `hs sys` runs need besides the sign-in values, and the PATH (sign-in helpers ntlm_auth, wbinfo and chpasswd, samba's tools):
+  # web-serve.py and hobnixd get both
   legacyEnvironment, legacyPath,
   # values the start file is made of that only a rebuild changes (site name, realm): a change restarts hobnix-web
   startTriggers ? [ ],
@@ -126,11 +127,13 @@ in
     # /run/hobnixd/web.sock, sets the folder 0750 and the socket 0660 with the group hobnix-web (systemd makes the folder for root at
     # every start, so the daemon sets the group itself; its poke socket in there stays 0600 root), and closes every connection of
     # another uid than hobnix-web's. It answers `page` and `facts`, the values of the sign-in page that hobnix-web cannot read, and, while
-    # `signin` is in webRustRoutes, the session operations (#1430 step 4) with the same sign-in values and helpers as web-serve.py.
+    # `signin` is in webRustRoutes, the session operations (#1430 step 4) with the same sign-in values and helpers as web-serve.py,
+    # and the reads and changes (#1431) with the same environment and PATH. HS_CALLER=web is not set on the unit: hobnixd sets it for
+    # those runs only (rust/hobnix-core/src/system/scripts/sys_read.rs), its other jobs are not the web interface's.
     systemd.services.hobnixd = lib.mkIf daemon {
       before = [ "hobnix-web.service" ];
       path = legacyPath;
-      environment = signinEnvironment // { HS_WEB_DAEMON_SOCKET = daemonSocket; };
+      environment = legacyEnvironment // signinEnvironment // { HS_WEB_DAEMON_SOCKET = daemonSocket; };
     };
 
     # The settings of the start file (setting_path in scripts/lib/setting.sh): a change restarts hobnix-web, which writes the file anew.

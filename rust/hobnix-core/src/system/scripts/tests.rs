@@ -88,6 +88,22 @@ fn a_job_goes_to_hs_job_word_for_word() {
 }
 
 #[test]
+fn a_sys_run_of_the_web_interface_names_web_as_its_caller() {
+    let scripted = Scripted::new("sys-caller");
+    for more in [&[][..], &[("HS_CALLER", "timer")][..]] {
+        let adapter = scripted.adapter(more);
+        let callers: Vec<_> = adapter
+            .sys
+            .variables
+            .iter()
+            .filter(|(name, _)| name == "HS_CALLER")
+            .map(|(_, value)| value.to_str())
+            .collect();
+        assert_eq!(callers, [Some("web")]);
+    }
+}
+
+#[test]
 fn a_job_that_cannot_start_is_failed_with_the_reason_as_cause() {
     let scripted = Scripted::new("job-fails");
     scripted.write("lib/job-start.sh", "exit 4\n");

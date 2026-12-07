@@ -14,9 +14,9 @@ use std::time::Duration;
 /// web-serve.py `Reads.fetch`: a read gets 30 s.
 const SYS_READ_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// web-serve.py `RC_TIMEOUT`: the exit code of a run that did not end in time.
-const NO_TIME: i32 = 124;
+pub(super) const NO_TIME: i32 = 124;
 /// web-serve.py `RC_NOT_RUN`: the exit code of a run that could not start.
-const NOT_RUN: i32 = 127;
+pub(super) const NOT_RUN: i32 = 127;
 
 /// What a request must not hand on: a name that holds a secret (a `*_FILE`, `*_DIR` or `*_PATH` only names where one is).
 fn holds_secret(name: &str) -> bool {
@@ -29,11 +29,12 @@ fn holds_secret(name: &str) -> bool {
             .any(|end| name.ends_with(end))
 }
 
-/// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read runs in.
+/// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read or change runs in. `HS_CALLER` is `web` here, as in the
+/// unit hs-web, and not in the unit of hobnixd: the daemon's other scripts are not asked for by the web interface.
 #[derive(Debug)]
 pub(super) struct SysRead {
-    program: Option<Program>,
-    variables: Vec<(String, OsString)>,
+    pub(super) program: Option<Program>,
+    pub(super) variables: Vec<(String, OsString)>,
 }
 
 impl SysRead {
@@ -43,9 +44,11 @@ impl SysRead {
             variables: config
                 .all_text_names()
                 .filter(|(name, _)| {
-                    !holds_secret(name) && !matches!(*name, "HS_ACTOR" | "HS_REQUEST_ID")
+                    !holds_secret(name)
+                        && !matches!(*name, "HS_ACTOR" | "HS_CALLER" | "HS_REQUEST_ID")
                 })
                 .map(|(name, value)| (name.to_string(), value.to_os_string()))
+                .chain([("HS_CALLER".to_string(), OsString::from("web"))])
                 .collect(),
         }
     }

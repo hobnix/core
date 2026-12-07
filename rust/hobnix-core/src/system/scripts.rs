@@ -6,9 +6,10 @@ mod environment;
 mod job;
 mod notify;
 mod refresh;
+mod sys_change;
 mod sys_read;
 
-pub use self::contract::{JobSpec, Push, Scripts};
+pub use self::contract::{JobSpec, Push, Scripts, SysChange};
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -361,6 +362,10 @@ impl Scripts for BashScripts {
 
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
         self.run_sys_read(argv, actor)
+    }
+
+    fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
+        self.run_sys_change(change)
     }
 }
 

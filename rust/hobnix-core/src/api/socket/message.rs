@@ -9,10 +9,12 @@ use serde_json::{Map, Value};
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
+mod change;
 mod read;
 mod session_ops;
 mod signin;
 
+pub use change::{ChangeOutcome, PlanRequest, StartRequest};
 pub use read::{ReadOutcome, ReadRequest};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
@@ -67,6 +69,10 @@ pub enum Request {
     Auth(AuthRequest),
     /// A read of `GET /api/sys/<words>` ([`ReadRequest`]; hobnixd answers a [`ReadOutcome`]).
     Read(ReadRequest),
+    /// A plan of `POST /api/plan` ([`PlanRequest`]; hobnixd answers a [`ChangeOutcome`]).
+    Plan(PlanRequest),
+    /// A start of `POST /api/start` ([`StartRequest`]; hobnixd answers a [`ChangeOutcome`]).
+    Start(StartRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -81,6 +87,8 @@ impl Request {
             Request::Signin(request) => request.operation(),
             Request::Auth(_) => "auth",
             Request::Read(_) => "read",
+            Request::Plan(_) => "plan",
+            Request::Start(_) => "start",
         }
     }
 }
@@ -142,6 +150,18 @@ impl<'de> Visitor<'de> for RequestVisitor {
                 fields.remove("op");
                 ReadRequest::deserialize(Value::Object(fields))
                     .map(Request::Read)
+                    .map_err(de::Error::custom)
+            }
+            "plan" => {
+                fields.remove("op");
+                PlanRequest::deserialize(Value::Object(fields))
+                    .map(Request::Plan)
+                    .map_err(de::Error::custom)
+            }
+            "start" => {
+                fields.remove("op");
+                StartRequest::deserialize(Value::Object(fields))
+                    .map(Request::Start)
                     .map_err(de::Error::custom)
             }
             // the error of a session operation never quotes a value: a secret field says only how long it may be

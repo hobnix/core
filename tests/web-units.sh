@@ -10,6 +10,7 @@ check "configuration.nix and install.nix import web-units.nix" bash -c "grep -q 
 check "no hs-web unit is defined outside web-units.nix" bash -c "! grep -q 'systemd.services.hs-web = ' '$ROOT/configuration.nix' '$ROOT/install.nix'"
 check "configuration.nix gives the daemon's web socket to every system with hobnixd" grep -q 'daemon = !isEdge;' "$ROOT/configuration.nix"
 check "the group of hobnix-web may enter hobnixd's runtime folder" grep -q 'RuntimeDirectoryMode = "0750";' "$ROOT/configuration.nix"
+check "hobnixd sees the home folders as hs-web does (no ProtectHome)" bash -c "! sed -n '/systemd.services.hobnixd = /,/^  };/p' '$ROOT/configuration.nix' | grep -q ProtectHome"
 check "tailscale serve starts after hobnix-web" grep -q 'after = \[ "hobnix-web.service"' "$ROOT/capabilities/tailscale/module.nix"
 
 if ! have nix-instantiate || ! nix-instantiate --eval -E '(import <nixpkgs> {}).lib.version' >/dev/null 2>&1; then
@@ -67,7 +68,7 @@ check_eq "the hobnixd settings apply" "True" "$(get "$u" 'str(u["systemd"]["serv
 check_eq "the skeleton group is in Rust while webRustRoutes is not set" "skeleton" "$(get "$u" "${w}['environment']['HS_WEB_RUST_ROUTES_DEFAULT']")"
 check_eq "hobnixd opens the web socket with the sign-in values" "/run/hobnixd/web.sock HOME  adminuser" \
   "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_DAEMON_SOCKET', 'HS_WEB_WORKGROUP', 'HS_WEB_REALM', 'HS_WEB_LOCAL_USER'])")"
-check_eq "hobnixd has every sign-in value of hs-web, web-serve.py's only values stay with hs-web" "True False"   "$(get "$u" "str(all(${d}['environment'].get(k) == v for k, v in ${p}['environment'].items() if k.startswith('HS_WEB_') and k not in ('HS_WEB_PORT', 'HS_WEB_ROOT', 'HS_WEB_LEGACY_SOCKET', 'HS_WEB_BIND', 'HS_WEB_SECURE', 'HS_WEB_TRUST_PROXY', 'HS_WEB_UNLOCK_IN_UNIT'))) + ' ' + str('HS_MACHINE_CACHE' in ${d}['environment'])")"
+check_eq "hobnixd has every sign-in value and the machine cache of hs-web, not its caller unit-wide" "True /mc False" "$(get "$u" "str(all(${d}['environment'].get(k) == v for k, v in ${p}['environment'].items() if k.startswith('HS_WEB_') and k not in ('HS_WEB_PORT', 'HS_WEB_ROOT', 'HS_WEB_LEGACY_SOCKET', 'HS_WEB_BIND', 'HS_WEB_SECURE', 'HS_WEB_TRUST_PROXY', 'HS_WEB_UNLOCK_IN_UNIT'))) + ' ' + ${d}['environment']['HS_MACHINE_CACHE'] + ' ' + str('HS_CALLER' in ${d}['environment'])")"
 check_eq "both read the same session, first-run and lock files" "/run/hs-web/sessions.json /var/lib/hs/first-run.json /run/hs/storage-locked"   "$(get "$u" "' '.join(${d}['environment'][k] for k in ['HS_WEB_SESSION_FILE', 'HS_FIRST_RUN_FILE', 'HS_LOCKED_MARKER'])")"
 check_eq "hobnixd finds ntlm_auth and wbinfo on the PATH of hs-web" "['/sw']" "$(get "$u" "str(${d}['path'])")"
 check_eq "hobnixd starts before hobnix-web, which wants it" "['hobnix-web.service'] True True" \

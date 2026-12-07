@@ -5,6 +5,7 @@
 //! The two things that touch the machine, `systemctl is-active` and the boot time, sit behind [`System`] so tests use fakes.
 //! A core job's new details (ADR 0038 JR4) are in `<id>.details`, mode 0600; the record keeps its layout.
 
+mod actor_request;
 mod create;
 mod details;
 mod failure;

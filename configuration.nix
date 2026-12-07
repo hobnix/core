@@ -664,7 +664,6 @@ in
       RuntimeDirectoryPreserve = "yes";
       NoNewPrivileges = true;
       PrivateTmp = true;
-      ProtectHome = "read-only";
       KillMode = "mixed";
       TimeoutStopSec = 20;
     };

@@ -38,7 +38,7 @@ pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
-pub use scripts::{JobSpec, Push, Scripts};
+pub use scripts::{JobSpec, Push, Scripts, SysChange};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{
