@@ -7,4 +7,4 @@
 # rev:     a commit of that channel's branch. CI evaluates and builds exactly this one, so the binary cache has the same store paths the
 #          servers ask for (docs/adr/0003-binary-cache.md). Servers that run another revision get cache misses, not errors.
 channel = "nixos-26.05"
-rev = "5b31ff946309736077f0c4ee23bb85d0a0a1c181"
+rev = "3c1b4aef12b6d7161428c0a4caf721a9ebc69277"
