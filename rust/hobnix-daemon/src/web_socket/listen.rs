@@ -4,6 +4,7 @@
 mod deadline;
 
 use super::auth::{AuthSettings, Signin};
+use super::changes::ChangeStore;
 use super::facts::Facts;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
@@ -43,6 +44,7 @@ pub struct Exchange {
     facts: Facts,
     signin: Option<Signin>,
     reads: Option<ReadStore>,
+    changes: Option<ChangeStore>,
     line_wait: Duration,
 }
 
@@ -97,6 +99,7 @@ impl Exchange {
             facts,
             signin: None,
             reads: None,
+            changes: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -112,6 +115,13 @@ impl Exchange {
     #[must_use]
     pub fn with_reads(mut self, reads: Option<ReadStore>) -> Exchange {
         self.reads = reads;
+        self
+    }
+
+    /// The same answering `plan` and `start` with `changes` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_changes(mut self, changes: Option<ChangeStore>) -> Exchange {
+        self.changes = changes;
         self
     }
 
@@ -138,6 +148,18 @@ impl Exchange {
             },
             Request::Read(request) => match (&self.signin, &self.reads) {
                 (Some(signin), Some(reads)) => serde_json::to_value(reads.answer(signin, &request)),
+                _ => return disabled(),
+            },
+            Request::Plan(request) => match (&self.signin, &self.changes) {
+                (Some(signin), Some(changes)) => {
+                    serde_json::to_value(changes.plan(signin, &request))
+                }
+                _ => return disabled(),
+            },
+            Request::Start(request) => match (&self.signin, &self.changes) {
+                (Some(signin), Some(changes)) => {
+                    serde_json::to_value(changes.start(signin, request))
+                }
                 _ => return disabled(),
             },
         };
@@ -187,6 +209,37 @@ fn receive<T: DeserializeOwned>(connection: &mut Connection<'_>) -> Result<T, Re
     serde_json::from_slice(&line).map_err(Refusal::Unreadable)
 }
 
+/// What the socket of `settings` answers, from the environment of this program.
+fn exchange_of(settings: Settings, host: Host, journal: Journal) -> Exchange {
+    let config = Config::from_env();
+    let reads = ReadStore::new(
+        Host::from_config(&config),
+        ReadSettings::from_env(),
+        settings.page.clone(),
+    );
+    let change_host = Host::from_config(&config);
+    let signin = Signin::start(
+        AuthSettings::from_env(),
+        settings.page.clone(),
+        config,
+        journal,
+    );
+    // the reads, the changes and the sign-in are one group of `webRustRoutes` for now: no sign-in, no read and no change
+    let reads = reads.filter(|_| signin.is_some());
+    // a start forgets the kept answers of these reads
+    let changes = reads
+        .clone()
+        .and_then(|kept| ChangeStore::from_env(change_host, kept, journal));
+    if let Some(reads) = &reads {
+        reads.start_warmer();
+    }
+    let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
+    Exchange::new(settings.page, facts)
+        .with_signin(signin)
+        .with_reads(reads)
+        .with_changes(changes)
+}
+
 /// Opens the web socket of `settings` and answers until the shutdown token turns true. Without the account of the web role, or when
 /// the socket cannot be bound, one warning says so and the task waits for the stop: the job monitor and the rest of the daemon run on,
 /// and the web role answers without the daemon (`daemon.away`).
@@ -206,31 +259,7 @@ pub async fn run(
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
-        let config = Config::from_env();
-        let reads = ReadStore::new(
-            Host::from_config(&config),
-            ReadSettings::from_env(),
-            settings.page.clone(),
-        );
-        let signin = Signin::start(
-            AuthSettings::from_env(),
-            settings.page.clone(),
-            config,
-            journal,
-        );
-        // the reads and the sign-in are one group of `webRustRoutes` for now: no sign-in, no read
-        let reads = reads.filter(|_| signin.is_some());
-        if let Some(reads) = &reads {
-            reads.start_warmer();
-        }
-        let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
-        Ok((
-            user,
-            listener,
-            Exchange::new(settings.page, facts)
-                .with_signin(signin)
-                .with_reads(reads),
-        ))
+        Ok((user, listener, exchange_of(settings, host, journal)))
     })
     .await;
     let started = match bound {

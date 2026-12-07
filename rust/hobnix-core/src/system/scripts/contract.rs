@@ -1,6 +1,7 @@
 //! What the core asks of the bash scripts: the trait [`Scripts`] and the job it starts ([`JobSpec`]).
 
 use super::super::error::SystemError;
+use crate::jobs::RequestId;
 use crate::locks::InstanceName;
 use crate::{Result, Secret};
 use std::fmt;
@@ -132,6 +133,23 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// program, in 30 s at most: 124 and no output when it did not end in time, 127 and none when it could not run or answered more
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
+
+    /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
+    /// request id of `change`, in 60 s at most.
+    fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
+}
+
+/// One plan or start of the web interface.
+#[derive(Debug, Clone, Copy)]
+pub struct SysChange<'a> {
+    /// The words after `hs sys`: a row the allowlist took, never a command line.
+    pub argv: &'a [String],
+    /// The person or token the request runs for (`HS_ACTOR`).
+    pub actor: &'a str,
+    /// The request id of a start (`HS_REQUEST_ID`).
+    pub request: Option<&'a RequestId>,
+    /// The input of the script (a password line, a selection, a document); never in `argv`.
+    pub stdin: Option<&'a Secret>,
 }
 
 /// One push message of the event notifier.

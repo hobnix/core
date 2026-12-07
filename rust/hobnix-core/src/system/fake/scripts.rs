@@ -3,7 +3,7 @@
 use super::Changes;
 use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
-use crate::system::{JobSpec, Push, Scripts};
+use crate::system::{JobSpec, Push, Scripts, SysChange};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -19,6 +19,8 @@ pub struct FakeScripts {
     pub overview_status: Option<(i32, &'static str)>,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
+    /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
+    pub sys_changes: Vec<(&'static str, i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
     pub failure: Option<SystemErrorKind>,
     /// What `event-notify.sh --spools` names.
@@ -157,6 +159,23 @@ impl Scripts for FakeScripts {
         let words = argv.join(" ");
         self.changes.record(format!("sys_read {words} as {actor}"));
         self.sys_reads
+            .iter()
+            .find(|(name, _, _)| *name == words)
+            .map_or((127, String::new()), |(_, code, output)| {
+                (*code, (*output).to_string())
+            })
+    }
+
+    /// Recorded as `sys_change <words> as <actor> request <id or -> stdin <text or ->`; the answer is found as in `sys_read`.
+    fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
+        let words = change.argv.join(" ");
+        let request = change.request.map_or("-", |id| id.as_str());
+        let stdin = change.stdin.map_or("-", Secret::expose);
+        self.changes.record(format!(
+            "sys_change {words} as {} request {request} stdin {stdin}",
+            change.actor
+        ));
+        self.sys_changes
             .iter()
             .find(|(name, _, _)| *name == words)
             .map_or((127, String::new()), |(_, code, output)| {
