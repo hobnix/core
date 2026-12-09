@@ -14,7 +14,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 usage() { fail "$(t 'Usage: hs docker import-unraid <template.xml> [--name <app>] [--out <folder>]')"; }
 
-src= name= out=
+src='' name='' out=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) [ $# -ge 2 ] || usage; name=$2; shift 2 ;;

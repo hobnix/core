@@ -42,7 +42,7 @@ printf 'last_ok=%s\nstatus=ok\nused_pct=40\n' "$now" > "$WORK/backup.state"
 unset HS_SINCE_FILE
 
 echo "-- acknowledge: once, quiet, and the next failure after it cleared is new"
-export HS_ACK_FILE=$WORK/ack HS_NOTIFY_URL= HS_HEARTBEAT_URL= HS_CALLER=test
+export HS_ACK_FILE=$WORK/ack HS_NOTIFY_URL='' HS_HEARTBEAT_URL='' HS_CALLER=test
 rm -f "$HS_ACK_FILE" "$WORK/h.state"
 hlist() { bash "$SCRIPTS/health-check.sh" --list 2>/dev/null </dev/null | awk -F'	' '$1 == "backup:failed"'; }
 hrun() { bash "$SCRIPTS/health-check.sh" >/dev/null 2>&1 </dev/null || true; }

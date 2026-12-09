@@ -101,7 +101,7 @@ check_eq "/etc/nixos is 755" "755" "$(stat -c %a "$WORK/t4/etc/nixos" 2>/dev/nul
 check_eq "/var/lib/hs is 755" "755" "$(stat -c %a "$WORK/t4/var/lib/hs" 2>/dev/null)"
 check_eq "the host key keeps its mode" "600" "$(stat -c %a "$WORK/t4/etc/ssh/ssh_host_ed25519_key" 2>/dev/null)"
 check "still no nolock miss after that" test ! -e "$WORK/restic-nolock-missing"
-out=$(HS_INSTALL_SKIP_DISK= $R --password-file "$WORK/pass" --disk sda --target "$WORK/t2" --repo "$REPO" </dev/null 2>&1 || true)
+out=$(HS_INSTALL_SKIP_DISK='' $R --password-file "$WORK/pass" --disk sda --target "$WORK/t2" --repo "$REPO" </dev/null 2>&1 || true)
 check_out "no terminal and no --confirm-disk: the disk name is asked" "asks for its name" echo "$out"
 out=$($R --password-file "$WORK/pass" --disk sda --confirm-disk sdb --target "$WORK/t2" --repo "$REPO" </dev/null 2>&1 || true)
 check_out "a different name than the disk" "is not the disk" echo "$out"
