@@ -1,0 +1,6 @@
+date  = "2026-12-09"
+type  = "fix"
+title = "Remote sharing: a pushed share from a server without an SSH host key no longer reports \"name taken\""
+body  = """
+A lone `-` ("no host key") was read as an option, so the call printed the usage text and exited 1, which the caller reads as "the name is taken". It is now a value; a free name is mounted with a note that no host key was given, a taken name is still refused.
+"""
