@@ -78,7 +78,6 @@ scripts/update.sh	1
 scripts/user-change.sh	2
 scripts/vault.sh	7
 tests/apps-autoupdate.sh	1
-tests/apps-change.sh	2
 tests/ask-protocol.sh	1
 tests/audit.sh	9
 tests/backup-config.sh	7
@@ -119,12 +118,8 @@ tests/mitigation.sh	3
 tests/notify-channel.sh	1
 tests/notify-route.sh	5
 tests/openapi.sh	1
-tests/pkg-change.sh	4
 tests/pkg-events.sh	1
-tests/pkg-index-repo.sh	10
-tests/pkg-perms.sh	11
-tests/pkg-repo.sh	30
-tests/pkg-vendor.sh	12
+tests/pkg-perms.sh	1
 tests/pool-change.sh	4
 tests/pool-record.sh	1
 tests/power.sh	2
