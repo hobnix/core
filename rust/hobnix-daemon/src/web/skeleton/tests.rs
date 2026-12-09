@@ -1,5 +1,6 @@
 use super::*;
 use http_body_util::BodyExt;
+use hyper::header::AUTHORIZATION;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;

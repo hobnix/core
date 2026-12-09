@@ -2,7 +2,7 @@
 //! Latin-1, `headers.get` gives the first of several, and `str.strip` takes more than ASCII white space.
 
 use hyper::HeaderMap;
-use hyper::header::AsHeaderName;
+use hyper::header::{AUTHORIZATION, AsHeaderName};
 
 /// The first value of `name` as Latin-1 text (each byte one character), or empty when there is none.
 pub(crate) fn header_text(headers: &HeaderMap, name: impl AsHeaderName) -> String {
@@ -18,6 +18,13 @@ fn is_python_space(c: char) -> bool {
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{1c}'..='\u{1f}' | ' ' | '\u{85}' | '\u{a0}'
     ) || (!c.is_ascii() && c.is_whitespace())
+}
+
+/// True when the request carries `Authorization: Bearer ...`: the first seven characters, in any case, as web-serve.py compares them.
+pub(crate) fn is_bearer(headers: &HeaderMap) -> bool {
+    header_text(headers, AUTHORIZATION)
+        .get(..7)
+        .is_some_and(|start| start.eq_ignore_ascii_case("bearer "))
 }
 
 /// `text.strip()` of Python.

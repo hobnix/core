@@ -1,0 +1,6 @@
+date  = "2026-12-09"
+type  = "change"
+title = "Sign-in, sign-out and the session list can be answered by the service without root"
+body  = """`hobnix-web` can now take `/api/login`, `/api/setup`, `/api/logout`, `/api/session`, `/api/sessions` and the two session-end routes itself and ask `hobnixd` to decide; the answers, cookies and error texts are those of `hs-web`. It is off until you switch it on: `hs config set webRustRoutes skeleton,signin`. The way back is `hs config set webRustRoutes none`. A request with an API token still goes to `hs-web`.
+
+Not tested on hardware yet."""
