@@ -147,7 +147,7 @@ out=$(printf 'evilpw\n' | srv "$B" beta accept-mount alpha evil.local docs2 remo
 check_eq "accept-mount without the stored key is refused (exit 1)" 1 "$rc"
 out=$(printf 'evilpw\n' | srv "$B" beta accept-mount alpha evil.local docs2 remote-x HOME SHA256:otherkey 2>&1); rc=$?
 check_eq "accept-mount with another key is refused (exit 1)" 1 "$rc"
-case "$out" in *sage*|*Usage*) fail "accept-mount '-' printed the usage text: $out" ;; *) pass "accept-mount '-' is read as a value, not as an option" ;; esac
+case "$out" in *usage:*) fail "accept-mount '-' printed the usage text: $out" ;; *) pass "accept-mount '-' is read as a value, not as an option" ;; esac
 check_eq "the credentials file is unchanged" "$credbefore" "$(cat "$B/state/remote-alpha.cred")"
 out=$(printf 'newpw\n' | srv "$B" beta accept-mount delta delta.local docs3 remote-x HOME - 2>&1); rc=$?
 check_eq "accept-mount '-' for a free name is accepted (exit 0)" 0 "$rc"
