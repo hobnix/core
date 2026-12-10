@@ -314,11 +314,11 @@ collect() {
   local p1=${pools_hit%% *} ph1 kind1
   ph1=$(awk -F'\t' -v p="$p1" '$1 == "phase" && $2 == p { print $3 }' <<<"$REC")
   local anyw; anyw=$(awk -F'\t' '$1 == "app" && $6 == "yes" && $4 == "RUNNING" { n++ } END { print n + 0 }' <<<"$REC")
-  local s2=optional; [ "$anyw" -eq 0 ] && s2=done
-  [ -s "$paused_file" ] && s2=done
+  local s2=optional; [ "$anyw" -eq 0 ] && s2='done'
+  [ -s "$paused_file" ] && s2='done'
   local s3=now s4=todo s5=todo
-  case "$ph1" in ready) s3=done; s4=now ;; running) s3=done; s4=done; s5=now ;; esac
-  rec step 1 done "Understand what failed"
+  case "$ph1" in ready) s3='done'; s4=now ;; running) s3='done'; s4='done'; s5=now ;; esac
+  rec step 1 'done' "Understand what failed"
   rec step 2 "$s2" "Pause the apps that write to the pool"
   rec step 3 "$s3" "Pull the failed disk and plug in the new one"
   rec step 4 "$s4" "Replace the disk (you type its name)"

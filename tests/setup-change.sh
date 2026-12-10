@@ -18,7 +18,7 @@ check_out "and says ok" "status.ok" echo "$out"
 check_out "with a heading and the long line" "long.no" echo "$out"
 out=$($S start wizard-done 2>&1)
 check_out "start answers done" "status.done" echo "$out"
-check_eq "the wizard reads done now" done "$(python3 "$SCRIPTS/first_run.py" wizard)"
+check_eq "the wizard reads done now" 'done' "$(python3 "$SCRIPTS/first_run.py" wizard)"
 out=$($S start wizard-done 2>&1 || true)
 check_out "a second start is refused" "status.refused" echo "$out"
 out=$($S plan nonsense 2>&1 || true)

@@ -34,7 +34,7 @@ date_of() {   # date_of <guide>: the date, empty for none
   awk -F'\t' -v g="$1" '$0 !~ /^#/ && $1 == g { print $2; exit }' "$file"
 }
 age_days() {   # age_days <YYYY-MM-DD>
-  local then now
+  local 'then' now
   then=$(date -d "$1" +%s 2>/dev/null) || return 1
   now=$(date +%s)
   echo $(( (now - then) / 86400 ))

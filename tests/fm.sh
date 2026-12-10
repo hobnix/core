@@ -228,7 +228,7 @@ cmp -s "$WORK/src.md5" "$WORK/dst.md5" && pass "the copy is complete and identic
 [ "$(stat -c %Y "$D4/shares/media/movies/Avatar/poster.jpg")" = "$(stat -c %Y "$D5/shares/media/Avatar/poster.jpg")" ] && pass "modification time kept" || fail "mtime"
 [ -z "$(find "$B" -name '.hs-fm-partial.*' 2>/dev/null)" ] && pass "no temporary file is left" || fail "partial left"
 fm progress "$unit"
-check_eq "progress: result done" done "$(kv result)"; check_eq "progress: files_done" 3 "$(kv files_done)"; check_eq "progress: files_total" 3 "$(kv files_total)"
+check_eq "progress: result done" 'done' "$(kv result)"; check_eq "progress: files_done" 3 "$(kv files_done)"; check_eq "progress: files_total" 3 "$(kv files_total)"
 for k in files_done files_total bytes_done bytes_total speed eta current phase result skipped failed; do awk -F'\t' -v k="$k" '$1 == k { f = 1 } END { exit !f }' <<<"$out" || fail "progress lacks $k"; done
 check_eq "progress: skipped 0" 0 "$(kv skipped)"; check_eq "progress: failed 0" 0 "$(kv failed)"
 [ "$(kv bytes_done)" = "$(kv bytes_total)" ] && pass "progress: all bytes done" || fail "bytes: $out"
@@ -247,7 +247,7 @@ check_eq "record + state: files come from the state file" 1 "$(kv files_done)"
 check_eq "record + state: the phase is the step of the record" "Copying the second folder" "$(kv phase)"
 python3 "$SCRIPTS/job-record.py" finish "$jid" 0
 fm progress rectest
-check_eq "record + state: a finished record gives the result" done "$(kv result)"
+check_eq "record + state: a finished record gives the result" 'done' "$(kv result)"
 # a record with fields this reader does not know (a newer writer, additive change): read as before, nothing breaks
 python3 - "$HS_JOBS_DIR/$jid.json" <<'PY'
 import json, sys
@@ -258,7 +258,7 @@ r["step"]["extra"] = True
 json.dump(r, open(p, "w"))
 PY
 fm progress rectest
-check_eq "record with an unknown field: still read" done "$(kv result)"; check_eq "record with an unknown field: exit 0" 0 "$rc"
+check_eq "record with an unknown field: still read" 'done' "$(kv result)"; check_eq "record with an unknown field: exit 0" 0 "$rc"
 printf 'not json' > "$HS_JOBS_DIR/$jid.json"
 fm progress rectest
 check_eq "an unreadable record: the state file stands alone" running "$(kv result)"
@@ -299,7 +299,7 @@ fmsel Avatar -- start move --from disk:data-04 --path shares/media/movies --to d
 check_eq "start move: exit 0" 0 "$rc"; unit=$(kv unit)
 [ ! -e "$D4/shares/media/movies/Avatar" ] && [ -f "$D5/shares/media/Avatar/Avatar.mkv" ] && pass "move: the folder is on the target, gone from the source" || fail "move result"
 [ "$(md5sum < "$D5/shares/media/Avatar/Avatar.mkv")" = "$(grep ' Avatar/Avatar.mkv' "$WORK/src.md5" | cut -d' ' -f1)  -" ] && pass "move: the content is identical" || fail "move md5"
-fm progress "$unit"; check_eq "move: result done" done "$(kv result)"
+fm progress "$unit"; check_eq "move: result done" 'done' "$(kv result)"
 # move with an existing file: the source file stays
 mkdir -p "$D4/shares/media/movies/Avatar"; echo mine > "$D4/shares/media/movies/Avatar/Avatar.mkv"; echo new > "$D4/shares/media/movies/Avatar/extra.txt"
 fmsel Avatar -- start move --from disk:data-04 --path shares/media/movies --to disk:data-05 --to-path shares/media
@@ -391,7 +391,7 @@ fmsel d1 -- start delete --from disk:data-04 --path shares/media --permanent --c
 check_eq "start delete with a wrong count: refused" 1 "$rc"; [ -d "$D4/shares/media/d1" ] && pass "still there" || fail "deleted with wrong confirm"
 fmsel d1 -- start delete --from disk:data-04 --path shares/media --permanent --confirm "delete 4 files"
 check_eq "start delete with the confirmation: ok" 0 "$rc"; [ ! -e "$D4/shares/media/d1" ] && pass "deleted" || fail "not deleted"
-unit=$(kv unit); fm progress "$unit"; check_eq "delete: files_done" 4 "$(kv files_done)"; check_eq "delete: done" done "$(kv result)"
+unit=$(kv unit); fm progress "$unit"; check_eq "delete: files_done" 4 "$(kv files_done)"; check_eq "delete: done" 'done' "$(kv result)"
 printf 'x ' > "$WORK/outside.sel"
 fm plan delete --from disk:data-04 --path shares/media --permanent --sel-file "$HS_FM_DIR/jobs/../../outside.sel"
 check_eq "a selection file path with .. is refused" 1 "$rc"; grep -q "bad selection file" <<<"$out" && pass "..: bad selection file" || fail "sel-file ..: $out"
@@ -414,7 +414,7 @@ check_eq "plan delete (trash): exit 0" 0 "$rc"; check_eq "plan delete (trash): n
 has "there is no trash" && fail "the plan still says there is no trash" || pass "the plan does not say there is no trash"
 has "^note${T}The trash keeps the space used" && pass "the plan says the trash keeps the space used" || fail "trash note: $out"
 fmsel d1 -- start delete --from disk:data-04 --path shares/media
-check_eq "start delete (trash): ok without a confirmation" 0 "$rc"; unit=$(kv unit); fm progress "$unit"; check_eq "trash: done" done "$(kv result)"; check_eq "trash: files_done" 4 "$(kv files_done)"
+check_eq "start delete (trash): ok without a confirmation" 0 "$rc"; unit=$(kv unit); fm progress "$unit"; check_eq "trash: done" 'done' "$(kv result)"; check_eq "trash: files_done" 4 "$(kv files_done)"
 [ ! -e "$D4/shares/media/d1" ] && [ -f "$D4/$TR/2026-11-01/shares/media/d1/sub/g" ] && [ "$(cat "$D4/$TR/2026-11-01/shares/media/d1/f2")" = x2 ] && pass "delete moved the folder into <root>/.hn-trash/<date>/<path>" || fail "not in the trash"
 grep -q "^shares/media/d1${T}shares/media/d1$" "$D4/$TR/2026-11-01/.origin" && pass "the .origin list of that date names the old place" || fail ".origin: $(cat "$D4/$TR/2026-11-01/.origin" 2>/dev/null)"
 fm ls disk:data-04; has "${TR}" && fail "the trash is listed: $out" || pass "the trash is hidden from the listing"
@@ -423,7 +423,7 @@ fmsel 2026-11-01 -- plan delete --from disk:data-04 --path "$TR"; check_eq "a pa
 fm trash disk:data-04; check_eq "trash listing: ok" 0 "$rc"; check_eq "trash listing: days" 14 "$(kv days)"
 has "^row${T}$TR/2026-11-01/shares/media/d1${T}2026-11-01${T}shares/media/d1${T}[0-9]*${T}d${T}14$" && pass "trash listing: item, date, origin, bytes, type, days left" || fail "trash rows: $out"
 fmsel "$TR/2026-11-01/shares/media/d1" -- plan restore --from disk:data-04; check_eq "plan restore: exit 0" 0 "$rc"; check_eq "plan restore: files" 4 "$(kv files)"; check_eq "plan restore: no conflicts" 0 "$(kv conflicts)"
-fmsel "$TR/2026-11-01/shares/media/d1" -- start restore --from disk:data-04; check_eq "start restore: ok" 0 "$rc"; unit=$(kv unit); fm progress "$unit"; check_eq "restore: done" done "$(kv result)"
+fmsel "$TR/2026-11-01/shares/media/d1" -- start restore --from disk:data-04; check_eq "start restore: ok" 0 "$rc"; unit=$(kv unit); fm progress "$unit"; check_eq "restore: done" 'done' "$(kv result)"
 [ "$(cat "$D4/shares/media/d1/f1")" = x1 ] && [ "$(cat "$D4/shares/media/d1/sub/g")" = y ] && [ ! -e "$D4/$TR/2026-11-01" ] && pass "restore put the folder back and left no empty trash folder" || fail "restore: $(find "$D4/$TR" 2>/dev/null | tr '\n' ' ')"
 fmsel "$TR/2026-11-01/shares/media/d1" -- plan restore --from disk:data-04; check_eq "restore of an item that is gone: refused" 1 "$rc"
 fmsel "../x/2026-11-01/a" -- plan restore --from disk:data-04; check_eq "restore of a path with ..: refused" 1 "$rc"
@@ -510,7 +510,7 @@ if command -v python3 >/dev/null 2>&1; then
   python3 "$SCRIPTS/job-record.py" finish "$rid" 0   # what hs_job does when the unit ends
   unit=$(kv unit); id=$(cat "$HS_FM_DIR/jobs/$unit.alias"); mv "$HS_FM_DIR/jobs/$id.state" "$WORK/state.bak"
   fm progress "$unit"
-  check_eq "progress without a state file reads the record: result" done "$(kv result)"
+  check_eq "progress without a state file reads the record: result" 'done' "$(kv result)"
   [ "$(kv bytes_done)" = "$(kv bytes_total)" ] && [ "$(kv bytes_total)" -gt 0 ] && pass "progress from the record: bytes" || fail "progress from the record: $out"
   unset HS_JOBS_DIR
 else skip "python3 is missing"; fi
@@ -561,7 +561,7 @@ fmsel cont -- start copy --from disk:data-04 --path shares/media --to disk:data-
 has "^status${T}done" && pass "continue: started" || fail "continue: $out"
 for f in f1 f2 f3; do cmp -s "$D4/shares/media/cont/$f" "$D5/shares/media/cont/$f" || fail "continue: $f differs or is missing"; done; pass "continue: every file is at the target"
 fm progress "$(kv unit)"
-check_eq "continue: the copied file is skipped, not copied again" 1 "$(kv skipped)"; check_eq "continue: result" done "$(kv result)"
+check_eq "continue: the copied file is skipped, not copied again" 1 "$(kv skipped)"; check_eq "continue: result" 'done' "$(kv result)"
 ( exec 8>"$HS_LOCK"; flock -n 8 ) && pass "continue: the bulk lock is free after the job" || fail "the bulk lock is still held"
 
 echo "-- hs fm (scripts/fm-cmd.sh): thin wrappers over sys fm"
