@@ -1,5 +1,5 @@
 date  = "2026-12-10"
-type  = "new"
+type  = "feature"
 title = "Package SDK: a test harness for commands (hobnix-pkg-test)"
 body  = """The new crate `hobnix-pkg-test` runs a command of a Rust package against a fake core: give it a request and the answers of the host (credentials, integrations), run a handler or the commands made with `#[command]`, and read the exit code, the result, the events, the log and the progress lines. For this, `hobnix-pkg-command` has `run_answered` and `Commands::run_answered`. The Rust templates for `hs pkg new` and the guide section follow in the next steps of #1264.
 
