@@ -13,7 +13,7 @@ PKGSH="bash $SCRIPTS/pkg.sh"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/good" -C test >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/evil" -C test >/dev/null
 GOOD=$(cut -d' ' -f1,2 "$WORK/good.pub"); EVIL=$(cut -d' ' -f1,2 "$WORK/evil.pub")
-R=$WORK/repo; mkdir -p "$R/recipes/demo" "$R/recipes/corer"; cd "$R"
+R=$WORK/repo; mkdir -p "$R/recipes/demo" "$R/recipes/corer"; cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config gpg.format ssh && git config commit.gpgsign false
 release() {   # release <tag> <demo version> <key> [a line for demo in package.toml and index.toml]
   for n in demo corer; do
@@ -58,7 +58,7 @@ requires_core = ">=1"
   git add -A && git commit -q -m "demo $2" && git -c user.signingkey="$3.pub" tag -s "$1" -m "release $2"
 }
 release v1.0.0 1.0.0 "$WORK/good"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 echo "-- adding a repository"
 check_out "plan: the name must be a word" "refused" bash -c "$C plan repo-add 'Bad Name' $R </dev/null; true"
@@ -109,7 +109,7 @@ check_out "installing again is refused" "installed already" bash -c "$C plan ins
 check_out "an unknown package is refused" "no package" bash -c "$C plan install nope; true"
 
 echo "-- update"
-cd "$R"; release v1.1.0 1.1.0 "$WORK/good"; cd "$ROOT"
+cd "$R" || exit 1; release v1.1.0 1.1.0 "$WORK/good"; cd "$ROOT" || exit 1
 check_out "fetch (plan) says it uses the network" "^long${tab}yes" $C plan fetch test
 # fetch runs as a job: a stand-in hs_job records the call and runs the command at once
 mkdir -p "$WORK/jl"; cat > "$WORK/jl/job.sh" <<JOB

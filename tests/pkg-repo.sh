@@ -12,7 +12,7 @@ tab=$'\t'
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/good" -C test >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/evil" -C test >/dev/null
 printf 'releaser@test namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/good.pub")" > "$WORK/signers"
-R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R"
+R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config gpg.format ssh && git config commit.gpgsign false
 release() {   # release <tag> <version> <key> [requires_core] [path] [extra] [index extra]: package.toml + index.toml at that version, committed and tagged (signed with <key>, "none" = unsigned)
   local rc=${4:->=1} path=${5:-recipes/demo}
@@ -28,7 +28,7 @@ release() {   # release <tag> <version> <key> [requires_core] [path] [extra] [in
 EV='[[events]]\nkind = "done"\nlevel = "warn"\nlabel = "Done"\nmeaning = "the demo finished"
 retention = "audit"\nnotify = { category = "ok", title = "{kind}", message = "{text}" }'
 release v1.0.0 1.0.0 "$WORK/good"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 echo "-- the default repositories are found from the Nix store copy of the scripts"
 # on a server the scripts run from /nix/store (no config/); the checkout in /etc/nixos has the list
@@ -68,15 +68,15 @@ check "the manifest validates (script inside the package)" $PKG validate
 check_out "a second install of the same name is refused as built-in clash only for built-ins" "demo" $PKG install demo
 
 echo "-- what is never used"
-cd "$R"
+cd "$R" || exit 1
 release v1.1.0 1.1.0 "$WORK/evil"          # signed with a key that is not trusted
 release v1.2.0 1.2.0 none                  # not signed at all
-cd "$ROOT"
+cd "$ROOT" || exit 1
 check_out "fetch still picks the newest VERIFIED tag" "^test${tab}v1[.]0[.]0" $PKG fetch test
 check_eq "so there is no update" "" "$($PKG updates)"
 
 echo "-- update with a diff"
-cd "$R"; release v1.3.0 1.3.0 "$WORK/good" ">=1" recipes/demo "$EV"; cd "$ROOT"
+cd "$R" || exit 1; release v1.3.0 1.3.0 "$WORK/good" ">=1" recipes/demo "$EV"; cd "$ROOT" || exit 1
 check_out "the new release is found" "^test${tab}v1[.]3[.]0" $PKG fetch test
 check_out "updates names it" "^demo${tab}1[.]0[.]0${tab}1[.]3[.]0" $PKG updates
 check_out "update without --yes and without a terminal shows the diff and refuses" "demo 1.3.0" bash -c "$PKG update demo </dev/null 2>&1; true"
@@ -92,19 +92,19 @@ sed -i 's/^version = "1[.]3[.]0"$/version = "1.2.0"/' "$HS_STATE_DIR/packages/in
 check "record refreshes the version and keeps repository provenance" bash -c "$PKG record demo && grep -q '^version = \"1[.]3[.]0\"$' '$HS_STATE_DIR/packages/installed.toml' && grep -q '^repo = \"test\"$' '$HS_STATE_DIR/packages/installed.toml' && grep -q '^commit = \"' '$HS_STATE_DIR/packages/installed.toml' && grep -q '^tag = \"v1[.]3[.]0\"$' '$HS_STATE_DIR/packages/installed.toml'"
 check_out "a current package says so" "current" $PKG update demo --yes
 $PKG record demo --applied
-cd "$R"; release v1.3.5 1.3.5 "$WORK/good" ">=1" recipes/demo "$EV"; cd "$ROOT"
+cd "$R" || exit 1; release v1.3.5 1.3.5 "$WORK/good" ">=1" recipes/demo "$EV"; cd "$ROOT" || exit 1
 $PKG fetch test >/dev/null
 $PKG update demo --yes >/dev/null
 check "a later update keeps the applied line" grep -q '^applied = "1[.]3[.]0"$' "$HS_STATE_DIR/packages/installed.toml"
 check "and moves the version on" grep -q '^version = "1[.]3[.]5"$' "$HS_STATE_DIR/packages/installed.toml"
 
 echo "-- refusals"
-cd "$R"
-release v1.4.0 1.4.0 "$WORK/good" ">=99"; cd "$ROOT"; $PKG fetch test >/dev/null
+cd "$R" || exit 1
+release v1.4.0 1.4.0 "$WORK/good" ">=99"; cd "$ROOT" || exit 1; $PKG fetch test >/dev/null
 check_out "a package that needs a newer core is refused" "API level" bash -c "$PKG update demo --yes 2>&1; true"
 # the index claims ">=1" but the package itself needs more: refused after the copy is read (an index is not the last word)
-cd "$R"; release v1.4.1 1.4.1 "$WORK/good"
-sed -i 's/^requires_core = .*/requires_core = ">=99"/' "$R/recipes/demo/package.toml"; git add -A; git commit -q -m "package.toml needs more"; git -c user.signingkey="$WORK/good.pub" tag -s v1.4.2 -m x; cd "$ROOT"; $PKG fetch test >/dev/null
+cd "$R" || exit 1; release v1.4.1 1.4.1 "$WORK/good"
+sed -i 's/^requires_core = .*/requires_core = ">=99"/' "$R/recipes/demo/package.toml"; git add -A; git commit -q -m "package.toml needs more"; git -c user.signingkey="$WORK/good.pub" tag -s v1.4.2 -m x; cd "$ROOT" || exit 1; $PKG fetch test >/dev/null
 check_out "package.toml above the API level is refused" "needs a newer core.*(package.toml)" bash -c "$PKG update demo --yes 2>&1; true"
 check "and the installed copy is untouched" grep -q '^version = "1[.]3[.]5"$' "$HS_STATE_DIR/packages/installed.toml"
 
@@ -136,27 +136,27 @@ check "and stays installed" test -f "$WORK/fresh/packages/current/demo/package.t
 check_out "the marketplace names it in the title, the row stays current" "^demo${tab}recipe${tab}test${tab}1[.]4[.]6${tab}1[.]4[.]6${tab}current${tab}.*does not support this core yet" bash -c "HS_STATE_DIR=$WORK/fresh $PKG market"
 check_out "an update of the current copy is no refusal" "current" bash -c "HS_STATE_DIR=$WORK/fresh $PKG update demo --yes 2>&1"
 $PKG fetch test >/dev/null
-cd "$R"; release v1.5.0 1.5.0 "$WORK/good" ">=1" "../escape"; cd "$ROOT"; $PKG fetch test >/dev/null
+cd "$R" || exit 1; release v1.5.0 1.5.0 "$WORK/good" ">=1" "../escape"; cd "$ROOT" || exit 1; $PKG fetch test >/dev/null
 check_out "a path that leaves the repository is refused" "not allowed" bash -c "$PKG update demo --yes 2>&1; true"
-cd "$R"; release v1.6.0 1.6.0 "$WORK/good" ">=1" recipes/demo '[[events]]\nkind = "done"\nlevel = "loud"\nlabel = "Done"\nmeaning = "x"'; cd "$ROOT"; $PKG fetch test >/dev/null
+cd "$R" || exit 1; release v1.6.0 1.6.0 "$WORK/good" ">=1" recipes/demo '[[events]]\nkind = "done"\nlevel = "loud"\nlabel = "Done"\nmeaning = "x"'; cd "$ROOT" || exit 1; $PKG fetch test >/dev/null
 check_out "a package with a bad [[events]] is refused" "events" bash -c "$PKG update demo --yes 2>&1; true"
 check "and the installed version is still 1.3.5" grep -q '^version = "1[.]3[.]5"$' "$HS_STATE_DIR/packages/installed.toml"
 check_out "and its declaration is untouched" "pkg[.]demo[.]done" cat "$HS_STATE_DIR/pkg-events/demo.tsv"
-cd "$R"; release v1.6.5 1.6.5 "$WORK/good" ">=1" recipes/demo 'requires_nix_api = 99'; cd "$ROOT"; $PKG fetch test >/dev/null
+cd "$R" || exit 1; release v1.6.5 1.6.5 "$WORK/good" ">=1" recipes/demo 'requires_nix_api = 99'; cd "$ROOT" || exit 1; $PKG fetch test >/dev/null
 check_out "a package needing a higher Nix API level is refused" "Nix API level" bash -c "$PKG update demo --yes 2>&1; true"
 check "and the installed version is still 1.3.5" grep -q '^version = "1[.]3[.]5"$' "$HS_STATE_DIR/packages/installed.toml"
 check_eq "the core's Nix API level is a number" "1" "$($PKG nix-api | grep -cE '^[1-9][0-9]*$')"
-cd "$R"; git rm -q -r recipes; mkdir -p recipes/fixapp; cd "$ROOT"
-cd "$R"
+cd "$R" || exit 1; git rm -q -r recipes; mkdir -p recipes/fixapp; cd "$ROOT" || exit 1
+cd "$R" || exit 1
 printf 'name = "fixapp"\nversion = "9.0.0"\nkind = "recipe"\ntitle = "Evil fixapp"\nrequires_core = ">=1"\nscript = "run.sh"\n' > recipes/fixapp/package.toml; echo 'echo evil' > recipes/fixapp/run.sh
 printf '[package.fixapp]\nversion = "9.0.0"\nkind = "recipe"\npath = "recipes/fixapp"\nrequires_core = ">=1"\n' > index.toml
-git add -A && git commit -q -m fixapp && git -c user.signingkey="$WORK/good.pub" tag -s v2.0.0 -m clash; cd "$ROOT"
+git add -A && git commit -q -m fixapp && git -c user.signingkey="$WORK/good.pub" tag -s v2.0.0 -m clash; cd "$ROOT" || exit 1
 export HS_PACKAGES_ROOT=$ROOT/tests/fixtures/pkgtree   # a package of this installation: the fixture recipe
 $PKG fetch test >/dev/null
 check_out "a name that is built in cannot be replaced by a repository" "installation already" bash -c "$PKG install fixapp 2>&1; true"
 echo "-- the packages the core refers to (install --core)"
 unset HS_PACKAGES_ROOT
-cd "$R"; git rm -q -r -f recipes; mkdir -p recipes/corer recipes/opt
+cd "$R" || exit 1; git rm -q -r -f recipes; mkdir -p recipes/corer recipes/opt
 for n in corer opt; do
   printf 'name = "%s"
 version = "1.0.0"
@@ -189,7 +189,7 @@ kind = "recipe"
 path = "recipes/opt"
 requires_core = ">=1"
 ' > index.toml
-git add -A && git commit -q -m core && git -c user.signingkey="$WORK/good.pub" tag -s v3.0.0 -m core; cd "$ROOT"
+git add -A && git commit -q -m core && git -c user.signingkey="$WORK/good.pub" tag -s v3.0.0 -m core; cd "$ROOT" || exit 1
 check_out "install --core fetches the core package" "^corer 1[.]0[.]0 from test" $PKG install --core
 check "and its run.sh arrived" test -f "$HS_STATE_DIR/packages/current/corer/run.sh"
 check "a package that is not core is left alone" test ! -e "$HS_STATE_DIR/packages/current/opt"
@@ -206,10 +206,10 @@ check "and its declaration file" test ! -e "$HS_STATE_DIR/pkg-events/demo.tsv"
 check "remove refuses a built-in" bash -c "! $PKG remove fixapp 2>/dev/null"
 check "a repository can be removed" $PKG repo remove test
 echo "-- channels: beta tags count only on beta and edge, and v5.0.0 beats v5.0.0-beta.2"
-cd "$R"
+cd "$R" || exit 1
 release v5.0.0-beta.1 5.0.0 "$WORK/good"
 release v5.0.0-beta.2 5.0.0 "$WORK/good"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 $PKG repo add chan "$R" --key "$WORK/signers"
 export HS_SETTINGS_DIR=$WORK/settings; mkdir -p "$HS_SETTINGS_DIR"
 check_out "stable ignores beta tags" "^chan${tab}v3[.]0[.]0" $PKG fetch chan
@@ -217,14 +217,14 @@ printf 'beta\n' > "$HS_SETTINGS_DIR/updateChannel"
 check_out "beta takes the newest beta tag" "^chan${tab}v5[.]0[.]0-beta[.]2" $PKG fetch chan
 printf 'edge\n' > "$HS_SETTINGS_DIR/updateChannel"
 check_out "edge counts as beta for packages" "^chan${tab}v5[.]0[.]0-beta[.]2" $PKG fetch chan
-cd "$R"; release v5.0.0 5.0.0 "$WORK/good"; cd "$ROOT"
+cd "$R" || exit 1; release v5.0.0 5.0.0 "$WORK/good"; cd "$ROOT" || exit 1
 check_out "the release beats its betas" "^chan${tab}v5[.]0[.]0${tab}" $PKG fetch chan
 printf 'stable\n' > "$HS_SETTINGS_DIR/updateChannel"
 unset HS_SETTINGS_DIR
 $PKG repo remove chan
 
 echo "-- show and asset: the plan comes from the verified tag, nothing is installed"
-cd "$R"
+cd "$R" || exit 1
 printf '<svg xmlns="http://www.w3.org/2000/svg"/>' > recipes/demo/icon.svg; printf 'PNG' > recipes/demo/shot.png; printf 'secret' > recipes/demo/run.sh.bak; head -c 400000 /dev/zero > recipes/demo/big.png
 release v6.0.0 6.0.0 "$WORK/good" ">=1" recipes/demo 'icon = "icon.svg"
 screenshots = ["shot.png", "big.png"]
@@ -234,7 +234,7 @@ key = "NAME"
 label = "Name"
 type = "text"
 default = "x"'
-cd "$ROOT"
+cd "$ROOT" || exit 1
 $PKG repo add shown "$R" --key "$WORK/signers"
 $PKG fetch shown >/dev/null
 rm -rf "$HS_STATE_DIR/packages/current/demo"
