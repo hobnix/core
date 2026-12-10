@@ -31,7 +31,7 @@ done <<<"$off"
 check_eq "hs help shows no command of a capability that is off" "" "$bad"
 
 echo "-- hs smoke"
-list=$(HS_SMOKE_PROBES= bash $SCRIPTS/smoke.sh --no-run --list 2>&1 || true)
+list=$(HS_SMOKE_PROBES='' bash $SCRIPTS/smoke.sh --no-run --list 2>&1 || true)
 for t in zpool incus samba-tool wbinfo restic snapraid cryptsetup; do
   if grep -q "^tool	$t	" <<<"$list"; then fail "smoke does not look for $t"; else pass "smoke does not look for $t"; fi
 done

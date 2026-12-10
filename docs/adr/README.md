@@ -61,3 +61,4 @@ Issue: hobnix/server#<n>
 | [0039](0039-core-api-contract.md) | The Core API contract: a small public tier, one `api-level`, coded errors, a resumable event stream, `Idempotency-Key` on starts | Proposed |
 | [0040](0040-core-job-events.md) | Core jobs send the same `job.*` events as shell jobs, after the record write and matching the record's end state | Proposed |
 | [0041](0041-hobnixd-and-job-monitor.md) | One `hobnixd` binary (root daemon or `hobnix-web`); a job monitor ends dead job records, jobs poke it; background programs move in one at a time with a way back | Proposed |
+| [0042](0042-history-db.md) | history.db: how events and job records move, and what the owner must confirm first | Proposed |

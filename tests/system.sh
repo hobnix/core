@@ -52,7 +52,7 @@ check_out "and the priority" "priority: high" echo "$out"
 check_out "and a multi-line message as indented bullets" "^  - line two" echo "$out"
 check_out "and the category with its icon" "category: problem \(warning\)" echo "$out"
 check_eq "a dry run sends and logs nothing" "" "$(cat "$CALLS")"
-HS_NOTIFY_URL= $N "Disk" "sdb is BAD" urgent
+HS_NOTIFY_URL='' $N "Disk" "sdb is BAD" urgent
 check_eq "without an address the journal gets the message" "logger -t hs-notify -- [urgent] Disk: sdb is BAD" "$(cat "$CALLS")"
 : > "$CALLS"
 HS_NOTIFY_URL=https://ntfy.test/topic $N "Disk" $'two\nlines'

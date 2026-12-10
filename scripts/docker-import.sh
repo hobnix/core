@@ -22,7 +22,7 @@ CT=docker
 
 usage() { fail "$(t 'Usage: hs docker import <compose-file|-> --name <app> [--env-file <file>] [--dry-run] [--yes --confirm <app>] [--allow-risky] [--job]')"; }
 
-src= name= envfile= dry=0 yes=0 confirm_arg= risky_ok=0 job=0
+src='' name='' envfile='' dry=0 yes=0 confirm_arg='' risky_ok=0 job=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) [ $# -ge 2 ] || usage; name=$2; shift 2 ;;

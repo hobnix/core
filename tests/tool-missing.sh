@@ -8,7 +8,7 @@ BIN=$WORK/bin; mkdir -p "$BIN"
 for t in bash sh dirname basename cat sed tr date env grep awk readlink mkdir id uname ls head tail cut sort wc rm cp mv touch printf stat mktemp find jq tput; do
   p=$(command -v "$t" 2>/dev/null) && ln -sf "$p" "$BIN/$t"
 done
-export HS_STATE_DIR=$WORK/state HS_PLAIN=1 HS_CALLER= HS_BACKUP_YES=1
+export HS_STATE_DIR=$WORK/state HS_PLAIN=1 HS_CALLER='' HS_BACKUP_YES=1
 mkdir -p "$WORK/state"
 
 echo "-- hs backup init"

@@ -14,7 +14,7 @@ tab=$'\t'
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/good" -C ci >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/evil" -C ci >/dev/null
 printf 'ci@test namespaces="hobnix-index" %s\n' "$(cut -d' ' -f1,2 "$WORK/good.pub")" > "$WORK/signers"
-R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R"
+R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config commit.gpgsign false
 OUT=$WORK/pub; mkdir -p "$OUT"
 release() {   # release <version> [serial] [key]: package.toml + run.sh at that version committed, the index built from it and signed
@@ -41,7 +41,7 @@ publish() {   # publish <serial> <key>: build the index of HEAD and sign it
   $IDX sign "$OUT/index.json" --key-file "$2" >/dev/null
 }
 release 1.0.0 1
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 echo "-- add and fetch"
 check "an index repository is added with a key" $PKG repo add hub "$R" --key "$WORK/signers" --index "$OUT/index.json"
@@ -76,7 +76,7 @@ check "live is back" test -f "$HS_STATE_DIR/packages/index/hub/live/index.json.s
 
 echo "-- signature"
 cp "$OUT/index.json" "$WORK/keep.json"; cp "$OUT/index.json.sig" "$WORK/keep.json.sig"
-cd "$R"; publish 2 "$WORK/evil"; cd "$ROOT"
+cd "$R" || exit 1; publish 2 "$WORK/evil"; cd "$ROOT" || exit 1
 check_out "an index signed by an untrusted key is refused" "refused" $PKG fetch hub
 check_out "the kept index is still the old one" "^hub${tab}demo${tab}recipe${tab}1[.]0[.]0" $PKG available
 cp "$WORK/keep.json" "$OUT/index.json"; cp "$WORK/keep.json.sig" "$OUT/index.json.sig"
@@ -85,7 +85,7 @@ check_out "a changed byte is refused" "refused" $PKG fetch hub
 cp "$WORK/keep.json" "$OUT/index.json"
 
 echo "-- update shows the diff"
-cd "$R"; release 1.1.0 2; cd "$ROOT"
+cd "$R" || exit 1; release 1.1.0 2; cd "$ROOT" || exit 1
 cp "$OUT/index.json" "$WORK/s2.json"; cp "$OUT/index.json.sig" "$WORK/s2.json.sig"
 check_out "fetch takes the higher serial" "^hub${tab}serial-2" $PKG fetch hub
 check_out "updates names the new version" "^demo${tab}1[.]0[.]0${tab}1[.]1[.]0" $PKG updates
@@ -119,7 +119,7 @@ check "live is back" test -f "$IDXD/live/index.json"
 check "the lock file is kept" test -e "$IDXD/.lock"
 
 echo "-- tree hash"
-cd "$R"; release 1.2.0 3; cd "$ROOT"
+cd "$R" || exit 1; release 1.2.0 3; cd "$ROOT" || exit 1
 python3 - "$OUT/index.json" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
@@ -134,8 +134,8 @@ check "no half-copy is left" test ! -e "$HS_STATE_DIR/packages/current/.new-demo
 check_out "update refuses the same way" "tree hash" $PKG update demo --yes --accept-permissions
 
 echo "-- yanked"
-cd "$R"; printf '[[yanked]]\nname = "demo"\nversion = "1.2.0"\nreason = "broken"\n' > yanked.toml
-git add -A && git commit -q -m yank; publish 4 "$WORK/good"; cd "$ROOT"
+cd "$R" || exit 1; printf '[[yanked]]\nname = "demo"\nversion = "1.2.0"\nreason = "broken"\n' > yanked.toml
+git add -A && git commit -q -m yank; publish 4 "$WORK/good"; cd "$ROOT" || exit 1
 check_out "fetch ok" "^hub${tab}serial-4" $PKG fetch hub
 check "a yanked version is not offered" bash -c "! $PKG available | grep -q demo"
 check "and gives no update" bash -c "! $PKG updates | grep -q demo"

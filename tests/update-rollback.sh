@@ -165,7 +165,7 @@ check_eq "terminal, answer no: no rollback" 0 "$(rollbacks)"
 unset HS_GUIDED_TTY
 
 echo "-- the real health-check.sh --keys sends nothing"
-out=$(HS_HEALTH_STATE=$WORK/k.state HS_BACKUP_STATE=$WORK/none HS_HEARTBEAT_URL= bash "$SCRIPTS/health-check.sh" --keys 2>&1 || true)
+out=$(HS_HEALTH_STATE=$WORK/k.state HS_BACKUP_STATE=$WORK/none HS_HEARTBEAT_URL='' bash "$SCRIPTS/health-check.sh" --keys 2>&1 || true)
 if grep -qiE "problem\(s\)|No problems found|nothing to send" <<<"$out"; then fail "--keys prints keys only: $out"; else pass "--keys prints keys only"; fi
 check "--keys writes no state" test ! -e "$WORK/k.state"
 
