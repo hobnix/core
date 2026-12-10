@@ -1,6 +1,6 @@
 file	count
 scripts/answers.sh	1
-scripts/apps-change.sh	6
+scripts/apps-change.sh	4
 scripts/apps-recover.sh	1
 scripts/apps-remove.sh	1
 scripts/backup.sh	1
@@ -17,15 +17,13 @@ scripts/docker-app-change.sh	3
 scripts/docker-registry-change.sh	1
 scripts/docker.sh	6
 scripts/docs-build.sh	1
-scripts/docs-verified.sh	1
 scripts/ext.sh	2
-scripts/fm.sh	18
+scripts/fm.sh	15
 scripts/gateway.sh	1
 scripts/health-ack.sh	1
 scripts/health-change.sh	1
 scripts/health-check.sh	5
 scripts/iso-change.sh	1
-scripts/iso.sh	1
 scripts/lib/capability.sh	3
 scripts/lib/checkout.sh	1
 scripts/lib/config-keys.sh	2
@@ -65,7 +63,7 @@ scripts/secrets.sh	2
 scripts/services.sh	4
 scripts/setup-list.sh	1
 scripts/smoke.sh	1
-scripts/storage-incident.sh	20
+scripts/storage-incident.sh	14
 scripts/system-change.sh	1
 scripts/system.sh	1
 scripts/temp-disk.sh	1
@@ -76,7 +74,7 @@ scripts/user-change.sh	2
 scripts/vault.sh	7
 tests/apps-autoupdate.sh	1
 tests/ask-protocol.sh	1
-tests/audit.sh	9
+tests/audit.sh	1
 tests/backup-config.sh	7
 tests/bulk-switch.sh	1
 tests/bulk-sync-skip.sh	1
@@ -93,10 +91,9 @@ tests/event-notify.sh	8
 tests/event-retention.sh	3
 tests/event-topics.sh	2
 tests/ext-confine.sh	1
-tests/ext-events.sh	1
 tests/ext-service.sh	1
 tests/ext-state.sh	1
-tests/fm.sh	12
+tests/fm.sh	3
 tests/import-vzdump.sh	1
 tests/job-reconcile.sh	2
 tests/job-record-rust.sh	1
@@ -118,8 +115,6 @@ tests/remote-pair.sh	1
 tests/services-zoraxy-api.sh	1
 tests/services.sh	7
 tests/settings.sh	1
-tests/setup-change.sh	1
-tests/setup-list.sh	11
 tests/smart-baseline.sh	3
 tests/state-db.sh	8
 tests/storage-incident.sh	1

@@ -36,7 +36,7 @@ runfor() {   # runfor <mode> <seconds>: run the bridge, then stop it with SIGTER
 }
 
 echo "-- the cursor starts at the end of the log"
-addev failed job; addev done job
+addev failed job; addev 'done' job
 runfor good 2
 check_eq "a first start does not replay the log" "" "$(ids)"
 check_eq "the cursor file is ext-cursors/<name> with the newest id" 2 "$(cat "$CUR")"

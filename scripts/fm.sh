@@ -920,9 +920,9 @@ run_job() {
   current=""
   if [ "$cancelled" = 1 ]; then result=cancelled; phase="cancelled: what was copied stays, nothing unchecked was removed"
   elif [ "$failed" -gt 0 ]; then result=failed; phase="finished with $failed failed item(s)"
-  else result=done; phase=finished; fi
+  else result='done'; phase=finished; fi
   st_write
-  if [ "$result" = done ] && [ "$parity_after" = yes ] && [ "$parity" = yes ]; then
+  if [ "$result" = 'done' ] && [ "$parity_after" = yes ] && [ "$parity" = yes ]; then
     if [ "$took_admin" = yes ]; then exec 9>&-; rm -f -- "$bulk_admin"; took_admin=no; fi
     local prc=0
     if [ -n "${HS_FM_PARITY_CMD:-}" ]; then bash -c "$HS_FM_PARITY_CMD" >/dev/null 2>&1 || prc=$?
@@ -934,7 +934,7 @@ run_job() {
       return 1
     fi
   fi
-  [ "$result" = done ] && return 0
+  [ "$result" = 'done' ] && return 0
   [ "$result" = cancelled ] && return 0
   return 1
 }
