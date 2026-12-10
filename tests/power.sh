@@ -42,9 +42,9 @@ check_out "nothing ran" "^$" calls
 $P shutdown --yes >/dev/null 2>&1 || true
 check_out "--yes runs it" "poweroff" calls
 : > "$LOG"
-printf 'n\n' | HS_GUIDED_TTY=1 HS_CALLER= $P reboot >/dev/null 2>&1 || true
+printf 'n\n' | HS_GUIDED_TTY=1 HS_CALLER='' $P reboot >/dev/null 2>&1 || true
 check_out "a no does nothing" "^$" calls
-printf 'y\n' | HS_GUIDED_TTY=1 HS_CALLER= $P reboot >/dev/null 2>&1 || true
+printf 'y\n' | HS_GUIDED_TTY=1 HS_CALLER='' $P reboot >/dev/null 2>&1 || true
 check_out "a yes reboots" "reboot" calls
 
 echo "-- busy"

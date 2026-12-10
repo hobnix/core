@@ -45,7 +45,7 @@ mapped_as() {   # the user the container docker maps onto the share owner alread
 }
 
 mount_main() {   # mount_main <plan|start> <share|remote:peer> --path <p> [--as uid:gid]
-  local verb=$1 src=${2:-} path= as= have apps out rc l args unit
+  local verb=$1 src=${2:-} path='' as='' have apps out rc l args unit
   shift 2 || refuse_code docker.args-missing "no share given"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -130,7 +130,7 @@ case "$action" in
 esac
 shift 2
 
-manager= size=
+manager='' size=''
 while [ $# -gt 0 ]; do
   [ "$1" = --set ] && [ $# -ge 2 ] || refuse_code option.unknown "unknown argument: $1"
   case "$2" in

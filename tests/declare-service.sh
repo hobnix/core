@@ -76,7 +76,7 @@ sed -i 's/exposure = "private-ok"/exposure = "public-ok"/' "$HS_SERVICES_DIR/dem
 DEMO_PORT=9090 DEMO_CT=demo4 run demo4 "Demo Four" mdi-test >/dev/null
 check "running again refreshes the port and the title" bash -c 'grep -q "port = 9090" "$1" && grep -q "title = \"Demo Four\"" "$1"' _ "$HS_SERVICES_DIR/demo4.toml"
 check "but keeps what a person decided (public-ok)" grep -q 'exposure = "public-ok"' "$HS_SERVICES_DIR/demo4.toml"
-out=$(DEMO_PORT= DEMO_CT=demo7 run demo7 "Demo 7" mdi-test || true)
+out=$(DEMO_PORT='' DEMO_CT=demo7 run demo7 "Demo 7" mdi-test || true)
 check "without a port nothing is declared (a recipe without a web page)" test ! -e "$HS_SERVICES_DIR/demo7.toml"
 
 echo "-- SERVICE_STATS: one stat per line becomes a [[stats]] block"

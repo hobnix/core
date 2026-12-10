@@ -168,7 +168,7 @@ cmd_stop() {
   ok "$(t "The service of '%s' is stopped. It stays stopped until: hs ext start %s" "$1" "$1")"
 }
 cmd_svc_run() {   # run by the unit; exec so that systemd's signals reach the supervisor
-  local n=${1:-} d name path prov first= cred=() perm listing= out ifile
+  local n=${1:-} d name path prov first='' cred=() perm listing='' out ifile
   exists "$n" && ext_package_on "$n" && has_service "$n" || { printf '%s
 ' "hs ext svc-run: '$n' is not a service extension that is on" >&2; exit 1; }
   d=$(ext_package_dir "$n")
