@@ -43,7 +43,7 @@ show() {
       needs) note "$(t 'Missing: %s' "$val")" ;;
     esac
   done <<<"$1"
-  [ "$st" = ok ] || [ "$st" = started ] || [ "$st" = done ]
+  [ "$st" = ok ] || [ "$st" = started ] || [ "$st" = 'done' ]
 }
 
 cmd=${1:-list}
