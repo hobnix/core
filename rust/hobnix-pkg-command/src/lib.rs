@@ -208,6 +208,8 @@ impl Success {
 /// The stdin/stdout side of [`Ctx`] for a command: `progress`, `log` and `event` lines on stdout.
 struct StdioCtx {
     out: Writer,
+    /// Where `credential` and `integrations` are answered from instead of the process (tests, [`run_answered`]).
+    answers: Option<Arc<dyn Ctx>>,
 }
 
 /// A write error as the `io::Error` the [`Ctx`] methods return: a refused message is `InvalidInput`.
@@ -242,10 +244,16 @@ impl StdioCtx {
 
 impl Ctx for StdioCtx {
     fn credential(&self, name: &str, provider: &str) -> Option<Secret> {
-        hobnix_pkg::credentials::credential_for(name, provider)
+        match &self.answers {
+            Some(answers) => answers.credential(name, provider),
+            None => hobnix_pkg::credentials::credential_for(name, provider),
+        }
     }
     fn integrations(&self) -> &[Integration] {
-        &[]
+        match &self.answers {
+            Some(answers) => answers.integrations(),
+            None => &[],
+        }
     }
     fn emit(&self, ev: &Event) -> io::Result<()> {
         self.send(&FromExtension::Event(checked_event(ev)?))
@@ -259,6 +267,7 @@ impl Ctx for StdioCtx {
     fn shared(&self) -> Arc<dyn Ctx> {
         Arc::new(StdioCtx {
             out: self.out.clone(),
+            answers: self.answers.clone(),
         })
     }
 }
@@ -279,12 +288,41 @@ pub fn run_with<F>(input: &mut impl BufRead, output: impl Write + Send + 'static
 where
     F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
 {
+    run_inner(input, output, None, handler)
+}
+
+/// [`run_with`] where `credential` and `integrations` are answered by `answers` (a `FakeCtx` of `hobnix_pkg::testing`) and the lines
+/// of `progress`, `log` and `emit` still go to `output`. This is the hook of the `hobnix-pkg-test` crate.
+pub fn run_answered<F>(
+    input: &mut impl BufRead,
+    output: impl Write + Send + 'static,
+    answers: Arc<dyn Ctx>,
+    handler: F,
+) -> u8
+where
+    F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
+{
+    run_inner(input, output, Some(answers), handler)
+}
+
+fn run_inner<F>(
+    input: &mut impl BufRead,
+    output: impl Write + Send + 'static,
+    answers: Option<Arc<dyn Ctx>>,
+    handler: F,
+) -> u8
+where
+    F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
+{
     let out = Writer::new(output);
     let req = match read_request(input) {
         Ok(r) => r,
         Err(e) => return fail(&out, e),
     };
-    let ctx = StdioCtx { out: out.clone() };
+    let ctx = StdioCtx {
+        out: out.clone(),
+        answers,
+    };
     let outcome = catch_unwind(AssertUnwindSafe(|| handler(&req, &ctx)))
         .unwrap_or_else(|_| Err(Failure::failed("the extension crashed")));
     match outcome {
