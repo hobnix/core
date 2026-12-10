@@ -18,8 +18,8 @@ export HS_CALLER=test HS_AUDIT_FORCE=1
 A() { python3 "$fake/state-db.py" audit-list "$@"; }
 
 echo "-- recorded"
-SUDO_USER=alice $F thing do --password=hunter2 >/dev/null
-SUDO_USER=alice $F thing do boom >/dev/null || true
+SUDO_USER=alice $F thing 'do' --password=hunter2 >/dev/null
+SUDO_USER=alice $F thing 'do' boom >/dev/null || true
 $F thing show >/dev/null
 $F thing hook >/dev/null
 SUDO_USER=bob $F thing web1 set --token=abc >/dev/null
@@ -31,12 +31,12 @@ check_eq "a value in the path is part of the words" "bob	ok	0	thing web1 set" "$
 if grep -qE 'hunter2|abc|--token|--password' "$HS_STATE_DB"; then fail "an argument value reached the database"; else pass "no argument value reached the database"; fi
 
 echo "-- actors"
-check_eq "a timer" "timer" "$(HS_CALLER=timer $F thing do >/dev/null; A 1 | cut -f3)"
-check_eq "the web interface" "web" "$(HS_CALLER=ui $F thing do >/dev/null; A 1 | cut -f3)"
-check_eq "HS_ACTOR wins and is made safe" "ann_x" "$(HS_ACTOR='ann x' $F thing do >/dev/null; A 1 | cut -f3)"
-check_eq "HS_CALLER=test is not logged without the force knob" "$(A | wc -l)" "$(env -u HS_AUDIT_FORCE $F thing do >/dev/null; A | wc -l)"
-check_eq "HS_AUDIT_OFF logs nothing" "$(A | wc -l)" "$(HS_AUDIT_OFF=1 $F thing do >/dev/null; A | wc -l)"
-check_eq "the exit code of the command stays" "1" "$($F thing do boom >/dev/null; echo $?)"
+check_eq "a timer" "timer" "$(HS_CALLER=timer $F thing 'do' >/dev/null; A 1 | cut -f3)"
+check_eq "the web interface" "web" "$(HS_CALLER=ui $F thing 'do' >/dev/null; A 1 | cut -f3)"
+check_eq "HS_ACTOR wins and is made safe" "ann_x" "$(HS_ACTOR='ann x' $F thing 'do' >/dev/null; A 1 | cut -f3)"
+check_eq "HS_CALLER=test is not logged without the force knob" "$(A | wc -l)" "$(env -u HS_AUDIT_FORCE $F thing 'do' >/dev/null; A | wc -l)"
+check_eq "HS_AUDIT_OFF logs nothing" "$(A | wc -l)" "$(HS_AUDIT_OFF=1 $F thing 'do' >/dev/null; A | wc -l)"
+check_eq "the exit code of the command stays" "1" "$($F thing 'do' boom >/dev/null; echo $?)"
 
 echo "-- listing"
 check_eq "N limits, newest last" "1" "$(A 1 | wc -l | tr -d ' ')"

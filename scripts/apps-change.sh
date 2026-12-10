@@ -43,7 +43,7 @@ refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
 . "$here/lib/refuse-code.sh"   # refuse_code (ADR 0028)
 word='^[a-z0-9][a-z0-9-]{0,40}$'
 a_fqdn='([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'
-steps_all=(read needs ask run check done on rebuild)
+steps_all=(read needs ask run check 'done' on rebuild)
 
 verb=${1:-}; action=${2:-}; name=${3:-}
 case "$verb" in plan|start|run) ;; *) echo "usage: apps-change.sh plan|start install <package> [--repo R] [--tag T] [--name <container>] [--set KEY=value]... [--ask] [--from <step>]" >&2; exit 1 ;; esac
@@ -346,7 +346,7 @@ PY
           ok "$(t '%s is on.' "$name")"
         fi ;;
       done)
-        hs_job_step "$n" "$total" done
+        hs_job_step "$n" "$total" 'done'
         ;;
     esac
   done
