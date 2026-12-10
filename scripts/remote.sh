@@ -398,6 +398,7 @@ while [ $# -gt 0 ]; do
     --domain) [ $# -ge 2 ] || usage; domain=$2; shift ;;
     --path)   [ $# -ge 2 ] || usage; path=$2; shift ;;
     -h|--help) usage ;;
+    -) pos+=("$1") ;;   # a lone '-' is a value ("no host key" for grant and accept-mount), never an option
     -*) usage ;;
     *) pos+=("$1") ;;
   esac
@@ -599,6 +600,7 @@ EOF
     if vault_configured && ! vault_is_open; then exit 3; fi
     rc=0; setup_mount "$1" "$2" "$3" "$4" "$5" "$6" new || rc=$?   # a pushed share never reuses a name: the sender's box proves nothing
     [ "$rc" -eq 0 ] || exit "$rc"
+    [ "$6" != "-" ] || warn "$(t 'The sending server gave no SSH host key: %s is mounted without one.' "$1")"
     note "$(t 'Mounted %s from %s as %s (pushed by that server).' "$3" "$2" "$1")"
     exit 0 ;;
 
