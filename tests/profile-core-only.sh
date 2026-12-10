@@ -17,7 +17,7 @@ export HS_PACKAGES_ROOT=$WORK/none
 out=$($HS help --all 2>&1); rc=$?
 check_eq "hs help runs" "0" "$rc"
 if grep -qiE 'command not found|syntax error|Traceback' <<<"$out"; then fail "no shell error in hs help"; else pass "no shell error in hs help"; fi
-out=$(HS_SMOKE_TOOLS="" HS_SMOKE_PROBES= bash "$SCRIPTS/smoke.sh" --no-run --list 2>&1); rc=$?
+out=$(HS_SMOKE_TOOLS="" HS_SMOKE_PROBES='' bash "$SCRIPTS/smoke.sh" --no-run --list 2>&1); rc=$?
 check_eq "hs smoke --list answers" "0" "$rc"
 
 echo "-- one official checkout (the fixture)"

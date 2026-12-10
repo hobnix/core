@@ -525,7 +525,7 @@ ensure_apps() {   # ensure_apps <yes> <dry> <job>
 }
 
 cmd_enable() {
-  local manager=webui size= yes=0 job=0 dry=0 mport
+  local manager=webui size='' yes=0 job=0 dry=0 mport
   while [ $# -gt 0 ]; do
     case "$1" in
       --manager) [ $# -ge 2 ] || usage; manager=$2; shift 2 ;;
@@ -640,7 +640,7 @@ need_all_in_backup() {   # stops unless a backup holds all of the container dock
 }
 
 cmd_disable() {
-  local yes=0 confirm_arg= nobackup=0 job=0 dry=0 snap n
+  local yes=0 confirm_arg='' nobackup=0 job=0 dry=0 snap n
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=1; shift ;;
@@ -737,7 +737,7 @@ mount_checks() {
 }
 
 cmd_mount() {   # mount <share|remote:peer> <path> [--as uid:gid] [--yes] [--dry-run]
-  local src=${1:-} path=${2:-} as= yes=0 dry=0 job=0 root=${HS_REMOTE_ROOT:-/mnt/remote} dev peer
+  local src=${1:-} path=${2:-} as='' yes=0 dry=0 job=0 root=${HS_REMOTE_ROOT:-/mnt/remote} dev peer
   [ $# -ge 2 ] || usage
   shift 2
   while [ $# -gt 0 ]; do
@@ -803,7 +803,7 @@ gpu_group_gid() {   # the gid of the group render in docker (video when there is
 }
 
 cmd_gpu() {   # gpu [on|off] [--pci <address>] [--yes] [--dry-run]: without on|off the state
-  local what=${1:-} pci= yes=0 dry=0 cards card drv name grp gid
+  local what=${1:-} pci='' yes=0 dry=0 cards card drv name grp gid
   if [ $# -gt 0 ]; then shift; fi
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -891,7 +891,7 @@ ma_rewrite() {   # ma_rewrite <old> <new> <file>: the literal prefix <old> (a wh
   sed -i -e "s|$1\([^A-Za-z0-9_.-]\)|$2\1|g" -e "s|$1\$|$2|g" "$3"
 }
 MA_FILES="docker-compose.yml docker-compose.yaml compose.yml compose.yaml docker-compose.override.yml docker-compose.override.yaml compose.override.yml compose.override.yaml .env"
-MA_OLD= MA_NEW= MA_RUN=no
+MA_OLD='' MA_NEW='' MA_RUN=no
 ma_up() { dx sh -c 'cd "$1" && docker compose up -d' sh "$1" >/dev/null 2>&1; }   # ma_up <folder>
 ma_back() {   # ma_back <app> <day>: undo what was done: the copy is set aside (a scratch copy is removed), the app runs from /opt/apps again if it ran before
   local app=$1 day=$2 aside="$MA_NEW.failed-$2"
@@ -975,7 +975,7 @@ ma_one() {   # ma_one <app> web|recipe <as> <day>: 0 moved, 1 stayed (reported)
 }
 
 cmd_move_apps() {   # move-apps [--yes --confirm docker] [--job] [--dry-run] [--finish]
-  local yes=0 confirm_arg= job=0 dry=0 finish=0 as day n=0 total=0 name kind kib target bad=0 free moved_n=0 failed_n=0 rows list skip
+  local yes=0 confirm_arg='' job=0 dry=0 finish=0 as day n=0 total=0 name kind kib target bad=0 free moved_n=0 failed_n=0 rows list skip
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=1; shift ;;

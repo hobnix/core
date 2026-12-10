@@ -13,7 +13,7 @@ tab=$'\t'
 PKGPY="python3 -I $SCRIPTS/pkg.py"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/good" -C test >/dev/null
 printf 'releaser@test namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/good.pub")" > "$WORK/signers"
-R=$WORK/repo; mkdir -p "$R/recipes/multi" "$R/recipes/demo" "$R/recipes/needy" "$R/recipes/docker"; cd "$R"
+R=$WORK/repo; mkdir -p "$R/recipes/multi" "$R/recipes/demo" "$R/recipes/needy" "$R/recipes/docker"; cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config gpg.format ssh && git config commit.gpgsign false
 printf '#!/usr/bin/env bash\n# kind: generic\n# needs: -\n# uses: -\necho demo\n' > recipes/demo/run.sh
 printf '#!/usr/bin/env bash\n# kind: generic\n# needs: docker tailscale\n# uses: -\n# phases: fetch configure\necho needy\n' > recipes/needy/run.sh
@@ -122,7 +122,7 @@ path = "blueprints/bp"
 requires_core = ">=11"
 ' >> index.toml
 git add -A && git commit -q -m one && git -c user.signingkey="$WORK/good.pub" tag -s v1.0.0 -m release
-cd "$ROOT"
+cd "$ROOT" || exit 1
 $PKGPY repo add test "$R" --key "$WORK/signers"
 $PKGPY fetch test >/dev/null
 

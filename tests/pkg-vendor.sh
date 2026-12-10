@@ -22,7 +22,7 @@ cp "$WORK/signers" "$ROOT_FAKE/config/trusted-keys/caps.allowed_signers"
 printf 'name = "corecap"\n' > "$ROOT_FAKE/capabilities/corecap/capability.toml"
 export HS_PACKAGES_ROOT=$ROOT_FAKE
 
-cd "$R"
+cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config gpg.format ssh && git config commit.gpgsign false
 release() {   # release <tag> <version> <name> [extra files: nested]: a capability package <name> with a module, an options file, a helper, a script
   local d="$R/capabilities/$3"
@@ -37,7 +37,7 @@ release() {   # release <tag> <version> <name> [extra files: nested]: a capabili
   git add -A && git commit -q -m "$3 $2" && git -c user.signingkey="$WORK/good.pub" tag -s "v$2" -m "release $2"
 }
 release 1.0.0 1.0.0 fixmod
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 echo "-- install"
 $PKG fetch >/dev/null 2>&1
@@ -82,7 +82,7 @@ check_out "a .nix file the lock does not name is found" "^fixmod${tab}extra.nix 
 rm -f "$V/capabilities/fixmod/extra.nix"
 
 echo "-- update"
-cd "$R"; release 1.1.0 1.1.0 fixmod; cd "$ROOT"
+cd "$R" || exit 1; release 1.1.0 1.1.0 fixmod; cd "$ROOT" || exit 1
 $PKG fetch >/dev/null 2>&1
 check_out "update installs the new release" "1[.]1[.]0" bash -c "$PKG update fixmod --yes 2>&1"
 check_out "the lock says 1.1.0" 'version = "1[.]1[.]0"' cat "$V/capabilities.lock"
@@ -109,17 +109,17 @@ check "and the lock" test ! -e "$V/capabilities.lock"
 check "vendor-check has nothing to say" $PKG vendor-check --to "$HS_NIXOS_DIR"
 
 echo "-- refusals"
-cd "$R"; release 1.2.0 1.2.0 corecap; cd "$ROOT"
+cd "$R" || exit 1; release 1.2.0 1.2.0 corecap; cd "$ROOT" || exit 1
 $PKG fetch >/dev/null 2>&1
 check_out "the name of a capability of the core is refused" "capability of the core" bash -c "$PKG install corecap 2>&1; true"
 check "and nothing was vendored" test ! -e "$V"
-cd "$R"; release 1.3.0 1.3.0 nest nested; cd "$ROOT"
+cd "$R" || exit 1; release 1.3.0 1.3.0 nest nested; cd "$ROOT" || exit 1
 $PKG fetch >/dev/null 2>&1
 check_out "a .nix file outside the package folder is refused" "only .nix files of its own folder" bash -c "$PKG install nest 2>&1; true"
 check "and nothing was vendored" test ! -e "$V"
 check "and not installed" test ! -e "$HS_STATE_DIR/packages/current/nest"
 # the same package from an added repository: no Nix module allowed
-cd "$R"; release 1.4.0 1.4.0 addedmod; cd "$ROOT"
+cd "$R" || exit 1; release 1.4.0 1.4.0 addedmod; cd "$ROOT" || exit 1
 check "an added repository can be registered" bash -c "$PKG repo add other '$R' --key '$WORK/signers' >/dev/null 2>&1"
 sed -i 's/^name = "caps"/name = "caps-off"/' "$ROOT_FAKE/config/package-repos.toml"
 $PKG fetch >/dev/null 2>&1
@@ -138,7 +138,7 @@ repo = "other"
 commit = "abc"
 tag = "v1.1.0"
 ' > "$HS_STATE_DIR/packages/installed.toml"
-cd "$R"; release 1.5.0 1.5.0 fixmod
+cd "$R" || exit 1; release 1.5.0 1.5.0 fixmod
 printf '[package.fixmod]
 version = "1.5.0"
 kind = "capability"
@@ -146,7 +146,7 @@ path = "capabilities/fixmod"
 requires_core = ">=1"
 requires_nix_api = 9
 ' > index.toml
-git add -A && git commit -q -m "needs 9" && git -c user.signingkey="$WORK/good.pub" tag -s v1.5.1 -m r; cd "$ROOT"
+git add -A && git commit -q -m "needs 9" && git -c user.signingkey="$WORK/good.pub" tag -s v1.5.1 -m r; cd "$ROOT" || exit 1
 $PKG fetch >/dev/null 2>&1
 check_out "updates --waits names the release and what it needs" "^fixmod${tab}1[.]5[.]0${tab}Nix API level 9" bash -c "$PKG updates --waits"
 check "updates does not list what cannot be taken" bash -c "! $PKG updates | grep -q fixmod"

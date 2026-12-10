@@ -21,7 +21,7 @@ exit 0
 chmod +x "$WORK/bin/zpool" "$WORK/bin/flock"
 export PATH=$WORK/bin:$PATH HS_PLAIN=1 HS_CALLER=test HS_LANG=en
 export HS_STATE_DIR=$WORK/state HS_HEALTH_STATE=$WORK/h.state HS_ACK_FILE=$WORK/ack HS_BULK_PAUSE=$WORK/paused
-export HS_BACKUP_STATE=$WORK/none HS_TEMP_ROOT=$WORK/t HS_RUN_DIR=$WORK/run HS_REPO=$WORK/norepo HS_NOTIFY_URL= HS_HEARTBEAT_URL=
+export HS_BACKUP_STATE=$WORK/none HS_TEMP_ROOT=$WORK/t HS_RUN_DIR=$WORK/run HS_REPO=$WORK/norepo HS_NOTIFY_URL='' HS_HEARTBEAT_URL=''
 export HS_CAP_CACHE=$WORK/nocache HS_SELFTEST_STATE=$WORK/none HS_SCRUB_STATE=$WORK/none
 mkdir -p "$WORK/run" "$WORK/t"
 HC="bash $SCRIPTS/health-check.sh"

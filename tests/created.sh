@@ -8,7 +8,7 @@ F=$HS_STATE_DIR/apps/demo.toml
 L() { CREATED_APP=${APP-demo} bash -c '. "$1/lib/created.sh"; shift; "$@"' _ "$SCRIPTS" "$@"; }
 
 echo "-- writing"
-APP= L created container demo
+APP='' L created container demo
 check "no app, no record" test ! -e "$HS_STATE_DIR/apps"
 L created container demo container
 L created reservation 10.0.0.5 aa:bb:cc:dd:ee:ff

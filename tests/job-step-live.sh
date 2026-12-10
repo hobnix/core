@@ -40,7 +40,7 @@ exit 0
 STUB
 chmod +x "$T/hobnix"
 before=$(gen)
-out=$(HOBNIX_BIN="$T/hobnix" HS_JOB_RECORD= bash -c ". '$here/scripts/lib/job.sh'; hs_job_record step x 1 3 A; hs_job_record progress x 1 10 MB; hs_job_record step x 3 3 C; echo \$_HS_JOB_RECORD_USE")
+out=$(HOBNIX_BIN="$T/hobnix" HS_JOB_RECORD='' bash -c ". '$here/scripts/lib/job.sh'; hs_job_record step x 1 3 A; hs_job_record progress x 1 10 MB; hs_job_record step x 3 3 C; echo \$_HS_JOB_RECORD_USE")
 check "the wrapper took the Rust writer" "rust" "$out"
 after=$(gen)   # once per second: the three calls may straddle a second boundary, so one or two bumps, never none and never three
 check "the wrapper counts the counter up at most once per second with the Rust writer" "yes" "$([ "$after" -ge $((before + 1)) ] && [ "$after" -le $((before + 2)) ] && echo yes || echo "no ($before -> $after)")"
