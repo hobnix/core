@@ -13,6 +13,7 @@ user	doctor	doctor.sh	-	-	-	topic:system,reads,cheat:trouble
 user	smoke	smoke.sh	{rest}	quick check that the commands work here: needed programs installed, read-only commands run (changes nothing)	schneller Test, ob die Befehle hier funktionieren: nötige Programme da, lesende Befehle laufen (ändert nichts)	topic:system,reads
 user	cheatsheet	cheatsheet.sh	{rest}	one-page German cheat sheet of the most useful commands (Markdown, to print)	Spickzettel auf einer Seite mit den wichtigsten Befehlen (Markdown, zum Ausdrucken)	topic:docs,reads
 user	jobs reconcile	job-reconcile.sh	-	-	-	nohelp,topic:system,changes
+user	jobs failure-push	job-failure-push.sh	-	-	-	nohelp,topic:system,changes
 user	timing	read-timing.sh	{rest}	how long the reads of the interface take (every tab loads through them), slowest first; needs root	wie lange die Lesezugriffe der Oberfläche dauern (jeder Reiter lädt damit), die langsamsten zuerst	nohelp,topic:system,reads
 user	perf baseline	perf-baseline.sh	{rest}	the performance baseline: CPU and memory of the live collector and web server, CPU per read and where it goes, compare two runs; needs root	-	topic:system,reads
 user	live load	live-load.sh	{rest}	what the live-state collector costs now: CPU seconds and reads per topic in the last minute	was der Live-Zustand-Sammler gerade kostet: CPU-Sekunden und Lesevorgänge je Thema in der letzten Minute	reads,topic:system
