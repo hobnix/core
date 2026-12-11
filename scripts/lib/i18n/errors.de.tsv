@@ -10,6 +10,7 @@ api.request-id-missing	Der Anfrage fehlt der Header Idempotency-Key.
 job.request-id-reused	Diese Anfrage-ID wurde schon für eine andere Änderung verwendet.
 daemon.away	Der Kerndienst des Servers läuft nicht. Warte einen Moment und lade die Seite neu.
 daemon.disabled	Die Anmeldung läuft auf diesem Server noch über den älteren Webdienst. Lade die Seite neu.
+daemon.line-too-long	Die Anfrage ist für den Server zu lang.
 daemon.protocol	Der Server wird gerade aktualisiert. Lade die Seite in einer Minute neu.
 vault.locked	Der Tresor ist geschlossen: Öffne ihn zuerst.
 docker.off	Docker ist nicht eingeschaltet oder läuft nicht.
