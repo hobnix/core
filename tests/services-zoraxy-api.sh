@@ -40,7 +40,7 @@ python3 "$ROOT/tests/zoraxy-fake.py" "$RULES" "$WORK/port" &
 FAKE=$!
 trap 'kill $FAKE 2>/dev/null' EXIT
 for _ in $(seq 1 60); do [ -s "$WORK/port" ] && break; sleep 0.1; done
-export HS_ZORAXY_URL=http://127.0.0.1:$(cat "$WORK/port")
+zport=$(cat "$WORK/port"); export HS_ZORAXY_URL=http://127.0.0.1:$zport
 printf 'zoraxy' > "$HS_SETTINGS_DIR/reverseProxy"; printf 'example.org' > "$HS_SETTINGS_DIR/proxyDomains"
 routes() { $Z list | cut -f1-3; }
 

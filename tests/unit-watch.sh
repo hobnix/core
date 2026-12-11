@@ -7,7 +7,7 @@
 . "$(dirname "$0")/lib.sh"
 PY=${HS_PYTHON:-python3}
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
-export HS_LIVE_LOG=$(wp "$WORK/live.log") HS_UNIT_COALESCE=30 HS_BASH=$(wp "$(command -v bash)")
+HS_BASH=$(wp "$(command -v bash)"); HS_LIVE_LOG=$(wp "$WORK/live.log"); export HS_LIVE_LOG HS_UNIT_COALESCE=30 HS_BASH
 W="$PY -I $(wp "$SCRIPTS/unit-watch.py")"
 
 # sig <unit> <ActiveState|-|raw> : one line as busctl prints a PropertiesChanged signal of a unit

@@ -7,7 +7,7 @@
 export HS_LANG=en HS_PLAIN=1 HS_DISK_HEALTH_NOROOT=1
 # a path python can open (on the Windows workstation /tmp is a Git-bash path)
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
-if command -v cygpath >/dev/null 2>&1; then export HS_TEST_BASH=$(cygpath -m "$BASH"); fi   # python must start THIS bash, not WSL's
+if command -v cygpath >/dev/null 2>&1; then HS_TEST_BASH=$(cygpath -m "$BASH"); export HS_TEST_BASH; fi   # python must start THIS bash, not WSL's
 FIX=$ROOT/tests/fixtures/smart
 BIN=$WORK/bin; SMARTD=$WORK/smart; mkdir -p "$BIN" "$SMARTD"
 export SMARTDIR=$SMARTD CALLS=$WORK/calls FIXDIR=$FIX; : > "$CALLS"
@@ -65,7 +65,7 @@ check_out "--wake needs names" "usage" $D --readings --wake
 fi
 
 # ---------------------------------------------------------------- B: the baseline in state.db
-export HS_CALLER=test HS_STATE_DIR=$(wp "$WORK/state") HS_LOCKED_MARKER=$(wp "$WORK/no-marker")
+HS_LOCKED_MARKER=$(wp "$WORK/no-marker"); HS_STATE_DIR=$(wp "$WORK/state"); export HS_CALLER=test HS_STATE_DIR HS_LOCKED_MARKER
 export HS_MONITOR=$WORK/monitor HS_LSBLK=$WORK/lsblk-state HS_STATE_SMART_EVERY=0
 mkdir -p "$WORK/state"
 export MON=$WORK/mon.txt LS=$WORK/ls.txt RD=$WORK/rd.txt RD_WAKE=$WORK/rd-wake.txt DHCALLS=$WORK/dh.calls

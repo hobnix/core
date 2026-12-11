@@ -7,14 +7,14 @@ command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 export HS_PLAIN=1 HS_LANG=en HS_CALLER=test
 mkdir -p "$WORK/d"
-export HS_STATE_DB=$(wp "$WORK/d/state.db")
+HS_STATE_DB=$(wp "$WORK/d/state.db"); export HS_STATE_DB
 SD=$SCRIPTS/state-db.py
 sdb() { python3 "$SD" "$@"; }
 q() { python3 -c 'import sqlite3,sys; sys.stdout.reconfigure(newline=chr(10)); c=sqlite3.connect(sys.argv[1]); print(chr(10).join("|".join(str(x) for x in r) for r in c.execute(sys.argv[2])))' "$HS_STATE_DB" "$1"; }
 gens() { q "SELECT group_concat(topic || '=' || gen, ',') FROM (SELECT * FROM topics ORDER BY topic)"; }
 
 printf 'status\tstatus\t15\trun\t-\tany\nshares\tshares\t30\trun\t-\tstorage\nct\tct list\t30\trun\t-\tinstances\n' >"$WORK/topics.tsv"
-export HS_LIVE_TOPICS=$(wp "$WORK/topics.tsv")
+HS_LIVE_TOPICS=$(wp "$WORK/topics.tsv"); export HS_LIVE_TOPICS
 
 echo "-- topic-bump"
 sdb topic-bump status >/dev/null; check_eq "first bump" "status=1" "$(gens)"

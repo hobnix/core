@@ -402,7 +402,7 @@ fmsel r.txt -- plan delete --from disk:data-06 --path shares/media; check_eq "de
 fmsel r.txt -- plan delete --from disk:data-07 --path shares/media; check_eq "delete on a disk out for recovery: refused" 1 "$rc"
 
 echo "-- delete moves into the trash (D2), restore puts it back, the trash empties after 14 days"
-export HS_NOW=$(date -u -d 2026-11-01 +%s)
+HS_NOW=$(date -u -d 2026-11-01 +%s); export HS_NOW
 TR=.hn-trash
 grep -q '^FM_TRASH_NAME=\.hn-trash$' "$SCRIPTS/lib/fm.sh" && pass "the trash folder name is one constant in scripts/lib/fm.sh" || fail "FM_TRASH_NAME"
 [ "$(grep -rl -- '\.hn-trash' "$SCRIPTS" --include=*.sh --include=*.py | grep -v 'scripts/dev/' | sort | tr '\n' ' ')" = "$SCRIPTS/lib/fm.sh " ] && pass "no other script spells the trash name" || fail "the trash name is spelled in more than one script: $(grep -rl -- '\.hn-trash' "$SCRIPTS" --include=*.sh --include=*.py | tr '\n' ' ')"
@@ -439,10 +439,10 @@ fmsel d1 -- start delete --from disk:data-04 --path shares/media
 fm trash disk:data-04; [ "$(grep -c "^row${T}" <<<"$out")" = 2 ] && pass "two items of one name on one day are both kept" || fail "second item: $out"
 # empty after 14 days, with the fake clock
 mkdir -p "$D4/$TR/2026-10-25/old" "$D4/.hs-trash/2026-10-20/x"; echo o > "$D4/$TR/2026-10-25/old/f"
-export HS_NOW=$(date -u -d 2026-11-15 +%s)
+HS_NOW=$(date -u -d 2026-11-15 +%s); export HS_NOW
 fm trash-empty; check_eq "trash-empty: ok" 0 "$rc"
 [ -d "$D4/$TR/2026-11-01" ] && [ ! -e "$D4/$TR/2026-10-25" ] && [ ! -e "$D4/.hs-trash" ] && pass "after 14 days: older date folders go (also under the old name .hs-trash), 2026-11-01 (14 days) stays" || fail "empty (day 14): $(find "$D4/$TR" "$D4/.hs-trash" -maxdepth 1 2>/dev/null | tr '\n' ' ')"
-export HS_NOW=$(date -u -d 2026-11-16 +%s)
+HS_NOW=$(date -u -d 2026-11-16 +%s); export HS_NOW
 fm trash-empty; check_eq "trash-empty (day 15): ok" 0 "$rc"
 [ ! -e "$D4/$TR" ] && pass "after 15 days the trash of 2026-11-01 is emptied and the folder is gone" || fail "empty (day 15): $(find "$D4/$TR" 2>/dev/null | tr '\n' ' ')"
 # delete for good stays: typed confirmation, no trash
