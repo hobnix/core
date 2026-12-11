@@ -66,11 +66,11 @@ state_text() {   # <state word>
 cmd_status() {   # always exit 0: a status never fails the caller
   step "$(t 'Volumes (leave one out: hs backup volume <pool>/<volume> off)')"
   have_bin || { warn "$(missing_msg)"; return 0; }
-  local rows v state reason inst content last result
+  local rows v state inst last
   rows=$("$bin" backup-volumes list 2>&1) || { warn "$(t 'The volumes could not be listed: %s' "${rows#hobnix: }")"; return 0; }
   [ -n "$rows" ] || { line "$(t '(none)')"; return 0; }
   { thead 'Volume' 'Backup' 'Instances' 'Last backup'
-    while IFS=$'\t' read -r v state reason inst content last result; do
+    while IFS=$'\t' read -r v state _ inst _ last _; do
       [ "$inst" != - ] || inst=$(t '(none)')
       [ "$last" = - ] || last=$(date -d "@$last" '+%Y-%m-%d %H:%M')
       printf '%s\t%s\t%s\t%s\n' "$v" "$(state_text "$state")" "$inst" "$last"
