@@ -4,7 +4,7 @@
 use super::*;
 use crate::journal::Journal;
 use crate::web::daemon::{self, DaemonError};
-use hobnix_core::api::socket::{MAX_LINE, Request};
+use hobnix_core::api::socket::{MAX_LINE, MAX_REQUEST_LINE, Request};
 use hobnix_core::log::Level;
 use hobnix_core::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
 use serde_json::Value;
@@ -186,13 +186,39 @@ async fn an_unknown_operation_or_field_gets_no_reply() {
     }
 }
 
-#[tokio::test]
-async fn a_line_over_the_limit_gets_no_reply() {
-    let served = serve_for("long", |own| own);
+/// The hello of a client, then `padding` spaces and a page request.
+fn padded(padding: usize) -> Vec<u8> {
     let mut bytes = b"{\"protocol\":1}\n".to_vec();
-    bytes.extend(std::iter::repeat_n(b' ', MAX_LINE + 1));
+    bytes.extend(std::iter::repeat_n(b' ', padding));
     bytes.extend_from_slice(b"{\"op\":\"page\"}\n");
+    bytes
+}
+
+#[tokio::test]
+async fn a_hello_over_the_limit_gets_no_reply() {
+    let served = serve_for("long-hello", |own| own);
+    let mut bytes = vec![b' '; MAX_LINE + 1];
+    bytes.extend_from_slice(b"{\"protocol\":1}\n{\"op\":\"page\"}\n");
     assert_eq!(raw(&served.socket, bytes).await, "{\"protocol\":1}\n");
+}
+
+#[tokio::test]
+async fn a_request_line_longer_than_a_reply_line_is_read_up_to_its_own_limit() {
+    let served = serve_for("long-request", |own| own);
+    let answer = raw(&served.socket, padded(MAX_LINE + 1)).await;
+    assert!(answer.contains("\"status\":\"ok\""), "{answer}");
+}
+
+#[tokio::test]
+async fn a_request_line_over_its_limit_is_refused_with_a_code() {
+    let served = serve_for("too-long-request", |own| own);
+    let answer = raw(&served.socket, padded(MAX_REQUEST_LINE + 1)).await;
+    assert!(
+        answer.ends_with(
+            "{\"status\":\"error\",\"code\":\"daemon.line-too-long\",\"error\":\"a request line is longer than the daemon reads\"}\n"
+        ),
+        "{answer}"
+    );
 }
 
 /// Writes `bytes` one every 100 ms until the daemon closes.
