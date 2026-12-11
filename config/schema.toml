@@ -453,6 +453,24 @@ recipeQuestionHours = 24'''
 
 [[item]]
 kind = "option"
+key = "historyStore"
+page = "backups"
+type = "string"
+required = false
+settable = true
+secret = false
+store = "settings"
+default = '"state"'
+choices = ["state", "history"]
+doc = '''
+# Which file holds the event log: "state" (state.db, as before; default) or "history" (history.db, kept for years with daily totals).
+# Leave it on "state": the move of the old events and the switch of the readers are built in steps (ADR 0042) and nothing reads this
+# value yet.'''
+value = '''
+historyStore = "state"'''
+
+[[item]]
+kind = "option"
 key = "webTerminalIdleMinutes"
 page = "access"
 type = "int"

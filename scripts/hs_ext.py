@@ -36,6 +36,16 @@ def runtime_setting(key):
         return None
 
 
+def history_store():
+    """Which file holds the event log (ADR 0042): "state" (state.db, the default) or "history" (history.db), from the runtime setting
+    historyStore. Any other value is an error, not a guess, so that no program writes events where another does not read them. Same rule as
+    `event_store` in rust/hobnix-core/src/db/history_store.rs. Nothing calls it yet."""
+    value = runtime_setting("historyStore") or "state"
+    if value not in ("state", "history"):
+        raise ValueError('historyStore is "%s": it must be "state" or "history"' % value)
+    return value
+
+
 def capabilities():
     """The capabilities that are on, by the rules of scripts/lib/capability.sh: named in /etc/hs/capabilities (Nix), or implied by a
     runtime setting (scripts/lib/capabilities.tsv, made from capabilities/*/capability.toml). The environment Nix fills from an old
