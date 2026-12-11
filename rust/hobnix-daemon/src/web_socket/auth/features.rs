@@ -143,7 +143,7 @@ impl FeatureSettings {
     }
 
     /// The names of the live-state topics: column 1 of `live-topics.tsv`; unreadable = none.
-    fn topic_names(&self) -> BTreeSet<String> {
+    pub(crate) fn topic_names(&self) -> BTreeSet<String> {
         let Some(text) = self.live_topics.as_deref().and_then(read_text) else {
             return BTreeSet::new();
         };

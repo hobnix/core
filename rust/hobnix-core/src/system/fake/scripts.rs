@@ -97,6 +97,11 @@ impl Scripts for FakeScripts {
         self.outcome("live.sh")
     }
 
+    fn live_sample(&self, topic: &str, ms: u32) -> std::result::Result<(), SystemError> {
+        self.changes.record(format!("live_sample {topic} {ms}"));
+        self.outcome("state-db.py")
+    }
+
     fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
         self.changes
             .record(format!("refresh_topics {}", topics.join(" ")));

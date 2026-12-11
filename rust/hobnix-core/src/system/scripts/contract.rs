@@ -84,6 +84,14 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// left words out.
     fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError>;
 
+    /// Change. Writes one delay sample of the Live state page (`state-db.py live-sample <topic> <ms>`, #486): how long after `changed`
+    /// the browser showed the new data. Only the topic and the number are kept. A topic that is no plain word (`[A-Za-z0-9_.@-]{1,64}`)
+    /// or a delay over ten minutes is `Refused`, and nothing runs.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused` for a sample that cannot be written.
+    fn live_sample(&self, topic: &str, ms: u32) -> std::result::Result<(), SystemError>;
+
     /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
     /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
     ///

@@ -6,6 +6,7 @@ mod environment;
 mod job;
 mod notify;
 mod refresh;
+mod sample;
 mod sys_change;
 mod sys_read;
 
@@ -255,6 +256,10 @@ impl Scripts for BashScripts {
         })?;
         succeeded(&finished, ACTION, "live.sh")?;
         refresh::unnamed(&unknown)
+    }
+
+    fn live_sample(&self, topic: &str, ms: u32) -> std::result::Result<(), SystemError> {
+        self.state_db_sample(topic, ms)
     }
 
     fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
