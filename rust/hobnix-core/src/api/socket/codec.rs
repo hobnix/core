@@ -10,7 +10,7 @@ use super::MAX_LINE;
 /// Why a line could not be read.
 #[derive(Debug)]
 pub enum LineError {
-    /// The line is longer than [`MAX_LINE`] bytes (without its newline). The rest of it is not read: the connection is to be closed.
+    /// The line is longer than the limit of the reader (without its newline). The rest of it is not read: the connection is to be closed.
     TooLong,
     /// The connection failed.
     Io(std::io::Error),
@@ -19,7 +19,7 @@ pub enum LineError {
 impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LineError::TooLong => write!(f, "a line is longer than {MAX_LINE} bytes"),
+            LineError::TooLong => f.write_str("a line is longer than the protocol allows"),
             LineError::Io(e) => write!(f, "the connection failed: {e}"),
         }
     }
@@ -34,14 +34,23 @@ impl std::error::Error for LineError {
     }
 }
 
-/// The next line without its newline; `None` at the end of the input. A last line without a newline counts as a line.
+/// The next line without its newline, at most [`MAX_LINE`] bytes; `None` at the end of the input. A last line without a newline
+/// counts as a line.
 ///
 /// # Errors
-/// [`LineError::TooLong`] when the line has more than [`MAX_LINE`] bytes (at most [`MAX_LINE`] + 1 of them were read),
-/// [`LineError::Io`] when reading fails.
+/// [`LineError::TooLong`] when the line has more than [`MAX_LINE`] bytes, [`LineError::Io`] when reading fails.
 pub fn read_line(r: &mut impl BufRead) -> Result<Option<Vec<u8>>, LineError> {
+    read_line_within(r, MAX_LINE)
+}
+
+/// [`read_line`] with the limit `max` (the request line of the web socket is longer than the others).
+///
+/// # Errors
+/// [`LineError::TooLong`] when the line has more than `max` bytes (at most `max` + 1 of them were read), [`LineError::Io`] when
+/// reading fails.
+pub fn read_line_within(r: &mut impl BufRead, max: usize) -> Result<Option<Vec<u8>>, LineError> {
     let mut line = Vec::new();
-    let limit = u64::try_from(MAX_LINE).map_or(u64::MAX, |max| max.saturating_add(1));
+    let limit = u64::try_from(max).map_or(u64::MAX, |max| max.saturating_add(1));
     let read = r
         .by_ref()
         .take(limit)
@@ -52,7 +61,7 @@ pub fn read_line(r: &mut impl BufRead) -> Result<Option<Vec<u8>>, LineError> {
     }
     if line.last() == Some(&b'\n') {
         line.pop();
-    } else if line.len() > MAX_LINE {
+    } else if line.len() > max {
         return Err(LineError::TooLong);
     }
     Ok(Some(line))

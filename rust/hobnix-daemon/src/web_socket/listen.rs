@@ -2,6 +2,7 @@
 //! on the blocking pool (the lines are read with the std codec of `hobnix_core::api::socket`, and `facts` may run a program).
 
 mod deadline;
+mod lines;
 
 use super::auth::{AuthSettings, Signin};
 use super::changes::ChangeStore;
@@ -12,14 +13,12 @@ use super::reads::{ReadSettings, ReadStore};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use deadline::Deadline;
-use hobnix_core::api::socket::codec::{self, LineError};
-use hobnix_core::api::socket::{DAEMON_DISABLED, Hello, Reply, Request};
+use hobnix_core::api::socket::{DAEMON_DISABLED, Hello, MAX_REQUEST_LINE, Reply, Request};
 use hobnix_core::log::Level;
 use hobnix_core::system::socket::bind_group_listener;
 use hobnix_core::system::{Config, Host};
-use serde::de::DeserializeOwned;
-use std::fmt;
-use std::io::{self, BufReader, Write};
+use lines::{Refusal, receive, receive_within, send, too_long};
+use std::io::{self, BufReader};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -46,49 +45,6 @@ pub struct Exchange {
     reads: Option<ReadStore>,
     changes: Option<ChangeStore>,
     line_wait: Duration,
-}
-
-/// Why a connection ended without an answer to a request.
-#[derive(Debug)]
-enum Refusal {
-    /// The connection failed or ended early.
-    Io(io::Error),
-    /// A line was longer than the protocol allows.
-    TooLong,
-    /// A line was not the JSON the protocol asks for: no hello, an unknown operation or field.
-    Unreadable(serde_json::Error),
-    /// The web role speaks another protocol; it was told so (`daemon.protocol`).
-    Protocol,
-}
-
-impl fmt::Display for Refusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Refusal::Io(error) => write!(f, "the connection failed: {error}"),
-            Refusal::TooLong => f.write_str("a line was too long"),
-            Refusal::Unreadable(error) => write!(f, "a line was not understood: {error}"),
-            Refusal::Protocol => f.write_str("the web role speaks another protocol"),
-        }
-    }
-}
-
-impl std::error::Error for Refusal {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Refusal::Io(error) => Some(error),
-            Refusal::Unreadable(error) => Some(error),
-            Refusal::TooLong | Refusal::Protocol => None,
-        }
-    }
-}
-
-impl From<LineError> for Refusal {
-    fn from(error: LineError) -> Refusal {
-        match error {
-            LineError::TooLong => Refusal::TooLong,
-            LineError::Io(error) => Refusal::Io(error),
-        }
-    }
 }
 
 impl Exchange {
@@ -177,7 +133,13 @@ impl Exchange {
             send(&mut connection, &reply)?;
             return Err(Refusal::Protocol);
         }
-        let request: Request = receive(&mut connection)?;
+        let request: Request = match receive_within(&mut connection, MAX_REQUEST_LINE) {
+            Err(Refusal::TooLong) => {
+                send(&mut connection, &too_long())?;
+                return Err(Refusal::TooLong);
+            }
+            other => other?,
+        };
         let op = request.operation();
         send(&mut connection, &self.answer(request))?;
         Ok(op)
@@ -190,23 +152,6 @@ fn disabled() -> Reply {
         code: DAEMON_DISABLED.to_owned(),
         error: "signin is not in webRustRoutes".to_owned(),
     }
-}
-
-/// The connection with the deadline of its current line; the buffer is for reading only, so a line is written past it.
-type Connection<'stream> = BufReader<Deadline<'stream>>;
-
-fn send(connection: &mut Connection<'_>, value: &impl serde::Serialize) -> Result<(), Refusal> {
-    let line = codec::write_line(value).map_err(Refusal::Unreadable)?;
-    let deadline = connection.get_mut();
-    deadline.start_line();
-    deadline.write_all(&line).map_err(Refusal::Io)
-}
-
-fn receive<T: DeserializeOwned>(connection: &mut Connection<'_>) -> Result<T, Refusal> {
-    connection.get_mut().start_line();
-    let line = codec::read_line(connection)?
-        .ok_or_else(|| Refusal::Io(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
-    serde_json::from_slice(&line).map_err(Refusal::Unreadable)
 }
 
 /// What the socket of `settings` answers, from the environment of this program.
