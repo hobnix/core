@@ -8,7 +8,7 @@ wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$
 export HS_PLAIN=1 HS_LANG=en HS_CALLER=test HS_EVENT_NOROOT=1
 mkdir -p "$WORK/d"
 DBF=$WORK/d/state.db
-export HS_STATE_DB=$(wp "$DBF")
+HS_STATE_DB=$(wp "$DBF"); export HS_STATE_DB
 SD=$SCRIPTS/state-db.py
 sdb() { python3 "$SD" "$@"; }
 q() { python3 -c 'import sqlite3,sys; sys.stdout.reconfigure(newline=chr(10)); c=sqlite3.connect(sys.argv[1]); print(chr(10).join("|".join(str(x) for x in r) for r in c.execute(sys.argv[2])))' "$HS_STATE_DB" "$1"; }
@@ -35,7 +35,7 @@ ok|job|info|None|1
 ok|job|info|None|1" "$(HS_STATE_DB=$(wp "$OLD") q 'SELECT kind, source, level, payload, v FROM events ORDER BY id')"
 
 echo "-- emit"
-export HS_STATE_DB=$(wp "$WORK/d/e.db")
+HS_STATE_DB=$(wp "$WORK/d/e.db"); export HS_STATE_DB
 HS_NOW=1000 sdb emit storage.worse S9 $'line one\nline two\tx' --level error --payload '{"a":1}'
 check_eq "one row, flattened text, payload kept" "1|storage|worse|S9|error|line one line two x|{\"a\":1}|1000" \
   "$(q 'SELECT count(*), source, kind, subject, level, text, payload, time FROM events')"
@@ -53,26 +53,26 @@ check_eq "event-list --source" "0" "$(sdb event-list --source job | wc -l | tr -
 check_eq "empty fields are -" "-" "$(sdb event-list 1 | cut -f8)"
 
 echo "-- retention"
-export HS_STATE_DB=$(wp "$WORK/d/r.db")
+HS_STATE_DB=$(wp "$WORK/d/r.db"); export HS_STATE_DB
 for i in 1 2 3 4 5 6 7 8; do HS_EVENT_KEEP=5 HS_NOW=$((2000000000 + i)) sdb emit job.ok "u$i"; done
 check_eq "newest 5 stay" "u4,u5,u6,u7,u8" "$(q 'SELECT group_concat(subject) FROM (SELECT subject FROM events ORDER BY id)')"
 HS_EVENT_DAYS=1 HS_NOW=$((2000000000 + 3 * 86400)) sdb emit job.ok fresh
 check_eq "older than the age limit goes" "fresh" "$(q 'SELECT group_concat(subject) FROM events')"
 
 echo "-- events and events-json for legacy rows are unchanged"
-export HS_STATE_DB=$(wp "$WORK/d/l.db")
+HS_STATE_DB=$(wp "$WORK/d/l.db"); export HS_STATE_DB
 HS_NOW=50 sdb emit storage.new S1234567 "Disk (S/N S1234567) seen"
 check_eq "events" "50	new	S1234567	Disk (S/N S1234567) seen" "$(sdb events)"
 check_eq "events-json" '{"schema":1,"events":[{"time":50,"kind":"new","id":"...4567","text":"Disk (S/N ...4567) seen"}]}' "$(sdb events-json)"
 
 echo "-- event_emit never fails the caller"
-export HS_STATE_DB=$(wp "$WORK/d/f.db")
+HS_STATE_DB=$(wp "$WORK/d/f.db"); export HS_STATE_DB
 ( . "$SCRIPTS/lib/event.sh"; event_emit job.ok x "t"; event_emit nodot x; echo "rc=$?" ) > "$WORK/o1" 2>&1
 check_eq "bad kind still rc 0" "rc=0" "$(tail -n1 "$WORK/o1")"
 check_eq "good kind wrote" "1" "$(q 'SELECT count(*) FROM events')"
 ( unset HS_EVENT_NOROOT; . "$SCRIPTS/lib/event.sh"; id() { echo 1000; }; event_emit job.ok y; echo "rc=$?" ) > "$WORK/o2" 2>&1
 check_eq "not root: rc 0 and nothing written" "rc=0 1" "$(tail -n1 "$WORK/o2") $(q 'SELECT count(*) FROM events')"
-( export HS_STATE_DB=$(wp "$WORK/no/such/dir/x.db"); HS_PYTHON=false; . "$SCRIPTS/lib/event.sh"; event_emit job.ok z; echo "rc=$?" ) > "$WORK/o3" 2>&1
+( HS_STATE_DB=$(wp "$WORK/no/such/dir/x.db"); export HS_STATE_DB; HS_PYTHON=false; . "$SCRIPTS/lib/event.sh"; event_emit job.ok z; echo "rc=$?" ) > "$WORK/o3" 2>&1
 check_eq "failing writer: rc 0" "rc=0" "$(tail -n1 "$WORK/o3")"
 
 echo "-- every emitted kind is registered"
@@ -92,7 +92,7 @@ check_eq "levels are info, warn or error" "" "$(grep -v '^#' "$KINDS" | awk -F'	
 check_eq "payload keys are - or snake_case words" "" "$(grep -v '^#' "$KINDS" | awk -F'	' '$3 != "-" && $3 !~ /^[a-z][a-z0-9_]*\??(,[a-z][a-z0-9_]*\??)*$/ {print $1}')"
 check_eq "no kind is listed twice" "" "$(grep -v '^#' "$KINDS" | cut -f1 | sort | uniq -d)"
 echo "-- other sources stay out of the disk events"
-export HS_STATE_DB=$(wp "$WORK/d/s.db")
+HS_STATE_DB=$(wp "$WORK/d/s.db"); export HS_STATE_DB
 HS_NOW=50 sdb emit storage.new S1 "disk"
 HS_NOW=60 sdb emit job.failed unit-1 "backup to 10.0.0.5 failed"
 check_eq "events lists storage only" "50	new	S1	disk" "$(sdb events)"
@@ -122,7 +122,7 @@ c.executescript("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, time
                 "INSERT INTO events (time, kind, subject, text) VALUES (100, 'missing', 'S2', 'b');")
 c.commit()
 PY
-export HS_STATE_DB=$(wp "$O2")
+HS_STATE_DB=$(wp "$O2"); export HS_STATE_DB
 for i in 1 2 3 4; do HS_NOW=300 sdb emit job.ok "p$i" 2>"$WORK/p$i.err" & done
 wait
 check_eq "four parallel first starts: no error output" "" "$(cat "$WORK"/p?.err)"

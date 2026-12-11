@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (.claude/settings.json): agents work in their own worktree, never in the primary checkout (the folder whose .git is a
 # directory). Blocks Edit/Write/NotebookEdit on files there and git commands that change it (checkout, switch, commit, pull, reset ...).
-# Worktrees under <primary>/.claude/worktrees are fine. Override for a deliberate change: HS_ALLOW_PRIMARY=1. Exit 2 = blocked.
-[ "${HS_ALLOW_PRIMARY:-}" = 1 ] && exit 0
+# Worktrees under <primary>/.claude/worktrees are fine. No override: the guard applies to every change in the primary checkout (a release or hotfix is made in a worktree too). Exit 2 = blocked.
 here=$(cd "$(dirname "$0")" && pwd)
 common=$(git -C "$here" rev-parse --git-common-dir 2>/dev/null) || exit 0
 primary=$(cd "$here" && cd "$common/.." 2>/dev/null && pwd) || exit 0
@@ -18,7 +17,7 @@ in_primary() {   # path is inside the primary checkout but not inside one of its
   return 1
 }
 block() {
-  echo "Blocked: $1 is the primary checkout. Work in your own worktree (.claude/worktrees/...); the primary stays on main and untouched. Deliberate change: HS_ALLOW_PRIMARY=1." >&2
+  echo "Blocked: $1 is the primary checkout. Work in your own worktree (.claude/worktrees/...); the primary stays on main and untouched." >&2
   exit 2
 }
 

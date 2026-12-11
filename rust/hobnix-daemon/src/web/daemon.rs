@@ -3,7 +3,9 @@
 //! away they answer without it (rule 11).
 
 use hobnix_core::api::socket::codec::{self, LineError};
-use hobnix_core::api::socket::{DAEMON_PROTOCOL, Hello, Reply, Request};
+use hobnix_core::api::socket::{
+    DAEMON_LINE_TOO_LONG, DAEMON_PROTOCOL, Hello, MAX_REQUEST_LINE, Reply, Request,
+};
 use hobnix_core::system::socket;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -85,7 +87,7 @@ pub fn ask_blocking(path: &Path, request: &Request, wait: Duration) -> Result<Va
         .set_write_timeout(Some(wait))
         .map_err(DaemonError::Away)?;
     send(&stream, &Hello::new())?;
-    send(&stream, request)?;
+    send_request(&stream, request)?;
     let mut reader = BufReader::new(&stream);
     let hello: Hello = receive(&mut reader)?;
     hello.check().map_err(|_reply| DaemonError::Protocol)?;
@@ -119,6 +121,18 @@ pub async fn ask_within(
         Ok(Err(joined)) => Err(DaemonError::Away(io::Error::other(joined))),
         Err(_elapsed) => Err(DaemonError::Away(io::Error::from(io::ErrorKind::TimedOut))),
     }
+}
+
+/// The request line; one over [`MAX_REQUEST_LINE`] is not written (the daemon would refuse it): the caller gets the code of that refusal.
+fn send_request(mut stream: &UnixStream, request: &Request) -> Result<(), DaemonError> {
+    let line = codec::write_line(request).map_err(DaemonError::Unreadable)?;
+    if line.len() > MAX_REQUEST_LINE.saturating_add(1) {
+        return Err(DaemonError::Refused {
+            code: DAEMON_LINE_TOO_LONG.to_string(),
+            error: "the request line is longer than the daemon reads".to_string(),
+        });
+    }
+    stream.write_all(&line).map_err(DaemonError::Away)
 }
 
 fn send(mut stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), DaemonError> {

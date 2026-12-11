@@ -6,7 +6,7 @@ use crate::jobs::{
     AfterInterruptNote, Claimed, DETAILS_VERSION, DetailTarget, Details, NewJob, RequestId,
 };
 use crate::locks::{Label, Wait};
-use crate::ops::{Access, AfterInterrupt, Change, CredentialName, Plan, Target};
+use crate::ops::{Access, AfterInterrupt, Change, CredentialName, Danger, Plan, Target};
 use crate::system::{Host, JobUnit, UnitCredential, UnitName};
 use crate::{Error, Result, Secret};
 
@@ -244,6 +244,8 @@ fn details_of<C: Change>(
         plan: serde_json::to_value(plan).map_err(as_json)?,
         targets: C::targets(input).iter().map(target_of).collect(),
         request_id,
+        long: C::CHANGE.push_on_success,
+        destructive: C::CHANGE.danger == Danger::Destructive,
         after_interrupt: note_of(C::CHANGE.after_interrupt),
         extra: serde_json::Map::new(),
     })

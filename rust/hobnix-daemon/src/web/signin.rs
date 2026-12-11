@@ -215,7 +215,7 @@ fn refusal(error: &DaemonError) -> Out {
 }
 
 /// The value of the session cookie, as `_token` reads it; None when there is none or it is longer than a line may carry.
-fn session_cookie(headers: &HeaderMap) -> Option<Presented> {
+pub(super) fn session_cookie(headers: &HeaderMap) -> Option<Presented> {
     header_text(headers, COOKIE)
         .split(';')
         .filter_map(|part| python_strip(part).split_once('='))

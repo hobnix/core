@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
-if command -v cygpath >/dev/null 2>&1; then export HS_TEST_BASH=$(cygpath -m "$BASH"); fi
+if command -v cygpath >/dev/null 2>&1; then HS_TEST_BASH=$(cygpath -m "$BASH"); export HS_TEST_BASH; fi
 FC="python3 $(wp "$SCRIPTS")/forecast.py"
 D=86400
 
@@ -29,7 +29,7 @@ check_eq "a disk without a wear value" "-" "$(printf '  5 Reallocated_Sector_Ct 
 check_eq "hours between two times" "50.0" "$($FC cache-age-hours 180000 0)"
 
 echo "-- usage rows in the state database"
-export HS_STATE_DIR=$(wp "$WORK/state") HS_PLAIN=1 HS_CALLER=test
+HS_STATE_DIR=$(wp "$WORK/state"); export HS_STATE_DIR HS_PLAIN=1 HS_CALLER=test
 mkdir -p "$WORK/state"
 S="bash $SCRIPTS/state.sh"
 check_eq "no database, no rows" "" "$($S usage zfs:tank 60)"
