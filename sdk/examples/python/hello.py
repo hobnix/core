@@ -7,7 +7,7 @@ import sys
 # python3 -I (how the core starts a .py extension) does not look in the script's folder: name the helper's folder yourself
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.environ.get("HS_SCRIPTS", os.path.join(HERE, "..", "..", "..", "scripts")), "lib"))
-import ext_sdk  # noqa: E402
+import ext_sdk
 
 
 def handle(req, ctx):

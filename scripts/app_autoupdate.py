@@ -49,7 +49,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import app_version as av  # noqa: E402
+import app_version as av
 
 try:
     import fcntl
@@ -564,7 +564,7 @@ def one_app(rows, market, dry, held=False):
         several = {r[0] for r in av.recipes_rows() if "," in r[2]}
         # Seen is read anew for each app: the second half of an app writes the file too
         return update_one(rows, market, Seen(), dry, rows[0]["name"] in several, held)
-    except Exception as e:  # noqa: BLE001 - one app never stops the others
+    except Exception as e:   # one app never stops the others
         if held:     # the second half ends without a result: update_held says what that means, by what was done
             raise
         return "error: %s: %s" % (rows[0]["name"], e)

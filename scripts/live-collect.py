@@ -25,7 +25,7 @@ import collections
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import live_state as ls  # noqa: E402
+import live_state as ls
 
 
 def log(*a):

@@ -385,7 +385,7 @@ def main(argv):
     if argv[0] == "summary":
         try:
             return cmd_summary()
-        except Exception:  # noqa: BLE001 - a summary never fails the weekly unit
+        except Exception:   # a summary never fails the weekly unit
             return 0
     print("usage: app_version.py list|policy|plan|summary", file=sys.stderr)
     return 1

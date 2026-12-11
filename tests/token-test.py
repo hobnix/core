@@ -18,7 +18,7 @@ import unittest
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
 sys.path.insert(0, os.path.join(root, "scripts"))
-import token_store as tk  # noqa: E402
+import token_store as tk
 
 spec = importlib.util.spec_from_file_location("web_serve", os.path.join(root, "scripts", "web-serve.py"))
 ws = importlib.util.module_from_spec(spec)

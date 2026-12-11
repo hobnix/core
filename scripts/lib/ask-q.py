@@ -90,7 +90,7 @@ def pending(d):
         q = load_q(d, s)
         if not q:
             continue
-        f = lambda k: "" if q.get(k) is None else str(q[k]).replace("\x00", "")   # noqa: E731
+        f = lambda k: "" if q.get(k) is None else str(q[k]).replace("\x00", "")
         fields = [str(s), f("key"), f("kind"), f("label"), f("default"), f("pattern"), ",".join(q.get("choices") or []),
                   f("error"), f("attempt"), f("id")]
         sys.stdout.write("\x00".join(fields) + "\x00")
