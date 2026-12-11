@@ -19,7 +19,7 @@
   // a CSS colour (hex, oklch, ...) as rgb, so xterm can read it; alpha for the selection
   function rgb(value, alpha) {
     const c = document.createElement('canvas').getContext('2d');
-    c.fillStyle = '#000';
+    c.fillStyle = 'transparent';
     c.fillStyle = value;
     const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.fillStyle);
     if (!m) return alpha === undefined ? c.fillStyle : `rgba(150,140,220,${alpha})`;

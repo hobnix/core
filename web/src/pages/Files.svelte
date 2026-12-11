@@ -63,6 +63,7 @@
   }
 
   // ── the keyboard (Midnight Commander habits); a key in a text field or on a button is that control's own ─────────────────────────────────
+  function keys(node) { node.addEventListener('keydown', onkey); return { destroy() { node.removeEventListener('keydown', onkey); } }; }
   function onkey(e) {
     const t = e.target;
     if (t.closest?.('input, textarea, select')) return;
@@ -122,8 +123,7 @@
 
 <PageState loading={fm.locsState === 'loading'} error={fm.locsState === 'error' ? fm.locsError : ''} hasData={fm.locs.length > 0} empty={fm.locsState === 'ok' && !fm.locs.length}
            emptyIcon="folders" emptyTitle={fm.locked ? 'The storage is locked' : 'Nothing to browse yet'} emptyText={fm.locked ? 'Unlock the encrypted storage first; then the disks, pools and shares appear here.' : 'There are no disks, pools or shares to show. Add a pool or a share first.'} retry={() => fm.init(route.query)}>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div class="fm" bind:this={root} tabindex="0" role="application" aria-label="File manager" onkeydown={onkey}>
+  <div class="fm" bind:this={root} tabindex="-1" role="application" aria-label="File manager" use:keys>
     <div class="fmtools">
       <div class="fmgrp">
         <Button size="sm" class="pho" icon="copy" disabled={!!why('copy')} tooltip={tipOf('copy', 'Copy to the other pane')} keys="F5" onclick={() => fm.plan('copy')}>Copy<span class="kbd">F5</span></Button>

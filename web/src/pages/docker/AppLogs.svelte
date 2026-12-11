@@ -19,8 +19,7 @@
     <Select bind:value={lines} ariaLabel="Lines" options={['100', '200', '500', '1000']} />
     <Checkbox bind:checked={follow} label="Follow" />
   </div>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="log" bind:this={box} tabindex="0" role="log" aria-label="Compose log of {app}">
+  <div class="log" bind:this={box} role="log" aria-label="Compose log of {app}">
     {#if logs.error}
       <div class="bad">The log could not be read (is the app running?).</div>
     {:else if !logs.loaded}

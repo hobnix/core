@@ -64,7 +64,7 @@
   .lnk { background: none; border: 0; padding: 0; color: var(--color-accent, inherit); cursor: pointer; font: inherit; text-align: left; }
   .files { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--color-border, rgba(128,128,128,.3)); border-radius: var(--r); }
   .files li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 12.5px; }
-  .files li.sel { background: color-mix(in srgb, var(--color-accent, #9184d9) 18%, transparent); }
+  .files li.sel { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sz { color: var(--color-neutral-500); font-size: 11.5px; }
   :global(.btn.movefolder-pick) { padding: 1px 8px; font-size: 12px; }
