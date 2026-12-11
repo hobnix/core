@@ -375,21 +375,22 @@ fn without_a_scripts_folder_nothing_runs() {
 fn a_delay_sample_goes_to_state_db_with_its_words() {
     let scripted = Scripted::new("sample");
     let log = scripted.folder.0.join("sample.log");
+    // HS_PYTHON is bash here: the build sandbox has no python3, and a script that only logs its words needs none
     scripted.write(
         "state-db.py",
-        "import os, sys\nopen(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sample.log'), 'a').write('|'.join(sys.argv[1:]) + ';')\n",
+        "printf '%s|' \"$@\" >> \"$(dirname \"$0\")/sample.log\"\n",
     );
-    let adapter = scripted.adapter(&[]);
+    let adapter = scripted.adapter(&[("HS_PYTHON", "bash")]);
     adapter.live_sample("disks", 1500).expect("written");
     assert_eq!(
         fs::read_to_string(&log).expect("log"),
-        "live-sample|disks|1500;"
+        "live-sample|disks|1500|"
     );
     for (topic, ms) in [("", 1), ("a b", 1), ("a/b", 1), ("disks", 600_001)] {
         adapter.live_sample(topic, ms).expect_err("refused");
     }
     assert_eq!(
         fs::read_to_string(&log).expect("log"),
-        "live-sample|disks|1500;"
+        "live-sample|disks|1500|"
     );
 }
