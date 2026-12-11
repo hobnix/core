@@ -196,3 +196,23 @@ fn job_record_failures_are_one_line_and_exit_1() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn backup_volumes_bad_words_are_refused() {
+    for args in [
+        vec!["backup-volumes"],
+        vec!["backup-volumes", "frobnicate"],
+        vec!["backup-volumes", "list", "extra"],
+        vec!["backup-volumes", "run", "--repo", "r"],
+        vec!["backup-volumes", "set", "bad", "on"],
+        vec!["backup-volumes", "set", "a/b", "maybe"],
+    ] {
+        let o = hobnix(&args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).starts_with("hobnix: "),
+            "{args:?}"
+        );
+        assert!(o.stdout.is_empty(), "{args:?}");
+    }
+}

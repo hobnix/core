@@ -145,6 +145,8 @@ jobs:
         run: |
           cargo build --locked
           HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/vault-change-rust.sh
+      - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: tests/job-record.sh, job-reconcile.sh and jobs-change.sh against the binary, and python and Rust side by side (tests/job-record-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/job-record-rust.sh
       - name: SDK examples, also built statically for musl (tests/ext-sdk-rust.sh runs its musl block when the target is installed)

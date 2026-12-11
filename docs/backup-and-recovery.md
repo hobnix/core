@@ -20,6 +20,7 @@ encrypted with its own password. It runs every night at 04:00.
 | shares, but only the ones you switch on (see below), tag `shares` | the backup password and the vault passphrase |
 | host files, tag `host`: `machine.toml`, `hardware-configuration.nix`, `/var/lib/hs`, the SSH host keys, the Samba domain-member secrets, an inventory of containers, profiles, networks and disks | the operating system: it comes from the repository with `hs rebuild` |
 | containers and VMs you switch on, tag `ct:<name>` | shares and containers you switched off |
+| file volumes attached to an instance in the backup, tag `volume:<pool>:<volume>` | block volumes (a VM's extra disk) and volumes you switched off |
 | the domain controller, if you run one, with Samba's own backup | accounts in outside services (Cloudflare, Tailscale, the router) |
 | | the upload cache and game server backups (they are backups already) |
 
@@ -236,6 +237,41 @@ To restore, put a `.pgdump` back with `pg_restore -d <database>` (inside the Doc
 `docker compose exec -T <service> pg_restore -U <user> -d <database> < file`), and copy SQLite files back into place while the
 application is stopped.
 
+### Volumes attached to an instance
+A volume you attach with `hs ct <name> storage add fast <volume> /data` lives outside the instance's own files, so the instance's
+backup does not hold it. These commands show and change what the backup does with each volume:
+
+```bash
+hs backup volumes
+hs backup volume <pool>/<volume> off
+hs backup volume <pool>/<volume> on
+```
+
+A volume is **in** the backup when it is a file volume (content type `filesystem`) and one of these is true, checked in this order:
+
+1. you did not switch it off (a switched-off volume is always left out);
+2. it is attached to an instance that is in the backup (also through a profile; the domain controller counts only when it is in
+   the backup list);
+3. or it was in the backup before: it stays in after you detach it or after its instance leaves the backup, until you switch it off.
+
+Everything else is **left out** (not attached, or attached only to instances that are not in the backup) or **not covered**: block
+volumes (a VM's extra disk) and ISO volumes are not backed up. A volume that was in the backup and no longer exists in Incus is
+**missing**: the run fails and names it until you run `hs backup volume <pool>/<volume> off`.
+
+The backup makes an Incus snapshot of the volume (called `hs-backup`), mounts it read only under `/run/hs/backup-volumes/<pool>/<volume>`,
+saves it with restic and removes snapshot and mount again. It reads the snapshot, so a stopped instance is covered too. Each volume has
+its own tags, `volume` and `volume:<pool>:<volume>`, and never `ct:<name>`; retention is the same 7 daily, 4 weekly and 6 monthly per
+volume. A volume that cannot be read (snapshot, mount, restic, name, storage type) makes the whole run fail and is named in the output.
+The backup is crash-consistent: a database on a volume is not dumped first. Only the storage types `zfs` and `dir` are supported.
+
+To get one file back by hand:
+
+```bash
+sudo hs backup restore latest /run/hs/backup-volumes/<pool>/<volume>/<path> --tag volume:<pool>:<volume> --to /bulk/shares/restored
+```
+
+Not tested on hardware yet. File owners may be shifted by Incus' user id mapping: not checked yet.
+
 ### Back up only parts of an instance
 By default an instance is backed up as a whole. For one with a lot of replaceable data, or an app that says in its manifest
 (`[app.backup] mode = "paths"`) where its data lives, only chosen paths go into the backup. The choice is the rule file
@@ -292,6 +328,8 @@ sudo hs backup drill ct radarr
   Not tested on hardware yet.
 - On the 25th of every month a push message reports the state of the drills; `sudo hs backup report` sends it now (`--dry-run` only
   shows it).
+
+The drills do not cover volumes attached to instances yet.
 
 Once a year, also do the by-hand version: pick three random files, restore them, and compare.
 

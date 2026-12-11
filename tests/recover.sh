@@ -19,6 +19,8 @@ head -c 80000 /dev/urandom > "$WORK/bulk/shares/media/m.bin"; head -c 70000 /dev
 echo 'hostName = "homeserver";' > "$WORK/host/machine.nix"
 echo "api-key-123" > "$WORK/state/unifi"; chmod 600 "$WORK/state/unifi"
 hsb() { bash "$SCRIPTS/backup.sh" "$@"; }
+# a stub hobnix: the volumes step (its own test is tests/backup-volumes-rust.sh) has nothing to do here
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"; export HOBNIX_BIN=$WORK/hobnix-stub
 sums() { (cd "$WORK" && find bulk host state -type f ! -path 'state/backup*' ! -path 'state/*.state' ! -name '*.new' -print0 2>/dev/null | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16); }
 
 echo "-- the backup"

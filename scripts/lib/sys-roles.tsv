@@ -166,6 +166,7 @@ backup start <action>	admin	start
 backup rules <ct>	viewer	read
 backup snapshots <tag>	viewer	read
 backup snapshots	viewer	read
+backup volumes	viewer	read
 shares plan <share> <action>	admin	plan
 shares start <share> <action>	admin	start
 ct list	viewer	read

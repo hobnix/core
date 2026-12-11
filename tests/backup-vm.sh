@@ -71,6 +71,8 @@ export FAKE_LOG=$WORK/log
 export PATH="$BIN:$PATH" HS_STATE_DIR=$ST HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_REPO=$WORK/mnt/restic HS_BACKUP_NO_MOUNT=1 HS_BULK=$WORK/bulk
 export HS_BACKUP_CACHE=$WORK/cache HS_BACKUP_HOST_FILES="" HS_VM_EXPORT_DIR=$WORK/vmx HS_INCUS_ROOT=$WORK/incus HS_DISKS_ROOT=$WORK/disks
 hsb() { bash "$SCRIPTS/backup.sh" "$@"; }
+# a stub hobnix: the volumes step (its own test is tests/backup-volumes-rust.sh) has nothing to do here
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"; export HOBNIX_BIN=$WORK/hobnix-stub
 
 echo "-- switching a VM on"
 check_out "a VM is said to be exported whole" "virtual machine as one export file" hsb ct vm1 on

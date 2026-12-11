@@ -213,6 +213,7 @@ default_probes() {
     $'hs config check\tconfig check\t0 1' \
     $'hs backup\tbackup\t0 1' \
     $'hs backup status\tbackup status\t0' \
+    $'hs backup volumes\tbackup volumes\t0' \
     $'hs backup list\tbackup list\t0 1' \
     $'hs backup find\tbackup find machine.toml\t0 1' \
     $'hs backup config\tbackup config\t0 1' \

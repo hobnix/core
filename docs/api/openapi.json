@@ -1488,6 +1488,101 @@
     }
    }
   },
+  "/backup/volumes": {
+   "get": {
+    "operationId": "backup.volumes",
+    "summary": "every custom volume with its backup state, tab separated: volume, state, reason, instances, content, last ok, last result (- when none)",
+    "x-hs-exit": true,
+    "x-hs-role": "viewer",
+    "x-hs-sys": {
+     "words": [
+      "backup",
+      "volumes"
+     ],
+     "script": "rust:backup-volumes",
+     "args": "list",
+     "class": "read",
+     "rest": false
+    },
+    "responses": {
+     "0": {
+      "description": "ok",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "prefixItems": [
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "volume"
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "state",
+            "enum": [
+             "in",
+             "left-out",
+             "not-covered",
+             "missing"
+            ]
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "reason",
+            "enum": [
+             "attached",
+             "listed",
+             "switched-off",
+             "instance-not-in-backup",
+             "not-attached",
+             "block",
+             "iso",
+             "gone"
+            ]
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "instances"
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "content",
+            "enum": [
+             "filesystem",
+             "block",
+             "iso",
+             "-"
+            ]
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "last_ok"
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "result",
+            "enum": [
+             "ok",
+             "failed",
+             "-"
+            ]
+           }
+          ],
+          "minItems": 7,
+          "maxItems": 7
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "failed; stderr says why, stdout may be empty"
+     }
+    }
+   }
+  },
   "/blueprint/list": {
    "get": {
     "operationId": "blueprint.list",

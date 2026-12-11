@@ -227,6 +227,8 @@ Mount a folder of the data disks into the instance. The kind is `fast` (a volume
 hs ct <name> storage add shares <share> /srv/<share>
 ```
 
+A volume of the kind `fast` (`hs ct <name> storage add fast <volume> /data`) is in the backup when its instance is; `hs backup volumes` shows it.
+
 Add `--readonly` for a read-only mount. On a `zfs` server the user ids of the instance are shifted onto the disk: user 1000 inside is the
 owner of the share, and root inside is root. To let one user of the instance write as the owner instead, map it 1:1; only one user per
 instance can be mapped, and root cannot:
