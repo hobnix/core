@@ -16,6 +16,7 @@ mod groups;
 mod hello;
 mod host;
 mod listen;
+mod reads;
 mod reply;
 mod signin;
 mod skeleton;
@@ -34,6 +35,7 @@ use groups::Group;
 use hobnix_core::log::Level;
 use host::HostNames;
 use listen::Context;
+use reads::Reads;
 use signin::Signin;
 use skeleton::Skeleton;
 use std::sync::Arc;
@@ -160,6 +162,13 @@ fn with_groups(
 ) -> Context {
     let context = if groups.contains(Group::Signin) {
         context.with_signin(Signin {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Reads) {
+        context.with_reads(Reads {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {

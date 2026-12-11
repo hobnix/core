@@ -136,7 +136,7 @@ mkzp 10; $HC >/dev/null 2>&1 || true
 
 echo "-- the daily SMART check: failing pauses, watch does not"
 if command -v python3 >/dev/null; then
-  if command -v cygpath >/dev/null 2>&1; then export HS_TEST_BASH=$(cygpath -m "$BASH"); export HS_STATE_DIR=$(cygpath -m "$WORK/state"); fi
+  if command -v cygpath >/dev/null 2>&1; then HS_TEST_BASH=$(cygpath -m "$BASH"); export HS_TEST_BASH; HS_STATE_DIR=$(cygpath -m "$WORK/state"); export HS_STATE_DIR; fi
   cat > "$WORK/bin/zpool" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in

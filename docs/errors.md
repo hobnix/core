@@ -96,6 +96,14 @@ hobnixd does not answer the sign-in operations because signin is not in webRustR
 - Text: Sign-in is served by the older web service on this server. Reload the page.
 - Fix: none
 
+### daemon.line-too-long
+
+The web service wrote a request line longer than hobnixd reads (ADR 0037 rule 7).
+
+- Layer: run
+- Text: The request is too long for the server.
+- Fix: none
+
 ### daemon.protocol
 
 hobnixd answered the hello with another protocol number than the web service speaks.

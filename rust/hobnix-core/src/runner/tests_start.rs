@@ -158,6 +158,8 @@ fn details_hold_input_plan_targets_and_after_interrupt() {
     assert_eq!(details.version, 1);
     assert_eq!(details.operation, "test scripted change");
     assert_eq!(details.request_id, Some(request));
+    // the fake change declares no push on success and is not destructive: JR23 treats its failure as a quick job's
+    assert!(!details.long && !details.destructive);
     let stored = Vec::<Action>::deserialize(&details.input).expect("the input");
     assert_eq!(format!("{stored:?}"), format!("{input:?}"));
     let plan = Plan::<bool>::deserialize(&details.plan).expect("the plan");

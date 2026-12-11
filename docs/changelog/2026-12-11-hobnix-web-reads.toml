@@ -1,0 +1,6 @@
+date  = "2026-12-11"
+type  = "change"
+title = "The pages' reads can be answered by the service without root"
+body  = """`hobnix-web` can now take `GET /api/sys/...` (every page's reads) itself and ask `hobnixd` for the answer, with the same cache, age headers, role checks and error texts as `hs-web`. It is off until you switch it on: `hs config set webRustRoutes skeleton,signin,reads`. The way back is `hs config set webRustRoutes none`. Job streams and requests with an API token still go to `hs-web`.
+
+Not tested on hardware yet."""

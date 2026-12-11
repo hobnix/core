@@ -14,7 +14,7 @@ export HS_DOCKER_APPS_LEGACY=$OPT HS_DOCKER_APPS_ROOT=$SHR
 export HS_FAST=$T/fast HS_BULK=$T/bulk HS_ZFS=false
 export HS_SETTINGS_DIR=$WORK/settings HS_STATE_DIR=$WORK/state HS_CAPABILITIES_FILE=$WORK/caps HS_DOCKER_NO_JOB=1
 export DLOG=$WORK/docker.log CLOG=$WORK/ct.log UPFAIL=$WORK/upfail STUCK=$WORK/stuck NOMOUNT=$WORK/nomount ST=$WORK/running SLOWMARK=$WORK/slow
-REALMV=$(command -v mv); export REALMV REALCP=$(command -v cp)
+REALMV=$(command -v mv); REALCP=$(command -v cp); export REALMV REALCP
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-dump" "$HS_FAST/shares/apps" "$OPT" "$SHR/stacks" "$SHR/recipes" "$ST"
 : > "$HS_CAPABILITIES_FILE"; : > "$DLOG"; : > "$CLOG"
 

@@ -1,0 +1,6 @@
+date  = "2026-12-10"
+type  = "change"
+title = "A failed quick job stays quiet while you have the web page open"
+body  = """When a job started by a person from the web or a terminal fails and is a quick one, such as starting or stopping an instance, you get no push while a web session of yours was seen in the last 60 seconds: the page shows the failure. Without such a session you get the push as before. A long job, a job that can destroy data and a job a timer started always push when they fail, and so does a job that cannot be read for any reason. Shell jobs are unchanged.
+
+Not tested on hardware yet."""

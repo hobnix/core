@@ -103,7 +103,7 @@ Each rule names its test. None of these tests exists yet.
 
 ### The socket between hobnix-web and the daemon
 
-7. **JSON lines:** one JSON object per line, at most 1 MiB, with typed message types in `hobnix-core` that refuse unknown fields. One request per
+7. **JSON lines:** one JSON object per line, at most 1 MiB (the request line on the web socket at most 4 MiB + 64 KiB: a file manager selection of 4 MiB, the limit of `web-serve.py`, and the other fields; the daemon refuses a longer one with the code `daemon.line-too-long` instead of closing the connection, and replies, the hello and every other socket stay at 1 MiB), with typed message types in `hobnix-core` that refuse unknown fields. One request per
    connection. A reply is one line; a stream (events, job and log streams) is many lines; a live connection (terminal, VM console, later file
    transfers) answers one `ok` line and then carries raw bytes in both directions until either side closes. The first line in both directions is
    `hello` with a protocol number; a different number is refused with an error code of the catalogue (ADR 0028, for example `daemon.protocol`), and

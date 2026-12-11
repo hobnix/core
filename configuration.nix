@@ -769,9 +769,9 @@ in
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     scriptArgs = "%i";
+    # a failed quick core job stays quiet while its starter has a web page open (ADR 0038 JR23); every other failure pushes
     script = ''
-      bash ${./scripts}/notify.sh --category problem "$(hostname): $1 failed" \
-        "The scheduled job $1 failed. Details: journalctl -u $1" high
+      bash ${./scripts}/job-failure-push.sh "$1"
     '';
   };
 

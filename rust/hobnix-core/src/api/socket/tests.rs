@@ -1,6 +1,6 @@
 mod signin;
 
-use super::codec::{LineError, read_line, write_line};
+use super::codec::{LineError, read_line, read_line_within, write_line};
 use super::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -205,13 +205,35 @@ fn a_long_line_is_not_read_whole() {
 }
 
 #[test]
+fn a_reader_with_its_own_limit_reads_up_to_it() {
+    let mut long = vec![b'x'; MAX_LINE + 1];
+    long.push(b'\n');
+    assert_eq!(
+        read_line_within(&mut Cursor::new(long.clone()), MAX_REQUEST_LINE)
+            .unwrap()
+            .map(|l| l.len()),
+        Some(MAX_LINE + 1)
+    );
+    assert!(matches!(
+        read_line_within(&mut Cursor::new(long), MAX_LINE),
+        Err(LineError::TooLong)
+    ));
+    let mut over = vec![b'x'; MAX_REQUEST_LINE + 1];
+    over.push(b'\n');
+    assert!(matches!(
+        read_line_within(&mut Cursor::new(over), MAX_REQUEST_LINE),
+        Err(LineError::TooLong)
+    ));
+}
+
+#[test]
 fn the_codes_are_in_the_catalogue_of_the_run_layer() {
     let path = format!(
         "{}/../../scripts/lib/error-codes.tsv",
         env!("CARGO_MANIFEST_DIR")
     );
     let catalogue = std::fs::read_to_string(&path).expect(&path);
-    for code in [DAEMON_AWAY, DAEMON_PROTOCOL] {
+    for code in [DAEMON_AWAY, DAEMON_PROTOCOL, DAEMON_LINE_TOO_LONG] {
         let layer = catalogue
             .lines()
             .map(|line| line.split('\t').collect::<Vec<_>>())
