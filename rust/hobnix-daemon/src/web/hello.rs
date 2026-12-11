@@ -14,7 +14,7 @@ const PROTOCOL_TEXT: &str =
     "The server is in the middle of an update. Reload the page in a minute.";
 
 /// A JSON string as `json.dumps` writes it: every character past ASCII as `\uXXXX` (two for one outside the basic plane).
-fn string(out: &mut String, text: &str) {
+pub(super) fn string(out: &mut String, text: &str) {
     out.push('"');
     for c in text.chars() {
         match c {

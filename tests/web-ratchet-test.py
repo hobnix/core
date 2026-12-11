@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Ratchet for raw markup in web/src: input/select/textarea/own <style>/hex colours per file may only go down.
+"""Rule check for raw markup in web/src (no baseline, no exceptions: ADR 0035 items 5 and 6).
 
-  web-ratchet-test.py [--root DIR] [--baseline FILE] [--update]
+  web-ratchet-test.py [--root DIR]
 
-Compares `scripts/dev/web-inventory.py --files` with tests/web-ratchet.tsv (the one file holding the numbers).
-A file not in the baseline has baseline 0. Exit 1 if a value rose, or fell without the baseline being lowered.
---update rewrites the baseline from the current tree.
+Outside web/src/ui no file has a raw <input>, <select>, <textarea> or a hex colour, and no file has a `svelte-ignore` comment.
+An own scoped <style> block for the layout of one component is allowed (web/CLAUDE.md). Exit 1 and one line per finding otherwise.
 """
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +15,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 INV = REPO / "scripts" / "dev" / "web-inventory.py"
 COLS = ["input", "select", "textarea", "style", "hex"]
+FORBIDDEN = ["input", "select", "textarea", "hex"]
+IGNORE = re.compile(r"svelte-ignore\b")
 
 
 def current(root):
@@ -25,39 +27,26 @@ def current(root):
     return p.stdout
 
 
-def parse(text):
-    rows = {}
-    for line in text.splitlines()[1:]:
-        if line.strip():
-            f = line.split("\t")
-            rows[f[0]] = dict(zip(COLS, (int(x) for x in f[1:])))
-    return rows
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=str(REPO / "web" / "src"))
-    ap.add_argument("--baseline", default=str(REPO / "tests" / "web-ratchet.tsv"))
-    ap.add_argument("--update", action="store_true")
     a = ap.parse_args()
-    out = current(a.root)
-    base = Path(a.baseline)
-    if a.update:
-        base.write_text(out, encoding="utf-8", newline="\n")
-        print("wrote %s" % base)
-        return 0
-    old = parse(base.read_text(encoding="utf-8")) if base.is_file() else {}
-    new = parse(out)
     bad = 0
-    for f in sorted(set(old) | set(new)):
-        for c in COLS:
-            n = new.get(f, {}).get(c, 0)
-            b = old.get(f, {}).get(c, 0)
-            if n > b:
-                print("web/src/%s: %s %d > %d (baseline); use ui components or add one to ui first" % (f, c, n, b))
+    for line in current(a.root).splitlines()[1:]:
+        if not line.strip():
+            continue
+        f = line.split("\t")
+        vals = dict(zip(COLS, (int(x) for x in f[1:])))
+        for c in FORBIDDEN:
+            if vals[c]:
+                print("web/src/%s: %d raw %s; use the ui components (or add one to ui first) and the tokens" % (f[0], vals[c], c))
                 bad += 1
-            elif n < b:
-                print("web/src/%s: %s %d < %d: lower the number in tests/web-ratchet.tsv (python3 tests/web-ratchet-test.py --update)" % (f, c, n, b))
+    for p in sorted(Path(a.root).rglob("*.svelte")):
+        if "node_modules" in p.parts:
+            continue
+        for i, ln in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if IGNORE.search(ln):
+                print("%s:%d: svelte-ignore; fix the cause" % (p.relative_to(a.root).as_posix(), i))
                 bad += 1
     return 1 if bad else 0
 

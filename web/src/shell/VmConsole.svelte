@@ -85,6 +85,6 @@
 </div>
 
 <style>
-  .screen { flex: 1; min-height: 0; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .note { font-size: 12px; color: var(--fg2, #999); }
+  .screen { flex: 1; min-height: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .note { font-size: 12px; color: var(--fg2); }
 </style>

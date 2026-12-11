@@ -1,9 +1,9 @@
 # web/
 
 - A page is built from the components in `web/src/ui` (and `shell/`). If one is missing, add it to `ui` first, then use it.
-- Raw `<input>`, `<select>`, `<textarea>`, an own `<style>` block and hex colours may only go down per file: `tests/web-ratchet.sh`
-  compares against `tests/web-ratchet.tsv`. A new raw one fails; removing one also fails until you lower the number
-  (`python3 tests/web-ratchet-test.py --update`), so a win is locked in.
+- No raw `<input>`, `<select>`, `<textarea>` or hex colour outside `web/src/ui`, and no `svelte-ignore` comment: `tests/web-ratchet.sh`
+  fails on any, with no baseline and no list. A component may have its own scoped `<style>` block for its own layout, spacing and
+  sizes (colours, fonts and spacing steps come from the tokens); a style shared by two components goes into base.css or a `ui` component.
 - Every button is `ui/Button.svelte` (tests/web-buttons.sh).
 - An action row (`{#snippet actions()}`, class `actions`/`acts`/`*-actions`) shows at most three visible `Button`s, the rest go in a `Menu`:
   `tests/web-actions.sh` (counter `scripts/dev/web-actions.py`) holds the files still over three in `tests/web-actions.tsv`; the number only

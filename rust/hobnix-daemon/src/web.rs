@@ -10,12 +10,14 @@ mod client;
 mod config;
 mod csp;
 pub mod daemon;
+mod dumps;
 mod forward;
 mod groups;
 mod hello;
 mod host;
 mod listen;
 mod reply;
+mod signin;
 mod skeleton;
 mod static_files;
 mod text;
@@ -32,6 +34,7 @@ use groups::Group;
 use hobnix_core::log::Level;
 use host::HostNames;
 use listen::Context;
+use signin::Signin;
 use skeleton::Skeleton;
 use std::sync::Arc;
 use std::time::Duration;
@@ -155,6 +158,13 @@ fn with_groups(
     config: &Config,
     journal: Journal,
 ) -> Context {
+    let context = if groups.contains(Group::Signin) {
+        context.with_signin(Signin {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
     if !groups.contains(Group::Skeleton) {
         return context;
     }

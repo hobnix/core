@@ -170,6 +170,17 @@ impl Commands {
         crate::run_with(input, output, |req, ctx| self.dispatch(req, ctx))
     }
 
+    /// [`run_with`](Self::run_with) with the answers of `answers` for `credential` and `integrations` (the hook of `hobnix-pkg-test`).
+    pub fn run_answered(
+        &self,
+        input: &mut impl BufRead,
+        output: impl Write + Send + 'static,
+        answers: std::sync::Arc<dyn Ctx>,
+    ) -> u8 {
+        std::hint::black_box(self.table);
+        crate::run_answered(input, output, answers, |req, ctx| self.dispatch(req, ctx))
+    }
+
     fn dispatch(&self, req: &Request, ctx: &dyn Ctx) -> Result<Success, Failure> {
         let words = req.command.join(" ");
         match self.list.iter().find(|c| c.words == words) {
