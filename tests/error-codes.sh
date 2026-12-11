@@ -57,11 +57,8 @@ done < <(grep -rlE 'refuse_code "?\$' "$SCRIPTS" --include='*.sh')
 if [ -z "$varcode" ]; then pass "every refuse_code names its code literally"; else fail "refuse_code with a variable as code (write the code as a literal word):$varcode"; fi
 
 echo "-- every script code of the catalogue is emitted somewhere"
-# Allowed without an emitter: the generic fallback of refuse (plain text, no code of its own). Add nothing here without a reason; the list may only shrink.
-ALLOW_UNEMITTED=" refused "
 unused=
 while IFS= read -r c; do
-  case "$ALLOW_UNEMITTED" in *" $c "*) continue ;; esac
   grep -qF -- "$c" "${SRC[@]}" || unused="$unused $c"
 done < <(awk -F'\t' '!/^#/ && $2=="script" {print $1}' "$CAT")
 if [ -z "$unused" ]; then pass "every catalogue code is used"; else fail "in scripts/lib/error-codes.tsv but emitted by no script or program (name differs?):$unused"; fi
