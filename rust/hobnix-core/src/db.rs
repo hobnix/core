@@ -2,6 +2,7 @@
 //! table, never migrates, and changes no setting that stays in the file (`journal_mode`, `user_version`, `meta.oldest_writer`).
 
 pub mod history;
+pub mod history_store;
 pub mod live;
 
 use crate::{Error, Result};

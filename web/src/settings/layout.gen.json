@@ -36,6 +36,7 @@
   "testlabNightly": "cap:testlab",
   "webTerminal": "access",
   "recipeQuestionHours": "access",
+  "historyStore": "backups",
   "webTerminalIdleMinutes": "access",
   "webTerminalMaxHours": "access",
   "appsAutoupdateEnabled": "advanced",

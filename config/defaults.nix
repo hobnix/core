@@ -26,6 +26,7 @@
   testlabNightly = false;
   webTerminal = false;
   recipeQuestionHours = 24;
+  historyStore = "state";
   webTerminalIdleMinutes = 30;
   webTerminalMaxHours = 8;
   appsAutoupdateEnabled = false;
