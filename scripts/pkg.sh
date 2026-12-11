@@ -174,6 +174,7 @@ case "${1:-list}" in
     kv "$(t 'Folder')" "$folder"
     while IFS= read -r f; do ok "$(t 'Created %s' "$f")"; done < <(sed -n 's/^file\t//p' <<<"$out")
     ok "$(t 'Added %s to %s' "$name" "$index")"
+    while IFS= read -r f; do ok "$(t 'Created %s in the repository' "$f")"; done < <(sed -n 's/^repofile\t//p' <<<"$out")
     note "$(t 'It passes the checks as it is. Replace the example step or command with your own, then check again:')"
     next_step "python3 -I $here/pkg.py repo-check $(dirname "$index")" ;;
   fetch)

@@ -10,7 +10,8 @@ A recipe and an extension carry the store fields (docs/PLAN-app-lifecycle.md Q5:
 config/package-categories.toml, app_version; requires_core ">=11"), a recipe also the [app] contract tables (Q4) and `instances`.
 A capability package carries neither (the checks refuse them there) and stays at level 1.
 Output, read by scripts/pkg.sh only (not a contract with the web interface):
-  done:    folder TAB <absolute package folder>, then one `file TAB <path inside it>` per file, then `index TAB <absolute index.toml>`; exit 0
+  done:    folder TAB <absolute package folder>, then one `file TAB <path inside it>` per file, then `index TAB <absolute index.toml>`, then `repofile TAB <path>` for the CI caller
+           of a Rust extension (.github/workflows/rust.yml of the repository, only when there is none); exit 0
   refused: error TAB <code> TAB <detail, - when none>; exit 2. Codes: usage, template, name, title, field (detail: the option), notrepo, exists, sdkpin, write
 `--protocol rust` writes a Cargo crate (ADR 0031) that takes the SDK from the core that runs this command: its release tag, or the commit of a develop checkout.
 """
@@ -510,6 +511,24 @@ fn an_unknown_command_is_not_found() {
 XR_FILES = [("Cargo.toml", XR_CARGO, 0o644), ("rust-toolchain.toml", XR_TOOLCHAIN, 0o644), (".gitignore", XR_IGNORE, 0o644),
             ("src/lib.rs", XR_LIB, 0o644), ("src/main.rs", XR_MAIN, 0o644), ("tests/commands.rs", XR_TEST, 0o644)]
 
+XR_CI_CALLER = '''# CI of the Rust extensions of this repository (hobnix/core .github/workflows/package-rust-ci.yml): fmt, clippy -D warnings, cargo test (with the
+# drift check of commands.tsv) and `pkg.py repo-check`. The core ref is the one the crates pin; change both together when you move the SDK.
+name: rust
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    uses: hobnix/core/.github/workflows/package-rust-ci.yml@{pin_ref}
+    with:
+      core_ref: {pin_ref}
+'''
+
 CORE_URL = "https://github.com/hobnix/core"
 SDK_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?")
 
@@ -576,6 +595,22 @@ def store_fields(main, opts, title, title_de):
     q = main.q
     text = "description = %s\ndescription_de = %s\nicon = %s\ncategory = %s\napp_version = %s\n" % (q(desc), q(desc_de), q(icon), q(cat), q(ver))
     return text, {"icon": icon, "category": cat, "app_version": ver}, None
+
+
+def write_ci_caller(repo, ref):
+    """The path (relative to the repository) of the CI caller written for a Rust extension, or "" when the repository has one already or it cannot be
+    written: the package is complete without it, and a file of the author is never replaced."""
+    rel = ".github/workflows/rust.yml"
+    path = os.path.join(repo, rel)
+    if os.path.lexists(path):
+        return ""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "x", encoding="utf-8", newline="\n") as f:
+            f.write(XR_CI_CALLER.replace("{pin_ref}", ref))
+    except OSError:
+        return ""
+    return rel
 
 
 def run(main, argv):
@@ -684,4 +719,8 @@ def run(main, argv):
     for rel in files:
         print("file\t" + rel)
     print("index\t" + index)
+    if proto == "rust":
+        ci = write_ci_caller(d, pin[1])
+        if ci:
+            print("repofile\t" + ci)
     return 0

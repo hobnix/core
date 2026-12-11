@@ -1,0 +1,6 @@
+date  = "2026-12-11"
+type  = "feature"
+title = "CI for Rust extensions in a package repository"
+body  = """The new reusable workflow `package-rust-ci.yml` runs `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` (with the drift check of `commands.tsv`) for every crate under `extensions/`, then `pkg.py repo-check`. `hs pkg new --protocol rust` writes the short caller `.github/workflows/rust.yml` to the repository, pinned to the same core ref as the crate; an existing file is never replaced. The workflow has not run on GitHub yet.
+
+Not tested on hardware yet."""

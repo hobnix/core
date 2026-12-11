@@ -1,0 +1,71 @@
+# CI of a package repository that holds Rust extensions (hobnix/core#1264, docs/extensions-sdk.md "Write it in Rust"). Reusable: the caller is the
+# short file that `hs pkg new --protocol rust` writes to .github/workflows/rust.yml of the repository. UNVERIFIED: this workflow has never run.
+#
+# For every crate (extensions/*/Cargo.toml) and as docs/CODE-PRACTICES.md demands, with the toolchain of the crate's rust-toolchain.toml:
+#   cargo fmt --check, cargo clippy --all-targets -- -D warnings, cargo test (this is also the drift check: the test of the template compares
+#   the code's commands.tsv rows with the file). A Cargo.lock that is committed is used with --locked; without one the build makes it (the
+#   release preparation needs it committed).
+# Then `pkg.py repo-check` of the core (manifests, commands.tsv, [[binary]], the SDK pin: a commit pin is fine here, only a release refuses it).
+#
+# The CALLER (use the same core ref in `uses:` and in `core_ref:`):
+#
+#   name: rust
+#   on: {push: {branches: [main, develop]}, pull_request: {}}
+#   permissions:
+#     contents: read
+#   jobs:
+#     rust:
+#       uses: hobnix/core/.github/workflows/package-rust-ci.yml@<core tag or commit>
+#       with:
+#         core_ref: <core tag or commit>
+name: package-rust-ci
+on:
+  workflow_call:
+    inputs:
+      core_ref:
+        description: "ref of hobnix/core that holds pkg.py (a tag or a commit; the one the crates pin)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: repo
+      - uses: actions/checkout@v5
+        with:
+          repository: hobnix/core
+          ref: ${{ inputs.core_ref }}
+          path: core
+      - name: fmt, clippy and tests of every crate
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          failed=0
+          for manifest in extensions/*/Cargo.toml; do
+            [ -f "$manifest" ] || continue
+            dir=$(dirname "$manifest")
+            echo "::group::$dir"
+            if ! (
+              cd "$dir"
+              locked=()
+              [ ! -f Cargo.lock ] || locked=(--locked)
+              cargo fmt --check
+              # clippy 1.95 can crash when it prints to a terminal: its output goes through a pipe
+              cargo clippy "${locked[@]}" --all-targets -- -D warnings 2>&1 | cat
+              cargo test "${locked[@]}"
+            ); then
+              failed=1
+              echo "::error::$dir failed"
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Check the packages against the core
+        run: python3 -I core/scripts/pkg.py repo-check repo
