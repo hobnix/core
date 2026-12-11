@@ -1,0 +1,6 @@
+date  = "2026-12-11"
+type  = "feature"
+title = "hs pkg new: a template for an extension written in Rust"
+body  = """`hs pkg new <name> --template extension --protocol rust` writes an extension with a Cargo crate of its own: one command written with the SDK macros, a test that runs it against a fake core (`hobnix-pkg-test`), the rows of `commands.tsv` and an unbuilt `[[binary]]`. The crate takes the SDK from the core that ran the command: a released core pins its tag, a checkout between tags pins its commit (valid on develop, refused by a release check). The CI file for package repositories and the guide's walk-through follow in the next steps of #1264.
+
+Not tested on hardware yet."""
