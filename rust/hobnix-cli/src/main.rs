@@ -1,61 +1,84 @@
-//! Adapter of the strangler: the only place that writes to the terminal.
-#![expect(
-    clippy::print_stdout,
-    clippy::print_stderr,
-    reason = "contract output (hs sys lines) is this crate's job"
-)]
+//! Adapter of the strangler: the only crate that writes to the terminal.
 
-use hobnix_core::Error;
 use hobnix_core::log::{self, Level};
+use hobnix_core::system::Config;
+use hobnix_core::system::socket::{self, PokeWord};
+use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod backup_volumes;
+mod ct;
+mod event_notify;
+mod events;
+mod job;
 mod jobs;
+mod output;
 mod pair;
 mod secrets;
+mod token_store;
 
-fn run(args: &[String]) -> hobnix_core::Result<u8> {
+fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("--version") => {
-            println!("hobnix {}", hobnix_core::version());
-            Ok(hobnix_core::EXIT_OK)
+            let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
+            Ok(output::exit_with(written, EXIT_OK))
         }
         Some("backup-volumes") => backup_volumes::run_command(rest),
-        Some("job-record") => jobs::run(rest),
-        Some("secrets") => secrets::run(rest),
-        Some("remote-codes") => pair::codes(rest),
-        Some("remote-claim") => pair::claim(rest),
-        Some("remote-accept") => pair::accept(rest),
-        Some("pair") => pair::run(rest),
-        Some(other) => Err(Error::Refused(format!("unknown subcommand: {other}"))),
+        Some("ct") => ct::run(rest, config),
+        Some("event-emit") => events::run(rest),
+        Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("job") => job::run(rest, config),
+        Some("job-record") => jobs::run(rest, config),
+        Some("secrets") => secrets::run(rest, config),
+        Some("remote-codes") => pair::codes(rest, config),
+        Some("remote-claim") => pair::claim(rest, config),
+        Some("remote-accept") => pair::accept(rest, config),
+        Some("pair") => pair::run(rest, config),
+        Some("poke") => poke(rest, config),
+        Some("token-store") => token_store::run(rest, config),
+        Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
 
+/// `hobnix poke <word>` (hidden, not an `hs` command): one poke to `hobnixd` for lib/job.sh (ADR 0041). Best effort: a daemon that
+/// is not there is no error; only a word outside the list is refused.
+fn poke(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
+    let [word] = args else {
+        return Err(Error::refused("usage: hobnix poke jobs|topics"));
+    };
+    let word = PokeWord::parse(word.as_bytes())
+        .ok_or_else(|| Error::refused(format!("unknown poke word: {word}")))?;
+    socket::poke_daemon(&config.daemon_socket(), word);
+    Ok(EXIT_OK)
+}
+
 fn main() -> ExitCode {
-    let max = Level::from_env();
-    if log::enabled(Level::Debug, max) {
-        eprintln!(
-            "{}",
-            log::format(
-                Level::Debug,
-                "start",
-                &[("version", hobnix_core::version())]
-            )
+    let config = Config::from_env();
+    if log::enabled(Level::Debug, config.log_level()) {
+        let line = log::format(
+            Level::Debug,
+            "start",
+            &[("version", hobnix_core::version())],
         );
+        // the command does not run when its first line is already lost
+        if output::error_line(line).is_err() {
+            return ExitCode::from(output::EXIT_OUTPUT_LOST);
+        }
     }
     let args: hobnix_core::Result<Vec<String>> = std::env::args_os()
         .skip(1)
         .map(|a| {
-            a.into_string()
-                .map_err(|_| Error::Refused("argument is not valid UTF-8".to_string()))
+            a.to_str()
+                .map(str::to_string)
+                .ok_or_else(|| Error::refused("argument is not valid UTF-8"))
         })
         .collect();
-    match args.and_then(|a| run(&a)) {
+    match args.and_then(|a| run(&a, &config)) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
-            eprintln!("hobnix: {e}");
-            ExitCode::from(e.exit_code())
+            let written = output::error_line(format_args!("hobnix: {e}"));
+            ExitCode::from(output::exit_with(written, e.exit_code()))
         }
     }
 }

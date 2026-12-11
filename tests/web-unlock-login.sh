@@ -2,9 +2,10 @@
 # hs web unlock-login: --dry-run changes nothing; the real run restarts hs-web through HS_SYSTEMCTL.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+web_target || { finish; exit 1; }
 
 echo "-- hs web unlock-login"
-export HS_CALLER= HS_WEB_UNLOCK_NOROOT=1
+export HS_CALLER='' HS_WEB_UNLOCK_NOROOT=1
 cat > "$WORK/fake-systemctl" <<FAKE
 #!/usr/bin/env bash
 echo "\$*" >> "$WORK/systemctl.log"

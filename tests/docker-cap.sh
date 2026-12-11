@@ -3,6 +3,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker capability tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
 BIN=$WORK/bin; mkdir -p "$BIN"
 export LOG=$WORK/incus.log MLOG=$WORK/manage.log BLOG=$WORK/backup.log
 export STATE=$WORK/ct-state OWNERF=$WORK/ct-owner PSFAIL=$WORK/ps-fail LOCKFAIL=$WORK/lock-fail
@@ -13,8 +15,7 @@ mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR"; : > "$HS_CAPABILITIES_FILE"
 if ! command -v jq >/dev/null 2>&1; then skip "jq is not installed: docker capability tests not run"; finish; exit $?; fi
 
 # STATE: the file exists when the container docker exists; OWNERF holds the managed_by value
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 echo "incus $*" >> "$LOG"
 case "$1" in
   info) [ -e "$STATE" ]; exit $? ;;
@@ -99,6 +100,7 @@ FAKE
 cat > "$BIN/backup" <<'FAKE'
 #!/usr/bin/env bash
 echo "backup $* OWNER=${HS_OWNER:-}" >> "$BLOG"
+[ "$1" != --covers ] || printf 'covers\tall\n'
 exit 0
 FAKE
 cat > "$BIN/mkshare" <<'FAKE'

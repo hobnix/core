@@ -8,12 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Content type of a custom volume.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Content {
+    /// Printed as `filesystem`: a file system volume.
     Filesystem,
+    /// Printed as `block`: a raw block volume.
     Block,
+    /// Printed as `iso`: an ISO image volume.
     Iso,
 }
 
 impl Content {
+    /// The word this content type prints as in the CLI lines.
     pub fn word(&self) -> &'static str {
         match self {
             Content::Filesystem => "filesystem",
@@ -149,7 +153,7 @@ pub(super) fn read(host: &dyn VolumeHost) -> Result<Inventory> {
     let mut profiles = BTreeMap::new();
     for url in strings(&urls) {
         let Some(name) = url.rsplit('/').next().filter(|n| !n.is_empty()) else {
-            return Err(Error::Failed(format!("odd storage pool entry: {url}")));
+            return Err(Error::failed(format!("odd storage pool entry: {url}")));
         };
         inventory.pools.push(pool_of(host, name)?);
         let list = host.incus_query(&format!(

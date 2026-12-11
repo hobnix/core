@@ -52,6 +52,25 @@ check_eq "...among them status" "1" "$(q | tr ',' '\n' | grep -c '^status$')"
 rm -f "$WORK/d/state.db"
 sdb topic-bump event:ct.started status
 check_eq "a named event and a plain topic mix" "1" "$(q | tr ',' '\n' | grep -c '^ct-list$')"
+
+echo "-- resources <kind>:<name> (the refresh signal of a core change): the row resource.<kind>; other words with a colon stay counters"
+want=$(grep "^resource.instance$T" "$ET" | cut -f2 | tr ',' '\n' | sort | paste -sd,)
+check_eq "resource.instance wakes the topics of ct.started" "$(grep "^ct.started$T" "$ET" | cut -f2)" "$(grep "^resource.instance$T" "$ET" | cut -f2)"
+rm -f "$WORK/d/state.db"
+sdb topic-bump instance:web
+check_eq "instance:web wakes exactly the topics of resource.instance" "$want" "$(q)"
+rm -f "$WORK/d/state.db"
+sdb topic-bump 'instance:*' instance:db
+check_eq "instance:* and a second instance wake the same topics once" "$want" "$(q)"
+rm -f "$WORK/d/state.db"; : > "$WORK/wake.log"
+sdb topic-bump reads:jobs-records live:probe
+check_eq "the counters reads:<key> and live:<topic> stay as given (no resource row)" "live:probe,reads:jobs-records" "$(q)"
+check_eq "...and wake nothing else" "reads:jobs-records live:probe${T}2" "$(cat "$WORK/wake.log")"
+rm -f "$WORK/d/state.db"
+bad=""; for k in $(grep '^resource\.' "$ET" | cut -f1 | sed 's/^resource\.//'); do
+  grep -rqE "(topic-bump|live_refresh|live\.sh refresh)[^#]*[ \"']$k:" "$SCRIPTS" --include=*.sh --include=*.py && bad="$bad $k"
+done
+check_eq "no script counts a counter whose prefix is a resource kind" "" "$bad"
 check_eq "live_refresh passes event:<kind> through (HS_LIVE_LOG)" "event:ct.stopped" "$(HS_LIVE_LOG=$(wp "$WORK/l.log") bash -c '. "$1/lib/live.sh"; live_refresh event:ct.stopped; cat "$HS_LIVE_LOG"' _ "$SCRIPTS")"
 
 echo "-- area.<name> events: the registry's topic: words resolve through the table; the group stays an alias"

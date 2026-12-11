@@ -67,9 +67,26 @@ export HS_JOBS_DIR=$WORK/jobsdir
 JR="python3 $SCRIPTS/job-record.py"
 rid=$($JR new --slug gc --desc "Clean up old generations" --unit hs-job-gc-0320 --initiator alice); $JR run "$rid"
 run plan stop hs-job-gc-0320
-has "^note${T}The job record will say cancelled by " && pass "plan: the record note" || fail "record note: $out"
+has "^note${T}The job shows as running with the stop request until it has stopped" && pass "plan: the record note" || fail "record note: $out"
 run plan stop hs-health-check
-has "job record will say" && fail "no record, no note" || pass "no record, no note"
+has "stop request" && fail "no record, no note" || pass "no record, no note"
+# ADR 0038 JR18: while systemctl stop runs, the record is still running and carries the request; cancelled only after the stop
+cat > "$WORK/systemctl-peek" <<PEEK
+#!/usr/bin/env bash
+id=\$(python3 "$SCRIPTS/job-record.py" find-unit "\$2")
+python3 "$SCRIPTS/job-record.py" get "\$id" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["state"], "request" if r.get("cancel") else "none")' > "$WORK/peek"
+printf '%s\n' "\$*" >> "$WORK/sysctl-calls"
+PEEK
+chmod +x "$WORK/systemctl-peek"
+pid=$($JR new --slug gc --desc "Clean up old generations" --unit hs-job-gc-0350 --initiator alice); $JR run "$pid"
+cat > "$WORK/jobs-peek" <<'FAKE'
+#!/usr/bin/env bash
+printf 'unit\t%s\ndescription\tClean up old generations\nstate\trunning\n' "$2"
+FAKE
+chmod +x "$WORK/jobs-peek"
+HS_JOBS=$WORK/jobs-peek HS_SYSTEMCTL=$WORK/systemctl-peek SUDO_USER=carol run start stop hs-job-gc-0350
+check_eq "during the stop the record is running with the request" "running request" "$(cat "$WORK/peek" 2>/dev/null)"
+check_eq "after the stop it is cancelled" cancelled "$($JR get "$pid" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')"
 rm -f "$WORK/sysctl-calls"
 SUDO_USER=carol run start stop hs-job-gc-0320
 check_eq "start stop with a record: exit 0" 0 "$rc"
@@ -93,10 +110,41 @@ HS_EVENT_NOROOT=1 HS_STATE_DB="$EVDB" HS_SYSTEMCTL="$WORK/systemctl-bad" SUDO_US
 check_eq "a failed stop is refused" 1 "$rc"
 check_match "a failed stop is refused with job.systemctl-failed" $'code\tjob.systemctl-failed' "$out"; python3 "$SCRIPTS/errors-doc-gen.py" codes | grep -qxF job.systemctl-failed && pass "job.systemctl-failed is in the catalogue" || fail "job.systemctl-failed is not in the catalogue"
 check_eq "a failed stop leaves the record running" running "$($JR get "$rid3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')"
+check_eq "a failed stop takes the request back" None "$($JR get "$rid3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["cancel"])')"
 check_eq "a failed stop writes no job.cancelled" 0 "$(HS_STATE_DB="$EVDB" python3 "$SCRIPTS/state-db.py" event-list 20 2>/dev/null | grep -c job.cancelled)"
 rid4=$($JR new --slug gc --desc "Clean up old generations" --unit hs-job-gc-0340 --initiator alice); $JR run "$rid4"
 HS_EVENT_NOROOT=1 HS_STATE_DB="$EVDB" SUDO_USER=carol run start stop hs-job-gc-0340
 check_eq "a good stop writes job.cancelled with the id" 1 "$(HS_STATE_DB="$EVDB" python3 "$SCRIPTS/state-db.py" event-list 20 2>/dev/null | grep job.cancelled | grep -c "$rid4")"
+
+echo "-- a core job (it has details): hobnix job stop decides by the class of its running step"
+cat > "$WORK/hobnix-fake" <<FAKE
+#!/usr/bin/env bash
+[ "\$1" = job ] && [ "\$2" = stop ] || exit 1
+printf '%s\n' "\$*" >> "$WORK/hobnix-calls"
+case "\$HS_FAKE_STOP" in
+  never) echo "hobnix: test change cannot be stopped in this step; it ends by itself" >&2; exit 1 ;;
+  *) [ "\$4" = --plan ] && echo "\$HS_FAKE_STOP" || echo "\$HS_FAKE_STOP" | sed 's/^now\$/stopped/' ;;
+esac
+FAKE
+chmod +x "$WORK/hobnix-fake"
+cid=$($JR new --slug core --desc "A core job" --unit hs-job-gc-0360 --initiator alice); $JR run "$cid"
+: > "$HS_JOBS_DIR/$cid.details"
+rm -f "$WORK/sysctl-calls" "$WORK/hobnix-calls"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=at-safe-point run plan stop hs-job-gc-0360
+check_eq "core plan: exit 0" 0 "$rc"
+has "^note${T}It stops at its next safe point" && pass "core plan: the safe point note" || fail "core plan: $out"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=at-safe-point SUDO_USER=carol run start stop hs-job-gc-0360
+check_eq "core start: status done" "status${T}done" "$out"
+check_eq "core start: hobnix job stop with the caller" "job stop $cid --by carol" "$(tail -n 1 "$WORK/hobnix-calls")"
+[ ! -e "$WORK/sysctl-calls" ] && pass "core start: no systemctl stop of its own" || fail "core start called systemctl"
+# #1565: hobnix writes the one job.cancelled of a core stop, so the shell writes none
+HS_EVENT_NOROOT=1 HS_STATE_DB="$EVDB" HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=now SUDO_USER=carol run start stop hs-job-gc-0360
+check_eq "core stop: status done" "status${T}done" "$out"
+check_eq "core stop: no job.cancelled from the shell" 0 "$(HS_STATE_DB="$EVDB" python3 "$SCRIPTS/state-db.py" event-list 20 2>/dev/null | grep job.cancelled | grep -c "$cid")"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=never run plan stop hs-job-gc-0360
+check_eq "a never step is refused" 1 "$rc"
+check_match "with job.cannot-stop and the reason" $'code\tjob.cannot-stop' "$out"
+has "^reason${T}test change cannot be stopped in this step" && pass "the reason is hobnix's" || fail "never: $out"
 unset HS_JOBS_DIR
 
 echo "-- running a scheduled job now"

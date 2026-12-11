@@ -1,0 +1,11 @@
+# The job.* rows of one transition, as lib/job.sh writes them (tests/job-events-shape.sh) and the core runner builds them
+# (rust/hobnix-core/src/runner/events.rs): transition, kind, text, payload (- = none). The key of every row that has one is "ct web stop".
+# `interrupted` is the row of reconcile (and of the job monitor of hobnixd) for a job described "shape interrupted".
+queued	job.queued	job queued	-
+running	job.running	job started	{"key":"ct web stop"}
+running-no-key	job.running	job started	-
+ok	job.ok	job finished	{"key":"ct web stop"}
+failed	job.failed	job failed (exit 1)	{"exit":1,"key":"ct web stop"}
+skipped	job.skipped	Already running	-
+cancelled	job.cancelled	job stopped	-
+interrupted	job.interrupted	shape interrupted did not finish	-

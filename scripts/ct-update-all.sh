@@ -13,6 +13,8 @@
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
+# shellcheck source=scripts/lib/ilock.sh
+. "$here/lib/ilock.sh"
 mct=${HS_MANAGE_CT:-$here/manage-ct.sh}
 incus=${HS_INCUS:-incus}
 
@@ -82,6 +84,7 @@ fi
 if [ -z "${HS_CALLER:-}" ] && [ "$bg" != no ]; then
   if [ "$bg" = ask ] && interactive && confirm "Run it as a background job (you can close the terminal)?"; then bg=yes; fi
   if [ "$bg" = yes ]; then
+    # No lock is asked for here: as from the web, the job starts also when one instance is held, and that one fails alone (ADR 0038 JR37).
     . "$here/lib/job.sh"
     args=(--yes)
     $vms && args+=(--include-vms)
@@ -93,16 +96,27 @@ if [ -z "${HS_CALLER:-}" ] && [ "$bg" != no ]; then
   fi
 fi
 
-report=""; failed=0; i=0
-for c in "${targets[@]}"; do
-  i=$((i + 1))
+# One container, run while its lock is held: what is new among its snapshots afterwards is from this run. Sets update_status and snap.
+update_one() {
+  local before after
   before=$(snaps "$c")
-  start=$SECONDS; rc=0
-  hs_job_step "$i" "${#targets[@]}" "Updating container $c"
-  SPIN_STREAM=1 SPIN_TAIL=15 spin "$(t 'Updating %s (%s of %s)' "$c" "$i" "${#targets[@]}")" bash "$mct" "$c" --update || rc=$?
+  SPIN_STREAM=1 SPIN_TAIL=15 spin "$(t 'Updating %s (%s of %s)' "$c" "$i" "${#targets[@]}")" bash "$mct" "$c" --update || update_status=$?
   after=$(snaps "$c")
   snap=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -n1)
-  if [ "$rc" -eq 0 ]; then res=ok; else res=FAILED; failed=$((failed + 1)); fi
+}
+
+report=""; failed=0; i=0
+declare -A busy=()   # the containers another command holds: <name> -> who
+for c in "${targets[@]}"; do
+  i=$((i + 1))
+  start=$SECONDS; update_status=0; snap=""
+  hs_job_step "$i" "${#targets[@]}" "Updating container $c"
+  # taken here, not only by manage-ct.sh: for a busy one the snapshots are not compared, else one that its holder makes counts as ours
+  if ! ilock --try "$c" -- update_one; then
+    update_status=1; busy[$c]=$ilock_why
+    warn "$ilock_why"
+  fi
+  if [ "$update_status" -eq 0 ]; then res=ok; else res=FAILED; failed=$((failed + 1)); fi
   report+="$c"$'\t'"$res"$'\t'"${snap:--}"$'\t'"$((SECONDS - start))s"$'\n'
 done
 
@@ -117,7 +131,8 @@ if [ "$failed" -gt 0 ]; then
   warn "$(t '%s of %s containers failed. The way back for each:' "$failed" "${#targets[@]}")"
   while IFS=$'\t' read -r c res snap _; do
     [ "$res" = FAILED ] || continue
-    if [ "$snap" = "-" ]; then note "$(t '%s: no snapshot was made, nothing was changed before the failure' "$c")"
+    if [ -n "${busy[$c]:-}" ]; then note "$(t '%s: this run made no snapshot and changed nothing. %s' "$c" "${busy[$c]}")"
+    elif [ "$snap" = "-" ]; then note "$(t '%s: no snapshot was made, nothing was changed before the failure' "$c")"
     else note "hs ct $c restore $snap"; fi
   done <<<"$report"
 else

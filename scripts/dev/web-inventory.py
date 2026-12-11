@@ -5,7 +5,7 @@
 
 Default: a short table. --tsv: header + one row per folder (ui:<Name> columns, empty field "-").
 --classes [N]: the N (default 20) most repeated static class names in pages/ as "count<TAB>class".
---files: per file outside ui, the baseline format of tests/web-ratchet.tsv (the ratchet test, tests/web-ratchet.sh).
+--files: per file outside ui, the counts the rule check tests/web-ratchet-test.py reads (tests/web-ratchet.sh).
 """
 import argparse
 import re

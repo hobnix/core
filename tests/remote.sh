@@ -3,6 +3,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): hs remote tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
 export HS_STATE_DIR=$WORK/state HS_REMOTE_ROOT=$WORK/mnt HS_DOMAIN_SHORT=HOME HS_HOST_NAME=Alpha
 mkdir -p "$HS_STATE_DIR" "$WORK/bin"
 LOG=$WORK/calls.log; : > "$LOG"; export LOG
@@ -37,8 +39,7 @@ cat > "$WORK/bin/mpt" <<'X'
 #!/usr/bin/env bash
 [ -e "${2:-$1}/.mounted" ] || [ -e "${1:-}/.mounted" ]
 X
-cat > "$WORK/bin/inc" <<'X'
-#!/usr/bin/env bash
+fake_incus "$WORK/bin/inc" <<'X'
 echo "incus $*" >> "$LOG"
 case "$1 $2" in
   "info web"|"info jf") exit 0 ;;
@@ -127,6 +128,33 @@ $R remove alpha media --yes >/dev/null 2>&1
 check_eq "unmounted" "1" "$(grep -c "^umount $WORK/mnt/alpha/media" "$LOG")"
 check_eq "credentials are gone with the last share" "no" "$([ -e "$HS_STATE_DIR/remote-alpha.cred" ] && echo yes || echo no)"
 check_out "beta is still there" "beta" $R list
+
+echo "-- names are ASCII in every locale"
+# a UTF-8 locale where a plain range takes 'ü' (what the old check did); a locale that is not installed falls back to C and is not picked
+wide=""
+for l in en_US.UTF-8 en_GB.UTF-8 de_DE.UTF-8 de_AT.UTF-8; do
+  if LC_ALL=$l bash -c '[[ $1 =~ ^[A-Za-z]+$ ]]' _ Büro 2>/dev/null; then wide=$l; break; fi
+done
+# stand-in for the hobnix program: a code that is made leaves a line in the log
+cat > "$WORK/bin/hobnix" <<'X'
+#!/usr/bin/env bash
+echo "hobnix $*" >> "$LOG"
+printf 'code\tAAAA-BBBB-CCCC-DDDD\nexpires_in\t600\n'
+X
+chmod +x "$WORK/bin/hobnix"
+[ -n "$wide" ] || skip "umlaut names under a UTF-8 locale: none installed here where [A-Za-z] takes 'ü'; only C runs"
+refused() {   # refused <locale> <words of hs remote...>
+  local l=$1; shift
+  check_out "$l: $* is refused" "Invalid share name 'Büro'" env LC_ALL="$l" HOBNIX_BIN="$WORK/bin/hobnix" $R "$@"
+}
+for l in C $wide; do
+  : > "$LOG"; : > "$USERS"; rm -f "$HS_STATE_DIR/remote-offers"
+  refused "$l" offer Büro --peer bob --yes
+  refused "$l" offer Büro --code --yes
+  refused "$l" grant bob Büro SHA256:abc free
+  check_eq "$l: no login, no permission, no code" "" "$(cat "$LOG")"
+  check_eq "$l: no offer is recorded" "no" "$([ -s "$HS_STATE_DIR/remote-offers" ] && echo yes || echo no)"
+done
 
 echo "-- through hs"
 export HS_COMPLETE_DIR=$WORK/complete

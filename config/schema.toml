@@ -262,6 +262,55 @@ webAllowedHosts = ""'''
 
 [[item]]
 kind = "option"
+key = "webRustRoutes"
+page = "access"
+type = "string"
+required = false
+settable = true
+secret = false
+store = "settings"
+default = '""'
+pattern = '^(none|(skeleton|signin|reads|changes|events|streams|rest)(,(skeleton|signin|reads|changes|events|streams|rest))*)?$'
+hint = "route groups separated by commas: skeleton, signin, reads, changes, events, streams, rest; none for no group"
+doc = '''
+# The route groups of the web interface that the Rust web server answers itself instead of passing them on to web-serve.py (ADR 0037
+# rule 4). Temporary: it goes away when every group has moved (P8). A group after signin needs signin too. Default empty: the shipped
+# list (skeleton where hobnixd runs). none: Rust passes everything on (the way back). No rebuild: the web interface restarts within seconds.'''
+value = '''
+webRustRoutes = ""'''
+
+[[item]]
+kind = "option"
+key = "daemonUnitWatch"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who marks the pages of a unit that stops, starts or fails: true = the daemon hobnixd (ADR 0041), false = the old service
+# hs-unit-watch (scripts/unit-watch.py), the way back for one beta. Temporary: it goes with hs-unit-watch before 0.15.0.
+# Only with the web interface on (webUi = true). Default true. Needs a rebuild.'''
+value = '''
+daemonUnitWatch = true'''
+
+[[item]]
+kind = "option"
+key = "daemonEventNotify"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who sends the push messages of the event log: true = the daemon hobnixd (ADR 0041; the timer hs-event-notify runs the same work only
+# while hobnixd is stopped), false = the timer with the old scripts/event-notify.py, the way back for one beta. Temporary: it goes with
+# event-notify.py before 0.15.0. Default true. Needs a rebuild.'''
+value = '''
+daemonEventNotify = true'''
+
+[[item]]
+kind = "option"
 key = "webViewerGroup"
 page = "access"
 type = "string"

@@ -132,6 +132,11 @@ def build_scenario(stage, params):
             step("capture", "lsblk -dnb -e 7,11 -o NAME,SIZE", var="lsblk", what="a target disk is visible"),
             step("pick_disk", "", var="disk", src="lsblk", what="a disk was found"),
             step("run_var", install, timeout=1800, what="unattended hs-install finishes"),
+        ]
+    # a stage of its own: a stop typed into the console needs the lock of the VM (ADR 0038 JR27, JR32), which nested.sh takes around this
+    # stage only. It goes on in the root shell that the stage iso leaves open. No other stage may type a stop (tests/nested-test.py).
+    if stage == "poweroff":
+        return [
             # the console may close before the marker comes back: the shell is stopped as soon as the shutdown starts (rerun of 2026-11-10)
             step("run", "sync && poweroff", expect_rc=None, may_close=True, what="power off after the install"),
         ]
@@ -150,9 +155,12 @@ def build_scenario(stage, params):
                  what="systemd finished starting (running or degraded)"),
             # issue #580: with webUi = true (role homeserver) the system serves the web interface, the sign-in page says a setup is waiting,
             # the code is not in the journal. The minimal role has no web UI: hs-web must then be absent (the unit exists only for webUi = true).
-            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then systemctl is-active --quiet hs-web; "
-                        "else ! systemctl is-active --quiet hs-web; fi",
-                 what="the web interface runs when webUi is on, and is absent when it is off (role minimal)"),
+            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then systemctl is-active --quiet hs-web && systemctl is-active --quiet hobnix-web; "
+                        "else ! systemctl is-active --quiet hs-web && ! systemctl is-active --quiet hobnix-web; fi",
+                 what="the web interface runs when webUi is on (hs-web and hobnix-web), and is absent when it is off (role minimal)"),
+            # #1429: the web port belongs to the user hobnix-web (unit hobnix-web, no root); `ss -e` names the socket's owner without sudo
+            step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then ss -ltneH 'sport = :8480' | grep -q \" uid:$(id -u hobnix-web) \"; fi",
+                 what="the web port is owned by the user hobnix-web (only with webUi on)"),
             step("run", "if grep -Eq '^webUi *= *true' /etc/nixos/machine.toml; then python3 -c \"import urllib.request as u,json,sys; "
                         "sys.exit(0 if json.load(u.urlopen('http://127.0.0.1:8480/api/hello', timeout=10))['setup']['open'] else 1)\"; fi",
                  timeout=60, what="the sign-in page says a first setup is waiting (only with webUi on)"),
@@ -170,7 +178,7 @@ def _extra_stages():
     return tuple(nested_stages.SCENARIOS)
 
 
-STAGES = ("iso", "smoke") + _extra_stages()
+STAGES = ("iso", "poweroff", "smoke") + _extra_stages()
 
 
 # ---------------------------------------------------------------- console driver

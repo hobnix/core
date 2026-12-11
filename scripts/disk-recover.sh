@@ -75,7 +75,7 @@ if [ "$verb" = finish ]; then
   dev=$(find_dev)
   rm -f "$recdir/$member"
   [ "$testmode" = 1 ] || { [ -z "$dev" ] || blockdev --setrw "$dev" 2>/dev/null || true; }
-  [ "$testmode" = 1 ] || bash "$bulkmount" >/dev/null 2>&1 || refuse_code disk.mount-failed "the disk is free again but could not be mounted (hs sys disk start $member recover-finish again, or look at hs pool bulk)"
+  [ "$testmode" = 1 ] || bash "$bulkmount" >/dev/null 2>&1 9>&- || refuse_code disk.mount-failed "the disk is free again but could not be mounted (hs sys disk start $member recover-finish again, or look at hs pool bulk)"   # a mergerfs it starts must not keep the lock (fd 9)
   echo "$member is back in the pool."
   live_refresh_recover
   printf 'status\tdone\n'
@@ -159,7 +159,7 @@ fi
 [ "$confirm" = "$member" ] || refuse_code confirm.missing "type the name to confirm: $member"
 if [ "$now" != yes ]; then
   . "$here/lib/job.sh"
-  unit=$(hs_job "disk-recover-$member" "recover deleted files from $member" -- bash "$here/disk-recover.sh" start "$member" --to "$to" --types "$types" --confirm "$confirm" --now) || refuse_code job.start-failed "the job could not be started"
+  unit=$(HS_JOB_REPAIR=1 hs_job "disk-recover-$member" "recover deleted files from $member" -- bash "$here/disk-recover.sh" start "$member" --to "$to" --types "$types" --confirm "$confirm" --now) || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
   exit 0
 fi
@@ -174,7 +174,7 @@ if [ "$testmode" != 1 ] && [ "$mounted" = yes ]; then
   for m in "$(snap_root)" "$rawpool"; do
     mountpoint -q "$m" 2>/dev/null && setfattr -n user.mergerfs.branches -v "-$dir" "$m/.mergerfs" 2>/dev/null || true
   done
-  umount "$dir" || { rm -f "$recdir/$member"; bash "$bulkmount" >/dev/null 2>&1 || true; echo "$member is busy and could not be unmounted (something still uses it); nothing was changed."; exit 1; }
+  umount "$dir" || { rm -f "$recdir/$member"; bash "$bulkmount" >/dev/null 2>&1 9>&- || true; echo "$member is busy and could not be unmounted (something still uses it); nothing was changed."; exit 1; }   # a mergerfs it starts must not keep the lock (fd 9)
 fi
 [ "$testmode" = 1 ] || blockdev --setro "$dev" || { rm -f "$recdir/$member"; echo "the device could not be made read-only; stopping."; exit 1; }
 echo "$member is out of the pool and read-only."
@@ -195,7 +195,7 @@ echo "Searching $(human "$devsize") for deleted files ($types). This takes hours
 pid=$!
 tick=${HS_RECOVER_TICK:-60}
 while kill -0 "$pid" 2>/dev/null; do
-  sleep "$tick" &
+  sleep "$tick" 9>&- &   # a script that is killed leaves it behind
   wait $! || true
   n=$(find "$raw" -type f ! -name '*.se2' ! -name '*.log' 2>/dev/null | wc -l)
   echo "found so far: $n files, $(du -sh "$raw" 2>/dev/null | cut -f1)"

@@ -1,0 +1,9 @@
+date  = "2026-12-01"
+type  = "change"
+title = "Removing an app, and cleaning up after a failed install, respect an instance that is being changed"
+docs  = "containers-and-apps#remove-an-app-keep-or-delete-the-data"
+body  = """Remove and Remove what was created now lock the instance of the app, and with Delete the data each instance that has the deleted share mounted, before they remove anything. When another command is changing one of them, nothing is removed and the message names that command. From the web, no job is started then.
+
+When a share on a data pool is deleted, the job first waits for a running parity sync or cache mover, up to 10 minutes, as before.
+
+Not tested on hardware yet."""

@@ -52,6 +52,7 @@ in
   # Once a night at 03:00 by default (machine.toml: syncEveryHours; every run wakes all data disks); a sync only works on what changed.
   systemd.services.hs-bulk-sync = lib.mkIf bulkSnapraid {
     description = "Update the SnapRAID parity (hs pool bulk sync)";
+    environment.HS_CALLER = "timer";
     unitConfig = whenUnlocked;
     after = [ "bulk-mount.service" ];
     path = [ "/run/current-system/sw" ];
@@ -67,6 +68,7 @@ in
   # in earlier when the cache is filling up.
   systemd.services.hs-cache-mover = lib.mkIf bulkSnapraid {
     description = "Move cached uploads to the bulk disks when the cache fills up (hs cache-mover)";
+    environment.HS_CALLER = "timer";
     unitConfig = whenUnlocked;
     after = [ "bulk-mount.service" ];
     path = [ "/run/current-system/sw" ];
@@ -77,6 +79,7 @@ in
   };
   systemd.services.hs-bulk-scrub = lib.mkIf bulkSnapraid {
     description = "Verify part of the bulk data against parity (hs pool bulk sync --scrub)";
+    environment.HS_CALLER = "timer";
     unitConfig = whenUnlocked;
     after = [ "bulk-mount.service" ];
     path = [ "/run/current-system/sw" ];
@@ -121,7 +124,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
     };
-    script = "bash ${scripts}/unlock.sh --boot";
+    script = "bash ${scripts}/unlock-boot.sh --boot";
   };
   # While the vault is closed the server is not usable: tell the owner. hs-unlock (above) writes the marker and sends the push message
   # at once, but that is often before the network is up, so this unit repeats it after network-online until it arrives (or someone unlocks).
@@ -133,7 +136,7 @@ in
     unitConfig.ConditionPathExists = "/run/hs/storage-locked";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
-    script = "bash ${scripts}/unlock.sh --alarm";
+    script = "bash ${scripts}/unlock-boot.sh --alarm";
   };
 
   environment.etc."hs/unlock-units".text = lib.concatStringsSep " " (
@@ -150,6 +153,7 @@ in
   # `shareSnapshots = true;`): 24 hourly, 7 daily, 4 weekly per share, see scripts/snapshots-auto.sh.
   systemd.services.hs-share-snapshots = lib.mkIf (shareSnapshots && !bulkSnapraid) {
     description = "Automatic ZFS snapshots of the shares (hs snapshots)";
+    environment.HS_CALLER = "timer";
     after = [ bulkReady ];
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
@@ -164,6 +168,7 @@ in
   # at every plug and unplug. Not after bulkReady on purpose: it must keep working while the storage is locked.
   systemd.services.hs-state-collect = {
     description = "Update the state database: disk inventory, events, SMART readings (hs sys state collect)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${scripts}/state.sh collect";
@@ -175,6 +180,7 @@ in
   # or failing (state.db table baseline; problems through state.sh problems). -n standby; a disk not read for 6 days is woken, in the window.
   systemd.services.hs-smart-baseline = {
     description = "Daily SMART check: what changed on every disk since the last reading (hs disk baseline run)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${scripts}/state.sh baseline-run";
@@ -186,6 +192,7 @@ in
   # older than 14 days. Name and days live in scripts/lib/fm.sh. No whenUnlocked: it exits quietly while the storage is locked.
   systemd.services.hs-fm-trash-empty = {
     description = "Empty the file manager's trash after 14 days (hs sys fm trash-empty)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${scripts}/fm.sh trash-empty";
@@ -200,6 +207,7 @@ in
   # rated BAD), and so does a schedule that stopped. By hand: hs disk selftest short|long
   systemd.services.hs-selftest-short = {
     description = "Start a short SMART self-test in every disk (hs disk selftest short)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     script = "rc=0; bash ${scripts}/selftest.sh short || rc=$?; bash ${scripts}/live.sh refresh event:area.disks; exit $rc";
@@ -210,6 +218,7 @@ in
   # and a disk is tested every N nights (N disks). `hs disk selftest long` still starts all disks at once, by hand.
   systemd.services.hs-selftest-long = {
     description = "Start a long SMART self-test in one disk per night, ordered by serial (hs disk selftest long)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" ];
     serviceConfig.Type = "oneshot";
     script = "rc=0; bash ${scripts}/selftest.sh long --night || rc=$?; bash ${scripts}/live.sh refresh event:area.disks; exit $rc";
@@ -236,6 +245,7 @@ in
   # exits 0 either way. Only runs when something is set up.
   systemd.services.hs-remote-mount = {
     description = "Mount the shares of other homeservers (hs remote)";
+    environment.HS_CALLER = "timer";
     unitConfig.ConditionPathExists = [ "!/run/hs/storage-locked" "/var/lib/hs/remote-mounts" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];

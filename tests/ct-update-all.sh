@@ -6,9 +6,9 @@
 export HS_LANG=en HS_PLAIN=1
 B=$WORK/fake; mkdir -p "$B/bin"
 U="bash $SCRIPTS/ct-update-all.sh"
+flock_standin   # each update runs under the lock of its container (Git Bash has no flock); tests/ct-instance-lock.sh has the exclusion
 
-cat > "$B/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$B/incus" <<'FAKE'
 dir=$(dirname "$0")
 case "$1 $2" in
   "list -f") cat "$dir/list.csv" ;;

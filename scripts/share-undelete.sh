@@ -21,6 +21,7 @@ here=$(dirname "$0")
 . "$(dirname "$0")/lib/live.sh"
 live_refresh_shares() { live_refresh event:share.changed; }
 . "$here/lib/bulkpath.sh"
+. "$here/lib/bulklock.sh"
 mnt=${HS_MNT_BULK:-$(disks_root)}
 net=${HS_NET:-net}
 zfs=${HS_ZFS:-zfs}
@@ -80,8 +81,7 @@ if $dry; then
 fi
 
 # nothing may write while the folders move: the same lock as parity sync, the cache mover, a rename and the delete
-exec 9>"${HS_LOCK:-/run/hs-bulk.lock}"
-flock -w 600 9 || { echo "Parity sync or cache mover is running, try again later." >&2; exit 1; }
+bulk_lock_wait 600 || { echo "Parity sync or cache mover is running, try again later." >&2; exit 1; }
 
 done_t=()
 for t in "${targets[@]}"; do

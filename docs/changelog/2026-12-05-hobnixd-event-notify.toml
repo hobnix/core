@@ -1,0 +1,7 @@
+date  = "2026-12-05"
+type  = "change"
+title = "hobnixd sends the push messages of the event log"
+docs  = "notify-rules"
+body  = """The daemon `hobnixd` now sends the push messages that the event log asks for, and takes in the events the media helpers leave in the share `media`, as the timer `hs-event-notify` did. The timer stays and does the same work while the daemon is stopped, so alerts still arrive. To go back to the old script for this beta, set `daemonEventNotify = false` in machine.toml and run `hs rebuild`.
+
+Not tested on hardware yet."""

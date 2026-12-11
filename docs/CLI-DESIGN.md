@@ -118,5 +118,5 @@ the web shows it often or acts on it.
   components, and reloads afterwards.
 - Second pass (2026-10-11): table headers are Title case (`thead 'Setting' 'Value'`, acronyms such as MAC and CRC stay); `next_step` follows actions
   with an obvious follow-up (`config set` -> `hs rebuild`, `system rollback` -> `hs rebuild`), `fail_fix` carries the fix of a refusal
-  (`hs update` fetch failure, `hs job follow` without a job, `hs reboot|shutdown` while busy -> `--force`), `elapsed_line` closes `system gc|rollback`
+  (`hs update` fetch failure, `hs job follow` without a job, `hs reboot|shutdown` while busy -> `hs jobs`), `elapsed_line` closes `system gc|rollback`
   and `docs build`.

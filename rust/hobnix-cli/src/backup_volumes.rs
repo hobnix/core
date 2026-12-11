@@ -2,18 +2,19 @@
 //!
 //! The lines are the contract with scripts/backup-volumes.sh and the row `hs sys backup volumes`: every field non-empty, `-` for none.
 
+use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_volumes::{
     self, Entry, Event, RealHost, ResticTarget, Settings, Summary, VolumeHost,
 };
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
-use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage: hobnix backup-volumes list | run --repo <path> --password-file <path> --host <name> | set <pool>/<volume> on|off";
 
 fn refused() -> Error {
-    Error::Refused(USAGE.to_string())
+    Error::refused(USAGE.to_string())
 }
 
 fn env_or(name: &str, default: &str) -> String {
@@ -35,12 +36,14 @@ fn host() -> RealHost {
     RealHost::new(&env_or("HS_INCUS", "incus"))
 }
 
-/// One line, flushed at once: the renderer shows progress while restic runs.
+/// Set when a line could not be written: the run ends with the exit code of a lost output, never with a success.
+static OUTPUT_LOST: AtomicBool = AtomicBool::new(false);
+
+/// One line; standard output is line buffered, so the renderer sees it at once while restic runs.
 fn emit_line(fields: &[&str]) {
-    let mut out = std::io::stdout().lock();
-    // a closed pipe is the reader's business; the exit code says how the run went
-    let _ = writeln!(out, "{}", fields.join("\t"));
-    let _ = out.flush();
+    if output::line(fields.join("\t")).is_err() {
+        OUTPUT_LOST.store(true, Ordering::SeqCst);
+    }
 }
 
 fn entry_line(e: &Entry) -> String {
@@ -149,7 +152,9 @@ fn run(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
                 ok: 0,
                 failed: 1,
             });
-            eprintln!("hobnix: {e}");
+            if output::error_line(format_args!("hobnix: {e}")).is_err() {
+                OUTPUT_LOST.store(true, Ordering::SeqCst);
+            }
             Ok(EXIT_REFUSED)
         }
     }
@@ -173,10 +178,15 @@ fn set(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
 pub(crate) fn run_command(args: &[String]) -> Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     let host = host();
-    match args.first().map(String::as_str) {
+    let code = match args.first().map(String::as_str) {
         Some("list") => list(rest, &host),
         Some("run") => run(rest, &host),
         Some("set") => set(rest, &host),
         _ => Err(refused()),
-    }
+    }?;
+    Ok(if OUTPUT_LOST.load(Ordering::SeqCst) {
+        EXIT_OUTPUT_LOST
+    } else {
+        code
+    })
 }

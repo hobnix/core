@@ -1,0 +1,185 @@
+//! The fake of the scripts: it answers as a test tells it and records the change calls.
+
+use super::Changes;
+use crate::locks::InstanceName;
+use crate::system::error::{SystemError, SystemErrorKind, SystemName};
+use crate::system::{JobSpec, Push, Scripts, SysChange};
+use crate::{Error, Result, Secret};
+
+/// Scripts that answer as told.
+#[derive(Debug, Default)]
+pub struct FakeScripts {
+    /// What `vault.sh usage` prints.
+    pub vault_usage: &'static str,
+    /// What remote.sh answers.
+    pub remote: Option<(i32, &'static str)>,
+    /// What `manage-ct.sh <name> --users` names: the services of every instance.
+    pub instance_users: Vec<&'static str>,
+    /// What overview-status.sh answers: its exit code and its facts.
+    pub overview_status: Option<(i32, &'static str)>,
+    /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
+    pub sys_reads: Vec<(&'static str, i32, &'static str)>,
+    /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
+    pub sys_changes: Vec<(&'static str, i32, &'static str)>,
+    /// When set, every script fails this way: a time-out, say.
+    pub failure: Option<SystemErrorKind>,
+    /// What `event-notify.sh --spools` names.
+    pub event_spools: Vec<String>,
+    /// The change calls.
+    pub changes: Changes,
+}
+
+impl FakeScripts {
+    fn outcome(&self, object: &str) -> std::result::Result<(), SystemError> {
+        self.failure.map_or(Ok(()), |kind| {
+            Err(SystemError::new(SystemName::Scripts, "run", object, kind))
+        })
+    }
+}
+
+impl Scripts for FakeScripts {
+    fn vault_usage(&self) -> String {
+        match self.failure {
+            Some(_) => String::new(),
+            None => self.vault_usage.to_string(),
+        }
+    }
+
+    fn start_job(&self, job: &JobSpec) -> Result<String> {
+        self.changes
+            .record(format!("start_job {} {}", job.slug, job.argv.join(" ")));
+        self.outcome(&job.slug).map_err(Error::from)?;
+        Ok(format!("hs-job-{}-1", job.slug))
+    }
+
+    /// The secret is recorded as a line of its own, so that a test sees by which way it came.
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)> {
+        self.changes.record(format!("remote {}", args.join(" ")));
+        if let Some(secret) = stdin {
+            self.changes.record(format!("stdin {}", secret.expose()));
+        }
+        self.outcome("remote.sh").ok()?;
+        self.remote.map(|(code, output)| (code, output.to_string()))
+    }
+
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        level: Option<&str>,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError> {
+        let level = level.unwrap_or("-");
+        let payload = payload.unwrap_or("-");
+        self.changes.record(format!(
+            "emit_event {kind} {subject} {text} {level} {payload}"
+        ));
+        self.outcome(kind)
+    }
+
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError> {
+        let payload = payload.unwrap_or("-");
+        self.changes
+            .record(format!("write_event {kind} {subject} {text} {payload}"));
+        self.outcome(kind)
+    }
+
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("refresh_live {}", resources.join(" ")));
+        self.outcome("live.sh")
+    }
+
+    fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("refresh_topics {}", topics.join(" ")));
+        self.outcome("live.sh")
+    }
+
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError> {
+        self.changes.record("bump_job_records".to_string());
+        self.outcome("lib/job-bump.sh")
+    }
+
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("notify {category} {title}: {message}"));
+        self.outcome("notify.sh")
+    }
+
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError> {
+        let priority = push.priority.as_deref().unwrap_or("-");
+        let payload = push
+            .payload_file
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_else(|| "-".to_string());
+        self.changes.record(format!(
+            "push {} {priority} {}: {} {payload}",
+            push.category, push.title, push.message
+        ));
+        self.outcome(&push.title)
+    }
+
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError> {
+        self.outcome("event-notify.sh")?;
+        Ok(self.event_spools.clone())
+    }
+
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError> {
+        self.outcome(name.as_str())?;
+        Ok(self
+            .instance_users
+            .iter()
+            .map(ToString::to_string)
+            .collect())
+    }
+
+    fn overview_status(&self) -> Option<(i32, String)> {
+        self.changes.record("overview_status".to_string());
+        self.outcome("overview-status.sh").ok()?;
+        self.overview_status
+            .map(|(code, output)| (code, output.to_string()))
+    }
+
+    /// Recorded as `sys_read <words> as <actor>`; the answer is the one named for the words joined by a space, else 127 and nothing.
+    fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
+        let words = argv.join(" ");
+        self.changes.record(format!("sys_read {words} as {actor}"));
+        self.sys_reads
+            .iter()
+            .find(|(name, _, _)| *name == words)
+            .map_or((127, String::new()), |(_, code, output)| {
+                (*code, (*output).to_string())
+            })
+    }
+
+    /// Recorded as `sys_change <words> as <actor> request <id or -> stdin <text or ->`; the answer is found as in `sys_read`.
+    fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
+        let words = change.argv.join(" ");
+        let request = change.request.map_or("-", |id| id.as_str());
+        let stdin = change.stdin.map_or("-", Secret::expose);
+        self.changes.record(format!(
+            "sys_change {words} as {} request {request} stdin {stdin}",
+            change.actor
+        ));
+        self.sys_changes
+            .iter()
+            .find(|(name, _, _)| *name == words)
+            .map_or((127, String::new()), |(_, code, output)| {
+                (*code, (*output).to_string())
+            })
+    }
+}

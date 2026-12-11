@@ -31,7 +31,7 @@ fn read_text(path: &Path) -> Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(Error::Failed(format!(
+        Err(e) => Err(Error::failed(format!(
             "cannot read {}: {e}",
             path.display()
         ))),
@@ -104,7 +104,7 @@ pub(super) fn read_lists(s: &Settings) -> Result<Lists> {
 /// Write to `<file>.tmp`, then rename: a reader never sees half a list.
 fn write_atomic(path: &Path, text: &str) -> Result<()> {
     let tmp = path.with_extension("tmp");
-    let fail = |e: std::io::Error| Error::Failed(format!("cannot write {}: {e}", path.display()));
+    let fail = |e: std::io::Error| Error::failed(format!("cannot write {}: {e}", path.display()));
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(fail)?;
     }

@@ -61,6 +61,16 @@ sshKeys = [
 # The port of the web interface. Default 8480. Needs webUi = true.
 # webPort = 8480
 
+# Who marks the pages of a unit that stops, starts or fails: true = the daemon hobnixd (ADR 0041), false = the old service
+# hs-unit-watch (scripts/unit-watch.py), the way back for one beta. Temporary: it goes with hs-unit-watch before 0.15.0.
+# Only with the web interface on (webUi = true). Default true. Needs a rebuild.
+# daemonUnitWatch = true
+
+# Who sends the push messages of the event log: true = the daemon hobnixd (ADR 0041; the timer hs-event-notify runs the same work only
+# while hobnixd is stopped), false = the timer with the old scripts/event-notify.py, the way back for one beta. Temporary: it goes with
+# event-notify.py before 0.15.0. Default true. Needs a rebuild.
+# daemonEventNotify = true
+
 # HTTPS for the web interface through Tailscale (`tailscale serve`): the page then listens on this
 # server only and is reached at https://<host>.<your-tailnet>.ts.net from devices in your tailnet;
 # the home-network port is closed. Needs once: `sudo tailscale up` on the server and "HTTPS

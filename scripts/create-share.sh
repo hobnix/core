@@ -9,6 +9,9 @@ set -euo pipefail
 . "$(dirname "$0")/lib/sharepath.sh"
 . "$(dirname "$0")/lib/pools.sh"
 . "$(dirname "$0")/lib/created.sh"
+# shellcheck source=scripts/lib/ilock.sh
+. "$(dirname "$0")/lib/ilock.sh"
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 live_refresh_shares() { live_refresh event:share.changed; }
 
 usage() {
@@ -80,7 +83,11 @@ if [ -z "$ct" ] && share_name_taken "$name"; then fail "$(t "A share called '%s'
 # Check everything that can refuse the mount before creating anything, so a
 # refused request leaves no empty share behind.
 if [ -n "$ct" ]; then
+  # With --ct the instance is changed: it is locked to the end of the run, before the first question to Incus and so before anything is
+  # made (ADR 0038 JR38). Without --ct no instance is changed and nothing is locked.
+  if ilock_valid_name "$ct"; then ilock_hold "$ct"; fi
   incus info "$ct" >/dev/null 2>&1 || fail "$(t "'%s' does not exist." "$ct")"
+  ilock_check_name "$ct"   # a word that Incus answers but that cannot be locked
   refuse_if_locked "$ct" "$(t 'adding a device')"
   if incus config device get "$ct" "$name" type >/dev/null 2>&1; then
     fail "$(t "'%s' already has a device called '%s'." "$ct" "$name")"
@@ -141,7 +148,7 @@ map_user() {   # map_user <uid> <gid>
   if [ -n "$have" ]; then
     idmap_conflict "$have"
   fi
-  printf '%s\n' "$want" | incus config set "$ct" raw.idmap -
+  printf '%s\n' "$want" | ict config set "$ct" raw.idmap -
   after=$(t "Restart the container (incus restart %s). Inside it, user %s / group %s can write to %s." "$ct" "$1" "$2" "$ctpath")
 }
 
@@ -150,14 +157,14 @@ if [ -n "$ct" ]; then
   if [ "$parent" = shares ]; then
     if [ -n "$as_uid" ]; then
       map_user "$as_uid" "$as_gid"
-      incus config device add "$ct" "$name" disk source="$dir" path="$ctpath"
+      ict config device add "$ct" "$name" disk source="$dir" path="$ctpath"
     elif [ "$bulk_type" = snapraid ]; then
       # The merged filesystem can't shift ids: default to user 1000 / group 100
       map_user 1000 100
-      incus config device add "$ct" "$name" disk source="$dir" path="$ctpath"
+      ict config device add "$ct" "$name" disk source="$dir" path="$ctpath"
     else
       # ZFS supports id-shifted mounts: root in the container is root on disk
-      incus config device add "$ct" "$name" disk source="$dir" path="$ctpath" shift=true
+      ict config device add "$ct" "$name" disk source="$dir" path="$ctpath" shift=true
     fi
   else
     # Container-managed data: hand the folder to the user that writes it
@@ -166,10 +173,10 @@ if [ -n "$ct" ]; then
       huid=$(host_id uid "$uid"); hgid=$(host_id gid "$gid")
       [ -n "$huid" ] && [ -n "$hgid" ] || fail "$(t "Can't read the id mapping of '%s' (start it once first)." "$ct")"
       chown "$huid:$hgid" "$dir"
-      incus config device add "$ct" "$name" disk source="$dir" path="$ctpath"
+      ict config device add "$ct" "$name" disk source="$dir" path="$ctpath"
     else
       chown "$uid:$gid" "$dir"
-      incus config device add "$ct" "$name" disk source="$dir" path="$ctpath" shift=true
+      ict config device add "$ct" "$name" disk source="$dir" path="$ctpath" shift=true
     fi
   fi
 fi

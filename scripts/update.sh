@@ -22,6 +22,8 @@ set -euo pipefail
 . "$(dirname "$0")/lib/locked.sh"
 . "$(dirname "$0")/lib/stamp.sh"
 . "$(dirname "$0")/lib/update-channel.sh"
+. "$(dirname "$0")/lib/ilock.sh"
+. "$(dirname "$0")/lib/job-guard.sh"
 
 ask_new=auto; pass=(); force=false
 for a in "$@"; do
@@ -30,6 +32,8 @@ done
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GUIDED_TTY:-}" ]; }
 
 refuse_if_locked   # before any fetch or build
+ilock_hold_for_switch   # before the checkout changes; rebuild.sh inherits the lock through the exec at the end
+job_guard_switch update   # JR19: never beside a job that must not be cut off (rebuild.sh checks again)
 
 repo=${HS_REPO:-/etc/nixos}   # HS_REPO: tests
 owner=$(stat -c %U "$repo")

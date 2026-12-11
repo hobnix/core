@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # help: back up shares, chosen containers, the domain controller and the host config with restic to the disk labelled "backup"
 # help.de: sichert Freigaben, ausgewählte Container, den Domänencontroller und die Server-Einstellungen mit restic auf die Platte mit dem Etikett "backup"
-# args: [--state | --shares | --snapshots | status | now | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
+# args: [--state | --shares | --snapshots | status | now [--required [--whole <name>]] | list | find <name> | restore <snapshot|latest> <path> | restore ct <name> [--recipe <app>] | config [restore [<snapshot|latest>] [--with-state] [--from-disk <device>] [--with-samba]] | browse [--off] | verify | drill [N] | drill ct [<name>] | report | offsite set <repo>|--kind s3|rest|sftp|folder ...|now|off|migrate | restore|find|list|drill ... --repo offsite | init [<device>] | <share> on|off | ct <name> on|off] [--dry-run]
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/dc.sh"
 . "$(dirname "$0")/lib/bulkpath.sh"   # disks_root: the pool disks are mounted under /var/lib/hs, which is a host path
 . "$(dirname "$0")/lib/secret.sh"   # the password and the off-site keys may live in the vault
 . "$(dirname "$0")/lib/admin.sh"
+. "$(dirname "$0")/lib/ilock.sh"    # ilock_hold, ict: every change to an instance is made under its lock
 adm="$(admin_user)"
 . "$(dirname "$0")/lib/backup-dump.sh"   # dump_cmds: the commands of a container's dump descriptor
 
@@ -15,6 +16,10 @@ usage() {
   while IFS= read -r _l; do say "$_l"; done <<'EOF'
 usage: hs backup [status]                    what is in the backup, last run, space
        hs backup now [--dry-run]             back up right now (also runs every night)
+       hs backup now --required [--whole <name>]
+                                             the same, but fail when this call cannot make a backup itself (another one runs,
+                                             the vault is closed): for a step that deletes something afterwards. --whole also
+                                             fails unless this run backed up all of that instance
        hs backup <share> on|off              include a share in the backup or leave it out
        hs backup ct <name> on|off            same for a container (needs to be running) or a virtual machine
                                              (the whole machine as one export file every night, needs that much
@@ -171,7 +176,16 @@ check_words() {   # check_words <command> [<word>...]
   local c=$1 w
   shift
   case "$c" in
-    now|report) only --scheduled "$@" ;;
+    now)
+      if [ "${1:-}" != --required ]; then only --scheduled "$@"; return 0; fi
+      shift
+      if [ "${1:-}" = --whole ]; then
+        [ -n "${2:-}" ] || refuse_word --whole   # without a name there would be nothing to prove
+        no_option "$2"
+        shift 2
+      fi
+      only - "$@" ;;
+    report) only --scheduled "$@" ;;
     verify|prune) only - "$@" ;;
     browse) only --off "$@" ;;
     drill)
@@ -367,6 +381,29 @@ cmd_rules_kv() {   # --rules <ct>: partial<TAB>yes|no, include<TAB>path<TAB>byte
   while IFS= read -r p; do if [ -n "$p" ]; then printf 'include\t%s\t%s\n' "$p" "$(rules_size "$ct" "$p")"; fi; done < <(rules_list "$ct" include)
   while IFS= read -r p; do if [ -n "$p" ]; then printf 'exclude\t%s\t-\n' "$p"; fi; done < <(rules_list "$ct" exclude)
   if rules_has "$ct" && [ -n "$(dump_cmds "$DUMPS/$ct")" ]; then printf 'dump\t/var/backups/hs\t%s\n' "$(rules_size "$ct" /var/backups/hs)"; fi
+}
+instance_list() {   # the instances in the backup, one per line: what cmd_now goes through
+  local n
+  [ -f "$CTS" ] || return 0
+  while read -r n; do [ -z "$n" ] || printf '%s\n' "$n"; done < "$CTS"
+}
+# --covers <instance>: would `hs backup now` take all of it? For a caller that deletes the instance afterwards (hs docker disable).
+# First line covers<TAB>all|part|none; then, when it is not all: include<TAB>path and exclude<TAB>glob (the rules that leave parts
+# out) and fix<TAB>command (what makes it all). What the backup never takes of any instance (ct_excludes) does not count. Any include
+# rule is "part": whether the includes add up to the whole instance cannot be told. Attached storage is not part of this answer.
+# It has to follow cmd_now: only the instances of instance_list; a virtual machine is exported whole; rules count only with an include.
+cmd_covers_kv() {
+  local ct=${1:-} p state=all partial=false
+  [[ "$ct" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "usage: backup.sh --covers <instance>" >&2; exit 1; }
+  if rules_has "$ct" && [ "$(ct_kind "$ct")" != virtual-machine ]; then partial=true; state=part; fi
+  grep -qxF -- "$ct" <<<"$(instance_list)" || state=none
+  printf 'covers\t%s\n' "$state"
+  if $partial; then
+    while IFS= read -r p; do if [ -n "$p" ]; then printf 'include\t%s\n' "$p"; fi; done < <(rules_list "$ct" include)
+    while IFS= read -r p; do if [ -n "$p" ]; then printf 'exclude\t%s\n' "$p"; fi; done < <(rules_list "$ct" exclude)
+  fi
+  if [ "$state" = none ]; then printf 'fix\ths backup ct %s on\n' "$ct"; fi
+  if $partial; then printf 'fix\ths backup ct %s reset\n' "$ct"; fi
 }
 cmd_ct_paths() {   # hs backup ct <ct> paths
   local ct=$1 p b kind sz
@@ -586,12 +623,20 @@ ct_partial_backup() {
   R backup "${opts[@]}" --tag "ct:$name" --tag partial "${ex[@]}" "${paths[@]}"
 }
 
+# --required: the caller deletes something after this backup (hs docker disable), so exit 0 means "this call made it". Whatever
+# otherwise ends 0 without a backup fails instead, and no job is marked skipped (HS_JOB_ID may be the caller's own job).
+# --whole <instance> (after --required): exit 0 also means THIS run took all of it. That is noted where the run backs it up, after
+# restic succeeded: the selection and the rules can change before, during and after a run, so asking them again proves nothing.
 cmd_now() {
-  local scheduled=false
+  local scheduled=false required=false whole="" whole_done=false
   [ "${1:-}" = --scheduled ] && scheduled=true
+  [ "${1:-}" = --required ] && required=true
+  if $required && [ "${2:-}" = --whole ]; then whole=${3:-}; fi
+  if $required && $dry; then die "$(t 'A dry run makes no backup, so it does not go with --required. Nothing was changed.')"; fi
   if [ "$(pass_state)" = locked ] && ! $dry; then
     # the nightly run does not fail because of a closed vault (the storage-locked marker already says it)
     if $scheduled; then vault_locked_note >&2; return 0; fi
+    if $required; then vault_locked_note >&2; exit 1; fi   # secret_locked_exit ends 0 in a job
     secret_locked_exit
   fi
   if [ ! -f "$PASSFILE" ] && ! $dry; then
@@ -604,7 +649,7 @@ cmd_now() {
     [ -n "$name" ] || continue
     if is_off "$name"; then offn+=("$name"); else on+=("$name"); paths+=("$spath"); fi
   done < <(share_names)
-  [ -f "$CTS" ] && while read -r name; do [ -n "$name" ] && cts+=("$name"); done < "$CTS"
+  while IFS= read -r name; do cts+=("$name"); done < <(instance_list)
 
   if $dry; then
     echo "Shares in the backup:   ${on[*]:-(none)}"
@@ -620,6 +665,7 @@ cmd_now() {
   [ -w /run ] || lock=$STATE/.backup.lock
   exec 9>"$lock"
   if ! flock -n 9; then
+    if $required; then die "$(t 'Another backup is running, so no backup was made now. Try again when it has finished.')"; fi
     # a second start is not a failure: as a job it ends skipped (exit 0), at a terminal it says so
     if [ -n "${HS_JOB_ID:-}" ]; then . "$(dirname "$0")/lib/job.sh"; hs_job_skip "Already running" || true; fi
     note "$(t 'Already running')"
@@ -666,6 +712,8 @@ cmd_now() {
     cfail=0
     if [ "$(ct_kind "$name")" = virtual-machine ]; then
       vm_backup "$name" "${b[@]}" || cfail=1
+      # vm_backup ends 0 for the domain controller without an export
+      if [ "$name" = "$whole" ] && [ "$name" != "$DC" ] && [ "$cfail" = 0 ]; then whole_done=true; fi
       [ "$cfail" = 0 ] || fail=1
       cat_event "ct:$name" "$cfail"
       continue
@@ -681,8 +729,9 @@ cmd_now() {
     mapfile -t ex < <(ct_excludes "$root")
     if rules_has "$name"; then
       ct_partial_backup "$name" "$root" "${b[@]}" -- "${ex[@]}" || cfail=1
-    else
-      R backup "${b[@]}" --tag "ct:$name" "${ex[@]}" "$root" || cfail=1
+    elif R backup "${b[@]}" --tag "ct:$name" "${ex[@]}" "$root"; then
+      if [ "$name" = "$whole" ]; then whole_done=true; fi
+    else cfail=1
     fi
     [ "$cfail" = 0 ] || fail=1
     cat_event "ct:$name" "$cfail"
@@ -731,6 +780,9 @@ cmd_now() {
     event_emit backup.failed backup "Backup finished with errors"
     note "Details: journalctl -u hs-backup. Try again: hs backup now"
     die "Backup finished with errors (see above)."
+  fi
+  if [ -n "$whole" ] && ! $whole_done; then
+    die "$(t 'This run did not back up all of %s: it was not in the backup, or only parts of it.' "$whole")"
   fi
 }
 
@@ -1122,7 +1174,7 @@ CTIMG=$(dirname "$0")/lib/ct-image.py
 drill_tmp=""; drill_inst=""; drill_img=""; dc_checked=false
 inc() { "${HS_INCUS:-incus}" "$@"; }
 drill_cleanup() {
-  [ -z "$drill_inst" ] || inc delete -f "$drill_inst" >/dev/null 2>&1 </dev/null || true
+  [ -z "$drill_inst" ] || ict delete -f "$drill_inst" >/dev/null 2>&1 </dev/null || true
   [ -z "$drill_img" ] || inc image delete "$drill_img" >/dev/null 2>&1 </dev/null || true
   [ -z "$drill_tmp" ] || rm -rf "$drill_tmp"
   drill_inst=""; drill_img=""; drill_tmp=""
@@ -1183,9 +1235,12 @@ drill_ct_one() {   # drill_ct_one <name> <snapshot id> <bytes> <snapshot epoch>
   local name=$1 id=$2 size=$3 when=${4:-0} root avail i st="" wait=${HS_DRILL_WAIT:-90} age
   local inst="hs-drill-$name" img="hs-drill-img-$name"
   inst=${inst:0:63}
+  ilock_hold "$inst"   # before anything: held to the end of the run
   drill_cleanup
-  # leftovers of a run that was killed
-  inc list -f csv -c n </dev/null 2>/dev/null | grep -E '^hs-drill-' | while read -r i; do inc delete -f "$i" >/dev/null 2>&1 </dev/null || true; done
+  # leftovers of a run that was killed; one that is locked belongs to a run that is still going
+  for i in $(inc list -f csv -c n </dev/null 2>/dev/null | grep -E '^hs-drill-' || true); do
+    ilock --wait 0 --try "$i" -- ict delete -f "$i" >/dev/null 2>&1 </dev/null || true
+  done
   inc image delete "$img" >/dev/null 2>&1 </dev/null || true
   mkdir -p "${HS_DRILL_TMP:-/var/tmp}"
   drill_tmp=$(mktemp -d "${HS_DRILL_TMP:-/var/tmp}/hs-drill.XXXXXX") || { warn "Could not make a temporary folder"; return 1; }
@@ -1220,10 +1275,10 @@ drill_ct_one() {   # drill_ct_one <name> <snapshot id> <bytes> <snapshot epoch>
   drill_inst=$inst
   # no profiles = no network card, no GPU, no shares, no autostart; only a root disk (--storage adds it: Incus 7 refuses
   # an init without a root disk, so it cannot be added afterwards)
-  if ! inc init "$img" "$inst" --no-profiles --storage "${HS_DRILL_POOL:-default}" -c user.hs-drill=1 -c boot.autostart=false </dev/null >/dev/null; then
+  if ! ict init "$img" "$inst" --no-profiles --storage "${HS_DRILL_POOL:-default}" -c user.hs-drill=1 -c boot.autostart=false </dev/null >/dev/null; then
     warn "$(t '%s: could not create the throwaway instance' "$name")"; drill_cleanup; return 1
   fi
-  inc start "$inst" </dev/null >/dev/null || { warn "$(t '%s: the throwaway instance did not start' "$name")"; drill_cleanup; return 1; }
+  ict start "$inst" </dev/null >/dev/null || { warn "$(t '%s: the throwaway instance did not start' "$name")"; drill_cleanup; return 1; }
   for ((i = 0; i < wait; i += 2)); do
     inc exec "$inst" -- true </dev/null >/dev/null 2>&1 && break
     sleep 2
@@ -1545,22 +1600,24 @@ cmd_restore_ct() {   # hs backup restore ct <ct> [--recipe <app>] [--dry-run] [-
     confirm_name "$ct" "$(t 'the name of the instance')" || die "cancelled"
     if [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && confirm "$(t 'Run the work as a background job? (recommended: it keeps going if the terminal closes; follow it with: hs job follow)')"; then
       . "$here/lib/job.sh"
+      ilock "$ct" -- true   # the job takes the lock itself; a busy instance is refused here, to the person
       unit=$(hs_job "backup-restore-$ct" "hs backup restore ct $ct" -- bash "$here/backup.sh" restore ct "$ct" --recipe "$recipe" --yes) || exit 1
       ok "$(t 'Started as job %s. Follow it: hs job follow %s' "$unit" "$unit")"
       return 0
     fi
   fi
+  ilock_hold "$ct"   # from the first change to the end: the recipe inherits it, the stop and the start run under it
   step "$(t 'Running the recipe %s' "$recipe")"
   "${recipe_cmd[@]}" "${rargs[@]}" || die "$(t 'The recipe failed: nothing was put back. Fix that first, then run this command again.')"
   step "$(t 'Putting the backed-up parts back')"
-  inc stop "$ct" </dev/null >/dev/null 2>&1 || true
+  ict stop "$ct" </dev/null >/dev/null 2>&1 || true
   R restore "$id" --target "$target" --include "$root" || rc=1
   if [ "$rc" -eq 0 ] && rules_has "$ct"; then
     while IFS= read -r p; do
       if [ -n "$p" ] && [ ! -e "$target$root$p" ]; then warn "$(t '%s: not in the backup' "$p")"; rc=1; fi
     done < <(rules_list "$ct" include)
   fi
-  inc start "$ct" </dev/null >/dev/null 2>&1 || warn "$(t '%s did not start: hs instance start %s' "$ct" "$ct")"
+  ict start "$ct" </dev/null >/dev/null 2>&1 || warn "$(t '%s did not start: hs instance start %s' "$ct" "$ct")"
   [ "$rc" -eq 0 ] || die "$(t 'Not everything came back (see above). The container runs the recipe version of the app.')"
   ok "$(t '%s: recipe run, backed-up parts put back.' "$ct")"
   if [ -n "$(dump_cmds "$DUMPS/$ct")" ]; then note "$(t 'The database dumps are in /var/backups/hs inside the container; load them with the import of the app (see its guide).')"; fi
@@ -2135,6 +2192,7 @@ case "$cmd" in
   --snapshots) cmd_snapshots_kv "$@" ;;
   --overview)  cmd_overview_kv ;;
   --rules)  cmd_rules_kv "$@" ;;
+  --covers) cmd_covers_kv "$@" ;;
   --state)  cmd_state_kv ;;
   --shares) cmd_shares_kv ;;
   status)  cmd_status ;;

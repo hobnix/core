@@ -37,6 +37,9 @@ if [ "${1:-}" = apply-create ]; then
   while [ $# -gt 0 ]; do
     case "$1" in --bind) binds+=("${2:-}"); shift 2 ;; *) cargs+=("$1"); shift ;; esac
   done
+  # the new name, from before the create to the last bind: these are runs of their own, which inherit the lock (ADR 0038 JR37)
+  . "$here/lib/ilock.sh"
+  ilock_hold "${cargs[1]}"
   bash "$manage" "${cargs[@]}" || exit 1
   for b in ${binds[@]+"${binds[@]}"}; do
     bkind=${b%%:*}; rest=${b#*:}; bname=${rest%%:*}; rest=${rest#*:}; bpath=${rest%%:*}; bro=()
@@ -141,6 +144,17 @@ if [ ${#needs[@]} -gt 0 ]; then
   exit 2
 fi
 
+# start and stop run as core jobs (#1342): hobnix ct plan|start answers the same lines. Found as hs.sh finds it for a rust: row
+# (HOBNIX_BIN, else hobnix on the PATH); without it the bash path below runs, until the beta box of #1342 is ticked.
+if [ "$action" = start ] || [ "$action" = stop ]; then
+  hobnix=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)}
+  if [ -n "$hobnix" ] && [ -x "$hobnix" ]; then
+    hopts=(); [ -z "$autostart" ] || hopts=(--autostart "$autostart")
+    export HS_SCRIPTS=${HS_SCRIPTS:-$(cd "$here" && pwd)} HS_CALLER=${HS_CALLER:-ui}
+    exec "$hobnix" ct "$verb" "$ct" "$action" ${hopts[@]+"${hopts[@]}"}
+  fi
+fi
+
 # the command line of manage-ct.sh for this change
 margs=("$ct")
 case "$action" in
@@ -204,6 +218,12 @@ fi
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != "$ct" ]; then refuse_code confirm.missing "type the name to confirm: $ct"; fi
+  # A request is refused when the instance is being changed now (ADR 0038 N3). Nothing is kept: the job takes the lock itself.
+  # Not for update-all: it starts, and the run of a busy instance fails alone (JR37).
+  if [ "$action" != update-all ]; then
+    . "$here/lib/ilock.sh"
+    ilock --wait 0 "$ct" -- true
+  fi
   . "$here/lib/job.sh"
   jargs=("${margs[@]}")
   [ "$action" != update-all ] || jargs=(--yes "${targets[@]}")   # exactly the list of the plan

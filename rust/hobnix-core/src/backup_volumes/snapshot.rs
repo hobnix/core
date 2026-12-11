@@ -45,7 +45,7 @@ fn snapshot_exists(host: &dyn VolumeHost, pool: &str, volume: &str) -> Result<bo
     let path = format!("/1.0/storage-pools/{pool}/volumes/custom/{volume}/snapshots");
     let answer = host
         .incus_query(&path)
-        .map_err(|_| Problem::SnapshotFailed)?;
+        .map_err(|_e| Problem::SnapshotFailed)?;
     let suffix = format!("/{SNAPSHOT}");
     Ok(answer.as_array().is_some_and(|a| {
         a.iter()
@@ -75,15 +75,15 @@ pub(super) fn back_up(
     let dir = s.mount_base.join(pool_name).join(volume);
     // what an earlier run that died left behind
     if host.is_mounted(&dir) {
-        host.unmount(&dir).map_err(|_| Problem::MountFailed)?;
+        host.unmount(&dir).map_err(|_e| Problem::MountFailed)?;
     }
     if snapshot_exists(host, pool_name, volume)? {
-        delete_snapshot(host, pool_name, volume).map_err(|_| Problem::SnapshotFailed)?;
+        delete_snapshot(host, pool_name, volume).map_err(|_e| Problem::SnapshotFailed)?;
     }
     host.incus(&[
         "storage", "volume", "snapshot", "create", pool_name, volume, SNAPSHOT,
     ])
-    .map_err(|_| Problem::SnapshotFailed)?;
+    .map_err(|_e| Problem::SnapshotFailed)?;
     let mut leftover = |what: Leftover| emit(&Event::Leftover(id.to_string(), what));
     if host.mount_read_only(&source, &dir).is_err() {
         if delete_snapshot(host, pool_name, volume).is_err() {
@@ -98,7 +98,9 @@ pub(super) fn back_up(
         tags: vec!["volume".to_string(), format!("volume:{pool_name}:{volume}")],
         path: PathBuf::from(&dir),
     };
-    let backed_up = host.restic_backup(&call).map_err(|_| Problem::ResticFailed);
+    let backed_up = host
+        .restic_backup(&call)
+        .map_err(|_e| Problem::ResticFailed);
     if host.unmount(&dir).is_err() {
         leftover(Leftover::UnmountFailed);
     }

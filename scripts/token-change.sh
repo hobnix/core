@@ -6,14 +6,13 @@
 # --by is the person who asks (the web interface adds it, with --cap = that person's role; a client never sends them). A token belongs to
 # --by and has at most the role --cap. An app-manager or viewer sees and revokes only their own tokens, an admin all.
 #   create <name>   --role viewer|app-manager|admin (default viewer), --days 1..365 (default 90). start prints `secret<TAB>token<TAB><token>`: the
-#                   one and only time the token is visible; the id and the expiry follow as `id` and `note` lines. The token is made by token_store.py.
+#                   one and only time the token is visible; the id and the expiry follow as `id` and `note` lines. The token is made by `hobnix token-store`.
 #   revoke <name>   RED: the name of the token must be typed (confirm_name = the name). The token stops working at once.
 # plan: exit 0 = allowed, 1 = refused. Output: status ok|refused, reason | heading|step|note|warn|danger|command, confirm_name, long<TAB>no.
-# Test knobs: HS_TOKEN_FILE, HS_STATE_DIR, HS_ADMIN_USER_FILE, HS_PYTHON.
+# Test knobs: HS_TOKEN_FILE, HS_STATE_DIR, HS_ADMIN_USER_FILE, HOBNIX_BIN.
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/admin.sh"
-py=${HS_PYTHON:-python3}
 export HS_PLAIN=1
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
@@ -38,7 +37,7 @@ done
 [ -n "$by" ] && [ -n "$cap" ] || refuse_code token.caller-missing "who asks is missing"
 case "$cap" in viewer|app-manager|admin) ;; *) refuse_code token.role-unknown "unknown role of the person who asks" ;; esac
 case "$days" in ''|*[!0-9]*) refuse_code token.days-invalid "the days are a number (1 to 365)" ;; esac
-store=("$py" "$here/token_store.py")
+store=("${HOBNIX_BIN:-hobnix}" token-store)
 adm=$(admin_user)
 realm=domain; [ "$by" != "$adm" ] || realm=local
 

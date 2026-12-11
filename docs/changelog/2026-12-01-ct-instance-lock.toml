@@ -1,0 +1,11 @@
+date  = "2026-12-01"
+type  = "change"
+title = "hs ct and the web interface refuse a change of a container or VM that another command is changing"
+docs  = "containers-and-apps#one-change-of-an-instance-at-a-time"
+body  = """Every change by hs ct or the instance pages now locks that container or VM until it is done: create, start, stop, snapshots, settings, storage, update and delete. A second change is refused at once and names the command or job in the way, also hs ct while an app installs. From the web, no job is started then. Lists, plans and dry runs still work.
+
+hs ct <name> remove locks before it asks for the name. hs ct <name> update locks until the software update inside has ended; hs update, rebuild and system rollback are refused meanwhile. Update all starts also when a container is busy: that one fails and names the job, the others are updated.
+
+A shell, exec, logs and the console take no lock.
+
+Not tested on hardware yet."""

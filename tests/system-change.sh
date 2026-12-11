@@ -8,6 +8,7 @@ unset HS_CALLER HS_GUIDED_TTY
 BIN=$WORK/bin; mkdir -p "$BIN"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/jobcalls"\n' "$WORK" > "$BIN/systemd-run"; chmod +x "$BIN/systemd-run"
 export PATH="$BIN:$PATH"
+flock_standin   # start update|rebuild|rollback asks for the instance lock
 cat > "$WORK/zpool" <<'FAKE'
 #!/usr/bin/env bash
 case "$1 $2" in
@@ -65,6 +66,7 @@ echo "-- the update: the preview is the plan"
 mkdir -p "$WORK/profiles"; touch "$WORK/profiles/system-41-link" "$WORK/profiles/system-42-link" "$WORK/profiles/system-43-link"
 cat > "$WORK/preview" <<'FAKE'
 #!/usr/bin/env bash
+[ -z "${PREVIEW_MARK:-}" ] || : > "$PREVIEW_MARK"
 if [ "${PREVIEW_FAILS:-}" = 1 ]; then printf '  ✗ Is there a network connection to the Git server?\n'; exit 1; fi
 cat <<'EOT'
 
@@ -80,7 +82,7 @@ cat <<'EOT'
   ✓ Nothing new: machine.toml has every option
 EOT
 FAKE
-chmod +x "$WORK/preview"; export HS_UPDATE_PREVIEW=$WORK/preview HS_UPDATE=$WORK/update HS_SYSTEM=$WORK/system HS_PROFILES=$WORK/profiles HS_LOCKED_MARKER=$WORK/locked
+chmod +x "$WORK/preview"; export PREVIEW_MARK=$WORK/previewed HS_UPDATE_PREVIEW=$WORK/preview HS_UPDATE=$WORK/update HS_SYSTEM=$WORK/system HS_PROFILES=$WORK/profiles HS_LOCKED_MARKER=$WORK/locked
 run plan update
 check_eq "update: exit 0" 0 "$rc"
 has '^heading	update the server$' && has '^section	Preview of the update$' && has '^note	2 new change(s) from origin/main:$' && has '^text	abc1234 Overview phase 3$' && has '^text	scripts/x.sh | 4 ++--$' && pass "update: the preview becomes plan lines" || fail "update: $out"
@@ -111,7 +113,7 @@ check_eq "start without the word is refused" 1 "$rc"
 [ ! -s "$WORK/jobcalls" ] && pass "no job was started" || fail "a job was started"
 run start rollback --confirm rollback
 check_eq "start with the word" 0 "$rc"
-grep -q 'nixos-rebuild switch --rollback' "$WORK/jobcalls" && pass "the job switches back" || fail "job: $(cat "$WORK/jobcalls")"
+grep -q 'system rollback --yes$' "$WORK/jobcalls" && pass "the job switches back through system.sh, which takes the instance lock" || fail "job: $(cat "$WORK/jobcalls")"
 
 echo "-- collecting garbage"
 run plan gc
@@ -123,6 +125,36 @@ check_eq "a bad number of days" 1 "$rc"
 : > "$WORK/jobcalls"
 run start gc --days 14
 grep -q 'gc 14 --yes' "$WORK/jobcalls" && pass "the job passes --yes (it cannot ask)" || fail "job: $(cat "$WORK/jobcalls")"
+
+echo "-- start of update, rebuild and rollback while an instance is held: the person is refused at once, no job (ADR 0038 N3)"
+if real_flock; then
+  hold_recipe web
+  for a in update rebuild "rollback --confirm rollback"; do
+    : > "$WORK/jobcalls"; run start $a
+    check_busy "start ${a%% *}, a recipe holds: refused, the install is named"
+    check "start ${a%% *}, a recipe holds: no job" test ! -s "$WORK/jobcalls"
+  done
+  release_instance
+  hold_instance
+  for a in update rebuild "rollback --confirm rollback"; do
+    : > "$WORK/jobcalls"; rm -f "$WORK/previewed"
+    t0=$SECONDS; run start $a
+    check_busy "start ${a%% *}: refused, the holder is named"
+    check "start ${a%% *}: at once" test $((SECONDS - t0)) -le 10
+    check "start ${a%% *}: no job" test ! -s "$WORK/jobcalls"
+    check "start ${a%% *}: the preview did not fetch" test ! -e "$WORK/previewed"
+    run plan ${a%% *}
+    check_eq "plan ${a%% *}: checks no lock" 0 "$rc"
+  done
+  : > "$WORK/jobcalls"; run start gc --days 14
+  check_eq "gc changes no instance and starts" 0 "$rc"
+  release_instance
+  for a in update rebuild "rollback --confirm rollback"; do
+    : > "$WORK/jobcalls"; run start $a
+    check_eq "free: start ${a%% *}" 0 "$rc"
+    check "and the check keeps nothing: the job can take the lock" instances_free
+  done
+else skip "no real flock (Linux only): the lock check of start"; fi
 
 echo "-- the registry rows"
 check_out "hs sys system plan runs it" "status	ok" env HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys system plan sync

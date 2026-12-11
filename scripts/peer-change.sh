@@ -27,7 +27,7 @@ verb=${1:-}; action=${2:-}
 case "$verb" in plan|start) ;; *) echo "usage: peer-change.sh plan|start add|remove|revoke|attach|detach ..." >&2; exit 1 ;; esac
 case "$action" in offer|add|remove|revoke|attach|detach|code|receive-code|add-code|send-code) ;; *) refuse_code action.unknown "unknown action (offer, add, remove, revoke, attach, detach, code, receive-code, add-code or send-code)" ;; esac
 shift 2 || true
-valid() { [[ "$2" =~ $3 ]] || refuse_code peer.invalid "that is not a valid $1"; }
+valid() { ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || refuse_code peer.invalid "that is not a valid $1"; }   # C locale: ASCII ranges only, as in remote.sh
 
 # Pairing by code (docs/PLAN-remote-shares.md D9). These four take no <peer> first:
 #   code <share> [--peer <name>] [--minutes N]    make a code the other server types (give access). Answered in the start answer itself, never a
@@ -101,7 +101,7 @@ case "$action" in code|receive-code|add-code|send-code)
   exit 0 ;;
 esac
 
-valid() { [[ "$2" =~ $3 ]] || refuse_code peer.invalid "that is not a valid $1"; }
+valid() { ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || refuse_code peer.invalid "that is not a valid $1"; }
 peer=${1:-}; valid "peer name (lower-case letters, digits and dashes, at most 20)" "$peer" '^[a-z0-9][a-z0-9-]{0,19}$'
 shift
 a="" b="" login="" domain="" path="" confirm="" newpw=false
@@ -169,6 +169,11 @@ if [ "$verb" = start ]; then
   if [ "$action" = add ]; then out=$(bash "$remote" "${args[@]}" 2>&1) || rc=$?
   else out=$(bash "$remote" "${args[@]}" </dev/null 2>&1) || rc=$?; fi
   if [ "$rc" -ne 0 ]; then
+    # a coded refusal of remote.sh (the instance is being changed) keeps its reason, fix and code
+    if grep -qx "status$(printf '\t')refused" <<<"$out" && grep -q "^code$(printf '\t')" <<<"$out"; then
+      awk -F'\t' '$1 == "status" || $1 == "reason" || $1 == "fix" || $1 == "code"' <<<"$out"
+      exit 1
+    fi
     refuse_code peer.failed "$(printf '%s' "$out" | sed -e 's/^[[:space:]]*//' -e 's/^[✗!] *//' | awk 'NF' | tail -n 1)"
   fi
   printf 'status\tdone\n'

@@ -1,0 +1,134 @@
+//! The web role's side of the daemon's web socket (`HS_WEB_DAEMON_SOCKET`, ADR 0037 rule 2, #1429 step 5): one connection per request,
+//! both hellos, one request, one reply. The route groups that need the daemon (from step 6) ask through [`ask`]; when the daemon is
+//! away they answer without it (rule 11).
+
+use hobnix_core::api::socket::codec::{self, LineError};
+use hobnix_core::api::socket::{DAEMON_PROTOCOL, Hello, Reply, Request};
+use hobnix_core::system::socket;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::fmt;
+use std::io::{self, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long one request may take in all: `facts` may wait 15 s for `hs sys status`.
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How long a page, a theme or `/api/hello` waits for the daemon's `page` or `facts` before it answers as if the daemon were away.
+pub const LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Why the daemon gave no answer.
+#[derive(Debug)]
+pub enum DaemonError {
+    /// No daemon, a refused connection or one that broke (`daemon.away`).
+    Away(io::Error),
+    /// The daemon speaks another protocol (`daemon.protocol`).
+    Protocol,
+    /// The daemon refused the request with a code of the catalogue.
+    Refused {
+        /// The code.
+        code: String,
+        /// The daemon's sentence for the log.
+        error: String,
+    },
+    /// A line of the daemon could not be read.
+    Unreadable(serde_json::Error),
+    /// A line of the daemon was longer than the protocol allows.
+    TooLong,
+}
+
+impl fmt::Display for DaemonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DaemonError::Away(error) => write!(f, "hobnixd cannot be reached: {error}"),
+            DaemonError::Protocol => f.write_str("hobnixd speaks another protocol"),
+            DaemonError::Refused { code, error } => write!(f, "hobnixd refused ({code}): {error}"),
+            DaemonError::Unreadable(error) => {
+                write!(f, "the answer of hobnixd was not understood: {error}")
+            }
+            DaemonError::TooLong => f.write_str("a line of hobnixd was too long"),
+        }
+    }
+}
+
+impl std::error::Error for DaemonError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            DaemonError::Away(error) => Some(error),
+            DaemonError::Unreadable(error) => Some(error),
+            DaemonError::Protocol | DaemonError::Refused { .. } | DaemonError::TooLong => None,
+        }
+    }
+}
+
+impl From<LineError> for DaemonError {
+    fn from(error: LineError) -> DaemonError {
+        match error {
+            LineError::Io(error) => DaemonError::Away(error),
+            LineError::TooLong => DaemonError::TooLong,
+        }
+    }
+}
+
+/// Asks the daemon at `path`; the value of its reply. Blocking, each line within `wait`.
+///
+/// # Errors
+/// [`DaemonError`]: away, another protocol, a refusal or an answer that cannot be read.
+pub fn ask_blocking(path: &Path, request: &Request, wait: Duration) -> Result<Value, DaemonError> {
+    let stream = socket::connect(path).map_err(DaemonError::Away)?;
+    stream
+        .set_read_timeout(Some(wait))
+        .map_err(DaemonError::Away)?;
+    stream
+        .set_write_timeout(Some(wait))
+        .map_err(DaemonError::Away)?;
+    send(&stream, &Hello::new())?;
+    send(&stream, request)?;
+    let mut reader = BufReader::new(&stream);
+    let hello: Hello = receive(&mut reader)?;
+    hello.check().map_err(|_reply| DaemonError::Protocol)?;
+    match receive::<Reply>(&mut reader)? {
+        Reply::Ok { value } => Ok(value),
+        Reply::Error { code, .. } if code == DAEMON_PROTOCOL => Err(DaemonError::Protocol),
+        Reply::Error { code, error } => Err(DaemonError::Refused { code, error }),
+    }
+}
+
+/// [`ask_blocking`] on the blocking pool, at most [`ASK_TIMEOUT`] in all.
+///
+/// # Errors
+/// As [`ask_blocking`]; a request past the time limit is away.
+pub async fn ask(path: PathBuf, request: Request) -> Result<Value, DaemonError> {
+    ask_within(path, request, ASK_TIMEOUT).await
+}
+
+/// [`ask`] with its own limit `wait` (the route groups use [`LOOKUP_TIMEOUT`]: a page must not wait on a daemon that stalls).
+///
+/// # Errors
+/// As [`ask`].
+pub async fn ask_within(
+    path: PathBuf,
+    request: Request,
+    wait: Duration,
+) -> Result<Value, DaemonError> {
+    let work = tokio::task::spawn_blocking(move || ask_blocking(&path, &request, wait));
+    match tokio::time::timeout(wait, work).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(joined)) => Err(DaemonError::Away(io::Error::other(joined))),
+        Err(_elapsed) => Err(DaemonError::Away(io::Error::from(io::ErrorKind::TimedOut))),
+    }
+}
+
+fn send(mut stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), DaemonError> {
+    let line = codec::write_line(value).map_err(DaemonError::Unreadable)?;
+    stream.write_all(&line).map_err(DaemonError::Away)
+}
+
+fn receive<T: DeserializeOwned>(reader: &mut BufReader<&UnixStream>) -> Result<T, DaemonError> {
+    // a daemon that closes without a line refused the connection (another uid) or stopped
+    let line = codec::read_line(reader)?
+        .ok_or_else(|| DaemonError::Away(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
+    serde_json::from_slice(&line).map_err(DaemonError::Unreadable)
+}

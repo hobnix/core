@@ -69,12 +69,13 @@ check_eq "--rename --dry-run: the plan" "Rename 'docs' to 'newdocs':
 (dry run, nothing changed)" "$($MS docs --rename newdocs --dry-run)"
 : > "$LOG"
 $MS docs --rename newdocs >/dev/null
-check_eq "a rename makes the same calls as before" "net conf showshare docs
+check_eq "a rename makes the same calls as before (the users are read again under the lock)" "net conf showshare docs
 net conf listshares
 zfs list -H -o name bulk/shares/docs
 zfs list -H -o name bulk/shares/newdocs
 incus list -c n -f csv
 flock -w 600 9
+incus list -c n -f csv
 smbcontrol smbd close-share docs
 zfs rename bulk/shares/docs bulk/shares/newdocs
 sharesec docs --view
@@ -126,8 +127,9 @@ check_eq "and exits 1" "1" "$(bash "$SCRIPTS/recipe.sh" nope >/dev/null 2>&1; ec
 check_out "a helper is not a recipe" "! No recipe called '_lib'\." bash "$SCRIPTS/recipe.sh" _lib
 
 echo "-- mac"
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+# hs mac changes through ict, which asks the kernel whether the lock is held: the stand-in flock above takes none, so the real one is used
+rm -f "$BIN/flock"; hash -r
+fake_incus "$BIN/incus" <<'FAKE'
 case "$*" in
   "list -c n -f csv") printf 'one\ntwo\nthree\n' ;;
   "config device get one eth0 hwaddr") echo 00:16:3e:00:00:01 ;;
@@ -138,11 +140,35 @@ case "$*" in
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 FAKE
-out=$(bash "$SCRIPTS/mac.sh" 2>&1)
-check_eq "mac: one line per container, then the hint" "    one: 00:16:3e:00:00:01 (already pinned)
+if real_flock; then
+  out=$(bash "$SCRIPTS/mac.sh" 2>&1)
+  check_eq "mac: one line per container, then the hint" "    one: 00:16:3e:00:00:01 (already pinned)
   ✓ two: 00:16:3e:00:00:02 pinned
   ! three: no MAC yet (never started?), skipped
     Give each new one a fixed IP: hs net ip <name> set, or in UniFi under Client Devices." "$out"
+else
+  skip "no flock or no /proc/self/fdinfo (Linux only): hs mac not run"
+fi
+
+echo "-- manage-shares: a rename while an instance that mounts the share is busy"
+# the real flock again: web mounts docs, and another command holds web
+fake_incus "$BIN/incus" <<'FAKE'
+case "$*" in
+  "list -c n -f csv") echo web ;;
+  "query /1.0/instances/web") echo '{"devices":{"docs":{"type":"disk","source":"/bulk/shares/docs","path":"/docs"}}}' ;;
+esac
+exit 0
+FAKE
+if real_flock; then
+  hold_instance web
+  rc=0; out=$(env -u HS_CALLER $MS docs --rename newdocs 2>&1 </dev/null) || rc=$?
+  release_instance
+  check_eq "at the terminal: exit 1" 1 "$rc"
+  check_match "one failure line through ui.sh that names the holder" "^  ✗ $HOLDER_BUSY\$" "$out"
+  check "no machine lines at the terminal" test -z "$(grep -E '^(status|reason|code)	' <<<"$out")"
+else
+  skip "no flock or no /proc/self/fdinfo (Linux only): the busy rename not run"
+fi
 
 echo "-- hs job follow"
 # systemctl: ActiveState is 'active' for the first two asks, then 'inactive'; journalctl prints three lines and waits

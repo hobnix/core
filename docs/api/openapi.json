@@ -2215,7 +2215,7 @@
       "ct",
       "list"
      ],
-     "script": "manage-ct.sh",
+     "script": "rust:ct",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -7849,7 +7849,7 @@
   "/jobs/stop/{unit}": {
    "post": {
     "operationId": "jobs.stop.by_unit",
-    "summary": "stop a running background job",
+    "summary": "stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop)",
     "x-hs-exit": true,
     "x-hs-role": "admin",
     "x-hs-sys": {
@@ -7859,9 +7859,9 @@
       "<unit>"
      ],
      "script": "jobs.sh",
-     "args": "stop {1}",
+     "args": "stop {1} {rest}",
      "class": "change",
-     "rest": false
+     "rest": true
     },
     "parameters": [
      {
@@ -17272,7 +17272,7 @@
       "unlock",
       "alarm"
      ],
-     "script": "unlock.sh",
+     "script": "unlock-boot.sh",
      "args": "--alarm",
      "class": "change",
      "rest": false
@@ -17306,7 +17306,7 @@
       "unlock",
       "boot"
      ],
-     "script": "unlock.sh",
+     "script": "unlock-boot.sh",
      "args": "--boot",
      "class": "change",
      "rest": false

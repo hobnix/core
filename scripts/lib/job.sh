@@ -39,9 +39,18 @@ _hs_job_bump() {
   timeout 5 python3 "${BASH_SOURCE[0]%/*}/../state-db.py" topic-bump reads:jobs-records >/dev/null 2>&1 || true
 }
 
+# hs_poke_daemon: tell hobnixd (ADR 0041) that a job record changed, after each hs_job_record write: one datagram `jobs` through the
+# hidden `hobnix poke`. Best effort and silent: without the daemon's socket or the binary nothing happens, and the daemon's 30 s look
+# finds a lost poke. Never changes an exit code.
+hs_poke_daemon() {
+  [ -S "${HS_DAEMON_SOCKET:-/run/hobnixd/poke.sock}" ] || return 0
+  "${HOBNIX_BIN:-hobnix}" poke jobs >/dev/null 2>&1 || true
+}
+
 # hs_job_record: the writer above plus the event log (docs/adr/0005-events.md rule 9): a transition writes job.<state> with the job id as
 # subject, once it is in the record. One place for both writers. Best effort: a failed emit never changes the exit code or the output.
-# finish on a record that ended already (cancelled stays cancelled) emits nothing; cancel emits nothing here (jobs-change.sh emits job.cancelled after the stop worked).
+# finish on a record that ended already (cancelled stays cancelled) emits nothing; finish of a record with a stop request emits job.cancelled;
+# request-cancel and stopped emit nothing here (jobs-change.sh emits job.cancelled when `stopped` ended the record).
 # The row key of the job (HS_JOB_KEY, set by hs_job in the unit), as an event payload part. Only the characters a key may have; empty = none.
 _hs_job_key_json() { [ -z "${HS_JOB_KEY:-}" ] || printf ',"key":"%s"' "$(printf %s "$HS_JOB_KEY" | tr -cd 'A-Za-z0-9 ._:/=@,+-')"; }
 _hs_job_key_arg() { _HS_KEYARG=(); [ -z "${HS_JOB_KEY:-}" ] || _HS_KEYARG=(--payload "{\"key\":\"$(printf %s "$HS_JOB_KEY" | tr -cd 'A-Za-z0-9 ._:/=@,+-')\"}"); }
@@ -53,26 +62,37 @@ hs_job_record() {
     skip)   # a job that found the same work running ends as skipped (exit 0)
       _hs_job_record_write_or_python "$@" || return $?
       [ "$_HS_JOB_RECORD_USE" != rust ] || _hs_job_bump
+      hs_poke_daemon
       # shellcheck source=scripts/lib/event.sh
       . "${BASH_SOURCE[0]%/*}/event.sh" 2>/dev/null && { event_emit job.skipped "$id" "${3:-Already running}" || true; }
       return 0 ;;
-    error|result) _hs_job_record_write_or_python "$@"; return ;;   # ADR 0018; result: PLAN-app-lifecycle Q2
-    key) _hs_job_record_write "$@"; return ;;
+    error|result) _hs_job_record_write_or_python "$@" || return $?; hs_poke_daemon; return 0 ;;   # ADR 0018; result: PLAN-app-lifecycle Q2
+    # ADR 0038 JR18 (#1339 step 7): an older binary does not know them; `stopped` exits 1 when the record did not end (no change)
+    request-cancel|stopped) _hs_job_record_write_or_python "$@" || return $?; hs_poke_daemon; return 0 ;;
+    key) _hs_job_record_write "$@" || return $?; hs_poke_daemon; return 0 ;;
     step|progress)   # the Rust writer does not count the change counter up (the Python one does): done here, once per second at most
       _hs_job_record_write "$@" || return $?
       [ "$_HS_JOB_RECORD_USE" != rust ] || _hs_job_bump
+      hs_poke_daemon
       return 0 ;;
-    *) _hs_job_record_write "$@"; return ;;
+    get|find-unit|cancelled) _hs_job_record_write "$@"; return ;;   # reads: no poke
+    *) _hs_job_record_write "$@" || return $?; hs_poke_daemon; return 0 ;;
   esac
   local code="" cf="${HS_JOBS_DIR:-/var/lib/hs/jobs}/$id.code"   # the code of the refusal that ended the job (refuse_code, ADR 0028); gone on every finish path
   if [ "$cmd" = finish ] && [[ "$id" =~ ^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]+-[a-z]{4}$ ]] && [ -f "$cf" ] && [ ! -L "$cf" ]; then
     code=$(head -n1 "$cf" 2>/dev/null | tr -cd 'a-z0-9.-'); rm -f "$cf"
   fi
-  if [ "$cmd" = finish ] && _hs_job_record_write get "$id" 2>/dev/null | grep -Eq '"state": *"skipped"'; then
-    return 0   # skipped stays skipped (exit 0): no job.ok, no second end
-  fi
-  if [ "$cmd" = finish ] && ! _hs_job_record_write get "$id" 2>/dev/null | grep -Eq '"state": *"(queued|running|waiting)"'; then
-    _hs_job_record_write "$@"; return   # already ended (a cancel stays cancelled): no second event
+  local before="" requested=""
+  if [ "$cmd" = finish ]; then
+    before=$(_hs_job_record_write get "$id" 2>/dev/null) || before=""
+    if grep -Eq '"state": *"skipped"' <<<"$before"; then
+      return 0   # skipped stays skipped (exit 0): no job.ok, no second end
+    fi
+    if ! grep -Eq '"state": *"(queued|running|waiting)"' <<<"$before"; then
+      _hs_job_record_write "$@"; return   # already ended (a cancel stays cancelled): no second event
+    fi
+    # ADR 0038 JR18: a stop was requested, so the job ends cancelled whatever its exit
+    ! grep -q '"cancel": {' <<<"$before" || requested=yes
   fi
   out=$(_hs_job_record_write "$@") || rc=$?
   if [ "$rc" -ne 0 ] && [ "$cmd" = uncancel ] && [ "$_HS_JOB_RECORD_USE" = rust ]; then   # an older binary does not know it: the Python writer does
@@ -81,6 +101,7 @@ hs_job_record() {
   [ -z "$out" ] || printf '%s
 ' "$out"
   [ "$rc" -eq 0 ] || return "$rc"
+  hs_poke_daemon
   # shellcheck source=scripts/lib/event.sh
   . "${BASH_SOURCE[0]%/*}/event.sh" 2>/dev/null || return 0
   case "$cmd" in
@@ -95,7 +116,8 @@ hs_job_record() {
       event_emit job.waiting "$id" "job waits for input" --payload "$(printf '{"key":"%s","kind":"%s"}' "${key//[^A-Za-z0-9._-]/}" "${qkind//[^a-z]/}")" || true ;;
     resume) event_emit job.resumed "$id" "job got its answer" || true ;;
     finish)
-      if [ "${3:-1}" = 0 ]; then _hs_job_key_arg; event_emit job.ok "$id" "job finished" ${_HS_KEYARG[@]+"${_HS_KEYARG[@]}"} || true
+      if [ -n "$requested" ]; then event_emit job.cancelled "$id" "job stopped" || true
+      elif [ "${3:-1}" = 0 ]; then _hs_job_key_arg; event_emit job.ok "$id" "job finished" ${_HS_KEYARG[@]+"${_HS_KEYARG[@]}"} || true
       else
         if [ -n "$code" ]; then
           _hs_job_record_write_or_python error "$id" --category exit --message "exit status ${3:-1}" --code "$code" >/dev/null 2>&1 || code=
@@ -104,7 +126,14 @@ hs_job_record() {
       fi ;;
     reconcile)
       while IFS=$'	' read -r line _ text; do
-        [ -z "$line" ] || event_emit job.interrupted "$line" "${text:-job} did not finish" || true
+        [ -n "$line" ] || continue
+        # a core start cut off before its unit ran ends failed, not interrupted (ADR 0038 step 8): the event says what the record
+        # says, as the core runner's (rust/hobnix-core/src/runner/events.rs `unstarted`, no exit status, the key is not read)
+        if grep -Eq '"state": *"failed"' <<<"$(_hs_job_record_write get "$line" 2>/dev/null)"; then
+          event_emit job.failed "$line" "job could not be started" || true
+        else
+          event_emit job.interrupted "$line" "${text:-job} did not finish" || true
+        fi
       done <<<"$out" ;;
     uncancel) ;;
   esac
@@ -127,11 +156,25 @@ hs_job() {
   while IFS= read -r kv; do [[ "$kv" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && extra+=(-E "$kv"); done <<<"${HS_JOB_ENV:-}"
   [ -z "${HS_DISK_PASSPHRASE_FILE:-}" ] || extra=(-E "HS_DISK_PASSPHRASE_FILE=$HS_DISK_PASSPHRASE_FILE")   # a path, not the secret
   [ -z "${HS_UNRAID_PASSPHRASE_FILE:-}" ] || extra+=(-E "HS_UNRAID_PASSPHRASE_FILE=$HS_UNRAID_PASSPHRASE_FILE")   # the Unraid passphrase of hs migrate unraid: a path too
-  # job record (docs/adr/0004-job-record.md): best effort, the job runs without one
-  local src=cli jid=
+  # job record (docs/adr/0004-job-record.md). JR20: no record, no normal change; a repair action runs and logs
+  # (the caller marks it: HS_JOB_REPAIR=1 on its hs_job call; not passed into the unit)
+  local src=cli errf werr='' jid=
   case "${HS_CALLER:-}" in web|ui) src=web ;; ext) src=extension ;; timer) src=timer ;; esac
+  errf=$(mktemp 2>/dev/null) || errf=
   jid=$(hs_job_record new --slug "$slug" --desc "$desc" --unit "$unit" --source "$src" \
-          --initiator "${HS_JOB_INITIATOR:-${SUDO_USER:-${USER:-}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>/dev/null) || jid=
+          --initiator "${HS_JOB_INITIATOR:-${SUDO_USER:-${USER:-}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>"${errf:-/dev/null}") || jid=
+  if [ -n "$errf" ]; then
+    werr=$(awk 'NF { l = $0 } END { print l }' "$errf" 2>/dev/null | tr -d '\r'); rm -f "$errf"
+  fi
+  if [ -z "$jid" ]; then
+    werr=${werr:-the job record writer gave no job id}
+    if [ "${HS_JOB_REPAIR:-}" != 1 ]; then
+      # shellcheck source=scripts/lib/ui.sh
+      ( . "${BASH_SOURCE[0]%/*}/ui.sh"; fail "$(t 'The job list cannot be saved (%s), so this change does not start. Free space or repair the system disk first; repair actions still run (hs unlock, hs update, hs rebuild, hs system rollback, hs system gc, hs disk ... recover, hs jobs reconcile).' "$werr")" ) >&2 || true   # fail exits: only the subshell
+      return 1
+    fi
+    logger -t hs-job -p user.warning "repair action $desc runs without a job record: $werr" 2>/dev/null || true
+  fi
   [ -z "$jid" ] || extra+=(-E "HS_JOB_ID=$jid")
   # the row key (web/src/jobkey.js): HS_JOB_KEY from the caller, else the description of a plain `hs ...` command without the leading "hs "; the web interface
   # follows the key of a job started in a terminal as well as one it started itself
@@ -181,7 +224,7 @@ hs_job_progress() {
   [ -n "${HS_JOB_ID:-}" ] || return 0
   hs_job_record progress "$HS_JOB_ID" "$1" "$2" "$3" 2>/dev/null || true
 }
-# hs_job_cancelled: returns 0 when the job's record says cancelled (a long job polls it at a safe point and stops cleanly),
+# hs_job_cancelled: returns 0 when the job's record says cancelled, or a stop was requested (a long job polls it at a safe point and stops cleanly),
 # 1 otherwise and always 1 outside a job.
 hs_job_cancelled() {
   [ -n "${HS_JOB_ID:-}" ] || return 1

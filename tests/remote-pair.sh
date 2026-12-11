@@ -4,6 +4,9 @@
 # wrong code, taken name (Q4), rate limit, the code and the password in no argv or file, the reverse direction (receive + send).
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix. Without one, or off Linux, the test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
+# nix-shell exports `out`. This test keeps answers in a variable of that name, and an exported one would carry a pairing code into the
+# environment of the fake programs, which the leak check then finds.
+unset out
 bin=${HOBNIX_BIN:-}
 if [ -z "$bin" ]; then
   [ "$(uname -s)" = Linux ] || { echo "  skip  needs Linux (WSL) or HOBNIX_BIN"; exit 77; }
@@ -34,7 +37,7 @@ mkserver() {   # mkserver <dir> <name>
 "$WORK/rec.sh" "$d/rec.log" "\$@"
 if [ -e "$d/mu-fail" ]; then case "\$1" in --add|--password) exit 1 ;; esac; fi
 case "\$1" in
-  --list) awk '{ print \$1 "\tx" }' "$d/users" ;;
+  --list) awk '{ print \$1 "\tx" }' "$d/users"; printf 'other\tJürgen Müller\n' ;;   # a full name with umlauts passes through
   --add) echo "\$2" >> "$d/users"; cat > "$d/last-pw" ;;
   --password) cat > "$d/last-pw" ;;
   --delete) grep -vx "\$2" "$d/users" > "$d/users.new"; mv "$d/users.new" "$d/users" ;;
@@ -144,7 +147,11 @@ out=$(printf 'evilpw\n' | srv "$B" beta accept-mount alpha evil.local docs2 remo
 check_eq "accept-mount without the stored key is refused (exit 1)" 1 "$rc"
 out=$(printf 'evilpw\n' | srv "$B" beta accept-mount alpha evil.local docs2 remote-x HOME SHA256:otherkey 2>&1); rc=$?
 check_eq "accept-mount with another key is refused (exit 1)" 1 "$rc"
+case "$out" in *usage:*) fail "accept-mount '-' printed the usage text: $out" ;; *) pass "accept-mount '-' is read as a value, not as an option" ;; esac
 check_eq "the credentials file is unchanged" "$credbefore" "$(cat "$B/state/remote-alpha.cred")"
+out=$(printf 'newpw\n' | srv "$B" beta accept-mount delta delta.local docs3 remote-x HOME - 2>&1); rc=$?
+check_eq "accept-mount '-' for a free name is accepted (exit 0)" 0 "$rc"
+case "$out" in *"no SSH host key"*) pass "it says that the sender gave no host key" ;; *) fail "no message about the missing host key: $out" ;; esac
 echo "-- the MATCHING public host key proves nothing: a pushed or claimed box cannot take a name that is mounted"
 fpmatch=$(awk -F'\t' '$1 == "alpha" && $6 ~ /^SHA256/ { print $6; exit }' "$B/state/remote-mounts")
 [ -n "$fpmatch" ] && pass "B has the stored key of alpha" || fail "no stored key: $(cat "$B/state/remote-mounts")"

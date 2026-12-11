@@ -1,0 +1,4 @@
+date  = "2026-11-28"
+type  = "fix"
+title = "A new job can no longer replace the record of another job"
+body  = """Two jobs queued in the same second could in rare cases get the same id, and the newer record replaced the older one. A new record now takes another id when its id is in use."""

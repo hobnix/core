@@ -136,6 +136,36 @@ newboth "new, cancel without --by" --slug stopme2 --desc "again"
 same "cancel without --by" cancel @ID@ --safe yes
 files_same "after cancel without --by"
 
+# ADR 0038 JR18 (#1339 step 7): a stop request, stopped, uncancel of a request
+same "request-cancel with a bad --safe" request-cancel 20240101-120000-a-abcd --safe maybe
+same "stopped without an id" stopped
+newboth "new for a request" --slug askme --desc "ask me" --unit hs-job-ask-1 --initiator carol
+same "run before the request" run @ID@
+same "request-cancel" request-cancel @ID@ --by bob --safe no
+files_same "after request-cancel"
+same "cancelled on a requested job" cancelled @ID@
+same "a second request" request-cancel @ID@ --by carol --safe yes
+files_same "after the second request"
+same "finish 143 after a request" finish @ID@ 143
+files_same "after finish of a requested job"
+same "request-cancel on an ended job" request-cancel @ID@ --by bob --safe yes
+newboth "new for finish 0" --slug askme0 --desc "ask me 0" --unit hs-job-ask-2
+same "run for finish 0" run @ID@
+same "request-cancel without --by" request-cancel @ID@ --safe yes
+same "finish 0 after a request" finish @ID@ 0
+files_same "after finish 0 of a requested job"
+newboth "new for stopped" --slug stopped --desc "stopped" --unit hs-job-ask-3
+same "run for stopped" run @ID@
+same "stopped on a running job" stopped @ID@
+files_same "after stopped"
+same "stopped on an ended job" stopped @ID@
+newboth "new for uncancel" --slug unask --desc "unask" --unit hs-job-ask-4
+same "run for uncancel" run @ID@
+same "request-cancel for uncancel" request-cancel @ID@ --by bob --safe yes
+same "uncancel a request" uncancel @ID@
+files_same "after uncancel of a request"
+same "uncancel without a request" uncancel @ID@
+
 # ADR 0018: parent, kind, waiting
 newboth "new orchestration" --slug orch --desc "orchestrator" --unit hs-job-orch-1 --source web --initiator alice --kind orchestration
 files_same "after new with a kind"

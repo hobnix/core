@@ -83,6 +83,14 @@ let
   deckApi = machine.deckApi;
   # Web interface (machine.toml: webUi, default false; webPort 8480; docs/PLAN-web-backend.md)
   webUi = machine.webUi;
+  # who marks the pages of a changed unit (machine.toml: daemonUnitWatch, default true; #1341 step 3): the unit watcher of hobnixd, or
+  # the old hs-unit-watch while it is false. Never both. Temporary: the key goes with hs-unit-watch before 0.15.0.
+  unitWatch = webUi && isHome;
+  daemonUnitWatch = unitWatch && machine.daemonUnitWatch;
+  # who sends the push messages of the event log (machine.toml: daemonEventNotify, default true; #1341 step 4): the notifier of hobnixd,
+  # with the timer hs-event-notify running the same core work only while hobnixd is stopped; false = the timer with event-notify.py.
+  # Temporary: the key goes with event-notify.py before 0.15.0.
+  daemonEventNotify = machine.daemonEventNotify;
   webPort = machine.webPort;
   # HTTPS through `tailscale serve` (machine.toml: webTailscale, default false): the page then listens on loopback only
   webTailscale = machine.webTailscale;
@@ -137,7 +145,29 @@ let
 
 in
 {
-  imports = [ ./hardware-configuration.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; };
+  imports = [ ./hardware-configuration.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; } ++ [
+    (import ./web-units.nix {
+      inherit lib pkgs hobnix hsWeb webUi webPort;
+      scripts = ./scripts;
+      network = {
+        HS_WEB_BIND = if webTailscale && !webLan then "127.0.0.1" else "";
+        HS_WEB_SECURE = if webTailscale then "1" else "";
+        HS_WEB_TRUST_PROXY = if webTailscale || builtins.elem "gateway" capabilities then "1" else "";
+      };
+      signin = {
+        HS_WEB_WORKGROUP = if ad != null then ad.workgroup else "";
+        HS_WEB_REALM = if ad != null then ad.realm else "";
+        HS_WEB_LOCAL_USER = adminUser;
+      };
+      legacyEnvironment = {
+        HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
+      };
+      legacyPath = [ "/run/current-system/sw" config.services.samba.package ];
+      # the gateway's local domain in the start file of hobnix-web (local_domain: site name and realm)
+      startTriggers = [ siteName (if ad != null then ad.realm else "") ];
+      daemon = !isEdge;
+    })
+  ];
   _module.args.hs = hs;
 
   # ───────────────────────── Boot ─────────────────────────
@@ -292,6 +322,7 @@ in
   # and Tailscale only. Format: scripts/deck-status.sh, test: tests/deck-status.sh
   systemd.services.hs-deck-status = lib.mkIf deckApi {
     description = "Write the status document for displays (hs sys deck)";
+    environment.HS_CALLER = "timer";
     after = lib.optional hasStorage bulkReady;
     path = [ "/run/current-system/sw" ];
     environment.HS_DECK_RECORD = "1";    # this reading goes into the last 24 hours of the document (/var/lib/hs/deck-history)
@@ -329,40 +360,9 @@ in
   # (the rule for port 9740 is part of the one extraInputRules above: an attribute cannot be set twice in a file)
 
   # ──────────────────────── Web interface ────────────────────────
-  # Off unless machine.toml says `webUi = true`. ONE process on the HOST (not in Incus: it must work while the storage is locked), as root:
-  # it signs people in (Domain Admins through winbind, the local adminuser through unix_chkpwd; only the local one while locked) and
-  # will wrap `hs sys ...` for the pages. Plain HTTP on the home networks and Tailscale; NEVER a Zoraxy rule. scripts/web-serve.py, tests/web-login.sh
-  systemd.services.hs-web = lib.mkIf webUi {
-    description = "Web interface (port ${toString webPort})";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
-    path = [ "/run/current-system/sw" config.services.samba.package ];
-    environment = {
-      HS_CALLER = "web";
-      HS_MACHINE_CACHE = "/run/hs-machine-cache";    # machine.toml answers kept 30 s at most (scripts/lib/machine-toml helpers)
-      HS_WEB_PORT = toString webPort;
-      HS_WEB_ROOT = "${hsWeb}";
-      HS_WEB_BIND = if webTailscale && !webLan then "127.0.0.1" else "";
-      HS_WEB_SECURE = if webTailscale then "1" else "";
-      HS_WEB_TRUST_PROXY = if webTailscale || builtins.elem "gateway" capabilities then "1" else "";
-      HS_WEB_WORKGROUP = if ad != null then ad.workgroup else "";
-      HS_WEB_REALM = if ad != null then ad.realm else "";
-      HS_WEB_LOCAL_USER = adminUser;
-      # PrivateTmp gives hs-web its own mount namespace: the unlock (vault mount) must run outside it, in a transient unit
-      HS_WEB_UNLOCK_IN_UNIT = "1";
-      HS_WEB_SESSION_FILE = "/run/hs-web/sessions.json";
-    };
-    serviceConfig = {
-      ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/web-serve.py";
-      Restart = "on-failure";
-      PrivateTmp = true;
-      NoNewPrivileges = true;
-      # /run/hs-web/sessions.json: hashes of the session cookies, so a restart (hs update) does not sign everybody out; a reboot clears /run
-      RuntimeDirectory = "hs-web";
-      RuntimeDirectoryMode = "0700";
-      RuntimeDirectoryPreserve = "yes";
-    };
-  };
+  # Off unless machine.toml says `webUi = true`. Two units (web-units.nix, shared with install.nix): hobnix-web owns the port without root
+  # and forwards to web-serve.py (hs-web, root, on a Unix socket). Plain HTTP on the home networks and Tailscale; NEVER a Zoraxy rule.
+  # The firewall rule of the port is the one above: unchanged.
 
   # The one-time setup code (docs/adr/0022-first-run-console-token.md): shown on the console at every boot while the installer's flag says
   # `pending`; the unit is shared with install.nix (setup-code-unit.nix). Output to the console device only, never to the journal.
@@ -599,8 +599,12 @@ in
   # "all clear" when it is empty again. By hand: hs health
   systemd.services.hs-health-check = {
     description = "Check storage and scheduled jobs, push a message on problems (hs health)";
+    environment.HS_CALLER = "timer";
     after = lib.optional hasStorage bulkReady ++ lib.optional hasIncus "incus.service";
     path = [ "/run/current-system/sw" ];
+    # NEVER stop or restart it during a switch: the switch waits for the new run of a oneshot, which would wait 10 s for each busy instance
+    # when it pauses apps, and `hs update` holds the lock over all of them. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     # an edge node has no pools or containers: its own checks (scripts/edge-health.sh)
     script = "bash ${./scripts}/${if isEdge then "edge-health.sh" else "health-check.sh"}";
@@ -612,20 +616,79 @@ in
   # Live interface step 4 (docs/PLAN-live-interface.md, D4): one watcher on the system bus (busctl monitor, PropertiesChanged of the units) marks the
   # topics of the units the interface shows (scripts/lib/unit-topics.tsv) so a stop or a crash shows without waiting for the collector, which stays
   # the safety net. It only calls live_refresh; it never changes a unit. Exit 1 when the monitor ends: Restart = always. Not tested on hardware yet.
-  systemd.services.hs-unit-watch = lib.mkIf (webUi && isHome) {
+  # Off while hobnixd does the same (daemonUnitWatch, rust/hobnix-daemon/src/unit_watch.rs); it is the way back for one beta.
+  systemd.services.hs-unit-watch = lib.mkIf (unitWatch && !daemonUnitWatch) {
     description = "Mark the live-state topics of changed units (scripts/unit-watch.py)";
     wantedBy = [ "multi-user.target" ];
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig = { ExecStart = "${pkgs.python3}/bin/python3 ${./scripts}/unit-watch.py"; Restart = "always"; RestartSec = 5; };
   };
 
+  # The Hobnix daemon hobnixd (docs/adr/0033-core-and-daemon.md, docs/adr/0041-hobnixd-and-job-monitor.md, #1341; rust/hobnix-daemon): root,
+  # Tokio, one supervisor that owns its tasks. The job monitor ends the record of a job whose unit died without saying so (two looks 10 s
+  # apart, every 30 s and after a poke on /run/hobnixd/poke.sock); its events go through the scripts (HS_SCRIPTS). The background programs
+  # move in one per pull request. Where the web interface is on, it also answers hobnix-web on /run/hobnixd/web.sock (web-units.nix,
+  # #1429; the sign-in page then shows its defaults while the daemon is away). Nothing needs it: the commands, the web interface and
+  # every job work while it is stopped. Jobs are
+  # transient units of their own (systemd-run), never in this unit's cgroup, so a stop or restart of it (also by a switch) leaves them
+  # running. With daemonUnitWatch it also follows the units on the system bus (busctl monitor) and marks their live-state topics, as
+  # hs-unit-watch did (HS_DAEMON_UNIT_WATCH; the rules are scripts/lib/unit-topics.tsv). Type=notify: ready once its tasks run; the watchdog restarts a daemon that stops answering for 60 s, or whose job monitor
+  # completed no look for 3 minutes (a look takes at most 2; rust/hobnix-daemon/src/watchdog.rs). 5 starts in 5 minutes,
+  # then `failed`, and hs-notify-failure@ pushes once. Not in install.nix (the first boot has no jobs). Not tested on hardware yet.
+  systemd.services.hobnixd = lib.mkIf (!isEdge) {
+    description = "Hobnix daemon: job monitor and background programs (ADR 0033)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "hs-job-reconcile.service" ];
+    environment = {
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+      HS_SCRIPTS = "${./scripts}";
+      HS_DAEMON_UNIT_WATCH = if daemonUnitWatch then "1" else "0";
+      HS_DAEMON_EVENT_NOTIFY = if daemonEventNotify then "1" else "0";
+    };
+    # python3: the event writer (state-db.py) behind lib/event-emit.sh, which the event notifier calls for the spool events
+    path = [ "/run/current-system/sw" pkgs.python3 ];
+    onFailure = notifyFailure;
+    unitConfig = {
+      StartLimitIntervalSec = 300;
+      StartLimitBurst = 5;
+    };
+    serviceConfig = {
+      ExecStart = "${hobnix}/bin/hobnixd";
+      Type = "notify";
+      WatchdogSec = 60;
+      Restart = "on-failure";
+      RestartSec = 5;
+      RuntimeDirectory = "hobnixd";
+      # the group hobnix-web enters it to reach web.sock (the daemon sets the group, web-units.nix); poke.sock in it stays 0600
+      RuntimeDirectoryMode = "0750";
+      RuntimeDirectoryPreserve = "yes";
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      KillMode = "mixed";
+      TimeoutStopSec = 20;
+    };
+  };
+
   # Notifications are a subscriber of the event log (docs/adr/0005-events.md, docs/notify-rules.md): this reads the rows after its cursor,
   # matches them with scripts/lib/notify-rules.tsv and calls `hs notify`; it also takes in the events the media helpers in containers
-  # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there).
+  # leave in the share `media`. One cheap read per run. Not on an edge node (no event log there). With daemonEventNotify the work is
+  # `hobnix event-notify`, the same core function hobnixd runs at its start and every 30 s; the timer then runs only while hobnixd
+  # is not active (ExecCondition), so alerts still work with the daemon stopped. Not tested on hardware yet.
   systemd.services.hs-event-notify = lib.mkIf (!isEdge) {
     description = "Send the push messages that the event log asks for (scripts/event-notify.sh)";
+    environment = {
+      HS_CALLER = "timer";
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+      HS_SCRIPTS = "${./scripts}";
+      HS_EVENT_NOTIFY_CORE = if daemonEventNotify then "1" else "0";
+    };
     path = [ "/run/current-system/sw" pkgs.python3 ];
-    serviceConfig.Type = "oneshot";
+    serviceConfig = {
+      Type = "oneshot";
+    } // lib.optionalAttrs daemonEventNotify {
+      # exit 1 (hobnixd is active) skips the run; 0 runs it
+      ExecCondition = "${pkgs.bash}/bin/bash -c '! ${pkgs.systemd}/bin/systemctl is-active --quiet hobnixd.service'";
+    };
     script = "bash ${./scripts}/event-notify.sh";
   };
   systemd.timers.hs-event-notify = lib.mkIf (!isEdge) {
@@ -644,7 +707,11 @@ in
   # so the timer ticking every half hour is harmless. A failed app never fails the unit: the push message says so.
   systemd.services.hs-apps-autoupdate = lib.mkIf (!isEdge) {
     description = "Automatic app updates (experimental, off unless appsAutoupdateEnabled is true)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
+    # NEVER stop or restart it during a switch: a stop cuts an update off halfway, and the switch waits for the start of a oneshot, whose
+    # new run would wait up to 30 minutes per app for the lock that `hs update` holds. The running one ends with the old code.
+    restartIfChanged = false;
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/apps-autoupdate.sh";
   };
@@ -658,6 +725,7 @@ in
   # fetched is an event (index.changed, index.failed), so the web interface reads the package lists again. Every server has the official repository: no option.
   systemd.services.hs-pkg-refresh = lib.mkIf (!isEdge) {
     description = "Fetch the package index, say when it changed or could not be fetched (hs pkg refresh)";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 pkgs.git pkgs.openssh ];
     serviceConfig = { Type = "oneshot"; Nice = 10; };
     environment.HS_PKG_LOCK_WAIT = "0";   # a running hs update or install holds the lock: this run is skipped quietly
@@ -673,6 +741,7 @@ in
   # 30 days (the newer ones stay for `hs system rollback`).
   systemd.services.hs-system-gc = {
     description = "Delete system generations older than 30 days (hs system gc), then one push message for apps with an update offered";
+    environment.HS_CALLER = "timer";
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     # the leading "-": a failing summary never marks the unit failed (scripts/apps-version.sh --summary, #470)
@@ -687,7 +756,7 @@ in
   systemd.services.hs-job-reconcile = {
     description = "Mark jobs that a restart interrupted in the job record, push one message";
     wantedBy = [ "multi-user.target" ];
-    before = [ "hs-web.service" ];   # the web interface then never shows a dead job as running
+    before = [ "hs-web.service" "hobnix-web.service" ];   # the web interface then never shows a dead job as running
     path = [ "/run/current-system/sw" pkgs.python3 ];
     serviceConfig.Type = "oneshot";
     script = "bash ${./scripts}/job-reconcile.sh";

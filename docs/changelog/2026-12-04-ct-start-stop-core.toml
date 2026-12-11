@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "App start and stop run as core jobs"
+body  = """App start and stop from the web and `hs sys ct` now run as core jobs; nothing changes in the interface. Restart and the other instance actions stay as they were. Without the `hobnix` program the old way runs.
+
+Not tested on hardware yet."""

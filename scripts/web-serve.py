@@ -25,6 +25,9 @@ This file is the whole HTTP side of the entry page:
   GET  /theme.css     the colour tokens derived from machine.toml `webAccent`
   GET  /favicon.svg   the logo with that accent (the ring follows light/dark)
   GET  anything else  the built frontend (web/dist), index.html for unknown paths
+  POST /api/plan|start  {area, args, confirm, stdin, ...}: a change from the allowlist CHANGES (validate_change), session + CSRF; /api/start also takes
+                      the header Idempotency-Key (ADR 0039 rule 13; optional until the api level is raised; one per click): the same key again
+                      within 24 h runs nothing and gets the first answer (RequestIds)
 Nothing else. Changes (plan/start) will go through the same session check and their own allowlist.
 
 Who may sign in: members of Domain Admins, hn-app-managers or hn-viewers (checked with winbind after ntlm_auth accepted the password;
@@ -59,6 +62,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import threading
@@ -328,6 +332,9 @@ class Config:
         self.facts_ttl = int(env("HS_WEB_FACTS_TTL", "20"))
         self.changes_seen_file = env("HS_WEB_CHANGES_SEEN_FILE", os.path.join(env("HS_STATE_DIR", "/var/lib/hs"), "web-changes-seen.json"))   # {user: last revision seen in What's new}; "" = memory only
         self.session_file = env("HS_WEB_SESSION_FILE", "/run/hs-web/sessions.json")   # hashes only; "" = sessions stay in memory; the directory is made by systemd (RuntimeDirectory), never here
+        # ADR 0037 rule 13: while hobnixd serves the sign-in (group `signin` in webRustRoutes, read once at start), it is the one writer of the session file.
+        # The format is the one of #1429: a runtime setting, one line of group names joined by commas without spaces (`skeleton,signin`), written by setting_set
+        self.sessions_readonly = "signin" in (runtime_setting("webRustRoutes") or "").split(",")
         self.stale_factor = float(env("HS_WEB_STALE_FACTOR", "40"))   # a cached read may be served up to ttl*factor (and stale_max s) old while it is refreshed in the background
         self.stale_max = float(env("HS_WEB_STALE_MAX", "1800"))      # up to half an hour old is shown at once (X-HS-Age says how old) while a fresh answer is read
         self.plan_ttl = float(env("HS_WEB_PLAN_TTL", "60"))   # a finished plan is answered again for this many seconds (same area and args); 0 = off
@@ -340,6 +347,8 @@ class Config:
         # behind `tailscale serve` (machine.toml: webTailscale): HTTPS comes from Tailscale, the page listens on loopback only, the proxy names the real client
         self.secure = env("HS_WEB_SECURE", "") == "1"
         self.trust_proxy = env("HS_WEB_TRUST_PROXY", "") == "1"
+        # behind hobnix-web (#1429): listen on this Unix socket instead of TCP; the forwarder names the client and the scheme (ADR 0037 rule 3)
+        self.legacy_socket = env("HS_WEB_LEGACY_SOCKET", "")
         self.proxy_ttl = float(env("HS_WEB_PROXY_TTL", "8"))
         self.proxy_timeout = float(env("HS_WEB_PROXY_TIMEOUT", "5"))
         # the browser terminal (machine.toml: webTerminal, default false): the shell runs as local_user, never as root
@@ -515,7 +524,7 @@ TOKEN_CHANGE_ALLOWED = frozenset(("ct", "backup", "shares", "docker", "docker-ap
 TOKEN_CHANGE_DENIED = frozenset(("token", "users", "secrets", "ssh-key", "pkg", "config", "system", "routes", "net", "dc", "node", "migrate", "incident",
                                  "pool", "disk", "peers", "testlab", "admin", "setup", "preset", "blueprint", "vps", "parts", "release", "gateway", "fm", "ext"))
 
-_actor = threading.local()      # who a command runs for: _run hands it to the command as HS_ACTOR (the audit line, scripts/lib/audit.sh)
+_actor = threading.local()      # who a command runs for: _run hands it to the command as HS_ACTOR (the audit line, scripts/lib/audit.sh); .request = HS_REQUEST_ID
 
 
 def current_actor():
@@ -532,12 +541,17 @@ USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def _command_env():
-    """The environment of a command: ours, plus HS_ACTOR when a person asked for it. A name only, never a secret."""
+    """The environment of a command: ours, plus HS_ACTOR when a person asked for it, plus HS_REQUEST_ID for a Start that carried one
+    (RequestId::from_env in rust/hobnix-core/src/jobs/request.rs). A name and an id only, never a secret."""
     who = current_actor()
     if not who:
         return None
     e = dict(os.environ)
     e["HS_ACTOR"] = who
+    e.pop("HS_REQUEST_ID", None)        # never one left over from our own environment
+    rid = getattr(_actor, "request", "")
+    if rid:
+        e["HS_REQUEST_ID"] = rid
     return e
 
 
@@ -825,25 +839,64 @@ class Sessions:
         self.cfg, self.lock, self.items, self.restored, self.saved_at = cfg, threading.Lock(), {}, {}, 0.0
         self.owner_role = None  # App sets this to a function (user, realm) -> the role of a domain person now, or None = gone (#945); None here = no re-check
         self.fp_of = None       # App sets this to Auth.local_fingerprint; tests may leave it None (no password check)
+        self.readonly = bool(getattr(cfg, "sessions_readonly", False))
+        self.file_mark = None   # (st_mtime_ns, st_size) of the file last read in reader mode
         self._load()
 
+    def _rows(self):
+        """The rows of the session file, or None when it cannot be read."""
+        try:
+            with open(self.cfg.session_file, encoding="utf-8") as f:
+                data = json.load(f)
+            return {h: {k: r[k] for k in self.KEYS if k in r} for h, r in data.items()
+                    if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen"))}
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def _load(self):
-        path = self.cfg.session_file
-        if not path:
+        if not self.cfg.session_file:
+            return
+        self.restored.update(self._rows() or {})
+
+    def _reload(self):
+        """Reader mode (the daemon writes the file): take what the file says when it changed. A row that is gone ends its session here, a new row
+        is a session here too; for a row in both, the later `seen` and the file's role count."""
+        if not self.readonly or not self.cfg.session_file:
             return
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            for h, r in data.items():
-                if re.fullmatch(r"[0-9a-f]{64}", h) and isinstance(r, dict) and all(k in r for k in ("user", "realm", "created", "seen")):
-                    self.restored[h] = {k: r[k] for k in self.KEYS if k in r}
-        except (OSError, ValueError, AttributeError):
-            pass
+            st = os.stat(self.cfg.session_file)
+            mark = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            mark = None
+        if mark == self.file_mark:
+            return
+        rows = self._rows() if mark else {}
+        if rows is None:
+            return      # caught between two writes of another program: the next request reads it
+        with self.lock:
+            self.file_mark = mark
+            for t in list(self.items):
+                self._merge(self.items, t, rows.pop(_h(t), None))
+            for h in list(self.restored):
+                self._merge(self.restored, h, rows.pop(h, None))
+            self.restored.update(rows)
+
+    @staticmethod
+    def _merge(where, key, row):
+        if row is None:
+            del where[key]
+            return
+        s = where[key]
+        s["seen"] = max(s["seen"], row["seen"])
+        if "role" in row:
+            s["role"] = row["role"]
+        else:
+            s.pop("role", None)
 
     def _save(self):
-        """Caller holds the lock. Never raises; a write that fails leaves the old file."""
+        """Caller holds the lock. Never raises; a write that fails leaves the old file. Writes nothing in reader mode."""
         path = self.cfg.session_file
-        if not path or not os.path.isdir(os.path.dirname(path)):
+        if self.readonly or not path or not os.path.isdir(os.path.dirname(path)):
             return
         now = self.saved_at = time.time()
         data = dict(self.restored)
@@ -877,6 +930,7 @@ class Sessions:
 
     def listing(self, current_token):
         """Every live or restored session that has not expired, newest activity first (no token, no full hash)."""
+        self._reload()
         now, cur, rows = time.time(), self.sid(current_token) if current_token else "", []
         with self.lock:
             recs = [(_h(t), s) for t, s in self.items.items()] + list(self.restored.items())
@@ -952,6 +1006,7 @@ class Sessions:
     def _get(self, token, locked, fp_of=None):
         if not token:
             return None
+        self._reload()
         fp_of = fp_of or self.fp_of
         with self.lock:
             s, now = self._find(token), time.time()
@@ -1362,8 +1417,8 @@ FULL_NAME = r"^\w[\w .'-]{0,63}$"                                     # a full n
 CHANGE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[A-Za-z0-9][A-Za-z0-9._ -]{0,63}=(add|remove)$"     # <user>:<group>=add|remove
 # settings the web UI may change (machine.toml keys); everything else (keys, host name, addresses, secrets) stays a terminal job
 # schema:begin CONFIG_KEYS (generated by scripts/schema-gen.py; edit config/schema.toml)
-CONFIG_KEYS = ("timeZone|language|keyMap|icons|loginMessage|updateChannel|webAllowedHosts|webViewerGroup|"
-               "webAppManagerGroup|webAccent|webTerminal|recipeQuestionHours|webTerminalIdleMinutes|"
+CONFIG_KEYS = ("timeZone|language|keyMap|icons|loginMessage|updateChannel|webAllowedHosts|webRustRoutes|"
+               "webViewerGroup|webAppManagerGroup|webAccent|webTerminal|recipeQuestionHours|webTerminalIdleMinutes|"
                "webTerminalMaxHours|nic|smbAllow|dhcpRange|siteName|incusUi|isoDir|syncEveryHours|shareSnapshots|"
                "diskSpindownMinutes|fileManagerWrite|setupDone|backupNewShares|syncMaxRemoved|syncMaxRemovedPercent|"
                "backupNewInstances|offsiteDiskDays|notifySecondMinPriority|notifications|quietHours|autoMitigate|"
@@ -1924,6 +1979,7 @@ def share_name_refusal(body):
 
 
 CHANGE_LIMIT = 60     # seconds a plan or start may take in _change
+REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")      # the Idempotency-Key of a Start (ADR 0039 rule 13); RequestId in rust/hobnix-core/src/jobs/request.rs takes it
 
 
 def no_status_code(rc):
@@ -2046,6 +2102,68 @@ class Plans:
         with self.lock:
             self.items.clear()
             self.gen += 1
+
+
+def request_change(area, args, confirm, stdin):
+    """What a request id stands for: the change, with the sha256 of its stdin (the stdin itself is never kept)."""
+    data = stdin if isinstance(stdin, bytes) else None if stdin is None else stdin.encode()
+    return area, tuple(args), confirm, hashlib.sha256(data).hexdigest() if data is not None else ""
+
+
+def request_key(s, rid):
+    """Keys are scoped per actor (ADR 0039 rule 13): the person, or the person and the token."""
+    return s["user"], s.get("via") or "", rid
+
+
+class RequestIds:
+    """The answer of each Start that carried a request id (ADR 0038 JR5), key request_key (user, token, id), for SECONDS: the same click sent again runs nothing
+    and gets the first answer, the id with another change is refused. In memory only (a restart of hs-web forgets them); at most MAX entries,
+    the oldest goes first. Only a run that printed its own status line is kept (a timeout or crash runs again); never a secret, never stdin."""
+    SECONDS = 24 * 60 * 60
+    MAX = 10000
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.items, self.running = clock, threading.Lock(), {}, {}
+
+    def _drop_old(self):
+        now = self.clock()
+        for key in list(self.items):
+            if now - self.items[key][2] < self.SECONDS:
+                break           # in the order they were kept: the rest is younger
+            del self.items[key]
+
+    def claim(self, key, change):
+        """-> ("repeat", answer), ("reused", None), ("busy", None) when a run of this key is still going after CHANGE_LIMIT, or ("run", None):
+        the caller runs the change and then calls done(key)."""
+        waited = False
+        while True:
+            with self.lock:
+                self._drop_old()
+                hit = self.items.get(key)
+                if hit:
+                    return ("repeat", hit[1]) if hit[0] == change else ("reused", None)
+                ev = self.running.get(key)
+                if ev is None:
+                    self.running[key] = threading.Event()
+                    return "run", None
+            if waited:
+                return "busy", None
+            ev.wait(CHANGE_LIMIT)       # the same id still running: its answer is the answer
+            waited = True
+
+    def keep(self, key, change, answer):
+        with self.lock:
+            self._drop_old()
+            self.items.pop(key, None)
+            while len(self.items) >= self.MAX:
+                self.items.pop(next(iter(self.items)))
+            self.items[key] = (change, {k: v for k, v in answer.items() if k != "secret"}, self.clock())
+
+    def done(self, key):
+        with self.lock:
+            ev = self.running.pop(key, None)
+        if ev:
+            ev.set()
 
 
 def plan_cacheable(area, args, stdin):
@@ -2382,14 +2500,28 @@ COOKIE = "hs_session"
 
 
 UNLOCK_LOCK = threading.Lock()
+# the warn line of unlock.sh when another job held an instance and Incus was left off (ADR 0038 JR25); group 1 says who held it
+UNLOCK_INCUS_SKIPPED = re.compile(r"^  ! Incus and the instances were not started: (.+?)(?:; try again when it is done\.)?\r?$", re.M)
+# and its line when that start failed
+UNLOCK_INCUS_FAILED = re.compile(r"^  ! The start of Incus failed\. (Incus is switched off|Switching Incus off failed too: it may still start)\.\r?$", re.M)
 UNLOCK_NOT_RUN = "The unlock could not be run (or took longer than three minutes). Try `hs unlock` on the server."
 
 
 def parse_unlock(rc, out, passphrase):
     """(status, reason) from the exit code and plain output of `hs sys unlock stdin`. The reason never holds the passphrase."""
-    if rc == 0:
-        return "ok", "Unlocked. The services are starting."
     text = out.replace(passphrase, "***") if passphrase else out
+    if rc == 0:
+        skipped = UNLOCK_INCUS_SKIPPED.search(text)
+        if skipped:
+            return "ok", "Unlocked. Incus and the instances were not started: %s. Run `hs unlock` on the server when that job is done." % skipped.group(1)
+        failed = UNLOCK_INCUS_FAILED.search(text)
+        if failed and failed.group(1) == "Incus is switched off":
+            return "ok", ("Unlocked, but the start of Incus failed. Incus is off until `hs unlock` runs again on the server. Apps that had "
+                          "already started keep running and are not stopped cleanly by a shutdown now: run `hs unlock` again before one.")
+        if failed:
+            return "ok", ("Unlocked, but the start of Incus failed and it could not be switched off: it may still start. "
+                          "Run `hs unlock` on the server again, and before a shutdown.")
+        return "ok", "Unlocked. The services are starting."
     low = text.lower()
     if rc == RC_NOT_RUN:
         return "failed", UNLOCK_NOT_RUN
@@ -3052,6 +3184,7 @@ class App:
         # looked up at call time: tests swap self.auth methods; a stand-in auth without the method means "no password check" (fail open, as an unreadable shadow)
         self.sessions.fp_of = lambda user, fresh=False: getattr(self.auth, "local_fingerprint", lambda u, fresh=False: "")(user, fresh=fresh)
         self.plans = Plans(self.cfg.plan_ttl)
+        self.requests = RequestIds()
         self.roles = RoleTable(self.cfg.roles_file)
         self.tokens = tk.TokenAuth(tk.Store(), self._token_owner)
         self.sessions.owner_role = self._session_role
@@ -3084,6 +3217,11 @@ def make_handler(app):
         def log_message(self, fmt, *args):      # journal gets one line per request, without cookies or bodies
             if os.environ.get("HS_WEB_QUIET") != "1":
                 super().log_message(fmt, *args)
+
+        def address_string(self):               # the request line in the journal names the client hobnix-web saw, not the socket
+            if not cfg.legacy_socket:
+                return super().address_string()
+            return self._client() if getattr(self, "headers", None) is not None else "-"     # a bad request line is logged before any header
 
         # --- helpers
         def _headers(self, code, ctype, length, extra=()):
@@ -3213,7 +3351,10 @@ def make_handler(app):
         def _https(self):
             """True for a request that came through `tailscale serve` (HTTPS ends there): it connects from this machine itself. A request straight from the home network
             (webLan) is plain HTTP, and a Secure cookie or HSTS would make the browser drop the login there. The gateway (Traefik, port 80) also connects
-            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either."""
+            from this machine but says X-Forwarded-Proto: http for a plain request: that one is not HTTPS either.
+            On the legacy socket only hobnix-web can connect, and it always sets X-Forwarded-Proto after its own rule 3 check: https counts, nothing else."""
+            if cfg.legacy_socket:
+                return self.headers.get("X-Forwarded-Proto", "").strip().lower() == "https"
             if not cfg.secure or self.client_address[0] not in ("127.0.0.1", "::1"):
                 return False
             return self.headers.get("X-Forwarded-Proto", "").strip().lower() != "http"
@@ -3251,6 +3392,10 @@ def make_handler(app):
 
         def _client(self):
             """The address the throttle counts. Behind the local proxy (tailscale serve) every request comes from 127.0.0.1: then the proxy's X-Forwarded-For names the client."""
+            if cfg.legacy_socket:
+                # behind hobnix-web: it replaced any client-sent header with one entry; no usable entry gives "-" (fails closed: private_client("-") is False)
+                fwd = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+                return fwd if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", fwd) else "-"
             ip = self.client_address[0]
             if cfg.trust_proxy and ip in ("127.0.0.1", "::1"):
                 # The LAST entry: the one our own proxy added (tailscale serve and Traefik set the header from the peer they saw; a proxy that appends
@@ -3917,17 +4062,32 @@ def make_handler(app):
                     return self._json(400, {"error": why, "code": "share.name-too-long"})
                 return self._json(400, {"error": "That change is not allowed."})
             area, args, confirm, stdin = ch
+            rid = self.headers.get("Idempotency-Key") if verb == "start" else None      # a plan only reads and ignores it (ADR 0039 rule 13)
+            if rid is not None and not REQUEST_ID_RE.fullmatch(rid):
+                return self._json(400, {"error": "That change is not allowed."})
             if area == "pool" and not pool_change_ok(cfg.hs, args):
                 return self._json(400, {"error": "That change is not allowed."})
             if not self._allowed(s, area.split("/") + [verb] + args, change=True):      # "ext/games" = the words `ext games` (an extension package)
                 return
+            key = request_key(s, rid) if rid is not None else None
+            if key:
+                how, d = app.requests.claim(key, request_change(area, args, confirm, stdin))
+                if how == "repeat":
+                    print("web change repeated: %s: %s (request %s)" % (s["user"], area, rid), flush=True)
+                    return self._json(200, d)
+                if how == "reused":
+                    return self._json(409, {"error": "This request id was used for another change.", "code": "job.request-id-reused"})
+                if how == "busy":
+                    return self._json(200, parse_change("", RC_TIMEOUT))      # the first send still runs: the same answer as a timeout
             _actor.name = actor_name("%s via token %s" % (s["user"], s["via"]) if s.get("via") else s["user"])      # every command below runs for this person (HS_ACTOR, the audit line)
             try:
-                return self._change_run(verb, s, area, args, confirm, stdin)
+                return self._change_run(verb, s, area, args, confirm, stdin, rid)
             finally:
-                _actor.name = ""
+                _actor.name = _actor.request = ""
+                if key:
+                    app.requests.done(key)
 
-        def _change_run(self, verb, s, area, args, confirm, stdin):
+        def _change_run(self, verb, s, area, args, confirm, stdin, rid=None):
             cmd = [cfg.hs, "sys"] + area.split("/") + [verb] + args
             if verb == "start" and confirm:
                 cmd += ["--confirm", confirm]
@@ -3960,8 +4120,12 @@ def make_handler(app):
                     app.plans.put(key, gen, d)
                 _timing("plan", shape, t0, how, rc, d["status"])
                 return self._json(200, d)
+            if rid and verb == "start":
+                _actor.request = rid       # the command gets HS_REQUEST_ID (_command_env), never an argument
             rc, out = _run(cmd, stdin=data, timeout=CHANGE_LIMIT)
             d = parse_change(out, rc)
+            if rid and verb == "start" and rc not in (RC_TIMEOUT, RC_NOT_RUN) and any(line.startswith("status\t") for line in out.splitlines()):
+                app.requests.keep(request_key(s, rid),request_change(area, args, confirm, stdin), d)      # the command ran: a resend gets this answer
             if verb == "start":
                 app.reads.clear()      # what the pages show next is read again, not served from before the change (clears the plan cache too)
                 app.store.request(area_refresh(area))      # the collector reads the topics of the area again
@@ -4249,15 +4413,48 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
+if hasattr(socketserver, "UnixStreamServer"):        # the module also loads where there are no Unix sockets (helpers and tests on a PC)
+    class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        """The legacy socket behind hobnix-web (#1429). A Unix peer has no address: the handler sees ("legacy-socket", 0), which is not
+        loopback, so nothing that trusts loopback (trust_proxy, the TCP rule of _https) can take it for a local proxy."""
+        daemon_threads = True
+
+        def get_request(self):
+            conn, _ = self.socket.accept()
+            return conn, ("legacy-socket", 0)
+
+
+def legacy_server(path, handler, group="hobnix-web"):
+    """Bind the legacy socket: a stale socket file goes, the file is born 0660 (umask around the bind), then root:<group> 0660 so that only
+    hobnix-web (and root) can connect. Called before any thread starts: the umask is process-wide."""
+    import grp
+    try:
+        if stat.S_ISSOCK(os.lstat(path).st_mode):
+            os.unlink(path)
+    except FileNotFoundError:
+        pass
+    old = os.umask(0o117)
+    try:
+        server = UnixServer(path, handler)
+    finally:
+        os.umask(old)
+    os.chown(path, 0, grp.getgrnam(group).gr_gid)
+    os.chmod(path, 0o660)
+    return server
+
+
 def main():
     cfg = Config()
     if len(sys.argv) > 1:
         cfg.port = int(sys.argv[1])
     app = App(cfg)
+    handler = make_handler(app)
+    server = legacy_server(cfg.legacy_socket, handler) if cfg.legacy_socket else None     # never TCP on the socket
     app.reads.load(cfg.cache_file)
     app.warmer.start()
     app.events.start_watch()
-    server = Server((cfg.bind, cfg.port), make_handler(app))
+    if server is None:
+        server = Server((cfg.bind, cfg.port), handler)
     server.serve_forever()
 
 

@@ -31,7 +31,8 @@ check_out "info has the line Hobnix with the version" "Hobnix +v0\.1\.0-1-g" bas
 export HS_REPO=$N
 check_out "info without a checkout shows a dash" "Hobnix +-" bash "$SCRIPTS/system.sh" info
 export HS_REPO=$R
-for b in unlock jobs cache smart monitor incus; do printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/$b"; chmod +x "$WORK/$b"; done
+for b in unlock jobs cache smart monitor; do printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/$b"; chmod +x "$WORK/$b"; done
+fake_incus "$WORK/incus" <<<'exit 1'
 out=$(HS_UNLOCK=$WORK/unlock HS_JOBS=$WORK/jobs HS_SHARE_CACHE=$WORK/cache HS_DISK_HEALTH=$WORK/smart HS_MONITOR=$WORK/monitor HS_INCUS=$WORK/incus bash "$SCRIPTS/overview-status.sh")
 check_out "sys status ends with the version row" '^version	v0\.1\.0-1-g' bash -c 'echo "$1" | tail -n 1' _ "$out"
 check "the web shows it on the Overview" grep -q "m.version" "$ROOT/web/src/pages/Summary.svelte"

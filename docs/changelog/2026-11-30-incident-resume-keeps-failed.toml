@@ -1,0 +1,9 @@
+date  = "2026-11-30"
+type  = "fix"
+title = "A failed storage incident resume keeps a still paused app on the list of paused apps"
+docs  = "disk-failures#let-hs-walk-you-through-it"
+body  = """hs storage incident resume (also from the web interface) took every app off the list of paused apps, also one that Incus did not resume. That app stayed paused and resume no longer knew it.
+
+Such an app now stays on the list while it is still paused or its state cannot be read. The others run again, and the command fails, names it and asks you to run resume again. An app that is running, stopped or deleted leaves the list as before.
+
+Not tested on hardware yet."""

@@ -18,7 +18,7 @@ impl Tmp {
     pub(super) fn new() -> Tmp {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("hobnix-bv-test-{}-{n}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _removed = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("state")).unwrap();
         Tmp(dir)
     }
@@ -42,7 +42,7 @@ impl Tmp {
 
 impl Drop for Tmp {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let _removed = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -125,7 +125,7 @@ impl Fake {
             .iter()
             .any(|f| call.contains(f.as_str()))
         {
-            return Err(Error::Failed(format!("fake: {call} failed")));
+            return Err(Error::failed(format!("fake: {call} failed")));
         }
         Ok(())
     }
@@ -140,7 +140,7 @@ impl VolumeHost for Fake {
         if path.ends_with("/snapshots") {
             return Ok(json!([]));
         }
-        Err(Error::Failed(format!("fake: no answer for {path}")))
+        Err(Error::failed(format!("fake: no answer for {path}")))
     }
 
     fn incus(&self, args: &[&str]) -> Result<()> {

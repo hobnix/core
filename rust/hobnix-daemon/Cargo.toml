@@ -1,0 +1,32 @@
+[package]
+name = "hobnix-daemon"
+description = "The root daemon hobnixd: job monitor and background programs (ADR 0033)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "hobnixd"
+path = "src/main.rs"
+
+[dependencies]
+hobnix-core = { workspace = true }
+tokio = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+
+# the fakes of hobnix-core's system layer, for the tests only: a release build never has them
+[dev-dependencies]
+hobnix-core = { workspace = true, features = ["fake"] }
+# a state database with a live document, for the tests of the facts
+rusqlite = { workspace = true }

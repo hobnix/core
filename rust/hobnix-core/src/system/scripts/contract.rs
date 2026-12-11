@@ -1,0 +1,168 @@
+//! What the core asks of the bash scripts: the trait [`Scripts`] and the job it starts ([`JobSpec`]).
+
+use super::super::error::SystemError;
+use crate::jobs::RequestId;
+use crate::locks::InstanceName;
+use crate::{Result, Secret};
+use std::fmt;
+use std::path::PathBuf;
+
+/// A background job: what `hs_job` gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobSpec {
+    /// The short name that the unit and the record are named after.
+    pub slug: String,
+    /// What the job does, as the job list shows it.
+    pub description: String,
+    /// The command to run, program first. Names only: no secret goes into an argument.
+    pub argv: Vec<String>,
+}
+
+/// The bash scripts.
+pub trait Scripts: fmt::Debug + Send + Sync {
+    /// Read. What `vault.sh usage` prints, whatever its exit status; "" when it cannot run or does not end in time.
+    fn vault_usage(&self) -> String;
+
+    /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
+    /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
+    ///
+    /// # Errors
+    /// `Failed` when the job cannot be started or the start does not end in time. At the time-out the shell that ran `hs_job` is
+    /// stopped with what it started; the job may still have been recorded, or handed to systemd, which then runs it.
+    fn start_job(&self, job: &JobSpec) -> Result<String>;
+
+    /// Change. remote.sh with `args` (names only, never a secret) and `stdin`: the exit code (-1 after a signal) and what it
+    /// printed. None when it cannot run or does not end in time; then it is stopped with what it started, in the middle of its
+    /// work.
+    fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
+
+    /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
+    /// success also when it wrote nothing. `text` is `-` for an event without one; no `level` takes the level of the kind
+    /// (lib/event-kinds.tsv), no `payload` writes none.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn emit_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        level: Option<&str>,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Writes one event with `state-db.py emit` itself (`HS_PYTHON`, else `python3`), not through lib/event-emit.sh, so that
+    /// a write that failed is an error: `<kind> <subject> <text> [--payload <payload>]`, the level of the kind. The event notifier
+    /// keeps a spool file then, as event-notify.py did.
+    ///
+    /// # Errors
+    /// When Python or the script cannot run, does not end in time or does not succeed (exit code other than 0).
+    fn write_event(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        payload: Option<&str>,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Has the live state read again after a change of `resources` (`live.sh refresh <kind>:<name>...`): the state
+    /// database counts up the topics that lib/event-topics.tsv lists for the row `resource.<kind>`. No resource, a kind without a
+    /// row or a name that is no instance name asks for every topic (`--all`, as `hs_job` does).
+    /// The last two are also an error (`Refused`, naming only the kinds) after the refresh, so the caller logs it once.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused` after a refresh of every topic for a
+    /// resource that could not be named (see above).
+    fn refresh_live(&self, resources: &[String]) -> std::result::Result<(), SystemError>;
+
+    /// Change. Counts up `topics` in the state database (`live.sh refresh <topic>...`, as `live_refresh` in lib/live.sh): topics of
+    /// lib/live-topics.tsv, `event:<kind>` and `@<group>`, as lib/unit-topics.tsv names them. A word that is no plain topic (letters,
+    /// digits and `@:._-`, not starting with `-`) is left out; no topic left is no call.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused`, with the count only, after a refresh that
+    /// left words out.
+    fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError>;
+
+    /// Change. Sends one push through notify.sh (`--category <category> <title> <message>`, the category's priority), which holds it in
+    /// the quiet hours. The texts are descriptions, never a secret (SA6), and are never translated.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn notify(
+        &self,
+        category: &str,
+        title: &str,
+        message: &str,
+    ) -> std::result::Result<(), SystemError>;
+
+    /// Change. Sends one push of the event notifier through notify.sh with the words event-notify.py used (ADR 0005):
+    /// `--category C [--payload-file F] TITLE MESSAGE [PRIORITY]`. Waits up to 3 minutes.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn push(&self, push: &Push) -> std::result::Result<(), SystemError>;
+
+    /// Read. The spool folders where the media helpers leave their events (`event-notify.sh --spools`: `HS_EVENT_SPOOL`, else the
+    /// folder `.hs-events` of the share `media`); none when there is no such share.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
+    fn event_spools(&self) -> std::result::Result<Vec<String>, SystemError>;
+
+    /// Change. Counts the change counter `reads:jobs-records` up after a job record was written (ADR 0005 rule 5), so that the web
+    /// interface reads the records again: `_hs_job_bump` of lib/job.sh (lib/job-bump.sh), which is best effort, does nothing with
+    /// `HS_JOB_NOBUMP` set and ends with success also when it counted nothing.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn bump_job_records(&self) -> std::result::Result<(), SystemError>;
+
+    /// Read. The services that run in the instance `name`, in the order of `manage-ct.sh <name> --users` (the first field of each
+    /// line): what goes down with a stop.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
+    fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
+
+    /// Read. What overview-status.sh (`hs sys status`) prints, tab separated facts, and its exit code (-1 after a signal), whatever
+    /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
+    fn overview_status(&self) -> Option<(i32, String)>;
+
+    /// Read. What `hs sys <argv>` prints and its exit code (-1 after a signal), run for `actor` (`HS_ACTOR`) with the environment of this
+    /// program, in 30 s at most: 124 and no output when it did not end in time, 127 and none when it could not run or answered more
+    /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
+    fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
+
+    /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
+    /// request id of `change`, in 60 s at most.
+    fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
+}
+
+/// One plan or start of the web interface.
+#[derive(Debug, Clone, Copy)]
+pub struct SysChange<'a> {
+    /// The words after `hs sys`: a row the allowlist took, never a command line.
+    pub argv: &'a [String],
+    /// The person or token the request runs for (`HS_ACTOR`).
+    pub actor: &'a str,
+    /// The request id of a start (`HS_REQUEST_ID`).
+    pub request: Option<&'a RequestId>,
+    /// The input of the script (a password line, a selection, a document); never in `argv`.
+    pub stdin: Option<&'a Secret>,
+}
+
+/// One push message of the event notifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Push {
+    /// The category of notify.sh: alarm, lock, problem, ok, start, stop or info.
+    pub category: String,
+    /// min, low, default, high or urgent; None: the category's own.
+    pub priority: Option<String>,
+    /// The first line of the message.
+    pub title: String,
+    /// The text below the title.
+    pub message: String,
+    /// A JSON file with the payload of the event, for the providers that show more.
+    pub payload_file: Option<PathBuf>,
+}

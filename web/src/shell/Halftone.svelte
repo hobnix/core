@@ -51,7 +51,7 @@
   const fbm = (x, y, z) => (noise(x, y, z) * 0.55 + noise(x * 2.1 + 17, y * 2.1 + 5, z * 1.7) * 0.3 + noise(x * 4.3 + 3, y * 4.3 + 31, z * 2.5) * 0.15);
 
   // the four colours, read from the tokens (index 0 = the sparsest cells, 3 = the densest) (a probe element resolves var() and the relative colours to something the canvas understands)
-  let colors = ['#9184d9', '#9184d9', '#9184d9', '#9184d9'];   // h4 (darkest) .. h3 (lightest)
+  let colors = ['transparent', 'transparent', 'transparent', 'transparent'];   // h4 (darkest) .. h3 (lightest)
   function readColors() {
     const probe = document.createElement('span');
     probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';

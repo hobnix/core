@@ -920,14 +920,21 @@ run_job() {
   current=""
   if [ "$cancelled" = 1 ]; then result=cancelled; phase="cancelled: what was copied stays, nothing unchecked was removed"
   elif [ "$failed" -gt 0 ]; then result=failed; phase="finished with $failed failed item(s)"
-  else result=done; phase=finished; fi
+  else result='done'; phase=finished; fi
   st_write
-  if [ "$result" = done ] && [ "$parity_after" = yes ] && [ "$parity" = yes ]; then
+  if [ "$result" = 'done' ] && [ "$parity_after" = yes ] && [ "$parity" = yes ]; then
     if [ "$took_admin" = yes ]; then exec 9>&-; rm -f -- "$bulk_admin"; took_admin=no; fi
-    if [ -n "${HS_FM_PARITY_CMD:-}" ]; then bash -c "$HS_FM_PARITY_CMD" >/dev/null 2>&1
-    else . "$here/lib/job.sh"; hs_job "pool-bulk-sync" "update the parity after the file manager" -- bash "$here/bulk-sync.sh" >/dev/null 2>&1; fi
+    local prc=0
+    if [ -n "${HS_FM_PARITY_CMD:-}" ]; then bash -c "$HS_FM_PARITY_CMD" >/dev/null 2>&1 || prc=$?
+    else . "$here/lib/job.sh"; hs_job "pool-bulk-sync" "update the parity after the file manager" -- bash "$here/bulk-sync.sh" >/dev/null || prc=$?; fi
+    if [ "$prc" -ne 0 ]; then   # hs_job said why on stderr (the job list cannot be saved, say): the files are done, the parity is not
+      local sync_cmd; sync_cmd="hs pool $(fm_snapraid_pool 2>/dev/null || printf '<pool>') sync"
+      ( . "$here/lib/ui.sh"; warn "$(t 'The files are done, but the parity update could not be started: run %s.' "$sync_cmd")" ) >&2
+      phase="finished; the parity update could not be started: run $sync_cmd"; st_write
+      return 1
+    fi
   fi
-  [ "$result" = done ] && return 0
+  [ "$result" = 'done' ] && return 0
   [ "$result" = cancelled ] && return 0
   return 1
 }

@@ -289,7 +289,7 @@ sys	sys logs units	logs.sh	units	what the journal can be filtered by (key and la
 sys	sys logs show	logs.sh	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-
 sys	sys jobs tail <unit>	jobs.sh	tail {1} {rest}	state and new journal lines of a job since line N (state, exit, line, next)	-
-sys	sys jobs stop <unit>	jobs.sh	stop {1}	stop a running background job	-
+sys	sys jobs stop <unit>	jobs.sh	stop {1} {rest}	stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop)	-
 sys	sys jobs record <id>	jobs.sh	--record {1}	one job record as JSON (ADR 0004): state, step, progress, times, exit, error, result	-	reads,topic:jobs
 sys	sys jobs children <id>	jobs.sh	--children {1}	the sub-jobs of an orchestration job (ADR 0018), oldest first, the columns of jobs records; empty: none	-	reads,topic:jobs
 sys	sys jobs records	jobs.sh	--records {rest}	the job records, newest first, tab separated (hs sys jobs records [--state S] [N], N up to 500, default 50)	-	reads,topic:jobs
@@ -409,7 +409,7 @@ sys	sys backup snapshots	backup.sh	--snapshots	the snapshots of the shares in th
 sys	sys backup volumes	rust:backup-volumes	list	every custom volume with its backup state, tab separated: volume, state, reason, instances, content, last ok, last result (- when none)	-	-
 sys	sys shares plan <share> <action>	share-change.sh	plan {1} {2} {rest}	what a change of a share would do, as data: status, plan lines, confirm_name (never asks; exit 2 = something is missing)	-
 sys	sys shares start <share> <action>	share-change.sh	start {1} {2} {rest}	do a change of a share as a background job; needs --confirm <share> when the plan has a danger line	-
-sys	sys ct list	manage-ct.sh	--list	instances with state and address	-
+sys	sys ct list	rust:ct	--list	instances with state and address	-	fallback:manage-ct.sh
 sys	sys ct storage	manage-ct.sh	--storage	storage of an instance	-
 sys	sys ct users	manage-ct.sh	--users	users inside an instance	-
 sys	sys ct snapshots	manage-ct.sh	--snapshots	snapshots of an instance	-
@@ -445,11 +445,11 @@ sys	sys system updates	system-updates.sh	-	how many new commits the checkout is 
 sys	sys system config	config.sh	list	the common settings of machine.toml	-
 sys	sys system report	report.sh	-	collect what a helper needs into one text file, prints where it is	-
 sys	sys vault list	vault.sh	list	the vault's items: name, kind, state (tab separated)	-	-
-sys	sys unlock boot	unlock.sh	--boot	unlock at boot (systemd)	-
+sys	sys unlock boot	unlock-boot.sh	--boot	unlock at boot (systemd)	-
 sys	sys unlock stdin	unlock.sh	--passphrase-stdin	unlock the encrypted storage, the passphrase is the first line on standard input, plain output (for tools such as homeserver-cli; set HS_CALLER)	Entsperrt den verschlüsselten Speicher, die Passphrase kommt als erste Zeile auf der Standardeingabe, schlichte Ausgabe (für Programme wie homeserver-cli; HS_CALLER setzen)	-
 sys	sys power started	power-notice.sh	started	send the "server started" push message (hs-boot-notice.service)	die Push-Nachricht "Server gestartet" senden	-
 sys	sys power stopping	power-notice.sh	stopping	send the "going down" push message (hs-shutdown-notice.service)	die Push-Nachricht "Server fährt herunter" senden	-
-sys	sys unlock alarm	unlock.sh	--alarm	send the "unlock needed" push message until it arrives, while the storage is locked (hs-unlock-alarm.service)	die Push-Nachricht "Entsperren nötig" senden, bis sie ankommt, solange der Speicher gesperrt ist (hs-unlock-alarm.service)	-
+sys	sys unlock alarm	unlock-boot.sh	--alarm	send the "unlock needed" push message until it arrives, while the storage is locked (hs-unlock-alarm.service)	die Push-Nachricht "Entsperren nötig" senden, bis sie ankommt, solange der Speicher gesperrt ist (hs-unlock-alarm.service)	-
 sys	sys motd status	motd.sh	--force	the three status lines (problems, last backup, system) as plain text, no root (for tools such as homeserver-cli)	die drei Statuszeilen (Probleme, letztes Backup, System) als schlichter Text, ohne root (für Programme wie homeserver-cli)	-
 sys	sys backup scheduled	backup.sh	now --scheduled	nightly backup (systemd)	-
 sys	sys registry	-	-	the command registry (kind, path, script)	-
@@ -495,7 +495,7 @@ sys	sys hardware	hardware.sh	-	the processor and the board's sensors: cpu-model,
 sys	sys encryption list	unlock.sh	--list	the encrypted volumes of this server: type (vault|luks|zfs), device, state (open|locked|unmanaged), size (tab separated; other people's disks are not listed)	-
 sys	sys vault usage	vault.sh	usage	the vault's state, device, size, used and free bytes, age of the header backup (key and value lines)	-
 sys	sys vault uses	vault.sh	uses	who uses each vault item: name, text (tab separated)	-
-user	shutdown	power.sh	shutdown {rest}	shut the server down (asks first, waits while a backup, sync or pool change runs; --force, --dry-run)	den Server herunterfahren (fragt vorher, wartet, solange Backup, Sync oder Pooländerung läuft; --force, --dry-run)	topic:system,changes
+user	shutdown	power.sh	shutdown {rest}	shut the server down (asks first, waits while a backup, sync or pool change runs; --dry-run)	den Server herunterfahren (fragt vorher, wartet, solange Backup, Sync oder Pooländerung läuft; --dry-run)	topic:system,changes
 user	reboot	power.sh	reboot {rest}	reboot the server: hs reboot [--menu | --firmware | --entry <id>] (boot menu once, BIOS setup, or one boot entry once)	den Server neu starten: hs reboot [--menu | --firmware | --entry <id>] (einmal das Boot-Menü, das BIOS-Setup oder ein Boot-Eintrag)	topic:system,changes
 user	remote list	remote.sh	list	shares given to other homeservers and shares mounted from them (state of each mount)	Freigaben an andere Homeserver und von ihnen eingebundene Freigaben (Zustand jeder Einbindung)	topic:shares,reads,capability:storage
 user	remote offer	remote.sh	offer {rest}	give another homeserver read access to a share: hs remote offer <share> --peer <name> (makes the login remote-<name>, prints what the other side types), or hs remote offer <share> --code [--peer <name>] [--minutes N] (makes a code the other side types)	einem anderen Homeserver Lesezugriff auf eine Freigabe geben: hs remote offer <Freigabe> --peer <Name> (legt den Login remote-<Name> an, zeigt, was die Gegenseite eintippt)	topic:shares,changes,capability:storage

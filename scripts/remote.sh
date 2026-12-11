@@ -27,6 +27,7 @@ here=$(dirname "$0")
 . "$here/lib/secret.sh"
 . "$here/lib/instance.sh"
 . "$here/lib/event.sh"
+. "$here/lib/ilock.sh"
 state=${HS_STATE_DIR:-/var/lib/hs}
 root=${HS_REMOTE_ROOT:-/mnt/remote}
 mu=${HS_MANAGE_USERS:-$here/manage-users.sh}
@@ -36,6 +37,7 @@ OFFERS=$state/remote-offers
 MOUNTS=$state/remote-mounts
 node_sh=${HS_NODE:-$here/node.sh}
 
+refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on the terminal a failure, else the lines for the interface
 usage() {
   say "usage: hs remote list"
   say "       hs remote offer <share> --peer <name> [--new-password] [--yes]   (this server gives access)"
@@ -55,7 +57,8 @@ sure() {   # sure <yes> <question>: the question unless --yes; no terminal witho
   confirm "$2" || fail "cancelled"
 }
 valid() {   # valid <what> <value> <regex>
-  [[ "$2" =~ $3 ]] || fail "$(t "Invalid %s '%s'." "$1" "$2")"
+  # matched in the C locale: elsewhere a range like [A-Za-z] can take 'ü', and the other server refuses such a name. A subshell: only the match
+  ( LC_ALL=C; [[ "$2" =~ $3 ]] ) || fail "$(t "Invalid %s '%s'." "$1" "$2")"
 }
 v_peer()  { valid "peer name (lowercase letters, digits, -; at most 20)" "$1" '^[a-z0-9][a-z0-9-]{0,19}$'; }
 v_share() { valid "share name" "$1" '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; }
@@ -395,6 +398,7 @@ while [ $# -gt 0 ]; do
     --domain) [ $# -ge 2 ] || usage; domain=$2; shift ;;
     --path)   [ $# -ge 2 ] || usage; path=$2; shift ;;
     -h|--help) usage ;;
+    -) pos+=("$1") ;;   # a lone '-' is a value ("no host key" for grant and accept-mount), never an option
     -*) usage ;;
     *) pos+=("$1") ;;
   esac
@@ -543,20 +547,22 @@ EOF
     [ -n "$(rows "$MOUNTS" | awk -F'\t' -v p="$p" '$1 == p')" ] || fail_fix "$(t "Nothing is mounted from '%s'." "$p")" "hs remote list"
     [ -n "$path" ] || path=/media-$p
     case "$path" in /*) ;; *) fail "The path inside the instance starts with /." ;; esac
+    ilock_hold "$c"   # before the checks: what they see stays true up to the change
     mkdir -p "$root/$p"
     dev=remote-$p
     "$incus_bin" info "$c" >/dev/null 2>&1 || fail_fix "$(t "No instance called '%s'." "$c")" "hs ct list"
     refuse_if_locked "$c" "$(t 'adding a device')"
     if "$incus_bin" config device get "$c" "$dev" source >/dev/null 2>&1; then fail_fix "$(t "'%s' has the device %s already." "$c" "$dev")" "hs remote detach $p $c"; fi
-    "$incus_bin" config device add "$c" "$dev" disk source="$root/$p" path="$path" recursive=true propagation=rslave >/dev/null
+    ict config device add "$c" "$dev" disk source="$root/$p" path="$path" recursive=true propagation=rslave >/dev/null
     ok "$(t '%s sees the shares of %s under %s (read only).' "$c" "$p" "$path")" ;;
 
   detach)
     [ $# -eq 2 ] || usage
     p=$1; c=$2; v_peer "$p"; v_ct "$c"
     need_root
+    ilock_hold "$c"
     refuse_if_locked "$c" "$(t 'removing a device')"
-    "$incus_bin" config device remove "$c" "remote-$p" >/dev/null 2>&1 || fail "$(t "'%s' has no device remote-%s." "$c" "$p")"
+    ict config device remove "$c" "remote-$p" >/dev/null 2>&1 || fail "$(t "'%s' has no device remote-%s." "$c" "$p")"
     ok "$(t 'Removed from %s.' "$c")" ;;
 
   codes)
@@ -594,6 +600,7 @@ EOF
     if vault_configured && ! vault_is_open; then exit 3; fi
     rc=0; setup_mount "$1" "$2" "$3" "$4" "$5" "$6" new || rc=$?   # a pushed share never reuses a name: the sender's box proves nothing
     [ "$rc" -eq 0 ] || exit "$rc"
+    [ "$6" != "-" ] || warn "$(t 'The sending server gave no SSH host key: %s is mounted without one.' "$1")"
     note "$(t 'Mounted %s from %s as %s (pushed by that server).' "$3" "$2" "$1")"
     exit 0 ;;
 

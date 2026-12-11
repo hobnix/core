@@ -252,7 +252,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   LUKS disks are listed in /var/lib/hs/luks-uuids (other people's LUKS disks are never opened);
   /var/lib/hs/disk-key (optional, `hs unlock --setup-key`) makes the boot unlock itself.
   hs-unlock.service (DefaultDependencies off, before zfs-mount/bulk-mount/incus/samba) runs
-  `unlock.sh --boot`: nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
+  `unlock-boot.sh --boot` (`unlock.sh` until step W7 of #1339, below): nothing encrypted -> no-op; locked -> /run/hs/storage-locked, a push
   message, and incus, zfs-mount, samba-*, bulk-mount and the bulk timers (ConditionPathExists
   "!/run/hs/storage-locked") stay down until `hs unlock` starts the units in
   /etc/hs/unlock-units. Fails open: without the marker everything starts as before. candidates() (lib/crypt.sh crypt_disk_class: own = this server's, ambiguous = same UUID on two closed devices: both never offered; foreign / copy of our vault: offered)
@@ -637,6 +637,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
 
 - Event log (2026-11-04, ADR 0005 rules 2 to 4, not run on the server): the state.db table `events` has `source`, `level`, `payload`, `v` (migrated in `open_rw`, user_version 2); `time` stays epoch seconds. `state-db.py emit <source>.<kind> <subject> [text] [--level L] [--payload JSON]` is the one writer (`hs event emit`, `event_emit` in scripts/lib/event.sh, best effort, rc 0); retention in `trim_events` (newest 5000, 90 days; tests HS_EVENT_KEEP / HS_EVENT_DAYS). Reader `event-list` (`hs event list`, `hs sys event list`). Kinds are registered in scripts/lib/event-kinds.tsv, tests/event-log.sh fails on an unregistered one. `events` / `events-json` are unchanged.
 - Package events (2026-11-06, #313, not run on the server): a package declares `[[events]]` in package.toml; `hs pkg` (pkg_repo.py install/remove) writes /var/lib/hs/pkg-events/<package>.tsv via scripts/lib/pkg_events.py (10 columns, validated by pkg.py validate/repo-check and refused on install). Readers: state-db.py kind_level, event-notify.py (rules order: notify-rules.d, packages by name, core file; spool allowlist = packages with a declaration; label/icon filled from it). The media helper's events moved to the transition copy scripts/lib/pkg-events/ (an installed file replaces it whole). API level 7. docs/events.md has a generated package table (events-doc-gen.py --pkg-dir).
+- Second event writer in Rust (2026-11-27, hobnix/core#1336, not run on the server): `hobnix event-emit` (rust/hobnix-core `db.rs`, `events.rs`, `events/kinds.rs`, `events/payload.rs`); nothing calls it, `state-db.py emit` stays the writer, Python owns the schema. Open rules follow `check_may_write` (#1352), plus: a `user_version` below 2 is refused (Python migrates), WAL is required and never set, no table is made. rusqlite links the system SQLite (not `bundled`, so Python and Rust use one library) and refuses one with the WAL-reset bug, so rust/ is built and tested in scripts/dev/rust-shell.nix (pin: 3.53.3). The Nix build (pkgs/hobnix.nix) runs `cargo test` but skips the test of the linked SQLite (`checkFlags`), so a server whose nixpkgs has an older SQLite still builds and the writer refuses at runtime; the CI job `rust` runs that test against the pin. The payload has its own JSON reader and writer (serde_json differs on non-ASCII, big integers, lone surrogates, floats); a float halfway between two shortest forms takes the even digit, as `repr` does (Rust's `{:e}` takes the upper one; only a large random run found it). Differences left: nesting over 1000 is stored as NULL (python 3.13 stores it up to several thousand levels, deeper raises `RecursionError`: exit 1, no row, traceback); an argument that is not UTF-8 is refused by the binary (python stores such a payload with `\udcXX` escapes and crashes on such a subject). Tests: tests/event-writer-rust.sh (both writers, plus tests/event-writer-sides.py), tests/event-writer-concurrent.sh.
 - Outside view and hardware health (2026-10-08, not yet run on the server): `heartbeatUrl` in machine.toml (-> /etc/hs/heartbeat-url, `HS_HEARTBEAT_URL`) makes health-check.sh POST a
   priority-min "alive" to that ntfy topic at every real run; `vps/hs-watch.sh` (NOT under scripts/, no registry row: it runs on the VPS; the NixOS VPS (repo `proxyserver`, modules/watch.nix) carries a COPY as service+timer `ps-watch` with HEARTBEAT_URL_FILE /var/lib/proxyserver/heartbeat-url and ALERT_URL_FILE = its notify-url; elsewhere /etc/hs-watch.conf with HEARTBEAT_URL,
   ALERT_URL = the notifyUrl topic, SITES, MAX_AGE_MIN; state `HS_WATCH_STATE`; change both copies) polls `<topic>/json?poll=1&since=45m`, probes the public addresses (000 or 5xx = problem, 404 is fine) and alarms
@@ -749,7 +750,7 @@ The first group is in Rust: `hs sys secrets plan|start` (#127, hobnix-core `secr
 
 ## Job record writer (#131)
 
-`scripts/job-record.py` (stdlib) writes the job record of ADR 0004 to `HS_JOBS_DIR` (default `/var/lib/hs/jobs`): `new`, `run`, `step`, `progress`, `finish`, `get`; atomic (temp file, `os.replace`), retention after `new`, step/progress rate-limited to one write a second per job (a `<id>.<kind>.stamp` file holds the time). `hs_job` (scripts/lib/job.sh) creates the record before `systemd-run`, hands the id to the unit as `HS_JOB_ID`, and the wrapper runs `run` and `finish` around the command; all best effort, a job runs without a record. `source` is `web` for HS_CALLER `web` or `ui`, `extension` for `ext`, `timer` for `timer`, else `cli`. Helpers `hs_job_step` and `hs_job_progress` are no-ops without `HS_JOB_ID`. Not done here: the `sys jobs record(s)` rows. Test: tests/job-record.sh. Not run on the server yet.
+`scripts/job-record.py` (stdlib) writes the job record of ADR 0004 to `HS_JOBS_DIR` (default `/var/lib/hs/jobs`): `new`, `run`, `step`, `progress`, `finish`, `get`; atomic (updates: temp file, `os.replace`; since #1462 a new record gets its name by `os.link` from the written temp file `<id>.json.<pid>.new.tmp`, which never replaces a record, and takes another id when the name exists, 10 tries), retention after `new`, step/progress rate-limited to one write a second per job (a `<id>.<kind>.stamp` file holds the time). `hs_job` (scripts/lib/job.sh) creates the record before `systemd-run`, hands the id to the unit as `HS_JOB_ID`, and the wrapper runs `run` and `finish` around the command; all best effort, a job runs without a record. `source` is `web` for HS_CALLER `web` or `ui`, `extension` for `ext`, `timer` for `timer`, else `cli`. Helpers `hs_job_step` and `hs_job_progress` are no-ops without `HS_JOB_ID`. Not done here: the `sys jobs record(s)` rows. Test: tests/job-record.sh. Not run on the server yet.
 
 Reconcile (#133, ADR 0004 decision 6): `job-record.py reconcile` looks at every record that is `queued` or `running` and asks `systemctl is-active <unit>` (knob `HS_SYSTEMCTL`); anything but active/activating makes it `interrupted` (`ended` = the boot time from `/proc/uptime`, knob `HS_UPTIME_FILE`, when it started before it, else now; `exit` null; `error.category` `interrupted`), under the record's lock, stale stamps removed, idempotent, one line `id<TAB>slug<TAB>description` per record on stdout, exit 1 if a file is not valid JSON (the others are still done). `scripts/job-reconcile.sh` (service `hs-job-reconcile`, oneshot at boot, before `hs-web`, no `onFailure`, always exits 0) sends ONE push (category problem, priority high, English like the other pushes) with the count and up to five descriptions. It only marks and tells: it never re-runs or resumes a job. Test: tests/job-reconcile.sh (knob `HS_JOB_NOTIFY` stands in for notify.sh). The Nix unit is not evaluated or run on the server yet.
 
@@ -758,6 +759,10 @@ Cancel (#135, ADR 0004 decisions 3-5): `job-record.py find-unit UNIT` prints the
 Update channels (issue #231, docs/PLAN-channels.md, core only): the setting `updateChannel` (`stable` default, `beta`, `edge`; `store = "settings"`, page updates) is read by scripts/lib/update-channel.sh (`uc_channel`, `uc_target`, `uc_verify`, `uc_rank`, `uc_last`/`uc_remember` with the state file `update-channel`). `uc_target` prints `kind<TAB>ref<TAB>label`: edge = `branch origin/develop`; stable = newest `vX.Y.Z` tag; beta = newest `vX.Y.Z` or `vX.Y.Z-beta.N` by semver order (own awk key and `sort`, not `versionsort.suffix`); no tag = kind `none`, and `hs update` then merges `@{u}` as the old `pull --ff-only` did. `hs update` now fetches with `--tags --prune --force`, verifies the tag against config/trusted-keys/server.allowed_signers (missing or empty file: refuses with a hint), refuses a tag older than HEAD, checks it out detached; edge checks out (or creates) the local `develop` and fast-forwards. Beta/edge without a terminal and without `--yes` stop with a warning and exit 3 (so a timer does not look successful); going up a channel asks for the name (not with `--yes`, which the web jobs pass: system-change.sh adds it when HS_CALLER is web or ui). A tag whose own `tag` line differs from its ref is refused, and local commits no remote has make the update refuse. `hs update --preview` compares with the same target. One new line `channel: <name> (<label>)` in both. Not done: `hs pkg`, installer ISO, `release.sh beta`, the real release key, web Settings text. tests/update-channel.sh; not run on a real server.
 
 Rust (#137, ADR 0001 "Job store"): the writer also exists as `hobnix job-record` (rust/hobnix-core `jobs`, rust/hobnix-cli `jobs`); `hs_job_record` in scripts/lib/job.sh picks it (`HOBNIX_BIN`, else `hobnix` on PATH) unless `HS_JOB_RECORD=python`, else job-record.py runs as before. The record files, stdout and exit codes are the same byte for byte (tests/job-record-rust.sh); only the stderr prefix is `hobnix:` instead of `job-record:`. Mirrored on purpose: the lock file is made from the id as given before the id is checked, `save` writes to the id inside the record, a `.lock` stays behind when reconcile skips a record. Different on purpose: a record field of the wrong JSON type is "not valid JSON" (Python carries it along), `-h` is a bad argument.
+
+Instance start/stop as Rust core jobs (#1342): steps 2-3 in #1558. Step 4 (#1564): ct-change.sh hands start and stop to the core when `hobnix` is installed, else the bash path runs as before; the record key is `ct <ct> start|stop`, and a record the core writes bumps `reads:jobs-records`. Step 5 (#1563): the web refreshes only the one resource, `instance:<name>`. The bash fallback is removed after the beta (owner decision). Core jobs get `job.*` events in #1565. Not tested on hardware yet.
+
+Core job events (#1565): a core job (rust/hobnix-core `runner`) writes the same `job.*` rows as `hs_job_record`: the text and payload come from `JobEvent` (runner/events.rs), written by `LogEvents` through `Scripts::emit_event` = scripts/lib/event-emit.sh, the writer bash uses, so the level comes from event-kinds.tsv. Order: claim -> job.queued; begin -> job.running; end write -> locks back -> the end event (ok, failed with `exit` 1 also for a refused job, skipped, cancelled) -> refresh signal. No event before its record write, no end event when the end write failed, a failed emit only adds a problem. A unit systemd refuses and a cut-off start send job.failed `job could not be started` without `exit`. `hobnix job stop` writes the one job.cancelled `job stopped by <who>` of a core stop (jobs-change.sh no longer does on that path); `StoreBook::stopped` counts records up only when it ended one. The end event follows the state `JobBook::end` read back from the record: a job that fails after a stop request ends `cancelled` and sends job.cancelled `job stopped`, as lib/job.sh's `finish`. Reconcile of a core record goes through `hs_job_record reconcile`, which sends job.interrupted, or job.failed `job could not be started` (no exit) for a cut-off core start it ended failed. tests/fixtures/job-events.tsv is the shared shape: runner/events.rs and tests/job-events-shape.sh both compare against it. Not run on the server yet.
 
 ## Automatic app updates, hidden (#470, step 13 of PLAN-app-lifecycle, 2026-11-16)
 
@@ -772,11 +777,48 @@ reads as `notify` in `sys apps versions` (the list keeps its shape).
 - **Per app with policy automatic**: only a package whose recorded repository (installed.toml) AND whose new release come from a default repository
   (config/package-repos.toml); only a patch or minor change (a different major of the app version or of the package version is never applied: one
   notification "major update waiting"); a diff that touches `needs`/`requires`/`permissions`, `commands.tsv` or `[web.*]`, or asks for new permissions,
-  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>`), `pkg update --yes`,
+  is not applied either (one notification). Otherwise: snapshot of the instance (`manage-ct.sh <ct> --snapshot autoupdate-<date>-<time>`), `pkg update --yes`,
   `hs recipe <name>`, then the declared health check (`sys apps health`, waits `HS_AUTOUPDATE_WAIT` s, default 60; an app without a declaration passes).
 - **Rollback order** on any failure after the snapshot: restore the snapshot first (the data), then `pkg rollback` (the package copy), so both agree;
   the policy goes back to `notify`; ONE push message ("did not work ... put back" or "putting it back FAILED"). `/var/lib/hs/apps-autoupdate.json` keeps
   the last message per instance (`failed:<version>`, `major:<version>`, `manual:<version>`), so the same case is announced once.
+- **An app with several instances** (only pelican, 2026-11-30): its rows are grouped by recipe name (a `--name` second copy is never listed, so a group
+  is never two installs). It runs only when EVERY existing instance is on automatic (owner decision; else none is touched; the weekly summary of offered
+  updates is unchanged). Every instance is snapshotted before the first change (one snapshot fails: nothing is updated), the recipe runs once without
+  `--name` (also when only one of the two exists), every health check must pass, and a failure restores all of them. Messages are keyed to the first
+  instance. A recipe with one instance named unlike it (matrix-hook, domain) still gets `--name`: domain needs it on a second
+  server (without it, and without `--join`, its recipe means `dc1`), at the price that recipe.sh then records no applied version.
+- **Instance locks** (#1339, ADR 0038, 2026-11-30, not tested on hardware): the read-only checks hold nothing. Where the first change would come,
+  app_autoupdate.py starts `lib/ilock.sh hold <the app's existing instances> -- bash apps-autoupdate.sh --apply <app> <instances>` (by that file name,
+  because it is the holder's name in other commands' refusals). The second half asks everything again (switch, same instances, every policy
+  automatic, market, versions, diff) and does snapshot to way back. Only manage-ct.sh and recipe.sh get the descriptors (`sh(..., locked=True)`:
+  `pass_fds` and HS_ILOCK_HELD, which main() takes out of the environment): a child that outlives its call, as an ssh master of a package git
+  call could, would keep the lock. Waiting is the library's (timer 1800 s per app, quiet exit during a pool change, a person refused at once).
+  `instance.busy`: nothing changed, policy kept, for the timer one push per app and version (key `busy:<version>`). A refusal and the child's own
+  failure both end with status 1; they differ by the lines (`result`, or `code`). Known limits: the domain recipe's own `rebuild.sh` (only while
+  the server has not joined) is refused with `instance.lock-order` under these locks, so such an update fails and is restored; the monitoring
+  recipe's direct `nixos-rebuild switch` takes no lock.
+- **A step that does not end, and a cut-off run** (review, 2026-11-30): a locked step runs with `start_new_session` and the whole session is
+  ended (TERM, 30 s, KILL, 30 s) after every end of the step, also a normal one. The old `subprocess.run` killed only the direct child, and a
+  step's processes went on during the restore, holding the locks. The session, not the process group: `timeout` in a recipe makes its own group. Ctrl-C does not reach
+  another session, so SIGINT, SIGTERM and SIGHUP are caught and end the step. A stop of the unit still reaches it: KillMode stays the default
+  (control-group; tests/instance-lock-switch.sh holds that none is set). What cannot be ended is named and nothing is restored over it. A process
+  that makes a session of its own is not seen. The second half prints `started`, `taking` and `snapshot` lines; ending without `result` after a
+  `snapshot` line is a cut-off update: no automatic restore (owner), one message with the snapshots, policy notify. The label has the time, so a
+  snapshot that was left behind cannot make the next run's snapshot fail. Not covered: both halves killed at once (SIGKILL of the unit, power
+  cut) leaves no message and the policy stays automatic. The lock check of that message runs without HS_CALLER (a timer's take ends with 0
+  during a pool change). A stop gets systemd's 90 s, so it has its own limits (STOP_*: step 20 + 5, first half 35 + 5, lock check 5, push 25;
+  70 s at most, and a push that takes longer is given up). The step's output is not read, and the second half prints into files.
+  `ilock_detach` keeps no process out of this: a daemon a step starts directly (not through systemd) ends with the step; today only rebuild.sh
+  uses it, and it is refused under these locks.
+- **A switch leaves the running update alone** (owner, 2026-11-30): `restartIfChanged = false` on the unit. Read in switch-to-configuration-ng of
+  the pinned nixpkgs (config/nixpkgs-pin.toml, rev 5b31ff94): for a changed unit that is active or activating, `X-RestartIfChanged=false` puts it
+  into the units to skip before `stopIfChanged` is looked at, so it is neither stopped nor started. With the default it would be stopped (an update
+  cut off halfway) and started again, and the switch awaits that start job: for a oneshot it ends with the script, which would wait for the lock
+  `hs update` holds, 30 minutes per app. A unit that the new system no longer has is stopped anyway (here only when a server becomes an edge
+  node). Held by tests/instance-lock-switch.sh.
+- **Window** (owner, 2026-11-30): a timer asks the quiet window again just before an app's first change, without the locks when its turn comes and
+  with them after the wait. Closed: the app is skipped, nothing else changes. A person's run asks at the start only.
 - **Worst case**: a recipe of a signed, default-repository package runs as root unattended and breaks an app; the snapshot restore itself fails.
   Protection: patch/minor only, default repositories only, trust-rule diff check, snapshot first, health check, rollback, one message, off by default.
   Snapshots are not pruned yet (one per update). Shared storage and volumes are not part of an Incus snapshot.
@@ -792,3 +834,277 @@ Two lessons from finishing PLAN-app-lifecycle. Not tested on hardware yet.
 - **A recipes-repo check needs core `develop` at the same API level.** The `check` of hobnix/recipes validates against core `develop`; the recipes of step 14
   use API level 9, which only branch `0.6` has. So the recipes pull requests hobnix/recipes#33 and #34 wait until 0.6 reaches `develop`; merging them
   earlier turns the recipes CI red for a reason that is not in the recipes.
+
+## Inventory of instance changes for the per-instance lock (#1339, #1342, 2026-11-29)
+
+Made on develop 171f394f before any lock exists. Nothing was run on a server. `scripts/dev/instance_lock_scan.py` finds the changes
+(it reports and never fails; self-test tests/instance-lock-scan-self.sh; its docstring and the tables at its top are the definition of a change
+and the list of what it cannot see). The line numbers are a snapshot: run the scanner for the current list.
+
+**What the scanner finds** in the code that runs on a server (develop 37fed67d): 90 changes on 88 lines, none through `ilock` (it does not
+exist yet), none in Python or Nix, no `exec-stop`, and 7 forms it refuses (`unreadable`, "cannot be read, rewrite it"; below; rewritten
+since, see "Step W2"). Apart from
+the findings it lists 11 entries that an instance is handed and it does not read (`outside-rule`, below). "Runs on a server" is derived:
+scripts/ without scripts/dev, capabilities/*.nix, configuration.nix, and each file of scripts/dev that this code names as a path (today
+build-iso.sh, nested.sh, testlab-browser.py, and what nested.sh names or imports: nested_check.py, nested_lib.py, nested_stages.py). A file
+of scripts/dev named in pieces ("$here/dev/$x") cannot be added to that set, so it is refused (today there is none).
+
+| File (scripts/) | Changes: lines |
+|---|---|
+| manage-ct.sh | 32: 101, 240-249, 283-312, 353-382, 407-442 (430 has two), 459 |
+| recipes/_lib.sh | 14: 140, 147, 226, 247, 263, 264, 280, 285-289, 609 (two, inside `bash -c`), 645 |
+| testlab.sh | 11: 191, 192, 369, 374-378, 384, 432, 461, 462 |
+| backup.sh | 6: 1120, 1183 (drill delete), 1218, 1221 (drill init, start), 1551, 1558 (restore) |
+| create-share.sh | 6: 144-172 |
+| docker.sh | 4: 442, 737, 819, 834 |
+| mac.sh, manage-shares.sh, remote.sh, storage-incident.sh | 2 each: 29, 30; 312, 314; 552, 560; 436, 446 |
+| share-cache.sh, share-delete.sh, lib/created-remove.sh | 1 each: 85; 75; 47 |
+| dev/nested.sh (run by `hs testlab` from the checkout of the tested ref, on its own VMs) | 6: 84, 100, 103, 104, 109, 114 |
+
+**With the definitions of 2026-11-29** (checked program, `systemctl`, own disk volumes; on a912c591 plus that change): 118 findings, 117
+not locked (the locked one is `ict "$@"` in ilock.sh, the "run as a program" form; before: 113). Gone: ilock.sh `dynamic` for `ict` itself.
+New: unlock.sh:56 (`systemctl start incus-startup.service`) and four `dynamic` volume changes whose type is not written out
+(lib/created-remove.sh:48, manage-ct.sh:352, testlab.sh:193 and :430). Read by hand, these are volumes of shares, of the test lab or from
+the record of what an install created; no changing `storage volume` command on develop writes out an instance's disk. Through `ict`, which
+sees the expanded word, they count as locked. The loop of unlock.sh (:53) that starts incus.service and incus.socket is no finding (below).
+
+**The rule** (owner, https://github.com/hobnix/core/issues/1339#issuecomment-7254338912 item 2): the lock covers the changes made from
+outside an instance. A command run inside an instance is no change, except a reboot or shutdown written out in Hobnix's own code.
+
+**Definition, where it needs words:** `file`, `export` and reads are no change. `config set|unset` with a written-out key that holds a
+dot is a setting of the server (an instance name has no dot). `profile set|unset|edit|device add|remove|set|unset|override` and `profile
+assign|apply|add|remove` are changes (a profile is part of every instance that uses it). `image ...` changes no instance. **Own disk
+volume** (owner, 2026-11-29): `storage volume create|add|delete|rm|remove|rename|set|unset|edit|rebuild|restore` and `storage volume
+snapshot create|add|delete|rm|remove|rename|restore` change the instance when the volume is `container/<name>` or
+`virtual-machine/<name>[/<snapshot>]`; every other volume word is a custom volume (a share's) and no instance. `attach|detach` need the
+instance they name and, for such a volume, its owner; `attach-profile|detach-profile` need all. `storage volume file ...` is like `file`.
+`copy|move` copy custom volumes only (`<pool>/<volume>/<snapshot>`), so `p/container/a` is ambiguous: `ict` refuses it and the scanner
+reports it. A volume word whose type is not written out is `dynamic` in the scanner; `ict` reads the expanded word and refuses what it
+cannot read (an unknown verb or option, a missing volume, an empty instance name). The forms were read from the Incus CLI source (branches
+stable-6.0 and main, cmd/incus/storage_volume.go: `parseVolume`), not tried against an installed Incus; `nbd` and `bitmap` (main only) are
+refused by `ict` and not seen by the scanner. No flag picks a volume's type (same branches, also storage.go and main.go for flags of the
+parents, on main storage_volume_snapshot.go and storage_volume_file.go): `--type` is only the content of `volume create` (main also `-t`),
+the kind of `volume import` and of `volume file create`. **Parts of the check:** a definition, alias or `unset -f` of an `ilock*` function
+outside ilock.sh and incus-targets.sh, of `refuse_code` outside refuse-code.sh or of `lock_fd_mode` outside bulklock.sh is refused (none on
+develop; tests/ is not among the paths read). **`systemctl`** (also variants by `--now` and `kill`; not a plain `reload`) on incus.service,
+incus.socket or incus-startup.service is a change. **Checked program:** a function whose whole body is `ilock_require "$@"` (ended by `;`
+or a new line) and then `[NAME=value ...] <program> "$@"` is no finding, nor are its calls, except for a stop in what an instance reads
+from its input. Any other shape is judged as before. `query` with arguments that may stand for any number of words is `dynamic` (they may hold `-X`). On the socket, PUT/PATCH/DELETE
+on an instance and a POST that makes, moves, snapshots or rebuilds one are changes; the POST of a console or exec is not. Inside an `exec`,
+written-out reboot, poweroff, halt, shutdown or `systemctl` with one of these (or kexec) is `exec-stop`. The scanner is stricter than
+"`ilock` earlier on the same line": the lock must be on the same command (or on the `bash -c` around it); it does not carry over `&&`, into a
+`$(...)` that runs first, or from an earlier `ilock_hold`.
+
+**Followed or refused** (owner, 2026-11-29: the scanner refuses unusual forms instead of following them). Followed:
+`$(...)` and backticks; `bash|sh|su -c` text; inside an instance the command, `-c` text, a here document and a here string; a variable that
+holds the program; a function whose whole body is `program [words] "$@"`, and a checked program (above). The counts are the places on develop
+(core, and the recipes below) that a refusal hits in that snapshot; "Step W2" below says what became of them.
+
+| Form | Refused when | Places |
+|---|---|---|
+| a Python command built with `+` | the left side starts with the program | 5 lines: app_version.py:87, 92, 222, 227, live-collect.py:78; write `[*incus(), ...]` |
+| `eval` | the code, or what its variables hold when it is only variables, mentions the program | 1: capabilities/samba/module.nix:157, a `for cmd in ...` loop whose name holds program text in other files; call the three commands without `eval` |
+| `trap` | the same | 0 |
+| an assignment whose value begins with the program and goes on | always, also as plain text | 1: dns.sh:55, `mine=" incus arcane ... "`, a list of DNS names and no command (a false positive); put another name first |
+| a here document fed to a shell of the host | it mentions the program | 0 |
+| a Python list extended later (`+=`, `append`, `extend`) | it starts with the program | 0 |
+| Python `shell=True`, `os.system`; code for a shell in a list | the text is not a constant, or it mentions the program | 0 |
+| a URL of the API | not a constant, f-string or % format, in a file that names the socket or with a written-out `/1.0` | 0 |
+| a function that hands on with `shift`, `local` or `"${@:N}"` | its arguments can be the subcommand (`dynamic` at the definition) | 0; the one function with `shift`, `in_ct`, fixes `exec` |
+| a stop word that can reach an unfollowed place inside an instance | in the command's words, in what their variables and arrays hold, in the pipe, or in a call of a function that passes its arguments in | 0 |
+
+The last row replaces the following of variables, arrays, defaults, pipes and the arguments of such functions. It is coarse: the word in
+printed text refuses too. Two forms stay followed, because refusing them would cost more than the code saves. A variable later run with
+`bash -c "$name"` has 8 places (recipes/_lib.sh:156, 227, 246, 248, 281, 290, _media.sh:27, 80: `wait_address` and `probe`, which only
+read); refusing it would turn two shell snippets that `spin` runs into functions or script files. A forwarding function may name another one
+(`dx` calls `inc`, docker.sh:841), which takes one short loop. A variable of a variable that holds the program, and an array that holds only
+the program, occur nowhere on develop; refusing them would take about as much code as following them.
+
+**Step W2** (2026-11-29, no lock added, not run on a server). No `unreadable` finding is left: the 7
+places above are written so that they are read (`[*incus(), ...]`; the lookups of `hs-nss-warm` go through a function instead of `eval`,
+tests/nss-warm.sh; dns.sh lists `arcane` first). 6 more had come with the lock library: stop-word refusals in docker-registry-change.sh,
+lib/docker-auth.sh, manage-users.sh (2), pkg-bundle.sh and recipes/_media.sh with no stop word behind them. A name that a file does not
+assign is looked up in all files, and over `name` and `seq` of unrelated files this reached the local `pattern` of `ilock_has_stop_word`,
+which holds the stop words. That local is now `ilock_stop_re`; the six files are unchanged. The same chain made 9 stop-word findings in
+testlab.sh, gone too. A generic variable name for text that holds the stop words brings such findings back.
+On the tree with W2 and the definitions above: 96 findings, 95 not locked (91 `change`: the 90 of the table and unlock.sh:56; the 4 `dynamic`
+volume changes; the locked one is the `dynamic` of `ict`), no `unreadable`, and 12 `outside-rule` entries.
+
+**What the scanner cannot see in the text** (its docstring has the full list). Code built as text at run time that does not name the
+program, run by `eval`, `trap`, `... | bash` or `bash -c "$text"`: `eval "$(build)"` gives no finding, and no scan of the text can. A
+program name built at run time or taken from a parameter. A command kept in a variable that does not begin with the program
+(`x="timeout 5 incus stop"`, then `$x`) or is put there by `read` or `printf -v`. A stop word that is built from parts, comes from a file or
+stands in an array of another file. A unit of `systemctl` that is read from a file or taken from a parameter: the scanner sees a unit
+that is written out, as a pattern, or assigned in the same file to the variables, arrays and `for` items it names (in Python only a list that
+starts with `systemctl`). So it does not see the loop of `hs unlock` over /etc/hs/unlock-units (unlock.sh:53) or `hs job stop <unit>`
+(jobs.sh:217). So a run with no finding does not prove that the code holds no change.
+
+**Compared with a plain grep** (without scripts/dev; raw lines: program name, options, change word): 99 lines against the scanner's 82. The 17 extra ones are 5
+comments (capabilities/incus/module.nix:73, backup.sh:513 and 1112, health-check.sh:430, storage-incident.sh:22) and 12 printed texts or
+patterns (config-change.sh:219; create-share.sh:31, 145; mac.sh:32; manage-ct.sh:96, 369, 449; share-change.sh:291; share-delete.sh:57;
+storage-incident.sh:464, 487; testlab.sh:379). The scanner finds no line the grep misses. A second grep for a program name followed by a variable
+finds only the three forwarding definitions `inc()` (backup.sh, docker.sh) and `incus_bin()` (manage-pool.sh). The other files that name the
+program (among them apps-change, apps-remove, cleanup, ct-access, ct-guided, ct-pools, ct-update-all, dc-cert, dc-change, dns, docker-setup,
+gateway-setup, health-check, manage-pool, net-ip, pkg-fit, pool-record, ports, rebuild, services and zoraxy) hold no change of their own; several
+reach one through another script (below).
+
+**`incus exec`:** no command that was read, in core or recipes, reboots or stops an instance (`exec-stop`: none; a grep for reboot, poweroff,
+shutdown, halt, telinit and sysrq found none inside an exec). The snippets given to `in_ct` are not parsed any more: no call of it holds a
+stop word. Outside the rule, because the command is not written out where the scanner reads it:
+- typed by a person or passed in by a caller: ct-access.sh:24 (`hs ct <name> exec ...`), lib/ask.sh:93, manage-users.sh:88 and :96
+  (`"$@"` inside `with_password` and `on_dc_t`), recipes/_lib.sh:105 (`$snippet` of `in_ct`);
+- held in a variable or array: manage-users.sh:223 (the samba-tool array), docker-app-change.sh:561 and lib/docker-auth.sh:106
+  (`$DOCKER_AUTH_LOGIN`), docker-registry-change.sh:72 (`$LOGIN_TEST`), backup.sh:500 (each line of a dump file, `sh -c "$cmd"`);
+- a pipe: docker.sh:469 (`manager_prepare | ... -- bash`). In the recipes: recipes/jellyfin/run.sh:159 (`$ffmpeg`).
+Since "Step W2" the command of app_version.py:222 (from package.toml) is one of them too, the 12th entry.
+Not seen: a script an instance runs from its own disk, which includes the instance's own `update` command (`manage-ct.sh --update`,
+:314-315), and an interactive shell (ct-access.sh `shell`, the web terminal).
+
+**Changes made without the client** (the scanner sees only a `systemctl` on the three units, as far as said above):
+- `systemctl start incus.service` starts the instances. incusd restores them before it reports ready (Incus branch stable-6.0,
+  cmd/incusd/daemon.go: `instancesStart` before `waitReady.Cancel`), and the unit's `ExecStartPost` is `incusd waitready` (nixpkgs pin 5b31ff9).
+  incus-startup.service is `Type=oneshot` with `RemainAfterExit=true`, and its start script exits at once when incus.service is active. So in
+  `hs unlock` the instances start in the unit loop (unlock.sh:50-53; `incus.service` is in /etc/hs/unlock-units), not at unlock.sh:56. The
+  socket (incus.socket) also starts the daemon at the first client call. Not verified on hardware, and the installed Incus version was not
+  compared with the branch read.
+- The same daemon start happens when a rebuild or update restarts incus.service. Shutdown and reboot (system-change, power, ups) stop all
+  instances through incus-startup's `incusd shutdown`. incusd also takes the scheduled snapshots, and the nixpkgs unit incus-preseed rewrites
+  profiles, pools and the internal network.
+
+**Nix units:** the incus lines in capabilities/*.nix and configuration.nix are the preseed, ordering, groups and conditions; no unit script runs
+the client. Units that reach a change through a script: hs-mac (mac.sh, every instance, 03:30), hs-backup-drill-ct (drill instance),
+hs-health-check (storage-incident pause), hs-apps-autoupdate (snapshot, recipe, restore), hs-testlab-nightly, and the jobs hs-web starts. Of
+these timers only hs-testlab-nightly sets `HS_CALLER=timer`: a rule "timers wait" keyed on it does not reach the others. hs-unlock (`--boot`)
+opens disks and starts no unit; hs-remote-mount, hs-sync-shares and hs-backup (`now`, `report`) change no instance.
+
+**Python, Rust, web:** Python outside scripts/dev runs `list`, `monitor` and `exec` only; web_vmconsole.py uses the socket for GET and the console POST.
+app_autoupdate.py changes instances through manage-ct.sh and `hs recipe`, as separate processes (no lock would last from its snapshot to its
+restore). Rust (system/incus.rs) only runs `list -f json`. web/src calls the API only. vps, installer, pkgs and sdk hold no match.
+
+**One instance held, more needed.** No path from a one-instance writer to something that needs all instances was found: manage-ct.sh --create
+and recipes/_lib.sh:181 call mac.sh with that one name; hs-mac and `pin-macs` of the web run it for all. Paths that reach a second instance:
+- apps-remove.sh and apps-recover.sh -> created_remove_all -> share-delete.sh, which detaches the share from every instance that has it and may
+  take the bulk lock.
+- recipes: pelican (panel and wings); recipes/_media.sh:78 -> docker.sh mount (instance docker).
+- docker-app-change.sh:802 and docker.sh:1003 call `ct-change.sh start docker snapshot`, which only starts a job and returns. With the lock in
+  manage-ct.sh that job is refused while the caller (or anyone) holds `docker`, or the caller's next change is refused while the job holds it.
+  The caller sees only that the job started, so a refused snapshot goes unnoticed. Already today nothing waits for that snapshot to finish.
+- ct-change.sh apply-create runs `--create` and each `--add-storage` as separate processes: another command can get between them.
+
+**Where non-waiting locks would be worse than today** (today there is no instance lock, and the share commands wait 600 s for the bulk lock):
+- manage-shares.sh rename: the device change (:312) comes after the folder and the Samba share are renamed. A refusal there leaves mounts on the
+  old path. Every instance lock must be taken after the bulk lock (:275) and before the first change.
+- share-delete.sh: a refusal in the loop at :75 leaves some mounts detached. The same: all locks before the first removal. If it then keeps them
+  while it calls manage-shares.sh --rename (:85), that script's bulk wait (:275) happens under instance locks, where "-n while holding" refuses
+  what waits today, after the mounts are gone.
+- apps-remove and apps-recover, if one lock covered all of created_remove_all: share-delete's bulk wait would become a refusal.
+- mac.sh over all instances (`set -e`): one busy instance must not end the nightly run for the rest.
+- A restore or rollback (backup.sh:1551-1558, app_autoupdate.py) must not be refused between its steps.
+- No recipe script and nothing an install was seen to call takes the bulk lock.
+
+**Long-lived children while holding a lock:** no writer above was found to start a host process that outlives it. `spin` waits for its child;
+health-check.sh:460 starts `backup.sh now &` but would hold no instance lock; the `&` in the paperclip and steamos recipes runs inside the
+instance. bulk-mount.sh starts mergerfs, which stays and would inherit open lock files: it matters if share-cache.sh (:167, :186) came to hold
+the locks of its users across the switch.
+
+**Other repositories** (local copies, may be behind). Recipes 9f7cf93 (2026-11-21), scanned together with core's recipes/_lib.sh and
+_media.sh (without them `in_ct` is unknown): 24 changes in the run.sh of claude-vm, domain, homeassistant, jellyfin, monitoring, pelican,
+qbittorrent, steamos and sunshine, nothing refused and no `exec-stop` (2 `outside-rule` entries: jellyfin above and core's _lib.sh:105); a grep differs only by monitoring/run.sh:71-72 (server settings) and a quoted
+pattern in tests/steamos.sh:20. Extensions e79dd1a (2026-11-20): nothing found in its shell and Python files; extension code may call `incus`
+directly (the permission text in lib/pkg_protocol.py says it is not blocked), and packages of other people are outside any scan.
+
+**What the planned rule does not fit yet** (for the lock PRs): "every change has `ilock` on its command" together with "an install or
+manage-ct.sh holds the lock for the whole run" means each line is wrapped although the lock is held; and manage-ct.sh `run` prints its arguments
+in a dry run, which ct-change.sh turns into the plan, so `run ilock ... -- incus ...` would change that output and `ilock ... -- run ...` would
+lock during a plan.
+
+**Step W7** (2026-11-30, `hs unlock`; ADR 0038 JR25 and JR35; not run on a server). The tables and counts above are of their date and keep
+their line numbers. This corrects them for unlock: no unit of Incus is started by the loop over /etc/hs/unlock-units any more (the loop
+skips incus.service, incus.socket and incus-startup.service), and the former finding `systemctl start incus-startup.service` is gone. One
+call, `systemctl start incus.service incus-startup.service`, written out, runs under `ilock_all --wait 60 --try`, and the scanner reads it
+as locked. With both units active unlock takes no lock. The order of the two units in that one call rests on `After=incus.service` of
+incus-startup in nixpkgs, which the repository does not verify; that the start of incus.service also pulls incus.socket and incus-preseed is
+not verified either, and when the preseed runs (before or after the lock is free) is not known. When the lock stays taken, unlock starts
+nothing of Incus, and with winbind in the unit list no winbind (JR35: with Incus off nothing can say where the domain controller is).
+`wait_dc` is skipped then, also after a start that failed. After such a start `incus_switch_off` runs under the same hold: it writes the
+block `/run/hs/incus-off`, then `systemctl stop incus.service`, then (only if that worked) `systemctl stop incus.socket`, then
+`reset-failed` of the three units. `incusMayStart` in capabilities/incus/module.nix gives the three units two `ConditionPathExists` (a
+list: one line each, both must hold; scripts/dev/nix-matrix.sh variant incus-block evaluates the unit files). Without the block a request
+queued during the first stop (up to 30 s; live-collect asks by itself) wakes the daemon after it, which starts the instances, and the
+socket's stop then runs `incusd shutdown` on them. Why the block closes it, read in systemd v260.5 (the version of the pin), src/core: the
+socket does not watch for connections while a job of the service is queued (`socket_trigger_notify` in socket.c); `unit_start` (unit.c)
+puts a start off while a unit is deactivating and tests the conditions when it runs; it does not test them for a unit that is activating,
+which an automatic restart is, and the explicit stop replaces that restart. A skipped start leaves the connection waiting, so the socket
+triggers again, throttled by its poll limit, until it is stopped; a socket that failed by itself does not pull incus-startup down
+(`Requires=` has no retroactive stop, unit-dependency-atom.c). Every start under the lock removes the block first, then `reset-failed`
+(now only there), then the start: with the block systemd would skip the start and report success. Only `hs unlock` starts the Incus
+units by `systemctl`; a boot has a new /run. What switches takes the block away with `incus_unblock_for_switch` (lib/locked.sh), after
+`ilock_hold_for_switch` and right before `nixos-rebuild switch`: rebuild.sh (after its checks, and in the --verbose path unless the
+options say --dry-run or --help; hs update, the package bundle and a blueprint rebuild through it) and `hs system rollback` (after the
+question). Nothing puts it back. That a switch starts the three units also when none of them changed: switch-to-configuration-ng at the
+pin (pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs) puts every active target on its start list; systemd v260.5
+(transaction.c) adds start jobs for what a target wants whatever the target's state and drops only redundant ones; the target's own job
+is ordered after what it wants (`unit_add_default_target_dependency`), and the switch waits for its jobs, so the starts end while the
+lock is held. The three are wanted by multi-user.target and sockets.target (nix-matrix incus-block). Read, not seen on a server.
+Before writing the block,
+`incus_knows_block` reads `systemctl cat` of the three units: with a unit that lacks the line (a build from before it), or when the file
+cannot be written, nothing is stopped. The topics are counted up afterwards as before (`live_refresh`); with Incus off, a request
+that this prompts finds no socket. Read on 2026-11-30, **not seen on a server**: nixpkgs at the pin of config/nixpkgs-pin.toml
+(5b31ff946309736077f0c4ee23bb85d0a0a1c181), nixos/modules/virtualisation/incus.nix and pkgs/by-name/in/incus/lts.nix, and Incus tag
+v7.0.2, which that package builds (the stable-6.0 read in the inventory above is not the version of the pin), cmd/incusd/daemon.go,
+main_daemon.go, main_activateifneeded.go and instances.go; the patches nixpkgs applies were not read, and a server follows the channel, so
+it can run another version. From these: incus.service and incus-startup.service require incus.socket; incus.service has
+`Restart=on-failure`, `KillMode=process`, no `ExecStop` (soft restart, the default) and `TimeoutStopSec=30s`; on SIGTERM the daemon
+stops no instance (only SIGPWR does, which `incusd shutdown` of incus-startup asks for, and its stop script calls it only while
+incus.service is active); the start script of incus-startup runs `incusd activateifneeded` when the service is not active, which can wake
+the daemon through the socket. That systemd stops the units that require the socket when it is stopped, and orders the stops against
+`After=`, is its documented behaviour and was not read in its source. One call stopping both units would run `incusd shutdown` with the
+daemon active. Instances left running have no daemon, and at a shutdown incus-startup is not active, so nothing stops them cleanly.
+`hs unlock` on a server with encrypted ZFS only used to end at "No encrypted disk or pool found." once the pools were open, so no second
+run started anything (found while building the switch-off); it now goes on when there is no LUKS device, there is an encrypted ZFS root
+(`zfs_encrypted`: without encryption the encryption root is "-"), none is locked, and Incus is in the unit list and not running; with a
+configured vault that is not open it is refused. It also needs /run/hs/storage-locked to be absent: with recorded LUKS disks unplugged
+the boot marks the storage locked although nothing LUKS is found, and that run behaves as before. A server without encryption ends as
+before. While the start and the switch-off run, `unstoppable` in unlock.sh
+ignores INT, HUP and PIPE (ignored, not trapped, so `systemctl` inherits it) and then sends all output to /dev/null when its closing line
+cannot be written. For that, `spin` of ui.sh installs no INT trap with `SPIN_INT_IGNORED=1`, and it returns the status of the command also
+when its result line cannot be written (before, a gone terminal made a successful step return 1). Not verified on a server: that the real
+`systemctl` keeps INT ignored, and what `sudo` (with its own pseudo terminal) does to the command when the SSH connection drops. TERM and KILL
+are not covered. web-serve.py (`parse_unlock`) reads the warn lines `Incus and the instances were not started: <who>` and `The start of Incus
+failed. ...` (switched off, or may still start) for the answer of POST /api/unlock; the 60 s count within the 180 s that the web gives the whole unlock. `--boot` and `--alarm` moved to
+scripts/unlock-boot.sh: the switch check (scripts/dev/switch_units.py) reads every script that a unit started by a switch names, and
+unlock.sh now waits for a lock. tests/unlock-order.sh; its exclusion cases need the real flock. Not covered: another program or unit that
+starts Incus, and the boot with a key file, where systemd starts Incus without `hs unlock`.
+
+**Steps W11 and W12** (2026-12-01, recipes; ADR 0038 JR25, JR31, JR34 and JR36; not run on a server). The tables and counts above are of
+their date. The 14 plain changes in scripts/recipes/_lib.sh run through `ict` (the two in the `bash -c` text of ct_tailscale through
+`bash lib/ilock.sh ict`). `recipe_take` is called at the entry of ensure_container, fixed_address, wait_internet, nvidia_gpu, ct_tailscale,
+internal_link, media_storage (`$ct`), media_storage_docker and recipe_runtime for `RUNS=docker` (`docker`), with the name of that call:
+a recipe may switch `$ct` (media_notify_conf takes none: it only queries, runs inside and pushes files). It uses `ilock_hold --try` and
+words the refusal itself (`instance.busy`; the library's late take would say `instance.lock-order`). It takes nothing with `--dry-run` or
+`--check` among the arguments the recipe had when it sourced _lib.sh. `recipe_instances` is the same call for a recipe that wants a set at
+once; there is no separate record of a set. `recipe_rebuild` releases only the entries this process took (`recipe_taken`), because
+rebuild.sh refuses a caller that holds one instance. apps-change.sh takes no instance lock: each recipe phase is a job of its own, which
+a lock of the parent job would refuse. The blueprint's Docker step runs `docker.sh enable` as a child and no recipe, so it works under the
+blueprint's hold. Open as before: a refusal of a recipe at a terminal prints the lines of refuse_code (as `hs backup restore ct` does;
+docker.sh and the switch commands show a person one failure line), and the record of a job gets no code from it, because only the job's own
+top script records one (refuse-code.sh). Not converted: manage-ct.sh and the other writers; raw changes inside a recipe are covered only
+after a helper took that instance. Tests: tests/recipe-lock.sh (helpers) and, with `hold_recipe` of tests/lib.sh, a case in the test of
+each command that takes a lock; all of those need the real flock.
+
+**Step W13** (2026-12-01, `hs ct`; ADR 0038 JR37; not run on a server). manage-ct.sh is converted (so "Not converted" above no longer
+holds for it): its changes go through `ict`, and `run` prints `incus` for `ict`, because ct-change.sh reads the dry run's lines. Two takes,
+both `ilock_hold` in the main shell and never with --dry-run: in `--create` after the options, and one for all changing words of an existing
+instance, before the first `incus info` (a delete is therefore locked while it asks for the name). A word that `ilock_valid_name` rejects
+is not locked before `incus info`, so an instance that does not exist is answered as before, and is refused after it. `refuse_terminal` as
+in docker.sh: without `HS_CALLER` a person gets one failure line. ct-change.sh: `start` runs `ilock --wait 0 <name> -- true` before
+`hs_job` for every action but update-all (the background offer of ct-update-all.sh at a terminal checks nothing either: owner decision
+of 2026-12-01, ADR 0038 JR37); `apply-create` holds the new name itself, because `--create` and each `--add-storage` are runs
+of their own. ct-update-all.sh takes each container itself (`ilock --try`) around `update_one`, which manage-ct.sh inherits: its snapshot
+column compares the list before and after a run, so outside the lock it could name a snapshot that the holder of a busy container made
+meanwhile. `update_one` runs inside `ilock`, so it must not use the names of that function's locals (`rc`, `mine`, `argv`). In `long_guard`
+(lib/hs.sh) a row of manage-ct.sh (only `ct <ct> update` is long) is checked after the yes, before `hs_job`. `run` prints the word incus
+itself: in a variable, instance_lock_scan.py takes that variable for a program name. create-share.sh and mac.sh, which manage-ct.sh starts, inherit
+the lock and do not take or check it yet; manage-ct.sh takes no storage lock, and create-share.sh none either. If one of them ever takes
+the storage lock, it would come after an instance lock, against the order of JR10. A change through `ict` needs /proc/self/fdinfo, so on
+Git Bash the tests that make one run only with the real flock; tests/ct-instance-lock.sh is Linux only.

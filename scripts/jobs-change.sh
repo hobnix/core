@@ -16,6 +16,7 @@ set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/job.sh"   # hs_job_record
 . "$here/lib/ui.sh"    # refuse_code
+. "$here/lib/job-guard.sh"   # job_unit_risky
 jobs=${HS_JOBS:-$here/jobs.sh}
 systemctl=${HS_SYSTEMCTL:-systemctl}
 
@@ -45,19 +46,27 @@ fact() { awk -F'\t' -v k="$1" '$1 == k { print $2; exit }' <<<"$facts"; }
 state=$(fact state)
 desc=$(fact description); [ -n "$desc" ] || desc=$unit
 
-danger=""; safe=yes; rec_id=""
+danger=""; safe=yes; rec_id=""; core_how=""
 who=${SUDO_USER:-${USER:-}}
 case "$action" in
   stop)
     [ "$state" = running ] || refuse_code job.not-running "$desc is not running."
     cmd=("$systemctl" stop "$unit")
-    case "$unit" in
-      hs-job-pool-*|hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service|hs-job-backup-init*|hs-job-share-purge-*)
-        danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
-        safe=no ;;
-    esac
     # job record (docs/adr/0004-job-record.md): a unit without one (a timer service) stops exactly as before
-    rec_id=$(hs_job_record find-unit "$unit" 2>/dev/null) || rec_id="" ;;
+    rec_id=$(hs_job_record find-unit "$unit" 2>/dev/null) || rec_id=""
+    # a core job (it has details, ADR 0038 JR18) is stopped by the class of its running step: `hobnix job stop` answers and does it
+    if [ -n "$rec_id" ] && [ -f "${HS_JOBS_DIR:-/var/lib/hs/jobs}/$rec_id.details" ]; then
+      core_how=$("${HOBNIX_BIN:-hobnix}" job stop "$rec_id" --plan 2>&1) || {
+        why=$(sed -n 's/^hobnix: //p' <<<"$core_how" | tail -n 1)
+        refuse_code job.cannot-stop "${why:-$desc cannot be stopped now.}"
+      }
+      cmd=("${HOBNIX_BIN:-hobnix}" job stop "$rec_id" --by "${who:-unknown}")
+    else
+      if job_unit_risky "$unit"; then
+        danger="Stopping '$desc' half way can leave a half-done change behind (a pool or disk in between, a parity out of date). Look at it afterwards."
+        safe=no
+      fi
+    fi ;;
   run)
     [ "$state" != running ] || refuse_code job.busy "$desc is running already."
     [ "$state" != unknown ] || refuse_code job.unknown "There is no job called '$unit'."
@@ -68,17 +77,27 @@ esac
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != stop ]; then refuse_code confirm.missing "type the word to confirm: stop"; fi
-  # the record says cancelled before the unit (and the wrapper that would write the end) is killed; best effort.
-  # If the stop fails the job still runs: the record goes back (uncancel) and no event is written (#135).
+  # ADR 0038 JR18: the record gets a stop request first (the state stays running), the unit is stopped, and only then does the record
+  # say cancelled (`stopped`); best effort. If the stop fails the job still runs: the request is taken back (uncancel) and no event is
+  # written (#135). The unit's own finish may have ended the record already; then it emitted job.cancelled and `stopped` prints nothing.
+  if [ -n "$core_how" ]; then   # a core job: hobnix writes the request, stops the unit or leaves it to the next safe point
+    # hobnix also writes the one job.cancelled of the stop (#1565), so none is written here
+    core_out=$("${cmd[@]}" 2>&1) || {
+      why=$(sed -n 's/^hobnix: //p' <<<"$core_out" | tail -n 1)
+      refuse_code job.cannot-stop "${why:-$desc could not be stopped.}"
+    }
+    printf 'status\tdone\n'
+    exit 0
+  fi
   marked=""
   if [ "$action" = stop ] && [ -n "$rec_id" ]; then
-    hs_job_record cancel "$rec_id" --by "$who" --safe "$safe" 2>/dev/null && marked=yes
+    hs_job_record request-cancel "$rec_id" --by "$who" --safe "$safe" 2>/dev/null && marked=yes
   fi
   if ! "${cmd[@]}"; then
     [ -z "$marked" ] || hs_job_record uncancel "$rec_id" 2>/dev/null || true
     refuse_code job.systemctl-failed "systemctl failed"
   fi
-  if [ -n "$marked" ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
+  if [ -n "$rec_id" ] && [ "$(hs_job_record stopped "$rec_id" 2>/dev/null)" = cancelled ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
     . "$here/lib/event.sh"; event_emit job.cancelled "$rec_id" "job stopped by ${who:-unknown}" || true
   fi
   if [ "$action" = stop ]; then printf 'status\tdone\n'; else printf 'status\tstarted\nunit\t%s\n' "$unit"; fi
@@ -91,7 +110,8 @@ case "$action" in
     printf 'heading\tstop %s\n' "$desc"
     printf 'step\tstop the unit %s\n' "$unit"
     printf 'note\tWhat the job did already stays done.\n'
-    [ -z "$rec_id" ] || printf 'note\tThe job record will say cancelled by %s\n' "${who:-unknown}"
+    if [ "$core_how" = at-safe-point ]; then printf 'note\tIt stops at its next safe point; until then it shows as running with the stop request.\n'
+    elif [ -n "$rec_id" ]; then printf 'note\tThe job shows as running with the stop request until it has stopped.\n'; fi
     case "$unit" in
       hs-job-system-sync-*|hs-job-system-scrub-*|hs-bulk-sync.service|hs-bulk-scrub.service) printf 'note\tThe next scheduled run does the work again from where the data is now.\n' ;;
     esac ;;

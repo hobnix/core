@@ -19,7 +19,7 @@ export HS_MACHINE_FILE=$WORK/machine.toml HS_BULK_TYPE_FILE=$WORK/bulk-type HS_P
 rm -f "$HS_MACHINE_FILE" "$HS_BULK_TYPE_FILE"
 check_eq "legacy: /bulk" "/bulk" "$(snap_root)"
 printf 'pools = { tank = { role = "data", kind = "snapraid" } }\n' >"$HS_MACHINE_FILE"
-check_eq "a snapraid row: /tank" "/tank" "$(HS_POOLS_ROOT= bash -c '. "$1/lib/bulkpath.sh"; snap_root' _ "$SCRIPTS")"
+check_eq "a snapraid row: /tank" "/tank" "$(HS_POOLS_ROOT='' bash -c '. "$1/lib/bulkpath.sh"; snap_root' _ "$SCRIPTS")"
 check_eq "a snapraid row under HS_POOLS_ROOT" "$WORK/tank" "$(HS_POOLS_ROOT=$WORK bash -c '. "$1/lib/bulkpath.sh"; snap_root' _ "$SCRIPTS")"
 check_eq "HS_BULK wins" "$WORK/b" "$(HS_BULK=$WORK/b bash -c '. "$1/lib/bulkpath.sh"; snap_root' _ "$SCRIPTS")"
 printf 'pools = { ssd = { role = "apps", kind = "zfs" } }\n' >"$HS_MACHINE_FILE"

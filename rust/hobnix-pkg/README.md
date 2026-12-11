@@ -9,7 +9,8 @@ extension in Rust does not hand-write JSON lines. Three crates:
 | `hobnix-pkg-command` | command runner (one process per call) | [ADR 0010](../../docs/adr/0010-extension-command-protocol.md) | `docs/api/ext-protocol-v1.schema.json` |
 | `hobnix-pkg-service` | service runner (one supervised process) | [ADR 0011](../../docs/adr/0011-extension-service-lifecycle.md) | `docs/api/ext-service-v1.schema.json` |
 
-`hobnix-ext-sdk` is the name before 0.14: it re-exports these crates under the old paths for one release and is then removed.
+`hobnix-ext-sdk` is the name before 0.14. In 0.14 it re-exported these crates under the old paths; after 0.14 it was removed. To move an
+extension, see docs/extensions-sdk.md "Write it in Rust".
 
 Status: both ADRs are Accepted and built in the core (`scripts/lib/ext_proto.py`, `scripts/lib/ext_service.py`, the unit `hs-ext-svc@`). The SDK speaks version 1
 as the ADRs and schemas define it and is tested against the reference runners, not against `hs` on a server. Not tested on hardware yet. How a Rust extension is built, shipped and run: ADR 0031.
@@ -62,7 +63,7 @@ the `ack` after `on_event` returns `Ok`, and returns on `shutdown` or end of std
 
 ```bash
 cd rust
-cargo test -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service -p hobnix-ext-sdk   # unit tests: wire format in memory, no processes
+cargo test -p hobnix-pkg -p hobnix-pkg-command -p hobnix-pkg-service   # unit tests: wire format in memory, no processes
 cargo build -p hobnix-pkg-command -p hobnix-pkg-service --examples
 python3 -I ../scripts/lib/ext_proto.py call --command greet --arg Ada -- "$PWD/target/debug/examples/hello"
 bash ../scripts/dev/t quick ext-sdk-rust        # the examples against both reference runners; skipped without cargo

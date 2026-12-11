@@ -5,7 +5,8 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
-SVC=$ROOT/tests/fixtures/ext-service/svc.py
+# an own copy of the fixture: the pgrep and pkill of other tests running in parallel never see this service
+SVC=$WORK/svc.py; cp "$ROOT/tests/fixtures/ext-service/svc.py" "$SVC"
 
 # the fake of `incus monitor`: notes its pid, prints what is appended to FEED, ends when the file DIE appears
 cat > "$WORK/stream.py" <<'PY'
@@ -291,8 +292,7 @@ printf 'name = "jellyfin"\nkind = "recipe"\n[integrations.media]\napi_url = "htt
 printf 'name = "literal"\nkind = "recipe"\n[integrations.fixed]\napi_url = "http://10.1.1.1:80"\n' > "$R/packages/literal/package.toml"
 printf 'container = "jellyfin"\n' > "$R/state/services.d/jellyfin.toml"
 # the fake incus: NAMES is the answer to recipes-list.sh (the names), JSON the answer to the query for the addresses
-cat > "$R/incus" <<'SH'
-#!/usr/bin/env bash
+fake_incus "$R/incus" <<'SH'
 case "$*" in *json*) how=$JSON ;; *) how=$NAMES ;; esac
 case "$how" in
   fail) exit 1 ;;

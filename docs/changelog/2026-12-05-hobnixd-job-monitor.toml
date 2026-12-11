@@ -1,0 +1,7 @@
+date  = "2026-12-05"
+type  = "change"
+title = "hobnixd marks a job whose unit died as interrupted"
+docs  = "operations#the-daemon-hobnixd"
+body  = """The Hobnix daemon `hobnixd` now follows the systemd units of the running jobs. When a job's unit has stopped without the job saying how it ended (it was killed, for example), the job list shows it as interrupted within about a minute instead of after the next restart, with the exit status systemd still knows, and the usual `job.interrupted` event goes out. Jobs tell the daemon about each change, and it looks every 30 seconds in case it missed one. With the daemon stopped, everything works as before, and the daemon corrects such jobs when it starts. The service is restarted by systemd's watchdog when it stops answering.
+
+Not tested on hardware yet."""

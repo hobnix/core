@@ -9,7 +9,10 @@ Never stores argv or environment, only the description the caller gives.
   new ... [--parent ID] [--kind orchestration|step]   (ADR 0018: a sub-job names its orchestration, both are optional)
   run ID | wait ID --seq N --key K --label L --kind text|secret|choice [--default D --pattern P --choices a,b --error E --attempt N]
   resume ID   (waiting -> running) | step ID N OF TEXT | progress ID DONE TOTAL UNIT | finish ID EXIT | get ID
-  find-unit UNIT | cancel ID --by NAME --safe yes|no | cancelled ID (exit 0 when cancelled)
+  find-unit UNIT | cancelled ID (exit 0 when cancelled or a stop was requested)
+  request-cancel ID --by NAME --safe yes|no   (ADR 0038 JR18: a stop request; the state stays until the job has stopped)
+  stopped ID   (the unit is gone: an active record ends cancelled; prints "cancelled" when it changed the state)
+  uncancel ID   (the stop of the unit failed: the request is taken back) | cancel ID --by NAME --safe yes|no   (old word)
   error ID --category C --message M   (name why an ended job ended: input_timeout, input_rejected)
   result ID --json OBJECT   (what a job made, for the last screen of the Install dialog: one JSON object of at most 4 KB, flat strings and numbers)
   key ID KEY   (the row key of a job, "apps remove nextcloud": the area and arguments the buttons of the web interface use)
@@ -35,6 +38,7 @@ except ImportError:   # not Linux (a developer machine): no lock, one writer per
 
 KEEP_COUNT = 200
 KEEP_DAYS = 30
+ID_TRIES = 10   # how many ids a new record tries before it gives up
 RATE_SECONDS = float(os.environ.get("HS_JOB_RATE", "1"))   # the test sets a long time so it cannot depend on speed
 SOURCES = ("cli", "web", "timer", "extension")
 FIELDS = ("id", "slug", "description", "source", "initiator", "unit", "queued", "started", "ended",
@@ -86,23 +90,68 @@ def load(job_id):
     return rec
 
 
+def write_whole(f, tmp, rec):
+    """Fill the open temporary file of a record: all of its bytes, fsync, mode 0644."""
+    with f:
+        json.dump({k: rec.get(k) for k in FIELDS}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+
+
+def remove_leftover(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
 def save(rec):
     p = path_of(rec["id"])
     tmp = "%s.%d.tmp" % (p, os.getpid())
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({k: rec.get(k) for k in FIELDS}, f, ensure_ascii=False, indent=2)
-            f.write("\n")
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, 0o644)
+        write_whole(open(tmp, "w", encoding="utf-8"), tmp, rec)
         os.replace(tmp, p)
     except OSError as e:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        remove_leftover(tmp)
         raise Fail("cannot write record: %s" % e.strerror)
+
+
+def save_new(rec):
+    """Write a record that must not exist yet: a hard link gives the file its name, which fails when the name exists, also between processes.
+    Returns None when the record is made, else the FileExistsError: the id is in use and nothing was written."""
+    p = path_of(rec["id"])
+    # never the name save() uses: after a crash this file can be a second name of the record, and save() would truncate it
+    tmp = "%s.%d.new.tmp" % (p, os.getpid())
+    try:
+        f = open(tmp, "x", encoding="utf-8")   # "x": a file that is there is not ours, never truncated or removed
+        try:
+            write_whole(f, tmp, rec)
+            os.link(tmp, p)
+        finally:
+            remove_leftover(tmp)
+    except FileExistsError as e:
+        return e
+    except OSError as e:
+        raise Fail("cannot write record: %s" % e.strerror)
+    return None
+
+
+def save_under_free_id(rec, next_id):
+    """Save a new record under the first id from next_id() that is free, return that id. An existing record is never replaced."""
+    refusal = None
+    for _ in range(ID_TRIES):
+        rec["id"] = next_id()
+        refusal = save_new(rec)
+        if refusal is None:
+            return rec["id"]
+    raise Fail("cannot write record: no free job id in %d tries" % ID_TRIES) from refusal
+
+
+def new_id(queued, slug):
+    suffix = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
+    return "%s-%s-%s" % (queued.strftime("%Y%m%d-%H%M%S"), slug, suffix)
 
 
 @contextlib.contextmanager
@@ -179,17 +228,15 @@ def cmd_new(a):
     ensure_dir()
     ts = datetime.datetime.now(datetime.timezone.utc)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", a.slug).strip("-") or "job"
-    suffix = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
-    job_id = "%s-%s-%s" % (ts.strftime("%Y%m%d-%H%M%S"), slug, suffix)
     rec = {k: None for k in FIELDS}
-    rec.update(id=job_id, slug=slug, description=a.desc, source=a.source, initiator=a.initiator or None,
+    rec.update(slug=slug,description=a.desc, source=a.source, initiator=a.initiator or None,
                unit=a.unit or None, queued=ts.strftime("%Y-%m-%dT%H:%M:%SZ"), state="queued", version=1)
     if a.kind and a.kind not in KINDS:
         raise Fail("bad kind: %s" % a.kind)
     if a.parent:
         path_of(a.parent)   # shape check only: the parent may live in another directory state
     rec.update(parent=a.parent or None, kind=a.kind or None)
-    save(rec)
+    job_id = save_under_free_id(rec, lambda: new_id(ts, slug))
     retention()
     sys.stdout.write(job_id + "\n")
 
@@ -270,6 +317,10 @@ def cmd_finish(a):
         rec["waiting"] = None
         if rec.get("state") == "cancelled":   # a cancel stays cancelled; the earlier end time and cancel block stay
             rec["ended"] = rec.get("ended") or now_iso()
+        elif rec.get("state") in ACTIVE and rec.get("cancel"):   # JR18: a job that ends after a stop request ends cancelled, whatever its exit
+            rec["ended"] = now_iso()
+            rec["state"] = "cancelled"
+            rec["error"] = None
         elif rec.get("state") == "skipped":   # a skip stays skipped (exit 0, no error)
             rec["ended"] = rec.get("ended") or now_iso()
         elif a.exit == 0:
@@ -361,7 +412,37 @@ def cmd_find_unit(a):
     raise Fail("no running job record for %s" % a.unit)
 
 
+def cmd_request_cancel(a):
+    """ADR 0038 JR18: somebody asked the job to stop. Only the request is written; state, ended and error stay until the job has
+    stopped (finish or stopped). A second request keeps the first one's time and name."""
+    with locked(a.id):
+        rec = load(a.id)
+        if rec.get("state") not in ACTIVE:
+            raise Fail("job already finished")
+        if not rec.get("cancel"):
+            rec["cancel"] = {"requested_by": a.by or None, "at": now_iso(), "safe": a.safe == "yes"}
+            save(rec)
+
+
+def cmd_stopped(a):
+    """The unit of the job is gone: an active record ends cancelled (a request is written when there was none). Prints "cancelled" when
+    it changed the state; an ended record stays as it is."""
+    with locked(a.id):
+        rec = load(a.id)
+        if rec.get("state") not in ACTIVE:
+            return
+        rec["state"] = "cancelled"
+        rec["waiting"] = None
+        rec["ended"] = now_iso()
+        rec["error"] = None
+        if not rec.get("cancel"):
+            rec["cancel"] = {"requested_by": None, "at": rec["ended"], "safe": False}
+        save(rec)
+    sys.stdout.write("cancelled\n")
+
+
 def cmd_cancel(a):
+    """Old word, nothing in this repo calls it after #1339 step 7 (kept one release, ADR 0001): marks the record cancelled at once."""
     with locked(a.id):
         rec = load(a.id)
         if rec.get("state") not in ACTIVE:
@@ -376,9 +457,14 @@ def cmd_cancel(a):
 
 
 def cmd_uncancel(a):
-    """The stop of the unit failed after the record was marked cancelled: the job still runs, so the record says running again."""
+    """The stop of the unit failed: the job still runs, so its stop request is taken back. A record an older release marked cancelled
+    (no exit yet) says running again."""
     with locked(a.id):
         rec = load(a.id)
+        if rec.get("exit") is None and rec.get("state") in ACTIVE and rec.get("cancel"):
+            rec["cancel"] = None
+            save(rec)
+            return
         if rec.get("state") != "cancelled" or rec.get("exit") is not None:
             raise Fail("job is not cancelled, or it ended already")
         rec["state"] = "running" if rec.get("started") else "queued"
@@ -388,7 +474,9 @@ def cmd_uncancel(a):
 
 
 def cmd_cancelled(a):
-    if load(a.id).get("state") != "cancelled":
+    """Exit 0 when the record says cancelled, or a stop was requested of the active job (JR18: a long job polls this)."""
+    rec = load(a.id)
+    if rec.get("state") != "cancelled" and not (rec.get("state") in ACTIVE and rec.get("cancel")):
         sys.exit(1)
 
 
@@ -515,6 +603,9 @@ def main():
     s = sub.add_parser("find-unit"); s.add_argument("unit"); s.set_defaults(fn=cmd_find_unit)
     s = sub.add_parser("cancel"); s.add_argument("id"); s.add_argument("--by", default="")
     s.add_argument("--safe", choices=("yes", "no"), required=True); s.set_defaults(fn=cmd_cancel)
+    s = sub.add_parser("request-cancel"); s.add_argument("id"); s.add_argument("--by", default="")
+    s.add_argument("--safe", choices=("yes", "no"), required=True); s.set_defaults(fn=cmd_request_cancel)
+    s = sub.add_parser("stopped"); s.add_argument("id"); s.set_defaults(fn=cmd_stopped)
     s = sub.add_parser("uncancel"); s.add_argument("id"); s.set_defaults(fn=cmd_uncancel)
     s = sub.add_parser("cancelled"); s.add_argument("id"); s.set_defaults(fn=cmd_cancelled)
     try:

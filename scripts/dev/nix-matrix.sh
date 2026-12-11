@@ -68,6 +68,32 @@ facts() {
   ( cd "$work" && nix-instantiate --eval --strict --json -I nixos-config=./configuration.nix \
       -E "let c = (import <nixpkgs/nixos> { configuration = ./configuration.nix; }).config; in [$list ]" 2>&1 )
 }
+# timers <variant>: every timer of the evaluated system that is one of Hobnix (named hs-*, or its service is defined by a file of this tree)
+# starts a service with HS_CALLER=timer (ADR 0038 JR14). What was seen is kept for the check at the end that no declared timer went unevaluated.
+timers() {
+  local name=$1 got line seen=0 missing=0
+  got=$(cd "$work" && nix-instantiate --eval --strict --json -I nixos-config=./configuration.nix -E '
+    let sys = import <nixpkgs/nixos> { configuration = ./configuration.nix; }; c = sys.config; lib = import <nixpkgs/lib>;
+        own = lib.concatMap (d: if lib.hasPrefix (toString ./. + "/") (toString d.file) then builtins.attrNames d.value else [ ]) sys.options.systemd.services.definitionsWithLocations;
+        service = t: lib.removeSuffix ".service" (c.systemd.timers.${t}.timerConfig.Unit or t);
+        ours = builtins.filter (t: lib.hasPrefix "hs-" t || builtins.elem (service t) own) (builtins.attrNames c.systemd.timers);
+    in map (t: "${t} ${(c.systemd.services.${service t}.environment or { }).HS_CALLER or "-"}") ours' 2>"$work/err.txt") ||
+    { bad "$name: the timers cannot be read: $(grep -E 'error:' "$work/err.txt" | head -n 2 | tr '\n' ' ')"; return; }
+  while read -r line; do
+    [ -n "$line" ] || continue
+    seen=$((seen + 1)); echo "${line%% *}" >> "$work/timers.seen"
+    [ "${line#* }" = timer ] || { missing=$((missing + 1)); bad "$name: the timer ${line%% *} starts a service with HS_CALLER '${line#* }', not 'timer'"; }
+  done < <(printf '%s' "$got" | jq -r '.[]')
+  if [ "$seen" -eq 0 ]; then bad "$name: no timer of Hobnix found"; elif [ "$missing" -eq 0 ]; then ok "$name: $seen timers, each with HS_CALLER=timer"; fi
+}
+# timed <variant> <machine.toml lines...>: the timers of one variant
+timed() {
+  local name=$1; shift
+  [ -z "$only" ] || [ "$only" = "$name" ] || return 0
+  echo "-- $name"
+  machine "$@"
+  timers "$name"
+}
 # as_json <Nix literal> -> the same value as JSON, so that "[ ]" and "[]" compare equal
 as_json() { nix-instantiate --eval --strict --json -E "$1" 2>&1; }
 
@@ -116,6 +142,19 @@ for dir in "$repo"/capabilities/*/; do
     *)         variant "only-$cap" "$PROM=false|$TS=false|$PRIV=[ ]" "capabilities = [\"$cap\"]" ;;   # no Nix module: it must still evaluate
   esac
 done
+# the three Incus units start neither with locked storage nor after hs unlock switched Incus off (scripts/unlock.sh): systemd needs both
+# conditions, read here from the rendered unit files (a list becomes one line each)
+# What a switch needs to start them again once hs update or hs rebuild has taken the block away, changed or not: each is wanted by a
+# target, and a switch starts every active target.
+MAY='[ "!/run/hs/storage-locked" "!/run/hs/incus-off" ]'
+MULTI='[ "multi-user.target" ]'
+WANTED="systemd.services.incus.wantedBy=$MULTI|systemd.services.incus-startup.wantedBy=$MULTI|systemd.sockets.incus.wantedBy=[ \"sockets.target\" ]"
+variant incus-block  "systemd.services.incus.unitConfig.ConditionPathExists=$MAY|systemd.sockets.incus.unitConfig.ConditionPathExists=$MAY|systemd.services.incus-startup.unitConfig.ConditionPathExists=$MAY|$WANTED" 'capabilities = ["incus"]'
+for u in incus.service incus.socket incus-startup.service; do
+  [ -z "$only" ] || [ "$only" = incus-block ] || break
+  got=$(facts "systemd.units.\"$u\".text" | jq -r '.[0] | split("\n") | map(select(startswith("ConditionPathExists="))) | join(" ")' 2>&1)
+  if [ "$got" = 'ConditionPathExists=!/run/hs/storage-locked ConditionPathExists=!/run/hs/incus-off' ]; then ok "incus-block: $u has both condition lines"; else bad "incus-block: $u does not have both condition lines: $got"; fi
+done
 # the vendored packages are each switched on alone: the module must load from vendor/ and its /etc file (if it ships one) must exist
 for n in "${vendored[@]}"; do
   case "$n" in
@@ -126,6 +165,10 @@ done
 all=$( { ls -d "$repo"/capabilities/*/ | xargs -n1 basename; printf '%s
 ' "${vendored[@]}"; } | grep . | sed 's/.*/"&"/' | paste -sd, | sed 's/,/, /g')
 variant all          "$PROM=true|$TS=true|$PRIV=[ \"tailscale0\" ]" "capabilities = [$all]"
+# the timers behind options, with every capability on: once per kind of data pool, since some timers exist for only one of the two
+on=("capabilities = [$all]" 'testlabNightly = true' 'deckApi = true' 'adDomain = { realm = "AD.HOME.LAN", workgroup = "HOME" }')
+timed timers-zfs "${on[@]}" 'shareSnapshots = true' 'pools = { tank = { role = "data", kind = "zfs" }, ssd = { role = "apps", kind = "zfs" } }'
+timed timers-snapraid "${on[@]}" 'pools = { big = { role = "data", kind = "snapraid" }, ssd = { role = "apps", kind = "zfs" } }'
 refused gateway-webport-80 'capabilities = ["gateway"]' 'webUi = true' 'webPort = 80'
 variant gateway-public "services.traefik.enable=true" 'capabilities = ["gateway"]' 'gatewayPublicHttps = 4443' 'gatewayPublicHttp = 8008'
 variant gateway-public-direct "services.traefik.enable=true" 'capabilities = ["gateway"]' 'gatewayPublicHttps = 443' 'gatewayPublicHttp = 80'   # the router forwards 443 and 80 as they are
@@ -176,6 +219,13 @@ variant incus-link "$IL="'"name=hs-internal\nsubnet=10.99.0.0/29\nhost=10.99.0.1
 variant incus-link-custom "$IL="'"name=hs-internal\nsubnet=10.250.0.8/29\nhost=10.250.0.9\npeer=10.250.0.10\n"' 'incusInternalSubnet = "10.250.0.8/29"'
 refused incus-link-unaligned 'incusInternalSubnet = "10.99.0.3/29"'
 refused incus-link-public 'incusInternalSubnet = "8.8.8.0/29"'
+
+# every timer a .nix file declares was in an evaluated system above: one behind a new option needs that option in a timers-* variant
+if [ -z "$only" ]; then
+  echo "-- timers: all declared ones evaluated"
+  unseen=$(comm -23 <(python3 -I "$work/scripts/dev/timer_units.py" --names "$work" | sed '/^$/d' | sort -u) <(sort -u "$work/timers.seen" 2>/dev/null) | tr '\n' ' ')
+  if [ -z "$unseen" ]; then ok "timers: every declared timer was evaluated"; else bad "timers: declared but in no evaluated variant: $unseen"; fi
+fi
 
 echo "-> $pass ok, $fail failed"
 [ "$fail" -eq 0 ]

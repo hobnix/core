@@ -6,10 +6,12 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("web_serve", os.path.join(here, "..", "scripts", "web-serve.py"))
@@ -423,6 +425,70 @@ class SessionList(Base):
         self.assertEqual(a.end(h[:16]), 0)
 
 
+class ReaderMode(Base):
+    """#1430 step 3 (ADR 0037 rule 13): while hobnixd serves the sign-in it writes sessions.json; Python only reads it."""
+
+    def file(self, rows):
+        now = time.time()
+        with open(self.cfg.session_file, "w", encoding="utf-8") as f:
+            json.dump({ws._h(t): {"user": "adminuser", "realm": "local", "role": role, "created": now, "seen": now} for t, role in rows}, f)
+
+    def reader(self, rows):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.file(rows)
+        self.cfg.sessions_readonly = True
+        return ws.Sessions(self.cfg)
+
+    def set_routes(self, d, value):
+        # the real writer of a runtime setting (scripts/lib/setting.sh, behind `hs config set`); the value goes as an argument, not in the script
+        lib = os.path.join(here, "..", "scripts", "lib", "setting.sh")
+        subprocess.run(["bash", "-c", 'source "$1" && setting_set webRustRoutes "$2"', "set", lib, value],
+                       env=dict(os.environ, HS_SETTINGS_DIR=d), check=True)
+
+    def test_the_setting_turns_it_on(self):
+        # the format of #1429: group names joined by commas, no spaces
+        d = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {"HS_SETTINGS_DIR": d}):
+            for value, on in (("skeleton,signin", True), ("signin", True), ("skeleton", False), ("skeleton,signins", False), ("", False)):
+                self.set_routes(d, value)
+                self.assertEqual(ws.Config().sessions_readonly, on, value)
+
+    def test_the_file_is_never_written(self):
+        s = self.reader([("tok", "admin")])
+        def state():
+            with open(self.cfg.session_file, "rb") as f:
+                return os.stat(self.cfg.session_file).st_mtime_ns, f.read()
+        before = state()
+        for _ in range(100):
+            self.assertIsNotNone(s.get("tok", False))
+            s.listing("tok")
+        s.end_others("tok")
+        s.drop("nope")
+        self.assertEqual(state(), before)
+
+    def test_a_row_gone_from_the_file_ends_the_session_and_a_new_row_is_taken(self):
+        s = self.reader([("tok", "admin")])
+        self.assertIsNotNone(s.get("tok", False))
+        self.assertIsNone(s.get("new", False))
+        self.file([("new", "app-manager")])
+        self.assertIsNone(s.get("tok", False))
+        self.assertEqual(s.get("new", False)["role"], "app-manager")
+        self.assertEqual([r["user"] for r in s.listing("new")], ["adminuser"])
+
+    def test_the_role_comes_from_the_file(self):
+        s = self.reader([("tok", "admin")])
+        self.assertEqual(s.get("tok", False)["role"], "admin")
+        self.file([("tok", "viewer"), ("other", "viewer")])
+        self.assertEqual(s.get("tok", False)["role"], "viewer")
+
+    def test_normal_mode_still_writes(self):
+        self.cfg.session_file = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.cfg.sessions_readonly = False
+        token = ws.Sessions(self.cfg).create("adminuser", "local", "1.2.3.4")
+        with open(self.cfg.session_file, encoding="utf-8") as f:
+            self.assertIn(ws._h(token), json.load(f))
+
+
 class Pages(Base):
     def test_hello_needs_no_login(self):
         s, d, _ = self.req("GET", "/api/hello")
@@ -811,7 +877,7 @@ class Changes(Base):
 
 class PairDoor(Base):
     """POST /api/remote/claim and /api/remote/push (docs/PLAN-remote-shares.md): no session, a source check, one refusal shape, nothing logged.
-    The throttle (5 failures per source per minute, 20 in 10 minutes burn every code) is the store in rust/hobnix-core/src/pair.rs, tested in
+    The throttle (5 failures per source per minute, 20 in 10 minutes burn every code) is the store in rust/hobnix-core/src/pair/store.rs, tested in
     tests/remote-pair.sh and in cargo; here only what the door in front of it decides."""
     BODY = {"v": 1, "id": "ab" * 16, "nonce": "AAAA", "box": "BBBB"}
 
@@ -893,6 +959,16 @@ class PairDoor(Base):
         self.calls.clear()
         self.assertEqual(self.from_peer("127.0.0.1", xff="8.8.8.8")[0], 200)
         self.assertEqual(self.calls[-1][0][-1], "127.0.0.1")
+
+    def test_on_the_legacy_socket_the_forwarder_names_the_source_and_no_name_fails_closed(self):
+        """#1429: behind hobnix-web the peer is ("legacy-socket", 0); the last X-Forwarded-For entry is the client, none gives "-" (refused)."""
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"
+        self.assertEqual(self.from_peer("legacy-socket"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="not an address"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8"), (404, {"v": 1, "error": "code.unknown"}))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.from_peer("legacy-socket", xff="8.8.8.8, 192.168.1.2")[0], 200)
+        self.assertEqual(self.calls[-1][0][-1], "192.168.1.2")
 
     def test_one_refusal_shape_whatever_hs_said(self):
         shapes = (((1, '{"v":1,"error":"code.unknown"}'), 404, "code.unknown"),
@@ -1158,6 +1234,21 @@ class Tls(Base):
         for _ in range(5):
             self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.9"})
         self.assertEqual(self.login(password="bad", headers={"X-Forwarded-For": "100.64.0.10"})[0], 429)
+
+    def test_the_legacy_socket_rules_need_the_socket(self):
+        """#1429: on TCP a client-sent X-Forwarded-Proto: https from a peer that is not loopback never makes a request HTTPS."""
+        handler = ws.make_handler(self.app)
+        h = handler.__new__(handler)
+        h.client_address = ("192.168.1.9", 40000)
+        h.headers = http.client.HTTPMessage()
+        h.headers["X-Forwarded-Proto"] = "https"
+        h.headers["X-Forwarded-For"] = "100.64.0.3"
+        self.assertFalse(h._https())
+        self.assertEqual(h._client(), "192.168.1.9")
+        self.cfg.legacy_socket = "/run/hs-web-legacy/legacy.sock"      # the same headers from the forwarder's socket count
+        self.assertTrue(h._https())
+        self.assertEqual(h._client(), "100.64.0.3")
+        self.assertEqual(h.address_string(), "100.64.0.3")
 
 
 class Theme(unittest.TestCase):
@@ -1485,6 +1576,150 @@ done
 def app_streams(t):
     with t.app.stream_lock:
         return dict(t.app.log_streams)
+
+
+class SigninAnswers(Base):
+    """#1430 step 0: the exact answers of the sign-in routes today (cookie, CSRF, session id, the session file, every status and body), so the
+    port to hobnix-web + hobnixd can be held to them. Records what Python does; the vectors are in tests/fixtures/web-signin/vectors.json."""
+    COOKIE = r"hs_session=([A-Za-z0-9_-]{43}); Path=/; HttpOnly; SameSite=Strict; Max-Age=%d"
+
+    def body(self, out):
+        return json.loads(out[1])
+
+    def test_the_cookie_csrf_and_session_id_are_exact(self):
+        import hashlib
+        import re
+        s, d, r = self.login()
+        m = re.fullmatch(self.COOKIE % self.cfg.max_age, r.getheader("Set-Cookie"))
+        self.assertIsNotNone(m, r.getheader("Set-Cookie"))
+        token = m.group(1)
+        digest = hashlib.sha256(b"csrf:" + token.encode()).digest()[:24]
+        self.assertEqual(d["csrf"], __import__("base64").urlsafe_b64encode(digest).decode().rstrip("="))
+        self.assertEqual(len(d["csrf"]), 32)
+        self.assertEqual(sorted(d), ["csrf", "features", "realm", "role", "user"])
+        rows = self.body(self.req("GET", "/api/sessions", headers={"Cookie": "hs_session=" + token}))["sessions"]
+        self.assertEqual([x["id"] for x in rows if x["current"]], [hashlib.sha256(token.encode()).hexdigest()[:16]])
+        self.assertEqual(sorted(rows[0]), ["created", "current", "id", "ip", "realm", "seen", "ua", "user"])
+
+    def test_logout_clears_the_cookie_with_max_age_0(self):
+        _, d, r = self.login()
+        out = self.req("POST", "/api/logout", {}, headers={"Cookie": self.cookie(r), "X-CSRF-Token": d["csrf"]})
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True}))
+        self.assertEqual(out[2].getheader("Set-Cookie"), "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+        out = self.req("POST", "/api/logout", {})      # without a session too
+        self.assertEqual((out[0], out[2].getheader("Set-Cookie")), (200, "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
+
+    def test_the_session_file_keys_types_and_a_restart(self):
+        import hashlib
+        path = os.path.join(tempfile.mkdtemp(), "sessions.json")
+        self.cfg.session_file = path
+        _, d, r = self.login(headers={"User-Agent": "Mozilla/5.0 Firefox/130.0"})
+        _, _, r2 = self.login(realm="local", user="adminuser", password="local pw")
+        token = self.cookie(r).split("=", 1)[1]
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(set(data), {hashlib.sha256(t.encode()).hexdigest() for t in (token, self.cookie(r2).split("=", 1)[1])})
+        row = data[hashlib.sha256(token.encode()).hexdigest()]
+        self.assertEqual(list(row), ["user", "realm", "role", "created", "seen", "ip", "ua"])
+        self.assertEqual((row["user"], row["realm"], row["role"], row["ip"], row["ua"]), ("HOME\\anna", "domain", "admin", "127.0.0.1", "Firefox"))
+        self.assertTrue(isinstance(row["created"], float) and isinstance(row["seen"], float))
+        local = next(v for v in data.values() if v["realm"] == "local")
+        self.assertEqual(list(local), ["user", "realm", "role", "created", "seen", "ip", "ua", "fp"])
+        if os.name == "posix":
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        app2 = ws.App(self.cfg, self.auth)      # a restart: a new server on the same file
+        srv = ws.Server(("127.0.0.1", 0), ws.make_handler(app2))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            c.request("GET", "/api/session", headers={"Cookie": self.cookie(r)})
+            got = c.getresponse()
+            body = json.loads(got.read())
+            c.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual((got.status, body["user"], body["csrf"]), (200, "HOME\\anna", d["csrf"]))
+
+    def test_the_answers_of_the_login(self):
+        cases = [({"realm": "domain", "user": "a b", "password": "x"}, 400, {"error": "Enter a user name and a password."}),
+                 ({"realm": "domain", "user": "anna", "password": "x" * 257}, 400, {"error": "Enter a user name and a password."}),
+                 ({"realm": "domain", "user": "anna", "password": "no"}, 401, {"error": "Wrong user name or password."}),
+                 ({"realm": "local", "user": "anna", "password": "pw"}, 401, {"error": "Wrong user name or password."}),
+                 ({"realm": "domain", "user": "carol", "password": "pw"}, 503,
+                  {"error": "The domain could not check the password right now. Try again, or sign in as the local admin (see the server log)."}),
+                 ({"realm": "domain", "user": "bob", "password": "pw"}, 403,
+                  {"error": "Only members of Domain Admins, %s or %s can sign in." % (self.cfg.manager_group, self.cfg.viewer_group)})]
+        for body, status, answer in cases:
+            out = self.req("POST", "/api/login", body)
+            self.assertEqual((out[0], self.body(out)), (status, answer), body)
+            self.assertIsNone(out[2].getheader("Set-Cookie"))
+        self.auth.locked = True
+        out = self.req("POST", "/api/login", {"realm": "domain", "user": "anna", "password": "pw"})
+        self.assertEqual((out[0], self.body(out)), (409, {"error": "Domain sign-in is not available (the storage is locked, so dc1 is down). Use the local admin."}))
+
+    def test_the_lock_answer_and_retry_after(self):
+        for _ in range(5):
+            self.login(password="bad")
+        out = self.req("POST", "/api/login", {"realm": "domain", "user": "anna", "password": "pw"})
+        self.assertEqual((out[0], self.body(out), out[2].getheader("Retry-After")), (429, {"error": "Too many tries. Wait 30 seconds.", "retry_after": 30}, "30"))
+        self.assertIsNone(out[2].getheader("WWW-Authenticate"))
+
+    def test_the_answers_of_the_post_gate(self):
+        _, d, r = self.login()
+        ck = {"Cookie": self.cookie(r)}
+        cases = [("/api/nothing", {}, {}, True, 404, {"error": "unknown"}), ("/api/start", {}, {}, False, 403, {"error": "origin"}),
+                 ("/api/start", {}, {}, True, 401, {"error": "not signed in"}), ("/api/start", {}, dict(ck, **{"X-CSRF-Token": "x"}), True, 403, {"error": "csrf"})]
+        for path, body, headers, origin, status, answer in cases:
+            out = self.req("POST", path, body, headers=headers, origin=origin)
+            self.assertEqual((out[0], self.body(out)), (status, answer), path)
+        out = self.req("POST", "/api/changes/seen", {}, headers=dict(ck, **{"X-CSRF-Token": d["csrf"]}), ctype="text/plain")
+        self.assertEqual((out[0], self.body(out)), (400, {"error": "need a JSON body"}))
+
+    def test_the_answers_of_the_session_routes(self):
+        for path in ("/api/session", "/api/sessions"):
+            out = self.req("GET", path)
+            self.assertEqual((out[0], self.body(out)), (401, {"error": "not signed in"}), path)
+        _, d, r = self.login()
+        h = {"Cookie": self.cookie(r), "X-CSRF-Token": d["csrf"]}
+        s = self.body(self.req("GET", "/api/session", headers=h))
+        self.assertEqual((sorted(s), s["user"], s["realm"], s["role"], s["csrf"]), (["csrf", "features", "realm", "role", "user"], "HOME\\anna", "domain", "admin", d["csrf"]))
+        for bad in ({"id": "0" * 16}, {"id": "ABC"}, {}):
+            out = self.req("POST", "/api/sessions/end", bad, headers=h)
+            self.assertEqual((out[0], self.body(out)), (404, {"error": "no such session"}), bad)
+        out = self.req("POST", "/api/sessions/end-others", {}, headers=h)
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True, "ended": 0}))
+        cur = next(x["id"] for x in self.body(self.req("GET", "/api/sessions", headers=h))["sessions"] if x["current"])
+        out = self.req("POST", "/api/sessions/end", {"id": cur}, headers=h)
+        self.assertEqual((out[0], self.body(out)), (200, {"ok": True, "ended": 1, "current": True}))
+        self.assertEqual(out[2].getheader("Set-Cookie"), "hs_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+
+
+class SigninThrottleClock(unittest.TestCase):
+    """#1430 step 0: the throttle numbers with a fake clock: 5 failures in 10 minutes lock for 30 s, doubling to 900 s; the user key only slows."""
+
+    def test_lock_times_and_slowing(self):
+        from unittest import mock
+        now = [1000.0]
+        th = ws.Throttle()
+        with mock.patch.object(ws.time, "time", lambda: now[0]):
+            for i in range(4):
+                th.failed("ip:a")
+                self.assertEqual(th.wait("ip:a"), 0)
+            self.assertEqual(th.slow("ip:a", 1.0), 2.0)
+            th.failed("ip:a")
+            self.assertEqual(th.wait("ip:a"), 30)
+            now[0] += 29.5
+            self.assertEqual(th.wait("ip:a"), 1)
+            now[0] += 0.5
+            self.assertEqual(th.wait("ip:a"), 0)
+            for want in (60, 120, 240, 480, 900, 900):
+                th.failed("ip:a")
+                self.assertEqual(th.wait("ip:a"), want)
+            self.assertEqual(th.slow("ip:a", 1.0), 4.0)
+            self.assertEqual(th.slow("ip:a", 0), 0)
+            now[0] += 601
+            self.assertEqual(th.slow("ip:a", 1.0), 0)
 
 
 if __name__ == "__main__":

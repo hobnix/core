@@ -219,6 +219,8 @@ fi
 if "${HS_SYSTEMCTL:-systemctl}" list-units 'hs-job-gateway-setup-*.service' --state=active,activating --no-legend --no-pager 2>/dev/null | grep -q .; then
   refuse_code job.busy "A gateway setup is still being applied (hs job running). Wait until it has finished."
 fi
+# the rebuild would be refused while an instance is held: say so before anything is written (ADR 0038 N3)
+. "$here/lib/ilock.sh"; ilock_check_switch
 rm -rf "$before"; mkdir -p "$before/settings" "$before/settings-absent"
 [ ! -f "$machine" ] || cp -p "$machine" "$before/machine.toml"
 for k in $GW_KEYS; do

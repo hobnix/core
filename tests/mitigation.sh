@@ -21,7 +21,7 @@ exit 0
 chmod +x "$WORK/bin/zpool" "$WORK/bin/flock"
 export PATH=$WORK/bin:$PATH HS_PLAIN=1 HS_CALLER=test HS_LANG=en
 export HS_STATE_DIR=$WORK/state HS_HEALTH_STATE=$WORK/h.state HS_ACK_FILE=$WORK/ack HS_BULK_PAUSE=$WORK/paused
-export HS_BACKUP_STATE=$WORK/none HS_TEMP_ROOT=$WORK/t HS_RUN_DIR=$WORK/run HS_REPO=$WORK/norepo HS_NOTIFY_URL= HS_HEARTBEAT_URL=
+export HS_BACKUP_STATE=$WORK/none HS_TEMP_ROOT=$WORK/t HS_RUN_DIR=$WORK/run HS_REPO=$WORK/norepo HS_NOTIFY_URL='' HS_HEARTBEAT_URL=''
 export HS_CAP_CACHE=$WORK/nocache HS_SELFTEST_STATE=$WORK/none HS_SCRUB_STATE=$WORK/none
 mkdir -p "$WORK/run" "$WORK/t"
 HC="bash $SCRIPTS/health-check.sh"
@@ -168,7 +168,20 @@ cat > "$WORK/l/inc.sh" <<'X'
 #!/usr/bin/env bash
 d=$(dirname "$0")
 case "$1" in
-  pause) echo "pause full=$HS_INCIDENT_FULL" >> "$d/calls"; echo immich > "$HS_INCIDENT_PAUSED" ;;
+  pause)   # the writers are in $d/writers (immich); one named in $d/held is left out and told to the caller with its holder, and with
+           # nothing paused that is a failure; a named one in $d/gone is no running writer: refused before any lock. As the real script does
+    echo "pause full=$HS_INCIDENT_FULL${3:+ $3}" >> "$d/calls"
+    [ -z "${3:-}" ] || ! grep -qx "$3" "$d/gone" 2>/dev/null || exit 1
+    [ -z "${HS_INCIDENT_SKIPPED:-}" ] || : > "$HS_INCIDENT_SKIPPED"
+    froze=0; busy=0
+    lost=0
+    for n in ${3:-$(cat "$d/writers" 2>/dev/null || echo immich)}; do
+      if grep -qx "$n" "$d/unlisted" 2>/dev/null; then lost=1; froze=1; echo "$n" >> "$HS_INCIDENT_UNLISTED"   # paused, not listed
+      elif grep -qx "$n" "$d/held" 2>/dev/null; then busy=1; [ -z "${HS_INCIDENT_SKIPPED:-}" ] || printf '%s\tmanage-ct.sh (job hs-job-ct-%s)\n' "$n" "$n" >> "$HS_INCIDENT_SKIPPED"
+      else froze=1; echo "$n" >> "$HS_INCIDENT_PAUSED"; fi
+    done
+    [ "$lost" = 0 ] || exit 1
+    [ "$froze" = 1 ] || [ "$busy" = 0 ] || exit 1 ;;
   resume) echo resume >> "$d/calls"; rm -f "$HS_INCIDENT_PAUSED" ;;
   --alert-line) ;;
 esac
@@ -183,10 +196,8 @@ cat > "$WORK/bin/zpool" <<'FAKE'
 case "$*" in
   "list -H -o name") echo tank ;;
   "status -x tank") echo "pool 'tank' is healthy" ;;
-  "list -Hp -o name,alloc,size") printf 'tank	990	1000
-' ;;
-  "list -H -o name,cap") printf 'tank	99%%
-' ;;
+  "list -Hp -o name,alloc,size") if [ -e "$HS_STATE_DIR/notfull" ]; then printf 'tank	100	1000\n'; else printf 'tank	990	1000\n'; fi ;;
+  "list -H -o name,cap") if [ -e "$HS_STATE_DIR/notfull" ]; then printf 'tank	10%%\n'; else printf 'tank	99%%\n'; fi ;;
   "status tank") echo "  scan: scrub repaired 0B in 00:01:00 with 0 errors on Sun Oct  4 00:24:01 2099" ;;
 esac
 FAKE
@@ -204,6 +215,88 @@ check_out "the message names the app and the resume command" "immich.*hs storage
 check_eq "one message for the freeze" "1" "$(keys | grep -c '^mitigation:frozen$')"
 bash "$WORK/l/inc.sh" resume
 check_eq "after resume the notice is gone" "0" "$(keys | grep -c '^mitigation:frozen$')"
+
+echo "-- level 2, an instance whose lock is held is tried again at the next run (ADR 0038 JR25)"
+rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
+echo "immich jelly nextcloud" > "$WORK/l/writers"; printf 'jelly\nnextcloud\n' > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "two held: the free one is frozen" "immich" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "next run: only the left out ones are tried, one by one" "pause full=tank jelly
+pause full=tank nextcloud" "$(cat "$WORK/l/calls")"
+echo nextcloud > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "one is free now: it is frozen" "immich jelly" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "the one still left out is the only one tried" "pause full=tank nextcloud" "$(cat "$WORK/l/calls")"
+check_eq "all are frozen" "immich jelly nextcloud" "$(paste -sd' ' "$WORK/l/paused")"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "nothing left out: no further pause" "" "$(cat "$WORK/l/calls")"
+check_out "the notice names them" "immich, jelly, nextcloud" $HC --list
+bash "$WORK/l/inc.sh" resume; $HC >/dev/null 2>&1 || true
+rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
+echo immich > "$WORK/l/writers"; echo immich > "$WORK/l/held"
+: > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "all held: nothing is listed" "0" "$([ -s "$WORK/l/paused" ] && echo 1 || echo 0)"
+: > "$WORK/l/held"; : > "$WORK/l/calls"; $HC >/dev/null 2>&1 || true
+check_eq "all held, then free: the next run freezes it" "immich" "$(cat "$WORK/l/paused")"
+bash "$WORK/l/inc.sh" resume; $HC >/dev/null 2>&1 || true
+
+echo "-- level 2, a problem names what a held lock keeps out of the freeze, and who holds it"
+blocked() { $HC --list 2>/dev/null | awk -F'\t' '$1 == "mitigation:blocked" { print $2 }'; }
+rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
+echo "immich jelly" > "$WORK/l/writers"; printf 'immich\njelly\n' > "$WORK/l/held"
+$HC >/dev/null 2>&1 || true
+check_eq "nothing could be frozen: nothing is listed as frozen" "0" "$(keys | grep -c '^mitigation:frozen$')"
+check_eq "nothing could be frozen: one problem" "1" "$(keys | grep -c '^mitigation:blocked$')"
+check_out "it names each app with the job that holds it" "pool tank .*immich \(manage-ct\.sh \(job hs-job-ct-immich\)\), jelly \(manage-ct\.sh \(job hs-job-ct-jelly\)\)" blocked
+out=$($HC 2>&1 || true)
+check_match "the same set at the next run: no new message" "Nothing to send: unchanged" "$out"
+echo jelly > "$WORK/l/held"; $HC >/dev/null 2>&1 || true
+check_eq "one frozen: both problems" "mitigation:blocked mitigation:frozen" "$(keys | grep -E '^mitigation:(frozen|blocked)$' | sort | paste -sd' ')"
+check_eq "only the one still left out is named" "1 0" "$(blocked | grep -c 'jelly (') $(blocked | grep -c 'immich (')"
+out=$($HC 2>&1 || true)
+check_match "partly frozen, unchanged: no new message" "Nothing to send: unchanged" "$out"
+echo jelly > "$WORK/l/gone"; $HC >/dev/null 2>&1 || true
+check_eq "left out one that is no running writer now: no lock keeps it out, no problem" "" "$(blocked)"
+rm -f "$WORK/l/gone"; $HC >/dev/null 2>&1 || true
+check_eq "held again at a later run: named again" "1" "$(blocked | grep -c 'jelly (')"
+echo jelly >> "$WORK/l/paused"
+check_eq "paused by a person: gone at once" "" "$(blocked)"
+sed -i '/^jelly$/d' "$WORK/l/paused"
+bash "$WORK/l/inc.sh" resume
+check_eq "resumed: gone at once" "" "$(blocked)"
+printf 'immich\njelly\n' > "$WORK/l/held"; $HC >/dev/null 2>&1 || true
+check_eq "resumed and still held at the next run: named again" "1" "$(blocked | grep -c 'jelly (')"
+: > "$HS_STATE_DIR/notfull"; $HC >/dev/null 2>&1 || true
+check_eq "the pool is no longer full: gone" "" "$(blocked)"
+rm -f "$HS_STATE_DIR/notfull"; $HC >/dev/null 2>&1 || true
+: > "$WORK/l/held"; $HC >/dev/null 2>&1 || true
+check_eq "frozen at last: gone" "" "$(blocked)"
+bash "$WORK/l/inc.sh" resume; rm -f "$HS_STATE_DIR/mitigation-frozen"
+echo immich > "$WORK/l/held"; echo immich > "$WORK/l/writers"; $HC >/dev/null 2>&1 || true
+HS_AUTO_MITIGATE_FREEZE=false $HC >/dev/null 2>&1 || true
+check_eq "the freeze switched off: gone" "" "$(blocked)"
+
+echo "-- level 2, an app that is paused but could not be listed is reported until it runs again"
+fake_incus "$WORK/l/incus.sh" <<<'cat "$(dirname "$0")/states"'; export HS_INCUS=$WORK/l/incus.sh
+lost() { $HC --list 2>/dev/null | awk -F'\t' '$1 == "mitigation:unlisted" { print $2 }'; }
+bash "$WORK/l/inc.sh" resume; rm -f "$HS_STATE_DIR/mitigation-frozen" "$HS_STATE_DIR/mitigation-blocked"
+: > "$WORK/l/held"; echo immich > "$WORK/l/writers"; echo immich > "$WORK/l/unlisted"; echo immich,FROZEN > "$WORK/l/states"
+export HS_AUTO_MITIGATE_FREEZE=true
+$HC >/dev/null 2>&1 || true
+check_out "it names the app and how to resume it by hand" "paused.*not on the list.*immich.*incus resume immich" lost
+: > "$WORK/l/writers"   # a paused app is no running writer: nothing reports it again
+out=$($HC 2>&1 || true)
+check_match "still there at the next run, with no new message" "Nothing to send: unchanged" "$out"
+check_eq "and still named" "1" "$(lost | grep -c 'incus resume immich')"
+HS_AUTO_MITIGATE_FREEZE=false $HC >/dev/null 2>&1 || true
+check_eq "also with the freeze switched off since" "1" "$(lost | grep -c 'incus resume immich')"
+echo immich,RUNNING > "$WORK/l/states"; $HC >/dev/null 2>&1 || true
+check_eq "it runs again: gone" "" "$(lost)"
+unset HS_INCUS
+rm -f "$WORK/l/writers" "$WORK/l/held" "$WORK/l/unlisted"
 unset HS_AUTO_MITIGATE_FREEZE
 rm -f "$WORK/l/paused" "$HS_STATE_DIR/mitigation-frozen"
 

@@ -227,6 +227,29 @@ case "$action" in repair|restore|purge|undelete) long=yes ;; esac
 
 if [ "$verb" = start ]; then
   if [ -n "$danger" ] && [ "$confirm" != "$cname" ]; then refuse_code confirm.missing "type the name to confirm: $cname"; fi
+  # An add that mounts into an instance is refused when that instance is being changed now (ADR 0038 N3, JR38). Nothing is kept: the job
+  # takes the lock itself.
+  if [ "$action" = add ] && [ -n "$ct" ]; then
+    . "$here/lib/ilock.sh"
+    ilock --wait 0 "$ct" -- true
+  fi
+  # A delete detaches the share from the instances that mount it: refused when one of them is being changed now (N3, JR41). The plan above
+  # (the dry run of the delete) lists them; nothing is kept, and the job takes the locks itself.
+  if [ "$action" = delete ]; then
+    mapfile -t held < <(awk '$1 == "incus" && $2 == "config" && $3 == "device" && $4 == "remove" { print $5 }' <<<"$dry" | LC_ALL=C sort -u)
+    if [ ${#held[@]} -gt 0 ]; then
+      . "$here/lib/ilock.sh"
+      ilock --wait 0 "${held[@]}" -- true
+    fi
+  fi
+  # A rename or cache switch restarts the instances that mount the share: refused when one is being changed now (N3, JR42). Nothing is kept.
+  if [ "$action" = rename ] || [ "$action" = cache ]; then
+    mapfile -t users < <(bash "$overview" mounts "$share" 2>/dev/null | cut -f1 | sort -u)
+    if [ ${#users[@]} -gt 0 ]; then
+      . "$here/lib/ilock.sh"
+      ilock --wait 0 "${users[@]}" -- true
+    fi
+  fi
   . "$here/lib/job.sh"
   unit=$(hs_job "share-$action-$share" "hs share $share $action" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"

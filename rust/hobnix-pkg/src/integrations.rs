@@ -10,8 +10,8 @@ use crate::Secret;
 /// One integration row. Also the shape of one entry of `init.integrations` (docs/api/ext-service-v1.schema.json): absent optional fields
 /// are `None` or empty. Written the way the core writes it: `api_url` and `key_header` always (`null` when `None`), `key_file` only when set.
 ///
-/// Not `#[non_exhaustive]` yet: extensions of 0.13 build rows with a struct literal in their tests. Use [`Integration::new`] in new code;
-/// the attribute comes when the deprecated `hobnix-ext-sdk` is removed.
+/// Not `#[non_exhaustive]` yet: extensions written for 0.13 build rows with a struct literal in their tests. Use [`Integration::new`] in
+/// new code; adding the attribute breaks those literals and is still to do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Integration {
     /// The provider package; names the credential `integration-<integration>-<package>`.
@@ -124,18 +124,18 @@ mod tests {
     #[test]
     fn init_rows() {
         let j = r#"{"package":"jf","integration":"media","source":"recipe","api_url":"http://127.0.0.1:1","extras":{"a":"1"},"key_header":"X-Emby-Token"}"#;
-        let r: Integration = serde_json::from_str(j).unwrap();
-        assert_eq!(r.api_url.as_deref(), Some("http://127.0.0.1:1"));
-        assert_eq!(r.extras["a"], "1");
-        let r: Integration = serde_json::from_str(
+        let full: Integration = serde_json::from_str(j).unwrap();
+        assert_eq!(full.api_url.as_deref(), Some("http://127.0.0.1:1"));
+        assert_eq!(full.extras["a"], "1");
+        let bare: Integration = serde_json::from_str(
             r#"{"package":"p","integration":"i","source":"recipe","api_url":null}"#,
         )
         .unwrap();
         assert!(
-            r.api_url.is_none()
-                && r.extras.is_empty()
-                && r.key_file.is_none()
-                && r.key_header.is_none()
+            bare.api_url.is_none()
+                && bare.extras.is_empty()
+                && bare.key_file.is_none()
+                && bare.key_header.is_none()
         );
     }
 }

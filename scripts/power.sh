@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # help: shut the server down or reboot it (asks first; waits while a backup, sync, scrub or pool change is running)
 # help.de: den Server herunterfahren oder neu starten (fragt vorher; wartet, solange Backup, Sync, Scrub oder eine Pooländerung läuft)
-# args: shutdown [--yes] [--force] [--dry-run] | reboot [--menu | --firmware | --entry <id>] [--yes] [--force] [--dry-run]
+# args: shutdown [--yes] [--dry-run] | reboot [--menu | --firmware | --entry <id>] [--yes] [--dry-run]
 # Both ask for a yes on a terminal (--yes skips it; no terminal and no --yes = refuses). They refuse while something that must
 # not be cut off is running: the bulk lock (parity sync, scrub, cache mover, share rename, pool change), a background job
-# (hs job running), or a backup / self-test / system cleanup; the answer says what. --force goes ahead anyway (still asks).
+# (hs job running), or a backup / self-test / system cleanup; the answer says what. There is no way past it (ADR 0038 JR19).
 #   reboot --menu       the boot menu of systemd-boot shows once on the next boot (60 s, then the default entry starts)
 #   reboot --firmware   the next boot goes into the BIOS setup (works without a keyboard at the start; needs EFI)
 #   reboot --entry <id> boot the entry <id> (see: bootctl list) once; the next boot is the normal one again
@@ -22,8 +22,8 @@ efi_dir=${HS_EFI_DIR:-/sys/firmware/efi}
 menu_seconds=60
 
 usage() {
-  say "usage: hs shutdown [--yes] [--force] [--dry-run]"
-  say "       hs reboot [--menu | --firmware | --entry <id>] [--yes] [--force] [--dry-run]"
+  say "usage: hs shutdown [--yes] [--dry-run]"
+  say "       hs reboot [--menu | --firmware | --entry <id>] [--yes] [--dry-run]"
   exit 1
 }
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GUIDED_TTY:-}" ]; }
@@ -31,11 +31,11 @@ interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GU
 verb=${1:-}
 [ "$verb" = shutdown ] || [ "$verb" = reboot ] || usage
 shift
-yes=false force=false dry=false mode=normal entry=
+yes=false dry=false mode=normal entry=
 while [ $# -gt 0 ]; do
   case $1 in
     --yes|-y) yes=true ;;
-    --force) force=true ;;
+    --force) fail "$(t 'hs %s has no --force any more. Wait until the job is done, or stop it first (hs jobs).' "$verb")" ;;
     --dry-run) dry=true ;;
     --menu|--firmware)
       [ "$verb" = reboot ] || fail "$(t '%s only works with hs reboot.' "$1")"
@@ -99,7 +99,7 @@ reasons=$(busy)
 if [ -n "$reasons" ]; then
   warn "This is still running:"
   while IFS= read -r line; do note "  $line"; done <<<"$reasons"
-  $force || $dry || fail_fix "Not now. Wait until it is done, or go ahead anyway." "hs $verb --force"
+  $dry || fail_fix "Not now. Wait until it is done, or stop it first." "hs jobs"
 fi
 
 if $dry; then

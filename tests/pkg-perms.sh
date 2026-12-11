@@ -83,7 +83,7 @@ check "perms of an unknown package fails" bash -c "! HS_PACKAGES_ROOT=$WORK/tree
 echo "-- install and update from a repository"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/good" -C test >/dev/null
 printf 'releaser@test namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/good.pub")" > "$WORK/signers"
-R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R"
+R=$WORK/repo; mkdir -p "$R/recipes/demo"; cd "$R" || exit 1
 git init -q . && git config user.email t@t && git config user.name t && git config gpg.format ssh && git config commit.gpgsign false
 release() {   # release <tag> <version> <permissions line or empty>
   printf 'name = "demo"\nversion = "%s"\nkind = "recipe"\ntitle = "Demo"\nrequires_core = ">=1"\naudience = "generic"\nneeds = []\nuses = []\ninput = "none"\nscript = "run.sh"\n%b\n' "$2" "$3" > "$R/recipes/demo/package.toml"
@@ -92,26 +92,26 @@ release() {   # release <tag> <version> <permissions line or empty>
   git add -A && git commit -q -m "demo $2" && git -c user.signingkey="$WORK/good.pub" tag -s "$1" -m "release $2"
 }
 release v1.0.0 1.0.0 ''
-cd "$ROOT"
+cd "$ROOT" || exit 1
 $PKG repo add test "$R" --key "$WORK/signers" >/dev/null
 $PKG fetch test >/dev/null
 check_out "install shows that nothing is declared and that it is not enforced" "not declared" bash -c "$PKG install demo 2>&1"
 check_out "D5: install warns for a release without permissions (one release, no refusal)" "warning: permissions is missing" bash -c "$PKG install demo 2>&1"
 check_out "the installed copy says the same through perms" "^-$" bash -c "HS_PACKAGES_ROOT=$WORK/none $PKG perms demo"
-cd "$R"; release v1.1.0 1.1.0 'permissions = ["host:incus"]'; cd "$ROOT"
+cd "$R" || exit 1; release v1.1.0 1.1.0 'permissions = ["host:incus"]'; cd "$ROOT" || exit 1
 $PKG fetch test >/dev/null
 check_out "update shows the new permission" "NEW permissions.*host:incus" bash -c "$PKG update demo </dev/null 2>&1; true"
 check_out "--yes alone without a terminal does not accept new permissions" "accept-permissions" bash -c "$PKG update demo --yes </dev/null 2>&1; true"
 check "and nothing was installed" grep -q 'version = "1.0.0"' "$HS_STATE_DIR/packages/installed.toml"
 check_out "--yes --accept-permissions installs" "demo 1[.]1[.]0 from test" bash -c "$PKG update demo --yes --accept-permissions </dev/null 2>&1"
-cd "$R"; release v1.2.0 1.2.0 'permissions = ["host:incus"]'; cd "$ROOT"
+cd "$R" || exit 1; release v1.2.0 1.2.0 'permissions = ["host:incus"]'; cd "$ROOT" || exit 1
 $PKG fetch test >/dev/null
 check_out "an update with the same permissions needs no acceptance" "demo 1[.]2[.]0 from test" bash -c "$PKG update demo --yes </dev/null 2>&1"
-cd "$R"; release v1.3.0 1.3.0 'permissions = ["host:incus", "net:internet"]'; cd "$ROOT"
+cd "$R" || exit 1; release v1.3.0 1.3.0 'permissions = ["host:incus", "net:internet"]'; cd "$ROOT" || exit 1
 $PKG fetch test >/dev/null
 check_out "only the added one is named" "NEW permissions.*net:internet$" bash -c "$PKG update demo </dev/null 2>&1; true"
 check_out "a typed wrong name does not accept (terminal not available: refused)" "accept-permissions" bash -c "$PKG update demo --yes </dev/null 2>&1; true"
-cd "$R"; release v1.4.0 1.4.0 'permissions = ["root"]'; cd "$ROOT"
+cd "$R" || exit 1; release v1.4.0 1.4.0 'permissions = ["root"]'; cd "$ROOT" || exit 1
 $PKG fetch test >/dev/null
 check_out "a release with an invalid permission is refused at install" "unknown permission" bash -c "$PKG update demo --yes --accept-permissions </dev/null 2>&1; true"
 echo "-- D5: required in a repository, a warning in hs for one release"

@@ -1,0 +1,133 @@
+//! Which locks a job takes, and in which order (JR10).
+
+use super::LockPaths;
+use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::path::PathBuf;
+
+/// The longest name `ilock_valid_name` accepts.
+const NAME_LIMIT: usize = 63;
+
+/// An instance name as `ilock_valid_name` (`scripts/lib/incus-targets.sh`) accepts it: `^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`. In JSON it
+/// is a text; reading one that breaks the rule fails.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct InstanceName(String);
+
+impl InstanceName {
+    /// The name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_valid(name: &str) -> bool {
+        let bytes = name.as_bytes();
+        bytes.len() <= NAME_LIMIT
+            && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+            && bytes
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+    }
+}
+
+impl TryFrom<String> for InstanceName {
+    type Error = Error;
+
+    /// # Errors
+    /// `Refused` with the text of `ilock_check_name` when the name breaks the rule; no path is built from it.
+    fn try_from(name: String) -> Result<InstanceName> {
+        if InstanceName::is_valid(&name) {
+            return Ok(InstanceName(name));
+        }
+        let shown: String = name
+            .chars()
+            .map(|c| if c.is_control() { '?' } else { c })
+            .collect();
+        Err(Error::refused(format!(
+            "'{shown}' is not the name of an instance."
+        )))
+    }
+}
+
+impl From<InstanceName> for String {
+    fn from(name: InstanceName) -> String {
+        name.0
+    }
+}
+
+impl fmt::Display for InstanceName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// How the lock over all instances is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mode {
+    /// By every holder of one instance (`flock -s`).
+    Shared,
+    /// By who changes all instances (`flock -x`).
+    Exclusive,
+}
+
+/// One lock, in the order of JR10 (`Ord` derives that order: `Storage < AllInstances < Instance`, names sorted by bytes).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LockKey {
+    /// The storage lock of `bulklock.sh`, exclusive.
+    Storage,
+    /// The lock over all instances (`instance-all`).
+    AllInstances(Mode),
+    /// The lock of one instance, exclusive.
+    Instance(InstanceName),
+}
+
+impl LockKey {
+    /// The lock file of this key.
+    pub fn file(&self, paths: &LockPaths) -> PathBuf {
+        match self {
+            LockKey::Storage => paths.storage.clone(),
+            LockKey::AllInstances(_) => paths.dir.join("instance-all"),
+            LockKey::Instance(name) => paths.dir.join("instance").join(name.as_str()),
+        }
+    }
+
+    /// True when one process alone holds it, and so a label can name it.
+    pub fn is_exclusive(&self) -> bool {
+        !matches!(self, LockKey::AllInstances(Mode::Shared))
+    }
+
+    pub(super) fn is_instance_lock(&self) -> bool {
+        !matches!(self, LockKey::Storage)
+    }
+}
+
+/// The keys of one job, sorted and without doubles. An `Instance` key brings `AllInstances(Shared)` with it (N1);
+/// `AllInstances(Exclusive)` drops every `Instance` key (who holds all needs no other, ilock.sh header).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LockSet(Vec<LockKey>);
+
+impl LockSet {
+    /// The set of these keys.
+    pub fn new(keys: impl IntoIterator<Item = LockKey>) -> LockSet {
+        let mut keys: Vec<LockKey> = keys.into_iter().collect();
+        if keys.contains(&LockKey::AllInstances(Mode::Exclusive)) {
+            keys.retain(|key| {
+                !matches!(
+                    key,
+                    LockKey::Instance(_) | LockKey::AllInstances(Mode::Shared)
+                )
+            });
+        } else if keys.iter().any(|key| matches!(key, LockKey::Instance(_))) {
+            keys.push(LockKey::AllInstances(Mode::Shared));
+        }
+        keys.sort();
+        keys.dedup();
+        LockSet(keys)
+    }
+
+    /// The keys in the order they are taken.
+    pub fn keys(&self) -> &[LockKey] {
+        &self.0
+    }
+}

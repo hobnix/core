@@ -24,6 +24,8 @@ Add `-v` for a line per test. `grep -n FAIL .work/test-logs/<name>.log` shows wh
 
 Rust: `cargo build` in rust/ (in WSL for a Linux binary), then `scripts/dev/t quick vault-change-rust` runs the shell test against it (skipped without a binary).
 
+hobnix-core links the system SQLite and refuses one with the WAL-reset bug (below 3.51.3, except the fixed 3.50.7 and 3.44.6 lines), and the SQLite of a distribution may be such a one (Debian WSL has 3.46.1). So build and test rust/ with [Nix](https://nixos.org/download/), in the environment of the nixpkgs pin: `nix-shell scripts/dev/rust-shell.nix`, then `cargo ...` in rust/. It has cargo, rustc, clippy, rustfmt, python3 and that SQLite, and a `CARGO_HOME` of its own. `scripts/dev/t quick rust-cargo` and the CI job `rust` use it; the first start downloads about 900 MB from the binary cache.
+
 ## Where each test can run
 
 | Tier | Where | Covers |
@@ -159,17 +161,22 @@ The same model in hobnix/core, hobnix/recipes and hobnix/extensions.
    request is open, Done when it is merged (the issue closes with `Closes #N`). What has to run on a real server is a box in the
    **tracker issue of the milestone**, "Hardware test: <milestone title>" (label `hardware-test`, no milestone, board column Testing while a box
    is open, Done when all are ticked and it closes). One line per merged issue (`- [ ] #N title`), the steps as sub-boxes. At merge:
-   `bash scripts/dev/hwtest.sh add <issue> "step" ...`. After a run somebody saw: `hwtest.sh tick <issue> "what was seen"`, and remove the
-   "Not tested on hardware yet." lines of that change. A change with nothing to run on a server (a decision record, CI, a text) is not added.
-   `hwtest.sh list` is the queue for the next session at the server; `python3 scripts/dev/untested.py --steps` lists the same from the guides'
+   `bash scripts/dev/hwtest.sh add <issue> "step" ...`. A step starts with a mark that says who can run it: `[metal]` (real hardware),
+   `[lab]` (a test-lab VM) or `[lab:<stage>]` (the test-lab stage that covers the step, `a-z`, `0-9`, `-`); no mark counts as `[metal]`, and
+   `add` refuses a mistyped mark. After a run somebody saw: `hwtest.sh tick <issue> "what was seen"` (the issue's line and all its steps), or
+   `hwtest.sh tick <issue> --box <k> "what was seen"` for step `k` only (1 = the first; the issue's line is ticked with its last step).
+   Only a run that a person saw ticks a box, whatever its mark; a test-lab run alone ticks nothing. Remove the
+   "Not tested on hardware yet." lines of a change only after a run on a real server. A change with nothing to run on a server (a decision record, CI, a text) is not added.
+   `hwtest.sh list [milestone] [--lab|--metal]` is the queue for the next session at the server (open boxes by kind, and ticked ones); `python3 scripts/dev/untested.py --steps` lists the same from the guides'
    side (every marker with its heading). A failed run becomes a bug issue linked from the box (it is in the milestone, so the bar drops for a
    real reason). A box that is not ticked is **postponed, not a blocker**: nothing in the release depends on it.
 8. One milestone is *released* at a time, and at most three issues are In Progress. The next milestone may be built on its own long-lived
    branch (now `0.2`; `develop` is merged into it after every change). After the release tag, `main` is merged back into `develop` and the
    milestone branch is merged into `develop`, after its first beta if one is ready; the branch is kept for the later betas
    (docs/RELEASE-PROCESS.md).
-9. A pull request opened by an AI session carries the label `agent-pr` from the start (`gh pr create --label agent-pr`); the DCO job is
-   skipped for it and the maintainer who merges it takes the responsibility (CONTRIBUTING.md).
+9. A pull request opened by an AI session carries the label `agent-pr` from the start (`gh pr create --label agent-pr`). It has no
+   sign-off, and the DCO check does not run on it; the DCO applies to commits by people. This scope holds while the owner is the only
+   contributor and is reviewed before outside contributions open, planned around 0.17 (CONTRIBUTING.md "Sign your commits (DCO)").
 
 ### Release rhythm
 
@@ -213,10 +220,60 @@ A new test needs no entry in the workflow. A test never hard-codes a TCP port: `
   request and says so in its text. `rust-version` in `rust/Cargo.toml` is the oldest rustc that must build the crates (hobnix/official's
   pinned toolchain builds the SDK, job `ext-crates`), so it can be lower than the toolchain.
 - **A NixOS release change** changes `channel` too and is a project decision, not a bump: [Move to a new NixOS release](operations.md#move-to-a-new-nixos-release).
-- The bump workflow needs repository settings that only the owner can change (see the comment at the top of `.github/workflows/nixpkgs-bump.yml`).
+- The bump workflow needs one secret that only the owner can create: [`BUMP_TOKEN`](#the-token-of-the-pin-bump-bump_token).
 
 Update channels (Stable, Beta, Edge) are designed in docs/PLAN-channels.md; they build on these branches and tags.
 Not tested on hardware yet.
+
+#### The token of the pin bump (BUMP_TOKEN)
+
+The workflow `nixpkgs-bump` opens its pull request with the repository secret `BUMP_TOKEN`, a fine-grained personal access token. The
+repository setting **Allow GitHub Actions to create and approve pull requests** stays off. No run has opened a pull request with such a
+token yet.
+
+Why this should work with the setting off (GitHub's documentation, read on 2026-11-28):
+
+- [Managing GitHub Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
+  says the setting configures "whether `GITHUB_TOKEN` can create and approve pull requests". It does not mention personal access tokens. That
+  they are not affected follows from this; no page we read says it in so many words.
+- [GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token): to have workflows run on a pull request that a workflow
+  made, without an approval, use "a GitHub App installation access token or a personal access token". So CI starts by itself.
+- [Permissions required for fine-grained personal access tokens](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens):
+  opening and closing a pull request need "Pull requests" (write). Merging one needs "Contents" (write), which this token does not get.
+  The workflow pushes and deletes the bump branch with the job's own `GITHUB_TOKEN`.
+
+Create the token (the owner; the steps follow
+[Managing your personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)).
+Use an account that is a member of the organization `hobnix` with write access to `hobnix/core`: the pull requests appear under its name.
+
+1. GitHub, profile picture > **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained tokens** >
+   **Generate new token**.
+2. **Token name:** `hobnix-core-nixpkgs-bump`.
+3. **Expiration:** choose a date, for example 90 days from today. Never "No expiration". Put a reminder in your calendar.
+4. **Resource owner:** `hobnix`, not your own account. If `hobnix` is not offered, the organization does not allow fine-grained tokens.
+5. **Repository access:** **Only select repositories**, then only `hobnix/core`.
+6. **Permissions**, repository permissions: **Pull requests: Read and write**. Add nothing else; GitHub adds **Metadata: Read-only** itself.
+   No organization permissions.
+7. **Generate token** and copy it. If the organization asks for approval and you are not one of its owners, the token stays `pending` until an
+   owner approves it, and the workflow cannot open a pull request with it before that.
+8. In `hobnix/core`: **Settings** > **Secrets and variables** > **Actions** > tab **Secrets** > **New repository secret**. **Name:**
+   `BUMP_TOKEN`; paste the token into **Secret**; **Add secret**. Do not store the token anywhere else.
+9. Leave **Settings** > **Actions** > **General** > **Allow GitHub Actions to create and approve pull requests** switched off.
+10. Check: **Actions** > **nixpkgs-bump** > **Run workflow**. A green run in which the pin did not move opened no pull request: it shows only
+    that the secret is set and a request with it works, not that it may open a pull request.
+
+When the token expires, the run fails at its step **Check BUMP_TOKEN**: make a new token (or **Regenerate token** on the old one) and replace
+the secret.
+
+On the bump pull request, CI runs as on any other. The DCO check passes the workflow's commit, because its author is `github-actions[bot]`
+(`scripts/dev/dco-check.sh` exempts bots). A commit that a person adds to that branch needs a sign-off (`git commit -s`).
+
+A later run replaces an older bump pull request (it deletes the branch and closes the pull request) only when every commit on that branch
+that the base branch lacks is the job's own: author and committer are `github-actions[bot]`. One other commit, also an amended or rebased
+one or a merge made with **Update branch**, and the job leaves the branch and its pull request as they are and says so in the run's log (a
+warning). It still opens the new pull request, so two can be open: merge or close the older one by hand. When the branch of this week's name
+holds such a commit, the job pushes nothing, closes nothing and opens no pull request (a warning, the run stays green). When it cannot check
+a branch, it does not touch it; for this week's branch the run then fails. It also never deletes or pushes over the base branch of the run.
 
 ## Agents
 

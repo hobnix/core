@@ -17,6 +17,7 @@ exec "$@"
 FAKE
 chmod +x "$T/bin/systemd-run"
 export PATH="$T/bin:$PATH" HS_FAKE_LOG="$T/calls" HS_STATE_DIR="$T/state"
+export HS_JOBS_DIR="$T/jobs" HS_JOB_NOBUMP=1   # a job starts only with its record (ADR 0038 JR20)
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok:   $1"; else echo "FAIL: $1 (got: $3 | want: $2)"; fail=1; fi; }
 

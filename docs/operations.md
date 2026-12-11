@@ -40,6 +40,28 @@ Two more checks that change nothing:
 `hs ports` lists the open ports of the server and of each container and warns when an administration page is behind the reverse proxy.
 The health check itself runs every 15 minutes by a timer; it is the only thing that raises an alarm.
 
+### The daemon hobnixd
+
+`hobnixd` is the Hobnix daemon, a background service that runs as root. It runs the job monitor: when the unit of a job has stopped
+without the job saying how it ended, the daemon marks the job interrupted (after two checks 10 seconds apart) and sends the
+`job.interrupted` event. Jobs tell it about each change through `/run/hobnixd/poke.sock`, and it checks every 30 seconds anyway. It also
+follows the units on the system bus, so that the web interface shows a unit that stops or fails at once (see the web interface guide,
+"Services that stop or crash"). It sends the push messages the event log asks for (docs/notify-rules.md) when it starts and then every
+30 seconds, so a push can come up to 30 seconds after its event; while it is stopped, the timer `hs-event-notify` does the same work, so alerts still arrive. Later releases move the other background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
+on, a stop or restart of the daemon never stops a job, and it corrects such jobs when it starts again. systemd restarts it when it
+stops answering for 60 seconds; when it fails five times in five minutes, systemd gives up and you get one push message. To see its
+state and its lines:
+
+```bash
+systemctl status hobnixd
+```
+
+```bash
+journalctl -u hobnixd -n 20
+```
+
+Not tested on hardware yet.
+
 ## See who did what
 
 ```bash

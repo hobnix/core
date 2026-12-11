@@ -1,57 +1,9 @@
-//! The real `pair::Host`: the account and mount work is remote.sh (shell stays the glue), events go through scripts/lib/event.sh.
+//! The real `pair::Host`: the account and mount work is remote.sh (shell stays the glue), events go through scripts/lib/event.sh,
+//! both reached through the system layer.
 
 use crate::pair::{Host, Inner, Refusal};
-use crate::{Error, Result, Secret};
+use crate::{Secret, system};
 use serde_json::Value;
-use std::io::Write;
-use std::process::{Command, Stdio};
-
-#[derive(Debug)]
-pub struct SystemHost {
-    scripts: String,
-}
-
-impl SystemHost {
-    pub fn from_env() -> Result<SystemHost> {
-        let scripts = std::env::var("HS_SCRIPTS")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| Error::Missing("HS_SCRIPTS is not set (run it through hs)".into()))?;
-        Ok(SystemHost { scripts })
-    }
-
-    fn remote(&self) -> String {
-        std::env::var("HS_REMOTE")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| format!("{}/remote.sh", self.scripts))
-    }
-
-    /// Runs remote.sh with `args` (names only, never a secret) and `stdin`; the exit code and stdout.
-    fn run(&self, args: &[&str], stdin: Option<&str>) -> Option<(i32, String)> {
-        let mut c = Command::new("bash");
-        c.arg(self.remote())
-            .args(args)
-            .env("HS_PLAIN", "1")
-            .env("HS_LANG", "en")
-            .stdin(if stdin.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        let mut child = c.spawn().ok()?;
-        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            pipe.write_all(text.as_bytes()).ok()?;
-        }
-        let out = child.wait_with_output().ok()?;
-        Some((
-            out.status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-        ))
-    }
-}
 
 /// `tag<TAB>value` lines of `remote.sh grant`.
 fn parse_grant(out: &str, server: &str, share: &str) -> Option<Inner> {
@@ -71,23 +23,25 @@ fn parse_grant(out: &str, server: &str, share: &str) -> Option<Inner> {
     })
 }
 
-impl Host for SystemHost {
+/// The real machine, asked through the system layer.
+impl Host for system::Host {
     fn grant(
         &self,
         server: &str,
         share: &str,
         fingerprint: &str,
         bound: bool,
-    ) -> std::result::Result<Inner, Refusal> {
+    ) -> Result<Inner, Refusal> {
         let b = if bound { "bound" } else { "free" };
-        match self.run(&["grant", server, share, fingerprint, b], None) {
+        let args = ["grant", server, share, fingerprint, b];
+        match self.scripts().remote(&args, None) {
             Some((0, out)) => parse_grant(&out, server, share).ok_or(Refusal::Unavailable),
             Some((1, _)) => Err(Refusal::Unknown),
             _ => Err(Refusal::Unavailable),
         }
     }
 
-    fn mount(&self, inner: &Inner) -> std::result::Result<(), Refusal> {
+    fn mount(&self, inner: &Inner) -> Result<(), Refusal> {
         let fp = crate::pair::fingerprint(&inner.hostkey).unwrap_or_else(|| "-".to_string());
         let args = [
             "accept-mount",
@@ -99,7 +53,8 @@ impl Host for SystemHost {
             &fp,
         ];
         // the password goes on stdin, never into the arguments
-        match self.run(&args, Some(&format!("{}\n", inner.password.expose()))) {
+        let line = Secret::new(format!("{}\n", inner.password.expose()));
+        match self.scripts().remote(&args, Some(&line)) {
             Some((0, _)) => Ok(()),
             Some((1, _)) => Err(Refusal::Unknown),
             _ => Err(Refusal::Unavailable),
@@ -107,30 +62,69 @@ impl Host for SystemHost {
     }
 
     fn event(&self, kind: &str, subject: &str, level: &str, payload: &Value) {
-        let _ = Command::new("bash")
-            .args([
-                "-c",
-                r#". "$1/lib/event.sh"; shift; event_emit "$@""#,
-                "_",
-                &self.scripts,
-                kind,
-                subject,
-                "-",
-                "--level",
-                level,
-                "--payload",
-                &payload.to_string(),
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        // `-`: a pairing event has no text
+        let emitted =
+            self.scripts()
+                .emit_event(kind, subject, "-", Some(level), Some(&payload.to_string()));
+        if emitted.is_err() {
+            // The event log is a side record: what it reports has happened, and failing to report it must neither undo nor refuse a
+            // pairing. `Host::event` has no way to hand the error on, and this library writes no output.
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::SystemErrorKind;
+    use crate::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
+
+    fn host(scripts: FakeScripts) -> (system::Host, Changes) {
+        let changes = scripts.changes.clone();
+        let host = system::Host::with(
+            Box::new(FakeSystemd::default()),
+            Box::new(FakeKernel::default()),
+            Box::new(scripts),
+        );
+        (host, changes)
+    }
+
+    fn answering(code: i32) -> FakeScripts {
+        FakeScripts {
+            remote: Some((
+                code,
+                "login\tremote-beta\nhost\talpha.local\npassword\tabc\n",
+            )),
+            ..FakeScripts::default()
+        }
+    }
+
+    fn inner() -> Inner {
+        parse_grant("host\th\nlogin\tl\npassword\thunter2\n", "beta", "media").expect("inner")
+    }
+
+    #[test]
+    fn the_exit_code_of_remote_sh_says_how_a_grant_went() {
+        let grant = |scripts| host(scripts).0.grant("beta", "media", "-", true);
+        assert!(grant(answering(0)).is_ok());
+        assert!(matches!(grant(answering(1)), Err(Refusal::Unknown)));
+        assert!(matches!(grant(answering(3)), Err(Refusal::Unavailable)));
+        let late = FakeScripts {
+            failure: Some(SystemErrorKind::TimedOut),
+            ..answering(0)
+        };
+        assert!(matches!(grant(late), Err(Refusal::Unavailable)));
+    }
+
+    #[test]
+    fn a_mount_hands_the_password_to_stdin_only() {
+        let (host, changes) = host(answering(0));
+        assert!(host.mount(&inner()).is_ok());
+        assert_eq!(
+            changes.calls(),
+            ["remote accept-mount beta h media l  -", "stdin hunter2\n"]
+        );
+    }
 
     #[test]
     fn grant_lines_are_read() {

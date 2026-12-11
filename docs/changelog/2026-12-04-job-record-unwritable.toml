@@ -1,0 +1,6 @@
+date  = "2026-12-04"
+type  = "change"
+title = "A full or damaged system disk now stops normal changes; repair actions still run"
+body  = """When the job list cannot be saved (the system disk is full or damaged), a change that would run as a background job does not start and says why. Free space or repair the system disk first. The repair actions still run and write a line to the system log (journalctl -t hs-job): hs update, hs rebuild, hs system rollback, hs system gc, hs disk ... recover and the clean-up of a failed app install.
+
+Not tested on hardware yet."""

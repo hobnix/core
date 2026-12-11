@@ -18,25 +18,46 @@ pub enum MountSource {
 /// One `restic backup` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResticCall<'a> {
+    /// The restic repository directory.
     pub repo: &'a Path,
+    /// The file holding the restic repository password.
     pub password_file: &'a Path,
+    /// The host name the snapshot is saved under.
     pub host: &'a str,
+    /// The tags to save the snapshot with.
     pub tags: Vec<String>,
+    /// The directory to back up.
     pub path: PathBuf,
 }
 
 /// Everything the volume backup does to the machine.
 pub trait VolumeHost {
     /// `incus query <path>`, parsed.
+    ///
+    /// # Errors
+    /// `Failed` when `incus` cannot be run or answers with an error or not with JSON.
     fn incus_query(&self, path: &str) -> Result<serde_json::Value>;
     /// `incus <args>`.
+    ///
+    /// # Errors
+    /// `Failed` when `incus` cannot be run or ends with an error.
     fn incus(&self, args: &[&str]) -> Result<()>;
     /// Whether something is mounted at `dir`.
     fn is_mounted(&self, dir: &Path) -> bool;
     /// Mount read only; creates `dir` first.
+    ///
+    /// # Errors
+    /// `Failed` when the directory cannot be made or the mount fails.
     fn mount_read_only(&self, source: &MountSource, dir: &Path) -> Result<()>;
+    /// Unmount `dir`.
+    ///
+    /// # Errors
+    /// `Failed` when the unmount fails.
     fn unmount(&self, dir: &Path) -> Result<()>;
     /// `restic backup`; its output goes to stderr (stdout carries the lines of the command).
+    ///
+    /// # Errors
+    /// `Failed` when `restic` cannot be run or ends with an error.
     fn restic_backup(&self, call: &ResticCall<'_>) -> Result<()>;
 }
 
@@ -56,7 +77,7 @@ impl RealHost {
 }
 
 fn failed(what: &str, e: &io::Error) -> Error {
-    Error::Failed(format!("{what}: {e}"))
+    Error::failed(format!("{what}: {e}"))
 }
 
 fn run(mut cmd: Command, what: &str) -> Result<std::process::Output> {
@@ -68,7 +89,7 @@ fn run(mut cmd: Command, what: &str) -> Result<std::process::Output> {
         Ok(out)
     } else {
         let text = String::from_utf8_lossy(&out.stderr);
-        Err(Error::Failed(format!("{what}: {}", text.trim())))
+        Err(Error::failed(format!("{what}: {}", text.trim())))
     }
 }
 
@@ -78,7 +99,7 @@ impl VolumeHost for RealHost {
         cmd.args(["query", path]);
         let out = run(cmd, "incus query")?;
         serde_json::from_slice(&out.stdout)
-            .map_err(|e| Error::Failed(format!("incus query {path}: {e}")))
+            .map_err(|e| Error::failed(format!("incus query {path}: {e}")))
     }
 
     fn incus(&self, args: &[&str]) -> Result<()> {
@@ -136,7 +157,7 @@ impl VolumeHost for RealHost {
         if status.success() {
             Ok(())
         } else {
-            Err(Error::Failed(format!("restic backup ended with {status}")))
+            Err(Error::failed(format!("restic backup ended with {status}")))
         }
     }
 }

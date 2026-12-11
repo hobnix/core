@@ -10,7 +10,7 @@
 #                        commits, the diffstat, new machine.toml options, a checkout that would stop the update; refused while the storage is locked
 #   rebuild              apply the configuration in /etc/nixos without pulling (rebuild.sh): what "takes effect with hs rebuild" means; the plan names the
 #                        last measured duration; refused while the storage is locked
-#   rollback             switch back to the previous generation (nixos-rebuild switch --rollback); RED: the word `rollback` is typed
+#   rollback             switch back to the previous generation (system.sh rollback --yes); RED: the word `rollback` is typed
 #   gc [--days <N>]      delete the generations older than N days (default 30) and free the space (system.sh gc N --yes)
 #   reboot | shutdown    power.sh reboot|shutdown --yes, started 5 seconds later by a systemd timer so the answer still reaches the caller; RED: the word
 #                        `reboot` / `shutdown` is typed. Nothing is duplicated: power.sh refuses while a backup, sync, scrub or pool change runs (the plan
@@ -61,6 +61,19 @@ fi
 [ -z "$pool" ] || [[ "$pool" =~ ^[a-z][a-z0-9_-]*$ ]] || refuse_code name.invalid "invalid pool name"
 [[ "$days" =~ ^[0-9]+$ ]] && [ "$days" -ge 1 ] || refuse_code system.days-invalid "--days is a number of days (1 or more)"
 
+# update, rebuild and rollback hold the lock over all instances while their job runs: a person whose start would fail there is told now
+# (ADR 0038 N3), before the preview of an update fetches anything. A plan checks nothing.
+case "$verb:$action" in
+  start:update|start:rebuild|start:rollback) . "$here/lib/ilock.sh"; ilock_check_switch ;;
+esac
+# ADR 0038 JR19: never beside a job that must not be cut off; the plan says so too, before anything is fetched
+case "$verb:$action" in
+  start:update|start:rebuild|start:rollback|plan:update|plan:rebuild|plan:rollback)
+    . "$here/lib/job-guard.sh"
+    why=$(job_guard_reason)
+    [ -z "$why" ] || refuse_code system.job-unsafe "Not now, this must not be cut off: $why. Wait until it is done, or stop it first." ;;
+esac
+
 snapraid=false
 { [ "$bulk_type" = snapraid ] && [ "$pool" = bulk ]; } && snapraid=true
 case "$action" in
@@ -90,7 +103,7 @@ case "$action" in
   rebuild)
     [ ! -e "${HS_LOCKED_MARKER:-/run/hs/storage-locked}" ] || refuse_code system.storage-locked "The storage is locked: unlock it first (hs unlock), a rebuild would refuse."
     cmd=(bash "$rebuild") ;;
-  rollback) cmd=("nixos-rebuild" switch --rollback) ;;
+  rollback) cmd=(bash "$system" rollback --yes) ;;   # system.sh holds the instance lock for the switch
   gc) cmd=(bash "$system" gc "$days" --yes) ;;
   reboot|shutdown)
     cmd=(bash "$power" "$action" --yes)
@@ -126,7 +139,9 @@ if [ "$verb" = start ]; then
   esac
   . "$here/lib/job.sh"
   desc="hs pool ${pool:-bulk} $action"; case "$action" in update) desc="hs system update" ;; rebuild) desc="hs rebuild" ;; rollback) desc="hs system rollback" ;; gc) desc="hs system gc $days" ;; esac
-  unit=$(hs_job "system-$action-${pool:-all}" "$desc" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
+  # a repair action (ADR 0038 JR20) starts also when the job list cannot be saved; a parity sync or scrub does not
+  repair=; case "$action" in update|rebuild|rollback|gc) repair=1 ;; esac
+  unit=$(HS_JOB_REPAIR=$repair hs_job "system-$action-${pool:-all}" "$desc" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
   exit 0
 fi

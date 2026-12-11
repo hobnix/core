@@ -5,6 +5,12 @@ run.timeout	Der Server hat nicht länger gewartet. Ein Start läuft vielleicht n
 run.not-found	Der Server konnte den Befehl nicht ausführen.
 run.killed	Der Befehl wurde abgebrochen, bevor er fertig war.
 run.no-status	Der Server konnte das nicht ausführen.
+api.unknown-field	Die Anfrage hat ein Feld, das dieser Server nicht kennt.
+api.request-id-missing	Der Anfrage fehlt der Header Idempotency-Key.
+job.request-id-reused	Diese Anfrage-ID wurde schon für eine andere Änderung verwendet.
+daemon.away	Der Kerndienst des Servers läuft nicht. Warte einen Moment und lade die Seite neu.
+daemon.disabled	Die Anmeldung läuft auf diesem Server noch über den älteren Webdienst. Lade die Seite neu.
+daemon.protocol	Der Server wird gerade aktualisiert. Lade die Seite in einer Minute neu.
 vault.locked	Der Tresor ist geschlossen: Öffne ihn zuerst.
 docker.off	Docker ist nicht eingeschaltet oder läuft nicht.
 app.unknown	Keine solche App gefunden.
@@ -234,6 +240,7 @@ system.not-snapraid	Auf diesem Server gibt es nichts zu synchronisieren.
 system.pool-unknown	Keinen solchen Speicherpool gefunden.
 system.scrub-running	Eine Datenprüfung (Scrub) läuft bereits.
 system.storage-locked	Der Speicher ist gesperrt: Entsperre ihn zuerst.
+system.job-unsafe	Es läuft etwas, das nicht abgebrochen werden darf: warte oder stoppe es zuerst.
 system.power-refused	Der Server kann das gerade nicht tun.
 system.schedule-failed	Es konnte nicht eingeplant werden.
 service.value-missing	Die Option braucht einen Wert.
@@ -332,6 +339,7 @@ job.not-running	Dieser Auftrag läuft nicht.
 job.unknown	Es gibt keinen Auftrag mit diesem Namen.
 job.not-scheduled	Nur geplante Aufträge können jetzt gestartet werden.
 job.systemctl-failed	Der Auftrag konnte nicht geändert werden.
+job.cannot-stop	Dieser Auftrag kann jetzt nicht gestoppt werden.
 testlab.value-missing	Die Option braucht einen Wert.
 testlab.stage-invalid	Die Stufe ist 1 bis 6, ein Stufenname oder all.
 testlab.off	Das Testlabor ist ausgeschaltet.
@@ -489,3 +497,10 @@ fm.no-cache	Auf diesem Server gibt es keinen Upload-Cache.
 fm.share-unknown	Diese Freigabe gibt es nicht.
 fm.location-unusable	Der Ort kann gerade nicht verwendet werden.
 fm.same-files	Beide Seiten zeigen dieselben Dateien.
+incident.list-unwritten	Die Liste der angehaltenen Apps konnte nicht geschrieben werden.
+incident.resume-failed	Nicht alle angehaltenen Apps laufen wieder.
+incident.pause-failed	Die Apps konnten nicht angehalten werden.
+instance.busy	Die Instanz wird gerade geändert; versuche es noch einmal, wenn das fertig ist.
+instance.lock-order	Der Befehl hat angehalten, bevor er einen anderen blockieren konnte.
+instance.lock-missing	Der Befehl wurde nicht ausgeführt: Seine Instanz war nicht gesperrt.
+instance.lock-subshell	Der Befehl hat angehalten: Seine Sperre hätte nicht gehalten.

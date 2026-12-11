@@ -21,12 +21,12 @@ mk pin 5.0.0 'source = "exec"
 command = ["pin-version"]'
 mk gone 1.0 'source = "exec"
 command = ["x"]'
-cat > "$WORK/incus" <<'F'
-#!/usr/bin/env bash
+fake_incus "$WORK/incus" <<'F'
 case "$1 $2" in
   "list -f") case "$*" in *"-c n4"*) printf 'demo,"10.0.0.5 (eth0)"\n' ;; *) printf 'demo\nimg\nbad\npin\n' ;; esac ;;
   "exec demo") echo 2.3.4 ;;
   "exec pin") echo 9.9.9 ;;
+  "exec img") [ "$3 $4 $5 $#" = "-- sh -c 6" ] && printf 'services:\n  a:\n    image: repo/img:1.4.0\n' ;;
   *) exit 1 ;;
 esac
 F
@@ -41,6 +41,7 @@ out=$($V --list 2>&1)
 row() { awk -F'\t' -v n="$1" '$1 == n' <<<"$out"; }
 check_eq "exec source: running, offered, package, update" "demo${tab}demo${tab}1.0.0${tab}2.4.0${tab}2.3.4${tab}notify${tab}update" "$(row demo)"
 check_eq "image-tag source reads the tag, current" "img${tab}img${tab}1.0.0${tab}1.5.0${tab}1.5.0${tab}notify${tab}current" "$(row img)"
+check_eq "image-tag without a stand-in reads the compose files inside the instance" "img${tab}img${tab}1.0.0${tab}1.5.0${tab}1.4.0${tab}notify${tab}update" "$(HS_APP_IMAGE_TAG_CMD='' $V --list | awk -F'\t' '$1=="img"')"
 check_eq "a failing source is - and current" "bad${tab}bad${tab}1.0.0${tab}3.0.0${tab}-${tab}notify${tab}current" "$(row bad)"
 check_eq "a recipe that is not installed has no row" "" "$(row gone)"
 check_eq "no empty field" 0 "$(awk -F'\t' '{for(i=1;i<=NF;i++) if($i=="") n++} END{print n+0}' <<<"$out")"
@@ -109,7 +110,7 @@ path = \"/v.json\"
 pointer = \"/info/version\""
   printf '[app.health]\ncheck = "http"\nport = %s\n' "$port" >> "$HS_RECIPES_DIR/web/package.toml"
   # the [app.health] table must come before [app.version] is not needed: both are children of [app]
-  printf '#!/usr/bin/env bash\ncase "$1 $2" in "list -f") printf "web\n" ;; *) exit 1 ;; esac\n' > "$WORK/incus"
+  printf 'case "$1 $2" in "list -f") printf "web\n" ;; *) exit 1 ;; esac\n' | fake_incus "$WORK/incus"
   got=$(HS_APP_HEALTH_HOST=127.0.0.1 $V --list | awk -F'\t' '$1=="web"')
   kill "$srv" 2>/dev/null || true
   check_eq "http-json reads the pointer" "web${tab}web${tab}1.0.0${tab}7.8.10${tab}7.8.9${tab}notify${tab}update" "$got"

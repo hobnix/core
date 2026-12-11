@@ -4,6 +4,7 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! have python3; then skip "python3 missing"; finish; exit 0; fi
+web_target || { finish; exit 1; }
 
 echo "-- web roles"
 if out=$(python3 -I "$ROOT/tests/web-roles-test.py" 2>&1); then pass "web roles tests ($(grep -E '^Ran ' <<<"$out"))"; else fail "web roles tests: $(tail -n 25 <<<"$out")"; fi

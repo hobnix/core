@@ -1,0 +1,4 @@
+date  = "2026-11-29"
+type  = "change"
+title = "Scheduled jobs now say that a timer started them"
+body  = """Every service that a Hobnix timer starts now runs with HS_CALLER=timer. What the jobs do is unchanged. An extension that a scheduled run calls, for example for a health check, now gets the caller "boot" (the word for timer and boot runs) instead of "cli". A scheduled job that you start by hand with its unit counts as a timer run too."""

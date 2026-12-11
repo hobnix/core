@@ -104,8 +104,7 @@ check_out "a second snapraid pool is refused" "there can be only one" run zfs ne
 
 echo "-- a new apps pool: Incus default stays (fake incus)"
 printf 'pools = { ssd = { role = "apps", kind = "zfs" } }\n' >"$HS_MACHINE_FILE"
-cat >"$WORK/fake-incus" <<'EOF'
-#!/usr/bin/env bash
+fake_incus "$WORK/fake-incus" <<'EOF'
 [ "$1 $2" = "query /1.0/storage-pools/default" ] || exit 1
 cat "$FAKE_INCUS_DEFAULT"
 EOF

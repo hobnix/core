@@ -46,6 +46,7 @@ check_out "and --release refuses it" "binary.unbuilt" python3 -I "$SCRIPTS/pkg.p
 base "$B"; check "built and matching passes --release" $PKG repo-check --release "$B"
 
 echo "-- repo-check --release: the SDK pin of a crate is a core release tag (ADR 0031)"
+# hobnix-ext-sdk, the SDK name before 0.14: only core tags up to v0.14.x hold the crate, and a package that takes it is checked like any other
 pin() { printf '[package]\nname = "svc"\n[dependencies]\nhobnix-ext-sdk = { %s }\n' "$1" > "$B/extensions/svc/Cargo.toml"; }
 rel() { python3 -I "$SCRIPTS/pkg.py" repo-check --release "$B" 2>&1; true; }
 git_core='git = "https://github.com/hobnix/core"'
@@ -66,7 +67,7 @@ printf "[patch.'https://github.com/hobnix/core']\nhobnix-ext-sdk = { path = \"x\
 check_out "a [patch] of the SDK is refused" "binary.sdk-pin" rel
 printf '[package]\nname = "svc"\n[dependencies]\nsdk = { package = "hobnix-ext-sdk", version = "1" }\n' > "$B/extensions/svc/Cargo.toml"
 check_out "a renamed dependency is checked too" "binary.sdk-pin" rel
-for k in hobnix-pkg hobnix-pkg-command hobnix-pkg-service; do   # the crates of 0.14 (hobnix-ext-sdk is their deprecated re-export)
+for k in hobnix-pkg hobnix-pkg-command hobnix-pkg-service; do   # the crates of 0.14 and later
   printf '[package]\nname = "svc"\n[dependencies]\n%s = { %s, tag = "v0.14.0" }\n' "$k" "$git_core" > "$B/extensions/svc/Cargo.toml"
   check "$k by a release tag passes --release" $PKG repo-check --release "$B"
   printf '[package]\nname = "svc"\n[dependencies]\n%s = { %s, branch = "develop" }\n' "$k" "$git_core" > "$B/extensions/svc/Cargo.toml"

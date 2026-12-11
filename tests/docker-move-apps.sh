@@ -4,6 +4,9 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1
+if ! command -v flock >/dev/null 2>&1 || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): docker move-apps tests not run"; finish; exit $?; fi
+export HS_ILOCK_DIR=$WORK/run/lock HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin   # the instance locks of the test (tests/docker-lock.sh)
+unset HS_ILOCK_HELD HS_BULK_HELD
 BIN=$WORK/bin; mkdir -p "$BIN"
 T=$WORK/tree
 export OPT=$T/opt/apps SHR=$T/shares/apps
@@ -15,8 +18,7 @@ REALMV=$(command -v mv); export REALMV REALCP=$(command -v cp)
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-dump" "$HS_FAST/shares/apps" "$OPT" "$SHR/stacks" "$SHR/recipes" "$ST"
 : > "$HS_CAPABILITIES_FILE"; : > "$DLOG"; : > "$CLOG"
 
-cat > "$BIN/incus" <<'FAKE'
-#!/usr/bin/env bash
+fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in
   info) exit 0 ;;
   query) echo '{"type":"container","config":{"user.hs.managed_by":"docker"},"expanded_devices":{}}' ;;
@@ -30,6 +32,7 @@ cat > "$BIN/docker" <<'FAKE'
 #!/usr/bin/env bash
 # docker compose down | up -d | ps -q | ps -aq, run in the folder of the app; the project is the folder name; no -p
 echo "docker $* in $PWD" >> "$DLOG"
+case "$2" in down|up) "$(dirname "$0")/lockstate" "docker $2" ;; esac
 proj=$(basename "$PWD"); m=$ST/$proj
 case "$2" in
   down) grep -qx "$proj" "$STUCK" 2>/dev/null && exit 0; rm -f "$m" ;;
@@ -60,10 +63,26 @@ exec "$REALCP" "$@"
 FAKE
 cat > "$BIN/ctchange" <<'FAKE'
 #!/usr/bin/env bash
-echo "ct-change $*" >> "$CLOG"
+# ct-change.sh start only starts a background job: it exits 0 before the snapshot is taken
+exit 0
 FAKE
+cat > "$BIN/managect" <<'FAKE'
+#!/usr/bin/env bash
+echo "manage-ct $*" >> "$CLOG"
+"$(dirname "$0")/lockstate" snapshot
+[ ! -e "$SNAPFAIL" ]
+FAKE
+export HELD=$WORK/held.log; : > "$HELD"
+cat > "$BIN/lockstate" <<'FAKE'
+#!/usr/bin/env bash
+f=$HS_ILOCK_DIR/instance/docker
+a=$HS_ILOCK_DIR/instance-all
+if { [ -e "$f" ] && ! flock -n -x "$f" true; } || { [ -e "$a" ] && ! flock -n -s "$a" true; }; then echo "held $*" >> "$HELD"; else echo "free $*" >> "$HELD"; fi
+FAKE
+chmod +x "$BIN/lockstate"
 chmod +x "$BIN"/*
-export PATH="$BIN:$PATH" HS_CT_CHANGE=$BIN/ctchange
+export SNAPFAIL=$WORK/snapfail
+export PATH="$BIN:$PATH" HS_CT_CHANGE=$BIN/ctchange HS_DOCKER_MANAGE_CT=$BIN/managect
 D="bash $SCRIPTS/docker.sh move-apps"
 
 mk() {   # mk <app> <running yes|no> <compose text> [web]: a folder in /opt/apps
@@ -119,11 +138,85 @@ case "$out" in *"exists already"*) pass "reason names the target" ;; *) fail "re
 check_eq "nothing moved" "" "$(cat "$DLOG")"
 test -d "$OPT/webby" && pass "old folder still there" || fail "old folder gone"
 
+echo "-- a failed snapshot stops the move"
+mkapps
+before=$(snap); : > "$SNAPFAIL"
+out=$($D --yes --confirm docker 2>&1); rc=$?
+check_eq "a failed snapshot fails the move" 1 "$rc"
+case "$out" in *"snapshot of docker failed. Nothing was changed"*) pass "says nothing was changed" ;; *) fail "reason: $out" ;; esac
+check_eq "tree unchanged after a failed snapshot" "$before" "$(snap)"
+check_eq "no app was stopped" "" "$(cat "$DLOG")"
+rm -f "$SNAPFAIL"
+
+cat > "$WORK/other-change.sh" <<'X'
+: > "$1"
+while [ ! -e "$2" ]; do sleep 0.1; done
+X
+hold_docker() {   # another command that holds docker until let_go
+  rm -f "$WORK/ready" "$WORK/go"
+  bash "$SCRIPTS/lib/ilock.sh" run docker -- bash "$WORK/other-change.sh" "$WORK/ready" "$WORK/go" & HOLDER=$!
+  timeout 10 bash -c 'while [ ! -e "$1" ]; do sleep 0.1; done' _ "$WORK/ready" || fail "the holder of docker did not start"
+}
+let_go() { : > "$WORK/go"; wait "$HOLDER" 2>/dev/null; }
+
+echo "-- docker is held by another command: nothing is changed"
+mkapps
+before=$(snap); hold_docker
+rc=0; out=$($D --yes --confirm docker 2>&1) || rc=$?
+[ "$rc" -ne 0 ] && pass "refused while docker is held" || fail "not refused: $out"
+case "$out" in *"'docker' is being changed by other-change.sh"*) pass "names the holder" ;; *) fail "holder: $out" ;; esac
+check_eq "held: no snapshot" "" "$(cat "$CLOG")"
+check_eq "held: tree unchanged" "$before" "$(snap)"
+check_eq "held: no app was stopped" "" "$(grep -E 'compose (down|up)' "$DLOG")"
+rc=0; $D --dry-run >/dev/null 2>&1 || rc=$?
+check_eq "a dry run needs no lock" 0 "$rc"
+mkdir -p "$WORK/jobbin"; export JOBLOG=$WORK/job.log; : > "$JOBLOG"
+printf '#!/usr/bin/env bash\necho started >> "$JOBLOG"\n' > "$WORK/jobbin/systemd-run"; chmod +x "$WORK/jobbin/systemd-run"
+asjob() { env -u HS_DOCKER_NO_JOB PATH="$WORK/jobbin:$PATH" HS_JOBS_DIR="$WORK/jobs" "$@" 2>&1 </dev/null; }
+rc=0; out=$(asjob $D --yes --confirm docker --job) || rc=$?
+[ "$rc" -ne 0 ] && grep -q "'docker' is being changed by other-change.sh" <<<"$out" && ! grep -qE "^(status|code)|Started in the background" <<<"$out" &&
+  pass "held, --job at a terminal: one failure, not started" || fail "job (rc $rc): $out"
+rc=0; out=$(asjob bash "$SCRIPTS/docker-setup.sh" start move-apps) || rc=$?
+[ "$rc" -ne 0 ] && grep -qx $'status\trefused' <<<"$out" && grep -qx $'code\tinstance.busy' <<<"$out" && ! grep -q "started" <<<"$out" &&
+  pass "held, the web start: the coded refusal" || fail "web (rc $rc): $out"
+check_eq "held: no job is started" "" "$(cat "$JOBLOG")"
+check_eq "held, as a job: nothing changed" "$before" "$(snap)"
+rc=0; asjob bash "$SCRIPTS/docker-setup.sh" plan move-apps >/dev/null || rc=$?
+check_eq "held: the web plan needs no lock" 0 "$rc"
+let_go
+rc=0; out=$(asjob $D --yes --confirm docker --job) || rc=$?
+check_eq "free: --job ends well" 0 "$rc"
+check_eq "free: the job is started" "started" "$(cat "$JOBLOG")"
+
+echo "-- a recipe holds docker, also while it waits at a question: nothing is moved, the install is named"
+mkapps; before=$(snap); : > "$CLOG"; hold_recipe docker
+rc=0; out=$($D --yes --confirm docker 2>&1) || rc=$?
+check_eq "a recipe holds: refused" 1 "$rc"
+check_match "a recipe holds: names the install" "$HOLDER_BUSY" "$out"
+check_eq "a recipe holds: no snapshot, tree unchanged" "|$before" "$(cat "$CLOG")|$(snap)"
+release_instance
+
+cat > "$WORK/switch.sh" <<'X'
+. "$SCRIPTS/lib/ui.sh"; . "$SCRIPTS/lib/ilock.sh"
+ilock_hold_for_switch
+"$@"
+X
+echo "-- under the hold of all instances (the real library): the nested take is granted"
+mkapps; : > "$HELD"
+out=$(bash "$WORK/switch.sh" $D --yes --confirm docker 2>&1)
+check_eq "the snapshot is taken under the lock" "held snapshot" "$(grep -m1 . "$HELD")"
+grep -q "^held docker down" "$HELD" && ! grep -q "^free " "$HELD" && pass "the apps are moved under the lock" || fail "lock: $(cat "$HELD") $out"
+flock -n -x "$HS_ILOCK_DIR/instance-all" true && pass "free again afterwards" || fail "the lock stayed"
+
 echo "-- move"
 mkapps
+: > "$HELD"
 out=$($D --yes --confirm docker 2>&1); rc=$?
 check_eq "exit 1 (some apps stayed)" 1 "$rc"
-grep -q 'ct-change start docker snapshot' "$CLOG" && pass "snapshot taken" || fail "no snapshot: $(cat "$CLOG")"
+check_eq "the snapshot is taken under the lock" "held snapshot" "$(grep -m1 . "$HELD")"
+grep -q "^held docker down" "$HELD" && ! grep -q "^free " "$HELD" && pass "every app is stopped and started under the lock" || fail "lock: $(cat "$HELD")"
+flock -n -x "$HS_ILOCK_DIR/instance/docker" true && pass "free again afterwards" || fail "the lock stayed"
+grep -qE '^manage-ct docker --snapshot pre-move-apps-[0-9]{8}-[0-9]{6}$' "$CLOG" && pass "snapshot taken, the name holds date and time" || fail "no snapshot: $(cat "$CLOG")"
 grep -q 'docker compose down in .*/opt/apps/webby' "$DLOG" && pass "down runs in the folder of the app" || fail "no down: $(cat "$DLOG")"
 grep -q ' -p ' "$DLOG" && fail "docker was called with -p" || pass "no -p override"
 # web app

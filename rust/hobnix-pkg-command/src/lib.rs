@@ -166,7 +166,7 @@ impl From<hobnix_pkg::Error> for Failure {
             ErrorKind::BadRequest => ErrorCode::BadRequest,
             ErrorKind::NotFound => ErrorCode::NotFound,
             ErrorKind::Cancelled => ErrorCode::Cancelled,
-            _ => ErrorCode::Failed,
+            ErrorKind::Failed | _ => ErrorCode::Failed,
         };
         Failure::new(code, e.chain())
     }
@@ -208,6 +208,8 @@ impl Success {
 /// The stdin/stdout side of [`Ctx`] for a command: `progress`, `log` and `event` lines on stdout.
 struct StdioCtx {
     out: Writer,
+    /// Where `credential` and `integrations` are answered from instead of the process (tests, [`run_answered`]).
+    answers: Option<Arc<dyn Ctx>>,
 }
 
 /// A write error as the `io::Error` the [`Ctx`] methods return: a refused message is `InvalidInput`.
@@ -215,7 +217,12 @@ fn to_io(e: ProtocolError) -> io::Error {
     match e {
         ProtocolError::Io(e) => e,
         ProtocolError::Encode(e) => io::Error::other(e),
-        e => io::Error::new(io::ErrorKind::InvalidInput, e.to_string()),
+        refused @ (ProtocolError::NotJson(_)
+        | ProtocolError::UnsupportedVersion(_)
+        | ProtocolError::MissingType
+        | ProtocolError::Invalid { .. }
+        | ProtocolError::TooLong
+        | _) => io::Error::new(io::ErrorKind::InvalidInput, refused.to_string()),
     }
 }
 
@@ -237,10 +244,16 @@ impl StdioCtx {
 
 impl Ctx for StdioCtx {
     fn credential(&self, name: &str, provider: &str) -> Option<Secret> {
-        hobnix_pkg::credentials::credential_for(name, provider)
+        match &self.answers {
+            Some(answers) => answers.credential(name, provider),
+            None => hobnix_pkg::credentials::credential_for(name, provider),
+        }
     }
     fn integrations(&self) -> &[Integration] {
-        &[]
+        match &self.answers {
+            Some(answers) => answers.integrations(),
+            None => &[],
+        }
     }
     fn emit(&self, ev: &Event) -> io::Result<()> {
         self.send(&FromExtension::Event(checked_event(ev)?))
@@ -254,6 +267,7 @@ impl Ctx for StdioCtx {
     fn shared(&self) -> Arc<dyn Ctx> {
         Arc::new(StdioCtx {
             out: self.out.clone(),
+            answers: self.answers.clone(),
         })
     }
 }
@@ -274,13 +288,42 @@ pub fn run_with<F>(input: &mut impl BufRead, output: impl Write + Send + 'static
 where
     F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
 {
+    run_inner(input, output, None, handler)
+}
+
+/// [`run_with`] where `credential` and `integrations` are answered by `answers` (a `FakeCtx` of `hobnix_pkg::testing`) and the lines
+/// of `progress`, `log` and `emit` still go to `output`. This is the hook of the `hobnix-pkg-test` crate.
+pub fn run_answered<F>(
+    input: &mut impl BufRead,
+    output: impl Write + Send + 'static,
+    answers: Arc<dyn Ctx>,
+    handler: F,
+) -> u8
+where
+    F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
+{
+    run_inner(input, output, Some(answers), handler)
+}
+
+fn run_inner<F>(
+    input: &mut impl BufRead,
+    output: impl Write + Send + 'static,
+    answers: Option<Arc<dyn Ctx>>,
+    handler: F,
+) -> u8
+where
+    F: FnOnce(&Request, &dyn Ctx) -> Result<Success, Failure>,
+{
     let out = Writer::new(output);
     let req = match read_request(input) {
         Ok(r) => r,
         Err(e) => return fail(&out, e),
     };
-    let ctx = StdioCtx { out: out.clone() };
-    let outcome = catch_unwind(AssertUnwindSafe(|| handler(&req, &ctx as &dyn Ctx)))
+    let ctx = StdioCtx {
+        out: out.clone(),
+        answers,
+    };
+    let outcome = catch_unwind(AssertUnwindSafe(|| handler(&req, &ctx)))
         .unwrap_or_else(|_| Err(Failure::failed("the extension crashed")));
     match outcome {
         Ok(s) => {
@@ -325,6 +368,9 @@ fn read_request(input: &mut impl BufRead) -> Result<Request, ResultError> {
 }
 
 fn fail(out: &Writer, error: ResultError) -> u8 {
-    let _ = out.send(&FromExtension::Result(Outcome::Err(error)));
-    1
+    // The line is not written when stdout is gone or the message makes it longer than 1 MiB. Nothing else is sent then: the core
+    // sees a call that ends without a result, with this exit status.
+    match out.send(&FromExtension::Result(Outcome::Err(error))) {
+        Ok(()) | Err(_) => 1,
+    }
 }

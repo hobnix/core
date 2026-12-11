@@ -38,6 +38,7 @@ FAKE
 chmod +x "$BIN"/*
 export STATE_FILE=$WORK/current; echo /nix/store/aaa-system > "$STATE_FILE"
 export PATH=$BIN:$PATH
+flock_standin
 N="bash $SCRIPTS/notify.sh"
 
 echo "-- hs notify"
@@ -51,7 +52,7 @@ check_out "and the priority" "priority: high" echo "$out"
 check_out "and a multi-line message as indented bullets" "^  - line two" echo "$out"
 check_out "and the category with its icon" "category: problem \(warning\)" echo "$out"
 check_eq "a dry run sends and logs nothing" "" "$(cat "$CALLS")"
-HS_NOTIFY_URL= $N "Disk" "sdb is BAD" urgent
+HS_NOTIFY_URL='' $N "Disk" "sdb is BAD" urgent
 check_eq "without an address the journal gets the message" "logger -t hs-notify -- [urgent] Disk: sdb is BAD" "$(cat "$CALLS")"
 : > "$CALLS"
 HS_NOTIFY_URL=https://ntfy.test/topic $N "Disk" $'two\nlines'
@@ -89,7 +90,7 @@ check_out "a failed build shows its last lines" "build of /nix/store/x.drv faile
 check_out "and where the rest is" "hs rebuild --verbose" echo "$out"
 check_eq "a failed build exits 1" "1" "$(REBUILD_FAIL=1 $R >/dev/null 2>&1; echo $?)"
 fake=$WORK/reg; mkdir -p "$fake/lib"
-cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/locked.sh "$SCRIPTS"/lib/machine.sh "$SCRIPTS"/lib/stamp.sh "$SCRIPTS"/lib/event.sh "$SCRIPTS"/lib/internal-link.sh "$SCRIPTS/lib/registry.tsv" "$fake/lib/"
+cp "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/locked.sh "$SCRIPTS"/lib/machine.sh "$SCRIPTS"/lib/stamp.sh "$SCRIPTS"/lib/event.sh "$SCRIPTS"/lib/internal-link.sh "$SCRIPTS"/lib/ilock.sh "$SCRIPTS"/lib/bulklock.sh "$SCRIPTS"/lib/job-guard.sh "$SCRIPTS"/lib/incus-targets.sh "$SCRIPTS/lib/registry.tsv" "$fake/lib/"
 cp "$SCRIPTS/rebuild.sh" "$fake/"
 : > "$CALLS"
 env HS_CALLER=t HS_COMPLETE_DIR=$WORK/complete bash "$fake/lib/hs.sh" system rebuild >/dev/null 2>&1

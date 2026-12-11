@@ -91,7 +91,7 @@
     e.dataTransfer.setData('text/plain', [...p.sel].join('\n'));
     const g = document.createElement('div');
     g.textContent = S.plural(p.sel.size, 'item');
-    g.style.cssText = 'position:fixed;top:-100px;padding:6px 10px;background:#444;color:#fff;font:12px sans-serif';
+    g.style.cssText = 'position:fixed;top:-100px;padding:6px 10px;background:var(--panel-3);color:var(--fg);font:12px sans-serif';
     document.body.appendChild(g);
     e.dataTransfer.setDragImage(g, 8, 8);
     setTimeout(() => g.remove(), 0);
@@ -136,9 +136,8 @@
       <button class="crumbbtn" class:last={!crumbs.length} onclick={() => fm.goPath(side, '/')}>{loc?.label ?? '/'}</button>
       {#each crumbs as c, i (c.path)}<span class="sep" aria-hidden="true">/</span><button class="crumbbtn" class:last={i === crumbs.length - 1} onclick={() => fm.goPath(side, c.path)}>{c.name}</button>{/each}
     </div>
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <form class="fmpathf" onsubmit={(e) => { e.preventDefault(); goTyped(); }} onkeydown={(e) => { if (e.key === 'Escape') { typed = null; pathErr = ''; e.stopPropagation(); } else if (e.key !== 'Tab') e.stopPropagation(); }}>
-      <TextInput ariaLabel="Path in this location" placeholder="/shares/media" autocomplete="off" spellcheck={false} value={typed ?? p.path} oninput={(e) => { typed = e.currentTarget.value; pathErr = ''; }} />
+    <form class="fmpathf" onsubmit={(e) => { e.preventDefault(); goTyped(); }}>
+      <TextInput ariaLabel="Path in this location" placeholder="/shares/media" autocomplete="off" spellcheck={false} value={typed ?? p.path} oninput={(e) => { typed = e.currentTarget.value; pathErr = ''; }} onkeydown={(e) => { if (e.key === 'Escape') { typed = null; pathErr = ''; e.stopPropagation(); } else if (e.key !== 'Tab') e.stopPropagation(); }} />
       <Button type="submit" size="sm" icon="arrow-right" busy={pathBusy} tooltip="Open this path (the server checks it)">Go</Button>
     </form>
     {#if pathErr}<div class="fmnote bad pe"><i class="ph ph-warning-octagon"></i><span>{pathErr}</span></div>{/if}

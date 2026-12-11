@@ -5,8 +5,26 @@ sign-in can start, what is protected against what, and what is known to be open.
 penetration test and no run on real hardware** ("Not tested on hardware yet.").
 
 ## What the service is
-One Python process on the host, as root, plain HTTP on the home network (`webLan`) and Tailscale (HTTPS ends in `tailscale serve`). It
-serves the Svelte frontend and wraps `hs sys ...` (reads) and `plan`/`start` (changes). It is never in Incus and never behind a Zoraxy rule.
+Plain HTTP on the home network (`webLan`) and Tailscale (HTTPS ends in `tailscale serve`). It serves the Svelte frontend and wraps
+`hs sys ...` (reads) and `plan`/`start` (changes). It is never in Incus and never behind a Zoraxy rule. Since 0.15 (#1429, ADR 0037) three
+processes share the work:
+
+| Process | Unit, user | What it does |
+| --- | --- | --- |
+| `hobnixd web` | `hobnix-web`, user `hobnix-web`, no root, no capabilities | owns the web port (`HS_WEB_BIND:HS_WEB_PORT`, IPv4 only), checks the Host and serves the route groups of `webRustRoutes`: with `skeleton` (the shipped default where `hobnixd` runs) the frontend files, `/theme.css`, `/favicon.svg` and `/api/hello`. Everything else it passes on to `hs-web` |
+| `web-serve.py` | `hs-web`, root | every other route: sign-in, reads, changes, the terminal; it no longer listens on TCP |
+| `hobnixd` | `hobnixd`, root | answers `page` (accent, terminal, sign-in page values) and `facts` (the status lines next to the sign-in form) for `hobnix-web` |
+
+| Socket | Who may connect | Carries |
+| --- | --- | --- |
+| `/run/hs-web-legacy/legacy.sock` | `root:hobnix-web` 0660: `hobnix-web` and root | every request `hobnix-web` does not answer itself, with `X-Forwarded-For` and `X-Forwarded-Proto` set by `hobnix-web` |
+| `/run/hobnixd/web.sock` | the uid of `hobnix-web` (peer uid checked on every connection; anybody else is closed without a reply) | one request per connection, `page` or `facts`; neither needs a session |
+
+While `hobnixd` is stopped, `hobnix-web` still serves the files (without the sign-in values), `/theme.css` and `/favicon.svg` with the
+default accent, and `/api/hello` answers 503 `daemon.away`. `hs config set webRustRoutes none` sends every route to `web-serve.py` again
+(the way back). Whoever controls the `hobnix-web` process sees every password, cookie and token that passes through it, can reach every
+route of `web-serve.py` with the sessions it has seen, and can serve a changed frontend; it cannot read `/var/lib/hs`, `/etc/hs`,
+`/etc/nixos` or the session folder `/run/hs-web`.
 
 ## Who can reach it
 | Who | Reaches | Can do |
