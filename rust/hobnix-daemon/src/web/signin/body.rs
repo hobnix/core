@@ -9,7 +9,11 @@ use serde_json::{Map, Value};
 
 /// The body, `_read`: the `Content-Length` bytes. None when the length is no number, is negative or is over `limit` (the connection
 /// ends then). No `Content-Length` is no body: Python reads none and takes `{}`.
-pub(super) async fn read_body<B>(headers: &HeaderMap, body: B, limit: usize) -> Option<Bytes>
+pub(in crate::web) async fn read_body<B>(
+    headers: &HeaderMap,
+    body: B,
+    limit: usize,
+) -> Option<Bytes>
 where
     B: hyper::body::Body + Unpin,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
@@ -70,7 +74,7 @@ fn is_scheme(text: &str) -> bool {
 }
 
 /// `_same_origin`: an `Origin` and a `Host` that name the same place. A bearer token needs none; it is not in this group.
-pub(super) fn same_origin(headers: &HeaderMap) -> bool {
+pub(in crate::web) fn same_origin(headers: &HeaderMap) -> bool {
     let origin = header_text(headers, ORIGIN);
     let host = header_text(headers, HOST);
     !origin.is_empty() && !host.is_empty() && netloc(&origin) == host
@@ -78,7 +82,7 @@ pub(super) fn same_origin(headers: &HeaderMap) -> bool {
 
 /// What `_json_body` made of the body.
 #[derive(Debug, PartialEq)]
-pub(super) enum Parsed {
+pub(in crate::web) enum Parsed {
     /// A JSON object.
     Object(Map<String, Value>),
     /// No body, the wrong type, no JSON or no object: `need a JSON body`.
@@ -86,7 +90,7 @@ pub(super) enum Parsed {
 }
 
 /// `_json_body`: `Content-Type: application/json` and an object (an empty body is `{}`).
-pub(super) fn json_body(headers: &HeaderMap, raw: Option<&[u8]>) -> Parsed {
+pub(in crate::web) fn json_body(headers: &HeaderMap, raw: Option<&[u8]>) -> Parsed {
     let kind = header_text(headers, CONTENT_TYPE);
     let is_json = python_strip(kind.split(';').next().unwrap_or_default()) == "application/json";
     let Some(raw) = raw.filter(|_| is_json) else {

@@ -1,0 +1,6 @@
+date  = "2026-12-11"
+type  = "change"
+title = "Plans and starts of changes can be answered by the service without root"
+body  = """`hobnix-web` can now take `POST /api/plan` and `POST /api/start` itself and ask `hobnixd` to check the person, the role and the typed name and to run the change, with the same answers, error texts and repeat protection (the `Idempotency-Key` of a start) as `hs-web`. A file manager selection of up to 4 MiB still works. It is off until you switch it on: `hs config set webRustRoutes skeleton,signin,reads,changes`. The way back is `hs config set webRustRoutes none`. Requests with an API token still go to `hs-web`.
+
+Not tested on hardware yet."""
