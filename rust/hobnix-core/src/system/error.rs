@@ -33,6 +33,8 @@ pub enum SystemName {
     Scripts,
     /// Incus, through its client.
     Incus,
+    /// The programs of the volume backup (`incus`, `mount`, `umount`, `restic`).
+    Volumes,
     /// A program the sign-in asks (`ntlm_auth`, `unix_chkpwd`, `chpasswd`, `wbinfo`).
     Helper,
 }
@@ -44,6 +46,7 @@ impl fmt::Display for SystemName {
             SystemName::Kernel => "kernel",
             SystemName::Scripts => "scripts",
             SystemName::Incus => "incus",
+            SystemName::Volumes => "volumes",
             SystemName::Helper => "helper",
         })
     }

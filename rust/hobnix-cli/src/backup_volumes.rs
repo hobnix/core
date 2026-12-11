@@ -6,6 +6,7 @@ use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_volumes::{
     self, Entry, Event, RealHost, ResticTarget, Settings, Summary, VolumeHost,
 };
+use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,7 +34,7 @@ fn settings() -> Settings {
 }
 
 fn host() -> RealHost {
-    RealHost::new(&env_or("HS_INCUS", "incus"))
+    RealHost::new(&Config::from_env())
 }
 
 /// Set when a line could not be written: the run ends with the exit code of a lost output, never with a success.

@@ -64,6 +64,7 @@ case "$1" in
     for a in "$@"; do last=$a; done
     case "$last" in
       "$WORK_VMNT"/*)
+        FAKE_RESTIC_FAIL=$(cat "$WORK_RESTIC_FAIL" 2>/dev/null || true)
         if [ -n "${FAKE_RESTIC_FAIL:-}" ] && [ "${last#*"$FAKE_RESTIC_FAIL"}" != "$last" ]; then exit 1; fi
         for f in "$last"/*; do [ -e "$f" ] && echo "backed-up-file: ${f##*/} $(cat "$f")" >> "$FAKE_LOG"; done ;;
     esac ;;
@@ -98,7 +99,11 @@ J
 fi
 have flock || printf '#!/bin/sh\nexit 0\n' > "$BIN/flock"
 chmod +x "$BIN"/*
-export FAKE_LOG=$WORK/log FAKE_SNAPS_LOG=$WORK/snaps FIX WORK_MOUNTS=$WORK/mounts WORK_VMNT=$WORK/vmnt
+export FAKE_LOG=$WORK/log FAKE_SNAPS_LOG=$WORK/snaps FIX WORK_MOUNTS=$WORK/mounts WORK_VMNT=$WORK/vmnt WORK_RESTIC_FAIL=$WORK/restic-fail
+# the program runner clears the environment, so the fakes read their paths from a file
+printf '%s=%s\n' FAKE_LOG "$FAKE_LOG" FAKE_SNAPS_LOG "$FAKE_SNAPS_LOG" FIX "$FIX" WORK_MOUNTS "$WORK_MOUNTS" \
+  WORK_VMNT "$WORK_VMNT" WORK_RESTIC_FAIL "$WORK_RESTIC_FAIL" > "$BIN/fake.env"
+for fake in incus mount umount restic; do sed -i "1a . '$BIN/fake.env'" "$BIN/$fake"; done
 : > "$WORK_MOUNTS"; : > "$FAKE_SNAPS_LOG"
 export PATH="$BIN:$PATH" HS_STATE_DIR=$ST HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_REPO=$WORK/mnt/restic HS_BACKUP_NO_MOUNT=1 HS_BULK=$WORK/bulk
 export HS_BACKUP_CACHE=$WORK/cache HS_BACKUP_HOST_FILES="" HS_INCUS_ROOT=$WORK/incus HS_DISKS_ROOT=$WORK/disks
@@ -147,12 +152,12 @@ check_out "a bad name is refused" "volume is written" vols 'a/b/c' off
 
 echo "-- restic fails for the volume"
 : > "$FAKE_LOG"
-export FAKE_RESTIC_FAIL=default/data
+echo default/data > "$WORK_RESTIC_FAIL"
 check "backup now exits non-zero" bash -c '! bash "$0" now >"$1" 2>&1' "$SCRIPTS/backup.sh" "$WORK/now.out"
 check_eq "backup.state says failed" "failed" "$(sed -n 's/^status=//p' "$ST/backup.state")"
 check_match "the output names the volume" "default/data: restic failed" "$(cat "$WORK/now.out")"
 check_eq "nothing stays mounted" "" "$(cat "$WORK_MOUNTS")"
-unset FAKE_RESTIC_FAIL
+rm -f "$WORK_RESTIC_FAIL"
 
 echo "-- the volume is gone"
 put '/1.0/storage-pools/default/volumes/custom?recursion=1' '[{"name":"blk","content_type":"block","used_by":["/1.0/instances/ct1"]}]'

@@ -6,6 +6,7 @@
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`run_with_stdin`]: the programs the sign-in asks, which read a password on their input and answer with a line or an exit code.
@@ -29,6 +30,7 @@ mod scripts;
 mod shlex;
 pub mod socket;
 mod systemd;
+mod volumes;
 
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
@@ -44,6 +46,7 @@ pub(crate) use systemd::is_credential_name;
 pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
+pub use volumes::{ResticBackup, VolumeTools};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]
