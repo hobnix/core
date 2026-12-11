@@ -6,7 +6,7 @@
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 export HS_PLAIN=1 HS_LANG=en HS_EVENT_NOROOT=1 HS_LIVE_LOG=/dev/null
-export HS_STATE_DB=$(wp "$WORK/state.db")
+HS_STATE_DB=$(wp "$WORK/state.db"); export HS_STATE_DB
 
 fake=$WORK/fake; mkdir -p "$fake/lib"
 for f in hs.sh capability.sh registry-load.sh ui.sh i18n.sh setting.sh live.sh audit.sh event.sh event-kinds.tsv; do cp "$SCRIPTS/lib/$f" "$fake/lib/"; done

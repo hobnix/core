@@ -21,7 +21,7 @@ printf 'user%sext zz go%s%s/ok.sh%s-%s-%s-%stopic:system,changes
 printf 'user%szmulti%s%s/ok.sh%s-%s-%s-%stopic:system,topic:instances,changes
 ' "$T" "$T" "$WORK" "$T" "$T" "$T" "$T" >> "$WORK/reg.tsv"
 printf 'user%szread%s%s/ok.sh%s-%s-%s-%stopic:disks,reads\n' "$T" "$T" "$WORK" "$T" "$T" "$T" "$T" >> "$WORK/reg.tsv"
-export HS_REGISTRY=$(wp "$WORK/reg.tsv") HS_LIVE_LOG=$(wp "$WORK/live.log") HS_PLAIN=1 HS_LANG=en HS_CALLER=test
+HS_LIVE_LOG=$(wp "$WORK/live.log"); HS_REGISTRY=$(wp "$WORK/reg.tsv"); export HS_REGISTRY HS_LIVE_LOG HS_PLAIN=1 HS_LANG=en HS_CALLER=test
 HS="bash $SCRIPTS/lib/hs.sh"
 : > "$WORK/live.log"
 out=$($HS zok a b); check_eq "a change: the script's output stays" "ran a b" "$out"
@@ -101,7 +101,7 @@ check_eq "...and event-topics.tsv lists backup-state for both (backup disk plugg
 echo "-- live_refresh counts the topics up in the state database (no Redis, no socket)"
 if command -v python3 >/dev/null; then
   mkdir -p "$WORK/cnt"
-  export HS_STATE_DB=$(wp "$WORK/cnt/state.db") HS_STATE_DIR=$(wp "$WORK/cnt")
+  HS_STATE_DIR=$(wp "$WORK/cnt"); HS_STATE_DB=$(wp "$WORK/cnt/state.db"); export HS_STATE_DB HS_STATE_DIR
   env -u HS_LIVE_LOG bash -c '. "$1/lib/live.sh"; live_refresh status ct-list; live_refresh status' _ "$SCRIPTS"; rc=$?
   check_eq "live_refresh returns 0" "0" "$rc"
   got=$(python3 - "$HS_STATE_DB" <<'PY'

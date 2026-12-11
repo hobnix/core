@@ -10,8 +10,8 @@ command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 export HS_PLAIN=1 HS_LANG=en HS_CALLER=test
 mkdir -p "$WORK/st" "$WORK/rules.d" "$WORK/spool" "$WORK/pe"
-export HS_STATE_DIR=$(wp "$WORK/st") HS_STATE_DB=$(wp "$WORK/st/state.db") HS_NOTIFY_RULES_DIR=$(wp "$WORK/rules.d")
-export HS_PKG_EVENTS_DIR=$(wp "$WORK/pe")   # empty: the transition copy of the core is read
+HS_NOTIFY_RULES_DIR=$(wp "$WORK/rules.d"); HS_STATE_DB=$(wp "$WORK/st/state.db"); HS_STATE_DIR=$(wp "$WORK/st"); export HS_STATE_DIR HS_STATE_DB HS_NOTIFY_RULES_DIR
+HS_PKG_EVENTS_DIR=$(wp "$WORK/pe"); export HS_PKG_EVENTS_DIR   # empty: the transition copy of the core is read
 NLOG=$WORK/notify.log
 cat > "$WORK/notify-stub" <<'EOF'
 #!/usr/bin/env bash
@@ -23,7 +23,7 @@ printf '%s|%s|%s|%s|%s\n' "$cat" "${pos[2]:--}" "${pos[0]}" "${pos[1]//$'
 case "${pos[0]}" in *FAIL*) exit 1 ;; esac
 EOF
 chmod +x "$WORK/notify-stub"
-export NOTIFY_LOG=$(wp "$NLOG") HS_NOTIFY_CMD="\"$(wp "$(command -v bash)")\" $(wp "$WORK/notify-stub")"
+NOTIFY_LOG=$(wp "$NLOG"); nbash=$(wp "$(command -v bash)"); nstub=$(wp "$WORK/notify-stub"); HS_NOTIFY_CMD="\"$nbash\" $nstub"; export NOTIFY_LOG HS_NOTIFY_CMD
 EN=$SCRIPTS/event-notify.py
 SD=$SCRIPTS/state-db.py
 NOTIFIER=${NOTIFIER:-python}

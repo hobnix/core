@@ -6,8 +6,8 @@
 command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 # a path python can open (on the Windows workstation /tmp is a Git-bash path)
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
-if command -v cygpath >/dev/null 2>&1; then export HS_TEST_BASH=$(cygpath -m "$BASH"); fi   # python must start THIS bash, not WSL's
-export HS_PLAIN=1 HS_LANG=en HS_CALLER=test HS_STATE_DIR=$(wp "$WORK/state") HS_LOCKED_MARKER=$(wp "$WORK/no-marker")
+if command -v cygpath >/dev/null 2>&1; then HS_TEST_BASH=$(cygpath -m "$BASH"); export HS_TEST_BASH; fi   # python must start THIS bash, not WSL's
+HS_LOCKED_MARKER=$(wp "$WORK/no-marker"); HS_STATE_DIR=$(wp "$WORK/state"); export HS_PLAIN=1 HS_LANG=en HS_CALLER=test HS_STATE_DIR HS_LOCKED_MARKER
 export HS_MONITOR=$WORK/monitor HS_LSBLK=$WORK/lsblk HS_STATE_SMART_EVERY=0
 mkdir -p "$WORK/state"
 MON=$WORK/mon.txt LS=$WORK/ls.txt
@@ -111,7 +111,7 @@ sdc	2000000000000	HDD	fast	35" "$(HS_NOW=11050 $S deck-disks)"
 check_eq "inventory json" '{"known":2,"missing":[],"worse":[]}' "$(HS_NOW=11050 $S inventory-json)"
 
 echo "-- history: the same numbers the old text files gave (tests/deck-status.sh has the same scenario)"
-export HS_STATE_DB=$(wp "$WORK/hist/state.db")
+HS_STATE_DB=$(wp "$WORK/hist/state.db"); export HS_STATE_DB
 check_eq "nothing recorded: 24 empty hours" "24" "$($S history 1700000000 | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len([h for h in d["hours"] if h is None]))')"
 t0=1700002800; rx=1000; ct=1000; ci=900; up=5000
 for i in $(seq 0 17); do
@@ -135,7 +135,7 @@ check_eq "each hour is stamped with its start" "[1700002800,1700006400,170001000
 
 echo "-- the schema has a version and migration steps (#435)"
 prev_db=$HS_STATE_DB
-export HS_STATE_DB=$(wp "$WORK/schema/state.db"); mkdir -p "$WORK/schema"
+HS_STATE_DB=$(wp "$WORK/schema/state.db"); export HS_STATE_DB; mkdir -p "$WORK/schema"
 uv() { python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version").fetchone()[0])' "$HS_STATE_DB"; }
 want=$(python3 -I -c 'import runpy,sys; print(runpy.run_path(sys.argv[1], run_name="m")["SCHEMA_VERSION"])' "$(wp "$SCRIPTS")/state-db.py")
 python3 "$SCRIPTS/state-db.py" forget nothing >/dev/null 2>&1
@@ -219,7 +219,7 @@ check_eq "and is repaired" "$want" "$(oldest)"
 export HS_STATE_DB=$prev_db
 
 echo "-- history: the old files are migrated once"
-export HS_STATE_DB=$(wp "$WORK/mig/state.db")
+HS_STATE_DB=$(wp "$WORK/mig/state.db"); export HS_STATE_DB
 mkdir -p "$WORK/oldhist"
 printf '472222 12 40 5 1000 2000 0.50 0\n472223 - 41 - 1500 2500 1.00 1\n' > "$WORK/oldhist/hours"
 printf '1700006400 15 40 5 100 200 0\n' > "$WORK/oldhist/samples"
@@ -269,8 +269,8 @@ kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
 [ ! -s "$WORK/srv.err" ] || head -5 "$WORK/srv.err" >&2
 
 echo "-- readers on an empty state"
-export HS_STATE_DB=$(wp "$WORK/none/state.db")
-export HS_STATE_DB=$(wp "$WORK/none/state.db")   # no file there (the Windows Store python redirects writes under AppData, so a rm would not find the real one)
+HS_STATE_DB=$(wp "$WORK/none/state.db"); export HS_STATE_DB
+HS_STATE_DB=$(wp "$WORK/none/state.db"); export HS_STATE_DB   # no file there (the Windows Store python redirects writes under AppData, so a rm would not find the real one)
 check_eq "no database: nothing, no error" "0" "$($S disks >/dev/null; echo $?)"
 check_eq "inventory json is null" "null" "$($S inventory-json)"
 finish

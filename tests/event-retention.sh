@@ -8,7 +8,7 @@ command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 export HS_PLAIN=1 HS_LANG=en HS_CALLER=test
 mkdir -p "$WORK/state" "$WORK/pe"
-export HS_STATE_DIR=$(wp "$WORK/state") HS_PKG_EVENTS_DIR=$(wp "$WORK/pe") HS_STATE_DB=$(wp "$WORK/state/state.db")
+HS_STATE_DB=$(wp "$WORK/state/state.db"); HS_PKG_EVENTS_DIR=$(wp "$WORK/pe"); HS_STATE_DIR=$(wp "$WORK/state"); export HS_STATE_DIR HS_PKG_EVENTS_DIR HS_STATE_DB
 tab=$'\t'
 
 echo "-- the declaration file"
@@ -74,8 +74,10 @@ check_eq "metric: about a month of raw ticks, audit: the whole window" "1680 182
 check_eq "an undeclared kind follows the general limit only" "1825" "$(sed -n 3p <<<"$out")"
 check_eq "rollups: 60 months x 2 users, no tick lost" "120 87600 438000" "$(sed -n 4p <<<"$out")"
 check_eq "a month row adds up (Feb 2020: 29 days x 24)" "696" "$(sed -n 5p <<<"$out")"
-check_eq "5 years stay under a megabyte" "True" "$(sed -n 6p <<<"$out" | tr -d '')"
-check_eq "the rollup table alone is under 50 KB" "True" "$(sed -n 7p <<<"$out" | tr -d '')"
+check_eq "5 years stay under a megabyte" "True" "$(sed -n 6p <<<"$out" | tr -d '
+')"
+check_eq "the rollup table alone is under 50 KB" "True" "$(sed -n 7p <<<"$out" | tr -d '
+')"
 
 echo "-- the command line"
 rm -f "$HS_STATE_DB"
