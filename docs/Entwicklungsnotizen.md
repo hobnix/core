@@ -234,6 +234,13 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   day `auto-d-<date>` (7), the first of a week `auto-w-<ISO year>W<week>` (4); older ones are destroyed, manual snapshots never. Shares in
   /var/lib/hs/snapshots-off are skipped (`pelican-backups` from the start; `hs share <share> auto on|off`). `hs snapshots [list|--dry-run]`.
   Snapshots hold deleted files, so they use pool space. tests/snapshots-auto.sh.
+- Volumes attached to instances (#1408): `hs backup now` step "Volumes attached to instances" runs `hobnix backup-volumes run`
+  (rust/hobnix-core/src/backup_volumes; scripts/backup-volumes.sh only renders its lines). A file custom volume of an instance in the backup
+  (or one that was in before, list /var/lib/hs/backup-volumes; off list backup-volumes-off) is read from the Incus snapshot `hs-backup`
+  (zfs: `mount -t zfs -o ro <dataset>/custom/default_<vol>@snapshot-hs-backup`; dir: bind of custom-snapshots/default_<vol>/hs-backup), mounted
+  under /run/hs/backup-volumes/<pool>/<volume> and saved with the tags `volume` and `volume:<pool>:<volume>` (never `ct:`: restore ct takes
+  the newest `ct:` snapshot). Block and ISO volumes are not covered; a known volume that vanished fails the run until `off`. The step comes
+  before the host snapshot so that it holds the fresh list. ZFS names are from Incus' driver layout, not yet seen on hardware. tests/backup-volumes-rust.sh.
 
 ## Encryption and vault
 

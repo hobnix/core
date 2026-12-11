@@ -736,6 +736,12 @@ role = "viewer"
 ["backup snapshots"]
 role = "viewer"
 
+["backup volumes"]
+role = "viewer"
+kind = "tsv"
+columns = ["volume", "state", "reason", "instances", "content", "last_ok", "result"]
+enums = { state = ["in", "left-out", "not-covered", "missing"], reason = ["attached", "listed", "switched-off", "instance-not-in-backup", "not-attached", "block", "iso", "gone"], content = ["filesystem", "block", "iso", "-"], result = ["ok", "failed", "-"] }
+
 ["shares plan <share> <action>"]
 role = "admin"
 

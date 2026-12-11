@@ -18,6 +18,8 @@ export HS_BACKUP_HOST_FILES=$WORK/host.nix HS_RUN_DIR=$WORK/run HS_DC=dc1 HS_INC
 export BLOG=$WORK/backup.log SLOG=$WORK/systemd-run.log CTKIND=$WORK/ct-kind DESELECT=$WORK/deselect RESTORE=$WORK/restore.sh CHANGE=$WORK/change.sh HS_VM_EXPORT_DIR=$WORK/vm SCRIPTS
 mkdir -p "$HS_SETTINGS_DIR" "$HS_STATE_DIR/backup-rules" "$HS_VAULT_DIR/secrets" "$HS_BACKUP_MOUNT/restic" "$HS_JOBS_DIR" "$HS_INCUS_ROOT/docker/rootfs/opt/apps"
 : > "$HS_CAPABILITIES_FILE"; : > "$HS_BACKUP_MOUNT/restic/config"; : > "$WORK/host.nix"
+# a stub hobnix: the volumes step (its own test is tests/backup-volumes-rust.sh) has nothing to do here
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"; export HOBNIX_BIN=$WORK/hobnix-stub
 
 fake_incus "$BIN/incus" <<'FAKE'
 case "$1" in

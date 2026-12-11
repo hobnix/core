@@ -150,6 +150,9 @@ user	backup ct <ct> reset <path>	backup.sh	ct {1} reset {2}	forget the rule for 
 user	backup ct <ct> reset	backup.sh	ct {1} reset	forget all rules: the whole instance is backed up again	alle Regeln vergessen: wieder die ganze Instanz sichern	nohelp,topic:backup,changes,capability:backup
 user	backup <share> on	backup.sh	{1} on	put a share into the backup	eine Freigabe ins Backup aufnehmen	nohelp,topic:backup,changes,capability:backup
 user	backup <share> off	backup.sh	{1} off	take a share out of the backup	eine Freigabe aus dem Backup nehmen	nohelp,topic:backup,changes,capability:backup
+user	backup volumes	backup-volumes.sh	status	which volumes attached to instances are in the backup, left out or not covered	welche an Instanzen angehängten Volumes im Backup sind, ausgelassen oder nicht abgedeckt	nohelp,topic:backup,reads,capability:backup
+user	backup volume <volume> on	backup-volumes.sh	{1} on	put a volume (pool/name) into the backup	ein Volume (Pool/Name) ins Backup aufnehmen	nohelp,topic:backup,changes,capability:backup
+user	backup volume <volume> off	backup-volumes.sh	{1} off	leave a volume (pool/name) out of the backup on purpose	ein Volume (Pool/Name) bewusst aus dem Backup nehmen	nohelp,topic:backup,changes,capability:backup
 user	backup ct <ct> on	backup.sh	ct {1} on	put an instance into the backup	eine Instanz ins Backup aufnehmen	nohelp,topic:backup,changes,capability:backup
 user	backup ct <ct> off	backup.sh	ct {1} off	take an instance out of the backup	eine Instanz aus dem Backup nehmen	nohelp,topic:backup,changes,capability:backup
 user	system info	system.sh	info	this server: version, generation, uptime, disk	dieser Server: Version, Generation, Laufzeit, Platte	topic:system,reads
@@ -404,6 +407,7 @@ sys	sys backup start <action>	backup-change.sh	start {1} {rest}	do it as a backg
 sys	sys backup rules <ct>	backup.sh	--rules {1}	which parts of an instance are in the backup, as data: partial yes|no, include path and bytes, exclude glob, dump path and bytes (- when the size is unknown)	-
 sys	sys backup snapshots <tag>	backup.sh	--snapshots {1} {?--repo=}	the snapshots with one tag (shares, host or ct:<name>)	-
 sys	sys backup snapshots	backup.sh	--snapshots	the snapshots of the shares in the backup (id, time, tags)	-
+sys	sys backup volumes	rust:backup-volumes	list	every custom volume with its backup state, tab separated: volume, state, reason, instances, content, last ok, last result (- when none)	-	-
 sys	sys shares plan <share> <action>	share-change.sh	plan {1} {2} {rest}	what a change of a share would do, as data: status, plan lines, confirm_name (never asks; exit 2 = something is missing)	-
 sys	sys shares start <share> <action>	share-change.sh	start {1} {2} {rest}	do a change of a share as a background job; needs --confirm <share> when the plan has a danger line	-
 sys	sys ct list	rust:ct	--list	instances with state and address	-	fallback:manage-ct.sh

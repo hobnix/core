@@ -14,6 +14,8 @@ echo "-- backup: the run and its parts"
 export HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_CACHE=$WORK/cache
 echo x > "$WORK/mnt/restic/config"; echo pw > "$HS_STATE_DIR/restic-password"
 printf '#!/bin/sh\nexit 0\n' > "$BIN/restic"; chmod +x "$BIN/restic"
+# a stub hobnix: the volumes step (its own test is tests/backup-volumes-rust.sh) has nothing to do here
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"; export HOBNIX_BIN=$WORK/hobnix-stub
 reset
 check "a backup without errors" bash "$SCRIPTS/backup.sh" now
 check_out "backup.ok for the host part" "backup ok host info" evs

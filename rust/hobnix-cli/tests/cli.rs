@@ -476,3 +476,24 @@ fn a_lost_standard_error_ends_with_the_exit_code_of_eprintln() -> io::Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn backup_volumes_bad_words_are_refused() -> io::Result<()> {
+    for args in [
+        vec!["backup-volumes"],
+        vec!["backup-volumes", "frobnicate"],
+        vec!["backup-volumes", "list", "extra"],
+        vec!["backup-volumes", "run", "--repo", "r"],
+        vec!["backup-volumes", "set", "bad", "on"],
+        vec!["backup-volumes", "set", "a/b", "maybe"],
+    ] {
+        let o = hobnix(&args)?;
+        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).starts_with("hobnix: "),
+            "{args:?}"
+        );
+        assert!(o.stdout.is_empty(), "{args:?}");
+    }
+    Ok(())
+}

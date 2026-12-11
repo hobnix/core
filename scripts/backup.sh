@@ -682,13 +682,17 @@ cmd_now() {
   [ -f "$REPO/config" ] || die "$(t 'No backup repository in %s. Run: hs backup init <device>' "$REPO")"
   clear_locks
 
-  # the steps the job shows ("step n of m"): shares, domain controller and host files, each container or VM, the off-site copy
-  steps $(( (${#paths[@]} > 0 ? 1 : 0) + 1 + ${#cts[@]} ))
+  # the steps the job shows ("step n of m"): shares, the volumes, domain controller and host files, each container or VM, the off-site copy
+  steps $(( (${#paths[@]} > 0 ? 1 : 0) + 2 + ${#cts[@]} ))
   if [ -s "$OFFSITE" ]; then export HS_STEP_TOTAL=$((HS_STEP_TOTAL + 1)); fi
   if [ ${#paths[@]} -gt 0 ]; then
     step "$(t 'Shares: %s' "${on[*]}")"
     if R backup "${b[@]}" --tag shares "${paths[@]}"; then cat_event shares 0; else fail=1; cat_event shares 1; fi
   fi
+
+  # before the host snapshot, so that it holds the fresh list of volumes
+  step "$(t 'Volumes attached to instances')"
+  if bash "$(dirname "$0")/backup-volumes.sh" run "$REPO" "$PASSFILE" "$(hostname)"; then cat_event volumes 0; else fail=1; cat_event volumes 1; fi
 
   step "Domain controller and host files"
   local hfail=0
@@ -812,6 +816,7 @@ cmd_status() {
   step "Containers (opt in with: hs backup ct <name> on)"
   if [ -f "$CTS" ] && [ -s "$CTS" ]; then while read -r name; do [ -z "$name" ] || line "$name"; done < "$CTS"; else line "$(t '(none)')"; fi
   line "$(t 'Always: domain controller %s, host files' "$DC")"
+  bash "$(dirname "$0")/backup-volumes.sh" status
   if [ "$(pass_state)" = locked ]; then vault_locked_note; return 0; fi
   if [ ! -f "$PASSFILE" ]; then line "Not set up yet: hs backup init <device>"; return 0; fi
 

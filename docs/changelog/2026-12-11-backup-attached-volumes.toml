@@ -1,0 +1,7 @@
+date  = "2026-12-11"
+type  = "fix"
+title = "Volumes attached to an instance are now in the nightly backup"
+docs  = "backup-and-recovery#volumes-attached-to-an-instance"
+body  = """A volume you attach to an instance with `hs ct <name> storage add fast ...` was not in the backup. Now a file volume of an instance that is in the backup is saved with its own tags. `hs backup volumes` shows which volumes are in, left out or not covered, and `hs backup volume <pool>/<volume> off` leaves one out on purpose.
+
+A volume that cannot be read makes the backup fail and says which one. Run `hs rebuild` after the update: the backup needs the new hobnix program."""

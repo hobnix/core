@@ -3132,6 +3132,23 @@
   },
   {
    "words": [
+    "backup",
+    "volumes"
+   ],
+   "need": "viewer",
+   "row": "backup volumes"
+  },
+  {
+   "words": [
+    "backup",
+    "volumes",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "backup volumes"
+  },
+  {
+   "words": [
     "shares",
     "plan",
     "x2",

@@ -165,6 +165,8 @@ jobs:
         run: cargo build --locked
       - name: tests/vault-change.sh against the binary, and shell and Rust side by side (tests/vault-change-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/vault-change-rust.sh
+      - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: hs token and hs sys token on hobnix token-store, with the Python reader beside it (tests/token.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/token.sh
       - name: The skeleton group of hobnixd web against web-serve.py's answers, with the daemon and without it (tests/web-skeleton.sh)

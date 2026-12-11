@@ -283,8 +283,9 @@ def text():
 def main(argv):
     if argv[1:] == ["write"]:
         os.makedirs(os.path.dirname(FILE), exist_ok=True)
+        answer = text()   # before the file is opened for writing: the frozen parts are read from it
         with open(FILE, "w", encoding="utf-8") as f:
-            f.write(text())
+            f.write(answer)
         return 0
     if argv[1:] == ["check"]:
         with open(FILE, encoding="utf-8") as f:

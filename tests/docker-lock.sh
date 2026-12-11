@@ -193,8 +193,10 @@ let_go
 echo "-- disable with the real hs backup now under the hold"
 on; mkdir -p "$WORK/mnt-backup/restic"; echo x > "$WORK/mnt-backup/restic/config"; echo pw > "$HS_STATE_DIR/restic-password"
 printf '#!/usr/bin/env bash\nchanged docker "restic $*"\n' > "$BIN/restic"; chmod +x "$BIN/restic"
+# a stub hobnix for the volumes step of that backup (its own test is tests/backup-volumes-rust.sh), for this call only
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"
 echo docker > "$HS_STATE_DIR/backup-instances"; mkdir -p "$WORK/incus-root/docker/rootfs"   # all of docker is in the backup
-rc=0; out=$(env -u HS_DOCKER_BACKUP HS_INCUS_ROOT="$WORK/incus-root" HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT="$WORK/mnt-backup" HS_BACKUP_CACHE="$WORK/cache" HS_RUN_DIR="$WORK/run" \
+rc=0; out=$(env -u HS_DOCKER_BACKUP HOBNIX_BIN="$WORK/hobnix-stub" HS_INCUS_ROOT="$WORK/incus-root" HS_BACKUP_NO_MOUNT=1 HS_BACKUP_MOUNT="$WORK/mnt-backup" HS_BACKUP_CACHE="$WORK/cache" HS_RUN_DIR="$WORK/run" \
   HS_STATE_DB="$WORK/ev.db" HS_EVENT_NOROOT=1 HS_BACKUP_NOTIFY=true $D disable --yes --confirm docker 2>&1 </dev/null) || rc=$?
 check_eq "the real backup is not refused" 0 "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -20

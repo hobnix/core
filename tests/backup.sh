@@ -15,6 +15,8 @@ echo "machine" > "$WORK/host/machine.nix"
 # the pool disks are mounted inside a host path (/var/lib/hs/disks): restic must not follow into them, or the host snapshot holds the whole array
 mkdir -p "$WORK/hostdir/disks/data-01/shares/media"; echo "film" > "$WORK/hostdir/disks/data-01/shares/media/film.mkv"; echo "note" > "$WORK/hostdir/note.txt"
 hsb() { bash "$SCRIPTS/backup.sh" "$@"; }
+# a stub hobnix: the volumes step (its own test is tests/backup-volumes-rust.sh) has nothing to do here
+printf '#!/bin/sh\ncase "$2" in run) printf "none\\nsummary\\t0\\t0\\t0\\n" ;; esac\nexit 0\n' > "$WORK/hobnix-stub"; chmod +x "$WORK/hobnix-stub"; export HOBNIX_BIN=$WORK/hobnix-stub
 repo() { restic -r "$WORK/mnt/restic" --password-file "$WORK/state/restic-password" "$@"; }
 
 echo "-- init"

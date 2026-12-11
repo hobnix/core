@@ -295,6 +295,18 @@ export interface SysOperations {
     exit: number;
     lines: string[][];
   };
+  "backup.volumes": {
+    /** every custom volume with its backup state, tab separated: volume, state, reason, instances, content, last ok, last result (- when none) */
+    words: ["backup", "volumes"];
+    path: "/backup/volumes";
+    method: "get";
+    class: "read";
+    role: "viewer";
+    params: { };
+    stdin: "none";
+    exit: number;
+    lines: ([volume: Field, state: "in" | "left-out" | "not-covered" | "missing", reason: "attached" | "listed" | "switched-off" | "instance-not-in-backup" | "not-attached" | "block" | "iso" | "gone", instances: Field, content: "filesystem" | "block" | "iso" | "-", last_ok: Field, result: "ok" | "failed" | "-"])[];
+  };
   "blueprint.list": {
     /** the blueprints: name, repo, version, roles (csv), packages (csv, in order), state (new|applied|update|waits), title; - = empty */
     words: ["blueprint", "list"];
