@@ -25,7 +25,7 @@
   .ub { display: flex; align-items: center; gap: 10px; }
   .ub.block { flex-direction: column; align-items: stretch; gap: 6px; }
   .ub-track { position: relative; flex: none; height: 10px; background: var(--panel-3); overflow: hidden;
-    -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); }
+    -webkit-mask-image: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 6px); mask-image: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 6px); }
   .block .ub-track { width: 100%; }
   /* a phone: the text goes under the bar, so a list row with a usage bar stays narrow */
   @media (max-width: 860px) { .ub:not(.block) { flex-direction: column; align-items: flex-start; gap: 4px; } .ub-track { max-width: 100%; } .ub-txt { min-width: 0; } }
