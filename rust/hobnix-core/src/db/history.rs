@@ -2,6 +2,8 @@
 //! transaction saves them together. Only the core makes and migrates this file; Python never writes it. This step makes the file and its
 //! schema and nothing else: no event or job is written here yet, and `state.db` is not touched.
 
+pub mod moving;
+
 use super::{check_sqlite, database_error};
 use crate::{Error, Result};
 use rusqlite::{Connection, OpenFlags};
