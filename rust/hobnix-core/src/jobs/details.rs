@@ -29,6 +29,13 @@ pub struct Details {
     pub targets: Vec<DetailTarget>,
     /// The request id that started it, when the front end sent one (JR5).
     pub request_id: Option<RequestId>,
+    /// True when the change declares a push on success: a long job, whose failure always pushes (JR23). Missing in a file of an
+    /// earlier build, which reads as false.
+    #[serde(default)]
+    pub long: bool,
+    /// True for a change that can destroy data: its failure always pushes (JR23). Missing in an earlier file: false.
+    #[serde(default)]
+    pub destructive: bool,
     /// `{"word": "safe-to-repeat"}` or `{"word": "inspect-first", "how": "..."}` (OP12).
     pub after_interrupt: AfterInterruptNote,
     /// Keys this code does not know (a newer writer): kept, written after the known ones.
