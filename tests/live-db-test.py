@@ -17,7 +17,7 @@ TMP = tempfile.mkdtemp(prefix="live-db-")
 os.environ["HS_STATE_DB"] = os.path.join(TMP, "state.db")      # before state-db.py is loaded: DB is read at import
 os.environ["HS_STATE_DIR"] = TMP
 sys.path.insert(0, scripts)
-import live_state as ls  # noqa: E402,F401
+import live_state as ls
 
 
 def load(name, file):
@@ -214,7 +214,7 @@ class TakeOver(Base):
                 for i in range(40):
                     db.put("%s-%d" % (name, i % 5), "v%d" % i, 0, 1, name, 45, 1000 + i)
                     db.beat(5, None)
-            except Exception as e:      # noqa: BLE001
+            except Exception as e:
                 errs.append(e)
         ts = [threading.Thread(target=work, args=(db, n)) for db, n in ((a, "a"), (b, "b"))]
         for t in ts:

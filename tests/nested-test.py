@@ -15,7 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dev"))
-import nested_lib as n  # noqa: E402
+import nested_lib as n
 
 SCRIPT = os.path.join(ROOT, "scripts", "dev", "nested.sh")
 LIB = os.path.join(ROOT, "scripts", "dev", "nested_lib.py")

@@ -308,7 +308,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.environ.get("HS_SCRIPTS", os.path.join(HERE, "..", "..", "scripts")), "lib"))   # python3 -I: name the folder yourself
-import ext_sdk  # noqa: E402
+import ext_sdk
 
 FILE = os.path.join(os.environ.get("HS_STATE_DIR", "/var/lib/hs"), "{name}", "entries")
 

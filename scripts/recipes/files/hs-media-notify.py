@@ -109,7 +109,7 @@ def lookup(conf, title, year, series):
             req = urllib.request.Request(url, headers={"X-Api-Key": app["key"]})
             with urllib.request.urlopen(req, timeout=10) as r:
                 found = _json.load(r)
-        except Exception:   # noqa: BLE001 - no lookup, no poster
+        except Exception:   # no lookup, no poster
             return None
         wanted = _norm(" ".join(words[:n]))
         for item in found:

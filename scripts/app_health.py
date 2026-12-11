@@ -14,8 +14,8 @@ import socket
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pkg  # noqa: E402
-import pkg_states  # noqa: E402
+import pkg
+import pkg_states
 
 
 def probe(check, host, port, path="/", timeout=5):

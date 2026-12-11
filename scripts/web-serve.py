@@ -77,7 +77,7 @@ import web_vmconsole as vc    # the graphical VM console (Incus VGA console rela
 import live_state as ls        # live state: the topic list, the read side of the state database tables live and heartbeat
 import token_store as tk      # API tokens: the store, the per token rate limit, the hourly owner re-check (ADR 0012, step 17)
 import first_run as fr         # first-run flag and the one-time console token (docs/adr/0022-first-run-console-token.md)
-from hs_ext import (env, runtime_setting, capabilities, applied_recipes, ext_roots, ext_sys_rows, ext_packages, ext_manifest,  # noqa: F401,E402
+from hs_ext import (env, runtime_setting, capabilities, applied_recipes, ext_roots, ext_sys_rows, ext_packages, ext_manifest,
                     ext_read, ext_load_web, ext_slots, EXT_NAME, EXT_KINDS, EXT_BLOCKS)
 
 # ─────────────────────────── CONFIG ───────────────────────────

@@ -20,7 +20,7 @@ TMP = tempfile.mkdtemp()
 os.environ["HS_STATE_DB"] = os.path.join(TMP, "state.db")
 os.environ["HS_STATE_DIR"] = TMP
 os.environ["HS_WEB_QUIET"] = "1"
-import live_state as ls  # noqa: E402
+import live_state as ls
 
 
 def load(name, f):

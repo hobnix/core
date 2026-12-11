@@ -16,8 +16,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 scripts = os.path.join(here, "..", "scripts")
 import sys
 sys.path.insert(0, scripts)
-import live_state as ls  # noqa: E402
-import hs_ext  # noqa: E402
+import live_state as ls
+import hs_ext
 
 spec = importlib.util.spec_from_file_location("live_collect", os.path.join(scripts, "live-collect.py"))
 lc = importlib.util.module_from_spec(spec)
@@ -927,7 +927,7 @@ class Cli(unittest.TestCase):
 
     def test_status_of(self):
         n = 1000.0
-        f = lambda d, iv=10: ls.status_of(d, iv, n)       # noqa: E731
+        f = lambda d, iv=10: ls.status_of(d, iv, n)
         self.assertEqual(f({"ts": n - 5}), "fresh")
         self.assertEqual(f({"ts": n - 30}), "fresh")          # no ttl in the document: 3 x interval, the edge counts as fresh
         self.assertEqual(f({"ts": n - 31}), "expired")
