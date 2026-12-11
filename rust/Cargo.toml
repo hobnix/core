@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["hobnix-core", "hobnix-cli", "hobnix-daemon", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros"]
+members = ["hobnix-core", "hobnix-cli", "hobnix-daemon", "hobnix-pkg", "hobnix-pkg-command", "hobnix-pkg-service", "hobnix-pkg-macros", "hobnix-pkg-test"]
 
 [workspace.package]
 version = "0.1.0"
@@ -31,6 +31,7 @@ hobnix-pkg = { path = "hobnix-pkg" }
 hobnix-pkg-command = { path = "hobnix-pkg-command" }
 hobnix-pkg-service = { path = "hobnix-pkg-service" }
 hobnix-pkg-macros = { path = "hobnix-pkg-macros" }
+hobnix-pkg-test = { path = "hobnix-pkg-test" }
 # The macro crate hobnix-pkg-macros (feature `macros` of hobnix-pkg-command; a package without the feature builds none of these). All three
 # were in Cargo.lock already, through serde_derive; the macro crate adds syn's `full` feature (it parses functions, not only derive input).
 proc-macro2 = "1"
