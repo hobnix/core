@@ -1,4 +1,5 @@
 use super::*;
+use crate::db::history::HistoryDb;
 use crate::db::tests::{TempDir, make};
 
 const NOW: i64 = 1_000_000_000;
@@ -205,5 +206,67 @@ fn a_failed_trim_writes_no_row() {
         ..Retention::default()
     };
     assert!(emit(&mut log.open(), NOW, &request, keep_one, &log.files).is_err());
+    assert_eq!(log.subjects(), ["first"]);
+}
+
+type HistoryRow = (
+    i64,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    String,
+);
+
+#[test]
+fn the_history_writer_gives_the_same_row_after_the_moved_ones_and_leaves_state_db() {
+    let log = Log::new("events-history");
+    log.emit(NOW, "storage.old", "first", 5000);
+    let mut history = HistoryDb::open_or_create(&log.dir.0.join("history.db")).expect("history");
+    history
+        .move_events_from(&log.dir.0.join("state.db"))
+        .expect("move");
+    let request = EmitRequest {
+        name: EventName::parse("storage.new").expect("kind"),
+        subject: "a\tb".to_string(),
+        text: " t ".to_string(),
+        level: Some(Level::Warn),
+        payload: Some("{ \"a\": 1 }".to_string()),
+    };
+    emit_history(&mut history, NOW, &request, &log.files).expect("emit");
+    let reader = Connection::open(log.dir.0.join("history.db")).expect("reader");
+    let row: HistoryRow = reader
+        .query_row(
+            "SELECT id, source, kind, subject, text, level, payload, class FROM events WHERE id > 1",
+            [],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            },
+        )
+        .expect("row");
+    assert_eq!(row.0, 2);
+    assert_eq!(
+        (
+            row.1.as_str(),
+            row.2.as_str(),
+            row.3.as_str(),
+            row.4.as_str(),
+            row.5.as_str()
+        ),
+        ("storage", "new", "a b", "t", "warn")
+    );
+    assert_eq!(row.6.as_deref(), Some("{\"a\":1}"));
+    assert_eq!(row.7, "normal");
     assert_eq!(log.subjects(), ["first"]);
 }
