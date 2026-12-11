@@ -137,9 +137,14 @@ check_out "rust: the rows call the program" '@/bin/demo-prust' cat "$Q/commands.
 QT=$WORK/pt-rust; mkdir -p "$QT"; ln -s "$PR/extensions" "$QT/capabilities"
 check "rust: pkg.py validate passes" env HS_PACKAGES_ROOT="$QT" $PKG validate
 check "rust: pkg.py repo-check passes on develop" $PKG repo-check "$PR"
+check "rust: the CI caller is written to the repository" test -s "$PR/.github/workflows/rust.yml"
+check_out "rust: the CI caller uses the reusable workflow at the pinned commit" "package-rust-ci.yml@$REV" cat "$PR/.github/workflows/rust.yml"
+check_out "rust: the CI caller hands the same ref to the workflow" "core_ref: $REV" cat "$PR/.github/workflows/rust.yml"
+echo "# mine" > "$PR/.github/workflows/rust.yml"
 check_out "rust: a release refuses the commit pin" "binary.sdk-pin" $PKG repo-check --release "$PR"
 git -C "$CORE" tag v0.15.0
 check_out "hs pkg new --protocol rust on a tagged core" "Created Cargo.toml" env HS_REPO="$CORE" $NEW demo-ptag --template extension --protocol rust --dir "$PR"
+check_eq "rust: a CI caller that exists is never replaced" "# mine" "$(cat "$PR/.github/workflows/rust.yml")"
 check_out "rust: a tagged core is pinned by its tag" 'tag = "v0.15.0"' cat "$PR/extensions/demo-ptag/Cargo.toml"
 check_eq "rust: the tagged crate has no rev" "0" "$(grep -c 'rev = ' "$PR/extensions/demo-ptag/Cargo.toml" || true)"
 NOGIT=$WORK/nogit; mkdir -p "$NOGIT"
