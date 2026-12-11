@@ -119,6 +119,32 @@ two
     echo "  skip  jq missing: the generated $lang command is not run"
   fi
 done
+echo "-- the Rust extension template (--protocol rust, ADR 0031): the SDK pin comes from the core that runs the command"
+# a core checkout with one commit: untagged = the pin is its commit, tagged v0.15.0 = the pin is that tag
+CORE=$WORK/core; mkdir -p "$CORE"
+git -C "$CORE" init -q; git -C "$CORE" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
+REV=$(git -C "$CORE" rev-parse HEAD)
+PR=$WORK/pe-rust; repo "$PR" extensions
+check_out "hs pkg new --protocol rust writes a crate" "Created Cargo.toml" env HS_REPO="$CORE" $NEW demo-prust --template extension --protocol rust --dir "$PR"
+Q=$PR/extensions/demo-prust
+for f in Cargo.toml rust-toolchain.toml .gitignore src/lib.rs src/main.rs tests/commands.rs commands.tsv; do check "rust: $f is written" test -s "$Q/$f"; done
+check "rust: no shell script is left" test ! -e "$Q/list.sh"
+check_out "rust: the checkout is pinned by its commit" "rev = \"$REV\"" cat "$Q/Cargo.toml"
+check_out "rust: the test crate is a dev dependency" 'hobnix-pkg-test = ' cat "$Q/Cargo.toml"
+check_out "rust: the command macros are on" 'features = \["macros"\]' cat "$Q/Cargo.toml"
+check_out "rust: package.toml declares the program, unbuilt" 'path   = "bin/demo-prust"' cat "$Q/package.toml"
+check_out "rust: the rows call the program" '@/bin/demo-prust' cat "$Q/commands.tsv"
+QT=$WORK/pt-rust; mkdir -p "$QT"; ln -s "$PR/extensions" "$QT/capabilities"
+check "rust: pkg.py validate passes" env HS_PACKAGES_ROOT="$QT" $PKG validate
+check "rust: pkg.py repo-check passes on develop" $PKG repo-check "$PR"
+check_out "rust: a release refuses the commit pin" "binary.sdk-pin" $PKG repo-check --release "$PR"
+git -C "$CORE" tag v0.15.0
+check_out "hs pkg new --protocol rust on a tagged core" "Created Cargo.toml" env HS_REPO="$CORE" $NEW demo-ptag --template extension --protocol rust --dir "$PR"
+check_out "rust: a tagged core is pinned by its tag" 'tag = "v0.15.0"' cat "$PR/extensions/demo-ptag/Cargo.toml"
+check_eq "rust: the tagged crate has no rev" "0" "$(grep -c 'rev = ' "$PR/extensions/demo-ptag/Cargo.toml" || true)"
+NOGIT=$WORK/nogit; mkdir -p "$NOGIT"
+check_out "no git checkout and no version: refused" "no release tag" env HS_REPO="$NOGIT" GIT_CEILING_DIRECTORIES="$WORK" $NEW demo-pnone --template extension --protocol rust --dir "$PR"
+check "and nothing was written for it" test ! -e "$PR/extensions/demo-pnone"
 check_out "--protocol is refused for a recipe" "is not allowed" $NEW demo-pr --template recipe --protocol shell --dir "$R"
 check_out "--protocol go is refused" "is not allowed" $NEW demo-pg --template extension --protocol go --dir "$E"
 
