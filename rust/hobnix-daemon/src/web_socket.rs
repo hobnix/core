@@ -10,6 +10,7 @@ pub mod auth;
 pub mod changes;
 mod facts;
 mod listen;
+pub mod live;
 mod page;
 mod peer;
 pub mod reads;

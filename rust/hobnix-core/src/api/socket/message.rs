@@ -3,18 +3,20 @@
 
 use std::fmt;
 
-use serde::de::{self, MapAccess, Visitor};
+use serde::de::{self, DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
 mod change;
+mod live;
 mod read;
 mod session_ops;
 mod signin;
 
 pub use change::{ChangeOutcome, PlanRequest, StartRequest};
+pub use live::{LiveOutcome, LiveRefreshRequest, LiveSampleRequest};
 pub use read::{ReadOutcome, ReadRequest};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
@@ -73,6 +75,12 @@ pub enum Request {
     Plan(PlanRequest),
     /// A start of `POST /api/start` ([`StartRequest`]; hobnixd answers a [`ChangeOutcome`]).
     Start(StartRequest),
+    /// A refresh of one live-state topic ([`LiveRefreshRequest`]; hobnixd answers a [`LiveOutcome`]).
+    #[serde(rename = "live-refresh")]
+    LiveRefresh(LiveRefreshRequest),
+    /// Delay samples of the Live state page ([`LiveSampleRequest`]; hobnixd answers a [`LiveOutcome`]).
+    #[serde(rename = "live-sample")]
+    LiveSample(LiveSampleRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -89,6 +97,8 @@ impl Request {
             Request::Read(_) => "read",
             Request::Plan(_) => "plan",
             Request::Start(_) => "start",
+            Request::LiveRefresh(_) => "live-refresh",
+            Request::LiveSample(_) => "live-sample",
         }
     }
 }
@@ -139,31 +149,13 @@ impl<'de> Visitor<'de> for RequestVisitor {
                     Request::Facts
                 })
             }
-            // the fields without `op`: an [`AuthRequest`] refuses unknown fields
-            "auth" => {
-                fields.remove("op");
-                AuthRequest::deserialize(Value::Object(fields))
-                    .map(Request::Auth)
-                    .map_err(de::Error::custom)
-            }
-            "read" => {
-                fields.remove("op");
-                ReadRequest::deserialize(Value::Object(fields))
-                    .map(Request::Read)
-                    .map_err(de::Error::custom)
-            }
-            "plan" => {
-                fields.remove("op");
-                PlanRequest::deserialize(Value::Object(fields))
-                    .map(Request::Plan)
-                    .map_err(de::Error::custom)
-            }
-            "start" => {
-                fields.remove("op");
-                StartRequest::deserialize(Value::Object(fields))
-                    .map(Request::Start)
-                    .map_err(de::Error::custom)
-            }
+            // the fields without `op`: each typed request refuses unknown fields
+            "auth" => typed(fields, Request::Auth),
+            "read" => typed(fields, Request::Read),
+            "plan" => typed(fields, Request::Plan),
+            "start" => typed(fields, Request::Start),
+            "live-refresh" => typed(fields, Request::LiveRefresh),
+            "live-sample" => typed(fields, Request::LiveSample),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {
                 SigninRequest::deserialize(Value::Object(fields))
@@ -173,6 +165,17 @@ impl<'de> Visitor<'de> for RequestVisitor {
             other => Err(de::Error::unknown_variant(other, OPERATIONS)),
         }
     }
+}
+
+/// The request of the fields of one line without its `op`.
+fn typed<T: DeserializeOwned, E: de::Error>(
+    mut fields: Map<String, Value>,
+    wrap: fn(T) -> Request,
+) -> Result<Request, E> {
+    fields.remove("op");
+    T::deserialize(Value::Object(fields))
+        .map(wrap)
+        .map_err(de::Error::custom)
 }
 
 /// The answer of hobnixd to one [`Request`].

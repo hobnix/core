@@ -7,6 +7,7 @@ mod lines;
 use super::auth::{AuthSettings, Signin};
 use super::changes::ChangeStore;
 use super::facts::Facts;
+use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::{ReadSettings, ReadStore};
@@ -44,6 +45,7 @@ pub struct Exchange {
     signin: Option<Signin>,
     reads: Option<ReadStore>,
     changes: Option<ChangeStore>,
+    live: Option<LiveStore>,
     line_wait: Duration,
 }
 
@@ -56,6 +58,7 @@ impl Exchange {
             signin: None,
             reads: None,
             changes: None,
+            live: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -78,6 +81,13 @@ impl Exchange {
     #[must_use]
     pub fn with_changes(mut self, changes: Option<ChangeStore>) -> Exchange {
         self.changes = changes;
+        self
+    }
+
+    /// The same answering the live-state lines with `live` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_live(mut self, live: Option<LiveStore>) -> Exchange {
+        self.live = live;
         self
     }
 
@@ -110,6 +120,14 @@ impl Exchange {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.plan(signin, &request))
                 }
+                _ => return disabled(),
+            },
+            Request::LiveRefresh(request) => match (&self.signin, &self.live) {
+                (Some(signin), Some(live)) => serde_json::to_value(live.refresh(signin, &request)),
+                _ => return disabled(),
+            },
+            Request::LiveSample(request) => match (&self.signin, &self.live) {
+                (Some(signin), Some(live)) => serde_json::to_value(live.sample(signin, &request)),
                 _ => return disabled(),
             },
             Request::Start(request) => match (&self.signin, &self.changes) {
@@ -163,6 +181,7 @@ fn exchange_of(settings: Settings, host: Host, journal: Journal) -> Exchange {
         settings.page.clone(),
     );
     let change_host = Host::from_config(&config);
+    let live_host = Host::from_config(&config);
     let signin = Signin::start(
         AuthSettings::from_env(),
         settings.page.clone(),
@@ -178,11 +197,15 @@ fn exchange_of(settings: Settings, host: Host, journal: Journal) -> Exchange {
     if let Some(reads) = &reads {
         reads.start_warmer();
     }
+    let live = signin
+        .is_some()
+        .then(|| LiveStore::from_env(live_host, journal));
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
     Exchange::new(settings.page, facts)
         .with_signin(signin)
         .with_reads(reads)
         .with_changes(changes)
+        .with_live(live)
 }
 
 /// Opens the web socket of `settings` and answers until the shutdown token turns true. Without the account of the web role, or when
