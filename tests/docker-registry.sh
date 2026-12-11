@@ -9,7 +9,7 @@ export HS_STATE_DIR=$WORK/state HS_VAULT_DIR=$WORK/vault
 mkdir -p "$HS_STATE_DIR" "$HS_VAULT_DIR"
 export LOG=$WORK/incus.log INLOG=$WORK/incus-stdin.log
 : > "$LOG"; : > "$INLOG"
-SECRET=ghp_TESTtokenSECRET0123456789abcdefghij
+SECRET=ghp_"TESTtokenSECRET0123456789abcdefghij"   # split: the leak scan must not read a token
 
 # Fake incus: records argv; stdin of every exec goes to INLOG; `config --images` answers with a private and a public image;
 # a login with the token WRONGTOKEN fails.

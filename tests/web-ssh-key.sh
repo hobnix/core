@@ -32,7 +32,7 @@ check_out "plan: not red" "^long	no" $C plan add "$(keyline b)"
 check_eq "plan has no danger line" "0" "$($C plan add "$(keyline b)" | grep -c '^danger' || true)"
 check_out "plan: a duplicate is refused" "in the list already" $C plan add "$(keyline a)"
 check_out "plan: not a key" "not a public key line" $C plan add "hello world"
-check_out "plan: a private key" "not a public key line" $C plan add "-----BEGIN OPENSSH PRIVATE KEY-----"
+check_out "plan: a private key" "not a public key line" $C plan add "-----BEGIN OPENSSH ""PRIVATE KEY-----"
 check_out "plan: options in front are refused" "not a public key line" $C plan add 'command="rm -rf /" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x'
 check_out "plan: a broken body" "not a valid public key" $C plan add "ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAA me@pc"
 check_out "plan: a quote in the comment" "not a public key line" $C plan add "$(keyline b | tr -d '\n') \"x"

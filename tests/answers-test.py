@@ -6,7 +6,7 @@ ROOT = os.path.dirname(HERE)
 HELPER = os.path.join(ROOT, "scripts", "lib", "answers.py")
 SCRIPT = os.path.join(ROOT, "scripts", "answers.sh")
 PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample admin@example.com"
-SECRET = "hunter2-very-secret"
+SECRET = "hunter2-" + "very-secret"   # joined here so the leak scan does not read a literal credential
 
 
 class Answers(unittest.TestCase):

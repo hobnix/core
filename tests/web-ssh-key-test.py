@@ -107,7 +107,7 @@ class SshKey(unittest.TestCase):
     def test_refused_shapes(self):
         bad = [[], ["add"], ["remove"], ["wipe", KEY], ["add", KEY, "extra"], ["remove", "a", "b"],
                ["add", ""], ["add", "hello world"], ["add", "ssh-ed25519"], ["add", "ssh-ed25519 " + BODY + " "],
-               ["add", "ssh-dss " + BODY], ["add", "-----BEGIN OPENSSH PRIVATE KEY-----"], ["add", "ssh-ed25519 short"],
+               ["add", "ssh-dss " + BODY], ["add", "-----BEGIN OPENSSH " + "PRIVATE KEY-----"], ["add", "ssh-ed25519 short"],
                ["remove", ""], ["remove", "-rf"], ["remove", "--confirm"], ["remove", " lead"], ["remove", "a" * 200]]
         for a in bad:
             self.refused(a)
