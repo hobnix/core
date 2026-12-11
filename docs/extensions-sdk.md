@@ -86,10 +86,19 @@ The SDK is three crates in `rust/` (0.14; docs/PLAN-package-sdk.md):
 | `hobnix-pkg` | `Ctx`, `Event`, `LogLevel`, `Secret`, `Error`, the wire messages of both protocols (`wire`), `integrations`, `credentials`, `http`, `testing::FakeCtx` |
 | `hobnix-pkg-command` | the command runner (`run`, `Request`, `Success`, `Failure`); with the feature `macros` also `#[command]`, `commands!` and `#[derive(Args)]` (from the crate `hobnix-pkg-macros`) |
 | `hobnix-pkg-service` | the service runner (`Service`, `run`, `Init`, `EventRow`, `Health`) |
+| `hobnix-pkg-test` | a fake core for tests (dev dependency): `CommandRun` runs a handler or the `commands!` table and returns a `Report` (result, events, logs, progress) |
 
 A command extension depends on `hobnix-pkg` and `hobnix-pkg-command`, a service on `hobnix-pkg` and `hobnix-pkg-service`, each by the same core tag
 (ADR 0031): `hobnix-pkg = { git = "https://github.com/hobnix/core", tag = "vX.Y.Z" }`. The examples are `rust/hobnix-pkg-command/examples/hello.rs`
 and `apiprobe.rs`, and `rust/hobnix-pkg-service/examples/ticker.rs`.
+
+**Start from the template.** In a checkout of a package repository:
+
+```bash
+hs pkg new my-ext --template extension --protocol rust
+```
+
+It writes the package (`package.toml` with an unbuilt `[[binary]]`, `commands.tsv`) and a Cargo crate of its own (`Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs`, `src/main.rs`, `tests/commands.rs`) with one command, `list`, written with the macros below and a test that uses `hobnix-pkg-test`. The SDK is taken from the core that ran the command: a released core pins its tag (`tag = "vX.Y.Z"`), a checkout of the core between tags pins its commit (`rev = "..."`). `hs pkg validate` accepts both on `develop`; a release (`repo-check --release`) takes only a tag, so change the `rev` to a core tag before you release. Then `cargo test` in the folder of the package; `cargo run -- --commands-tsv` prints the rows that `commands.tsv` must hold. Not tested on hardware yet.
 
 **Moving from `hobnix-ext-sdk` (breaking change).** 0.14 split the crate `hobnix-ext-sdk` into the three crates above and kept the old name for that
 one release, as a deprecated re-export. After 0.14 the crate was removed. A crate that pins a core tag up to `v0.14.x`, or a rev that still has the

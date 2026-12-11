@@ -7,9 +7,9 @@ command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
 wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 export HS_PLAIN=1 HS_LANG=en HS_CALLER=test
 mkdir -p "$WORK/d"
-export HS_STATE_DB=$(wp "$WORK/d/state.db") HS_STATE_DIR=$(wp "$WORK/d")
-export HS_STATE_PY=$(wp "$SCRIPTS/state-db.py")
-export HS_WEB_PROBE_FILE=$(wp "$WORK/probe.tsv")
+HS_STATE_DIR=$(wp "$WORK/d"); HS_STATE_DB=$(wp "$WORK/d/state.db"); export HS_STATE_DB HS_STATE_DIR
+HS_STATE_PY=$(wp "$SCRIPTS/state-db.py"); export HS_STATE_PY
+HS_WEB_PROBE_FILE=$(wp "$WORK/probe.tsv"); export HS_WEB_PROBE_FILE
 export HS_MEASURE_LOST_S=2
 
 echo "-- live measure"

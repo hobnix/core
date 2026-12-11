@@ -1,6 +1,6 @@
 """hs pkg new: start a package in a checkout of a package repository (docs/PLAN-packages.md). Standard library only.
 
-  pkg.py new <name> --template recipe|extension|capability [--protocol shell|python] [--dir <path>] [--title <text>] [--title-de <text>]
+  pkg.py new <name> --template recipe|extension|capability [--protocol shell|python|rust] [--dir <path>] [--title <text>] [--title-de <text>]
          [--description <text>] [--description-de <text>] [--icon ph:<name>] [--category <id>] [--app-version <text>] [--instances one|many]
 
 Writes <dir>/recipes/<name>/ (recipe), <dir>/extensions/<name>/ (extension) or <dir>/capabilities/<name>/ (capability) and appends
@@ -11,11 +11,13 @@ config/package-categories.toml, app_version; requires_core ">=11"), a recipe als
 A capability package carries neither (the checks refuse them there) and stays at level 1.
 Output, read by scripts/pkg.sh only (not a contract with the web interface):
   done:    folder TAB <absolute package folder>, then one `file TAB <path inside it>` per file, then `index TAB <absolute index.toml>`; exit 0
-  refused: error TAB <code> TAB <detail, - when none>; exit 2. Codes: usage, template, name, title, field (detail: the option), notrepo, exists, write
+  refused: error TAB <code> TAB <detail, - when none>; exit 2. Codes: usage, template, name, title, field (detail: the option), notrepo, exists, sdkpin, write
+`--protocol rust` writes a Cargo crate (ADR 0031) that takes the SDK from the core that runs this command: its release tag, or the commit of a develop checkout.
 """
 import os
 import re
 import shutil
+import subprocess
 import tomllib
 
 SUB = {"recipe": "recipes", "extension": "extensions", "capability": "capabilities"}
@@ -133,7 +135,7 @@ title_de = {q_title_de}
 requires_core = ">=11"
 audience = "generic"
 permissions = ["web.read"]
-{proto}{store}'''
+{proto}{store}{binary}'''
 
 X_CAP = '''# Manifest of the extension (docs/PLAN-extensions.md of the core): the commands are in commands.tsv, the scripts in this folder (@/file).
 name = "{name}"
@@ -338,6 +340,201 @@ TEMPLATES = {
 }
 # `--protocol shell|python` swaps list.sh and commands.tsv of the extension template for a script that speaks the command protocol
 PROTO_FILES = {"shell": ("list.sh", XP_SH), "python": ("list.py", XP_PY)}
+PROTOCOLS = ("shell", "python", "rust")
+
+XR_PACKAGE_BINARY = '''
+# The program (ADR 0031, docs/extensions-sdk.md "Ship the program"): build it, then write its hash here; the release preparation does both.
+# On develop the hash stays empty and no file is committed.
+[[binary]]
+path   = "bin/{name}"
+sha256 = ""
+bin    = "{name}"
+target = "x86_64-unknown-linux-musl"
+'''
+
+XR_COMMANDS = '''# Commands of the extension package "{name}" (docs/extensions-sdk.md of the core). These rows are made by the code in src/lib.rs: do not edit them,
+# print them with `cargo run -- --commands-tsv` and paste them. tests/commands.rs fails when they differ, and so does `hs pkg validate` on the built program.
+# kind\tpath\tscript\targs\thelp\thelp.de\tflags
+user\text {name} list\t@/{script}\t-\tthe saved entries of {name}: name and value\tdie gespeicherten Einträge von {name}: Name und Wert\ttopic:system,reads,proto
+sys\tsys ext {name} list\t@/{script}\t-\tthe saved entries of {name} as data: name, value (- when empty)\t-\treads,proto
+'''
+
+XR_CARGO = '''# A Rust extension (ADR 0031): its own Cargo workspace, the SDK from the core by {sdk_pin_kind} (a release needs a core tag: `hs pkg validate` says so).
+[package]
+name = "{name}"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "extension"
+path = "src/lib.rs"
+
+[[bin]]
+name = "{name}"
+path = "src/main.rs"
+
+[dependencies]
+hobnix-pkg = {sdk_pin}
+hobnix-pkg-command = {sdk_pin_macros}
+serde_json = "1"
+
+[dev-dependencies]
+hobnix-pkg-test = {sdk_pin}
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]
+'''
+
+XR_TOOLCHAIN = '''[toolchain]
+channel = "1.94.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-unknown-linux-musl"]
+'''
+
+XR_IGNORE = '''# Build output is never part of the package folder: the index hashes every file of it.
+/target/
+'''
+
+XR_LIB = r'''//! The commands of the extension {name} (guide: docs/extensions-sdk.md of the core). Replace `list` with your own commands.
+use std::path::PathBuf;
+
+use hobnix_pkg_command::{Commands, Ctx, Failure, Success, command, commands};
+use serde_json::json;
+
+/// The folder of the state: `HS_STATE_DIR` points tests at another one.
+fn entries_file() -> PathBuf {
+    let state = std::env::var_os("HS_STATE_DIR")
+        .map_or_else(|| PathBuf::from("/var/lib/hs"), PathBuf::from);
+    state.join("{name}").join("entries")
+}
+
+/// `name TAB value` per line; a line without a name is skipped, a missing value is empty.
+pub fn parse_entries(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(2, '\t');
+            let name = parts.next().filter(|n| !n.is_empty())?;
+            Some((name.to_owned(), parts.next().unwrap_or("").to_owned()))
+        })
+        .collect()
+}
+
+#[command(
+    name = "list",
+    reads,
+    help = "the saved entries of {name}: name and value",
+    help_de = "die gespeicherten Einträge von {name}: Name und Wert",
+    topic = "system",
+    sys = "the saved entries of {name} as data: name, value (- when empty)"
+)]
+fn list(_ctx: &dyn Ctx) -> Result<Success, Failure> {
+    // a missing file is no entries; any other read error is a failure
+    let text = match std::fs::read_to_string(entries_file()) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(Failure::failed(format!("cannot read the entries: {e}"))),
+    };
+    let rows: Vec<_> = parse_entries(&text)
+        .into_iter()
+        .map(|(n, v)| json!([n, v]))
+        .collect();
+    Ok(Success::data(json!(rows)))
+}
+
+/// The commands of this program: the dispatch and the rows of `commands.tsv`.
+pub fn table() -> Commands {
+    commands!(package = "{name}", script = "@/bin/{name}", list)
+}
+'''
+
+XR_MAIN = r'''//! The program of the extension {name}: one process per call (ADR 0010).
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    // `--commands-tsv` prints the rows for commands.tsv (not a protocol request)
+    if std::env::args().nth(1).as_deref() == Some("--commands-tsv") {
+        print!("{}", extension::table().tsv());
+        return ExitCode::SUCCESS;
+    }
+    extension::table().run()
+}
+'''
+
+XR_TEST = r'''//! Tests of the commands against a fake core (hobnix-pkg-test): no server, no process.
+use extension::{parse_entries, table};
+use hobnix_pkg_test::CommandRun;
+
+#[test]
+fn commands_tsv_matches_the_code() {
+    // the drift check: `hs pkg validate` makes the same comparison on the built program
+    if let Err(drift) = table().check(include_str!("../commands.tsv")) {
+        panic!("{drift:?}");
+    }
+}
+
+#[test]
+fn entries_are_name_and_value() {
+    let rows = parse_entries("a\tone\n\nb\n\tno name\n");
+    assert_eq!(
+        rows,
+        [
+            ("a".to_owned(), "one".to_owned()),
+            ("b".to_owned(), String::new())
+        ]
+    );
+}
+
+#[test]
+fn list_answers_with_data_and_exit_zero() {
+    let report = CommandRun::new(&["list"]).run_commands(&table());
+    assert!(report.ok(), "{:?}", report.lines());
+    assert_eq!(report.code(), 0);
+    assert!(report.data().is_some_and(|d| d.is_array()));
+}
+
+#[test]
+fn an_unknown_command_is_not_found() {
+    let report = CommandRun::new(&["nope"]).run_commands(&table());
+    assert_eq!(report.error_code(), Some("not_found"));
+}
+'''
+
+XR_FILES = [("Cargo.toml", XR_CARGO, 0o644), ("rust-toolchain.toml", XR_TOOLCHAIN, 0o644), (".gitignore", XR_IGNORE, 0o644),
+            ("src/lib.rs", XR_LIB, 0o644), ("src/main.rs", XR_MAIN, 0o644), ("tests/commands.rs", XR_TEST, 0o644)]
+
+CORE_URL = "https://github.com/hobnix/core"
+SDK_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?")
+
+
+def sdk_pin(core):
+    """('tag', 'vX.Y.Z') or ('rev', <40 hex>) of the core that runs this command, or None. A released or beta core pins its own tag (the only
+    kind a release accepts, ADR 0031); a checkout between tags pins its commit, which is for develop only. Reads git, fetches nothing."""
+    def git(*args):
+        try:
+            out = subprocess.run(["git", "-C", core, *args], capture_output=True, text=True, timeout=20, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return out.stdout.strip() if out.returncode == 0 else ""
+    tag = git("describe", "--tags", "--exact-match", "HEAD")
+    if SDK_TAG.fullmatch(tag):
+        return "tag", tag
+    rev = git("rev-parse", "HEAD")
+    if re.fullmatch(r"[0-9a-f]{40}", rev):
+        return "rev", rev
+    try:                                  # an install without git keeps the version it was installed from
+        with open(os.path.join(core, ".hobnix-version"), encoding="utf-8") as f:
+            version = f.readline().strip()
+    except OSError:
+        return None
+    return ("tag", version) if SDK_TAG.fullmatch(version) else None
 
 STORE_OPTIONS = ("--description", "--description-de", "--icon", "--category", "--app-version")
 OPTIONS = ("--template", "--dir", "--title", "--title-de", "--instances", "--protocol") + STORE_OPTIONS
@@ -355,7 +552,7 @@ def bad_title(s):
 def render(text, name, title, title_de, q, extra=None):
     vals = {"q_title_de": q(title_de), "q_title": q(title), "title_de": title_de, "title": title, "name": name}
     vals.update(extra or {})
-    return re.sub(r"\{(q_title_de|q_title|title_de|title|name|store|q_instances|proto|script)\}", lambda m: vals[m.group(1)], text)
+    return re.sub(r"\{(q_title_de|q_title|title_de|title|name|store|q_instances|proto|script|sdk_pin_macros|sdk_pin_kind|sdk_pin|binary)\}", lambda m: vals[m.group(1)], text)
 
 
 def store_fields(main, opts, title, title_de):
@@ -410,8 +607,13 @@ def run(main, argv):
     if instances not in ("one", "many") or (template != "recipe" and "--instances" in opts):
         return refuse("field", "--instances")
     proto = opts.get("--protocol")
-    if proto is not None and (template != "extension" or proto not in PROTO_FILES):
+    if proto is not None and (template != "extension" or proto not in PROTOCOLS):
         return refuse("field", "--protocol")
+    pin = None
+    if proto == "rust":
+        pin = sdk_pin(os.environ.get("HS_REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if pin is None:
+            return refuse("sdkpin")
     store, idx = "", {}
     if template == "capability":
         used = [o for o in STORE_OPTIONS if o in opts]
@@ -438,10 +640,17 @@ def run(main, argv):
     entry = ('\n[package.%s]\nversion = "%s"\nkind = "%s"\npath = "%s/%s"\ntitle = %s\nrequires_core = "%s"\naudience = "generic"\n'
              % (name, VERSION, template, sub, name, main.q(title), REQUIRES[template]))
     entry += "".join("%s = %s\n" % (k, main.q(idx[k])) for k in ("icon", "category", "app_version") if k in idx)
-    extra = {"store": store, "q_instances": main.q(instances), "proto": "protocol = [1]\n" if proto else "",
-             "script": PROTO_FILES[proto][0] if proto else ""}
+    script = ("bin/" + name) if proto == "rust" else PROTO_FILES[proto][0] if proto else ""
+    extra = {"store": store, "q_instances": main.q(instances), "proto": "protocol = [1]\n" if proto else "", "script": script, "binary": ""}
     files_to_write = TEMPLATES[template]
-    if proto:   # the script and the rows that speak the protocol take the place of the shell contract's
+    if proto == "rust":   # a Cargo crate and the rows its code makes take the place of the script (ADR 0031)
+        kind, value = pin
+        dep = '{ git = "%s", %s = "%s" }' % (CORE_URL, kind, value)
+        extra.update({"binary": XR_PACKAGE_BINARY.replace("{name}", name), "sdk_pin": dep, "sdk_pin_kind": kind,
+                      "sdk_pin_macros": dep[:-2] + ', features = ["macros"] }'})
+        files_to_write = [f for f in files_to_write if f[0] not in ("list.sh", "commands.tsv")]
+        files_to_write += [("commands.tsv", XR_COMMANDS, 0o644)] + XR_FILES
+    elif proto:   # the script and the rows that speak the protocol take the place of the shell contract's
         script, text = PROTO_FILES[proto]
         files_to_write = [f for f in files_to_write if f[0] not in ("list.sh", "commands.tsv")]
         files_to_write += [("commands.tsv", XP_COMMANDS, 0o644), (script, text, 0o755)]

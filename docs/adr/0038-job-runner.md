@@ -286,6 +286,12 @@ Each rule names how it is checked. A test named here is written by the change th
       above.
     - A job that needs your input is shown on the page and pushed, so you learn that it waits.
 
+    *Made precise by the owner 2026-12-10 (open point 6, #1339 step 11c): "has a web page open" means a web session of that person seen in
+    the last 60 seconds in `sessions.json`; a terminal does not count. A failed long job always pushes. The unit keeps `OnFailure=` so a
+    killed job still pushes; `hs-notify-failure@` runs `scripts/job-failure-push.sh`, which stays quiet only for a quick, not destructive
+    job that a person started (record `source` web or cli) and pushes in every other case, also when a file cannot be read. The two facts
+    "long" and "destructive" are keys of the details file (JR4), missing in an earlier file and then false.*
+
     A shell job keeps today's pushes until its command moves, so a failed shell job still sends a push while you watch it. (A test per case, with and
     without an open page or terminal; the pushes of `hs_job` are unchanged.)
 
@@ -868,7 +874,7 @@ Where a rule collides with the work, ADR 0035 allows no exception: the owner dec
 5. **When nothing can be written.** The unit of a core job reads what it was asked to do from the file of JR4. How a repair action that is a core job
    gets this when no file can be written (JR20) is not answered. Nor is it said how a refusal of JR19 learns the current step of a core job
    from units and locks (JR19) when the stored status is old or cannot be read.
-6. **Presence and long jobs.** What "has a web page or terminal open" means (JR23) and how the core learns it is not decided and was not looked up.
+6. **Presence and long jobs.** *Answered 2026-12-10 under JR23.* What "has a web page or terminal open" means (JR23) and how the core learns it is not decided and was not looked up.
    No rule says when a push is sent for a failed job that is long (JR23) and neither scheduled nor destructive.
 7. **Changes that are not jobs.** Many shell changes run in the caller without `hs_job` (see the table in Context; also `token-change.sh`, ADR 0034).
    Whether JR20 refuses them, where there is no job status to save, is not answered.

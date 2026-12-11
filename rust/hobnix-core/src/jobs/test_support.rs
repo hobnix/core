@@ -76,6 +76,8 @@ pub(super) fn sample_details(request_id: Option<&str>, input: serde_json::Value)
             extra: serde_json::Map::new(),
         }],
         request_id: request_id.map(|id| RequestId::try_from(id.to_string()).unwrap()),
+        long: false,
+        destructive: false,
         after_interrupt: AfterInterruptNote {
             word: "safe-to-repeat".to_string(),
             how: None,

@@ -29,7 +29,7 @@ check_eq "every topic of event-topics.tsv is a live-state topic" "" "$bad"
 check_eq "no kind is listed twice" "" "$(grep -v '^#' "$ET" | cut -f1 | sort | uniq -d)"
 
 mkdir -p "$WORK/d"
-export HS_STATE_DB=$(wp "$WORK/d/state.db") HS_LIVE_WAKE_LOG=$(wp "$WORK/wake.log")
+HS_LIVE_WAKE_LOG=$(wp "$WORK/wake.log"); HS_STATE_DB=$(wp "$WORK/d/state.db"); export HS_STATE_DB HS_LIVE_WAKE_LOG
 q() { python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(",".join(r[0] for r in c.execute("SELECT topic FROM topics ORDER BY topic")))' "$HS_STATE_DB"; }
 sdb() { python3 "$SCRIPTS/state-db.py" "$@"; }
 want=$(grep "^ct.created$T" "$ET" | cut -f2 | tr ',' '\n' | sort | paste -sd,)
