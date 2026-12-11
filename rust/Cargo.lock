@@ -273,6 +273,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hobnix-pkg-test"
+version = "0.1.0"
+dependencies = [
+ "hobnix-pkg",
+ "hobnix-pkg-command",
+ "serde_json",
+]
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
