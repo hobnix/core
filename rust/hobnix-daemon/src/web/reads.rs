@@ -127,7 +127,7 @@ fn outcome_response(outcome: ReadOutcome, client: &Client) -> Response<Body> {
 }
 
 /// A refusal as `_json` writes it: the `error`, then what the refusal adds to the body and the headers.
-fn refusal_response(refusal: AuthOutcome, client: &Client) -> Response<Body> {
+pub(super) fn refusal_response(refusal: AuthOutcome, client: &Client) -> Response<Body> {
     let AuthOutcome::Refused {
         status,
         error,
@@ -159,7 +159,7 @@ fn refusal_response(refusal: AuthOutcome, client: &Client) -> Response<Body> {
 }
 
 /// The 503 for a daemon that gave no answer (rule 11).
-fn away(error: &DaemonError, client: &Client) -> Response<Body> {
+pub(super) fn away(error: &DaemonError, client: &Client) -> Response<Body> {
     let (status, text) = match error {
         DaemonError::Protocol => (503, hello::refusal(true)),
         DaemonError::Refused { code, error } if code != DAEMON_PROTOCOL => {
@@ -173,7 +173,7 @@ fn away(error: &DaemonError, client: &Client) -> Response<Body> {
     write(status, text, &[], client)
 }
 
-fn respond(
+pub(super) fn respond(
     status: u16,
     body: &Value,
     extra: &[(String, String)],
@@ -182,7 +182,12 @@ fn respond(
     write(status, dumps::value(body), extra, client)
 }
 
-fn write(status: u16, body: String, extra: &[(String, String)], client: &Client) -> Response<Body> {
+pub(super) fn write(
+    status: u16,
+    body: String,
+    extra: &[(String, String)],
+    client: &Client,
+) -> Response<Body> {
     let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let mut response = reply::answer(
         status,

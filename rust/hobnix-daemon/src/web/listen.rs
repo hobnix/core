@@ -1,6 +1,7 @@
 //! The web port: one task accepts connections and owns every task that serves them (docs/CODE-PRACTICES.md "Every long-lived task
 //! has an owner"). A stop lets the requests in flight end for a short while, then aborts the rest (a stream never ends by itself).
 
+use super::changes::{self, Changes};
 use super::client::{Client, Proxies};
 use super::forward::{Task, Upstream};
 use super::host::HostNames;
@@ -64,6 +65,8 @@ pub(crate) struct Context {
     signin: Option<Signin>,
     /// The reads group when Rust serves it; None forwards it.
     reads: Option<Reads>,
+    /// The changes group when Rust serves it; None forwards it.
+    changes: Option<Changes>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -84,7 +87,16 @@ impl Context {
             skeleton: None,
             signin: None,
             reads: None,
+            changes: None,
             next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The context with the changes group served by Rust.
+    pub(crate) fn with_changes(self, changes: Changes) -> Context {
+        Context {
+            changes: Some(changes),
+            ..self
         }
     }
 
@@ -260,6 +272,11 @@ async fn handle(
         && reads::is_read(&request)
     {
         return reads::serve(&request, &client, reads, context.journal, id).await;
+    }
+    if let Some(changes) = &context.changes
+        && let Some(verb) = changes::verb(&request)
+    {
+        return changes::serve(verb, request, &client, changes, context.journal, id).await;
     }
     if let Some(signin) = &context.signin {
         if let Some(route) = signin::route(&request) {

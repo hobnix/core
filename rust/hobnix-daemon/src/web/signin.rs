@@ -5,7 +5,7 @@
 //! web-serve.py until the groups that tokens may use are in Rust. A request that stays there with a cookie moves the session's `seen`
 //! on ([`touch`]).
 
-mod body;
+pub(super) mod body;
 mod post;
 
 use super::client::Client;
@@ -224,7 +224,7 @@ pub(super) fn session_cookie(headers: &HeaderMap) -> Option<Presented> {
 }
 
 /// The `X-CSRF-Token` header.
-fn csrf(headers: &HeaderMap) -> Option<Presented> {
+pub(super) fn csrf(headers: &HeaderMap) -> Option<Presented> {
     Presented::new(header_text(headers, "x-csrf-token"))
 }
 

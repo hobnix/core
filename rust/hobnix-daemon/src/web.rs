@@ -6,6 +6,7 @@
 //! The listener binds exactly the IPv4 address and port of web-serve.py today (`HS_WEB_BIND`, `HS_WEB_PORT`): no other listener, no
 //! IPv6 and no TLS (ADR 0037 rules 1 and 14).
 
+mod changes;
 mod client;
 mod config;
 mod csp;
@@ -29,6 +30,7 @@ pub use values::run as write_start_values;
 
 use crate::journal::Journal;
 use crate::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
+use changes::Changes;
 use client::Proxies;
 use config::{Config, Start};
 use groups::Group;
@@ -162,6 +164,13 @@ fn with_groups(
 ) -> Context {
     let context = if groups.contains(Group::Signin) {
         context.with_signin(Signin {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Changes) {
+        context.with_changes(Changes {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {
