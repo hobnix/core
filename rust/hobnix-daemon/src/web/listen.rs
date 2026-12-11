@@ -4,6 +4,7 @@
 use super::client::{Client, Proxies};
 use super::forward::{Task, Upstream};
 use super::host::HostNames;
+use super::reads::{self, Reads};
 use super::reply::{self, Body};
 use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
@@ -61,6 +62,8 @@ pub(crate) struct Context {
     skeleton: Option<Skeleton>,
     /// The sign-in group when Rust serves it; None forwards it.
     signin: Option<Signin>,
+    /// The reads group when Rust serves it; None forwards it.
+    reads: Option<Reads>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -80,7 +83,16 @@ impl Context {
             legacy_socket,
             skeleton: None,
             signin: None,
+            reads: None,
             next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The context with the reads group served by Rust.
+    pub(crate) fn with_reads(self, reads: Reads) -> Context {
+        Context {
+            reads: Some(reads),
+            ..self
         }
     }
 
@@ -243,6 +255,11 @@ async fn handle(
         && let Some(route) = skeleton::route(&request)
     {
         return skeleton::serve(route, &request, &client, skeleton, context.journal, id).await;
+    }
+    if let Some(reads) = &context.reads
+        && reads::is_read(&request)
+    {
+        return reads::serve(&request, &client, reads, context.journal, id).await;
     }
     if let Some(signin) = &context.signin {
         if let Some(route) = signin::route(&request) {
