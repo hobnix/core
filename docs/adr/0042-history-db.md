@@ -1,6 +1,6 @@
 # 0042: history.db: how events and job records move, and what the owner must confirm first
 
-Status: Proposed
+Status: Accepted (2026-12-11) by the owner: items 1 to 4 of the Proposal as written ("yes to all four"; the owner's answer to the questions on #1340). The numbers in the retention table stay starting values.
 Issue: hobnix/core#1340 (step P2 of docs/PLAN-core-daemon.md). Related: ADR 0004, 0005, 0034 (Decided 3 to 6, Planned 15, Open point 3), 0038, 0040,
 docs/PLAN-core-daemon-migration.md rows `state.db events, rollups` and `/var/lib/hs/jobs/<id>.json`. Not built, measured or run on a server.
 Not tested on hardware yet.
@@ -15,7 +15,7 @@ Today: events are `state.db` table `events` (scripts/state-db.py, `SCHEMA_VERSIO
 write it). Job records are one JSON file each in `/var/lib/hs/jobs/`, written by Rust (rust/hobnix-core/src/jobs) and by `hs_job` / `job-record.py`.
 Progress writes are rate limited (jobs/report.rs).
 
-## Proposal (every item needs the owner's yes before code)
+## Decision (owner confirmed 2026-12-11)
 Each item says what is proposed; "Owner decides" marks what only the owner can settle.
 
 1. **Open point 6.** Treat the retention table of plan 6.2 and ADR 0034 Decided 5 as **decided**, as starting values. The plan text is corrected in

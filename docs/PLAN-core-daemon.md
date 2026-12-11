@@ -235,9 +235,7 @@ With every change a job there are many more records and events.
    Rust). With one Rust writer that reason gets weaker, and filtering, grouping and counting get easier. To design: how bash paths that run without the
    binary report a job, the write load of progress updates, the rules of section 5.6 for a damaged database, and how the existing records are moved.
 
-The rest is **planned**:
-
-The rest is **decided** too; the numbers are starting values, adjusted after measuring real use. History is kept for years, not for 30 days. For
+The rest is **decided** too (owner, 2026-12-11, ADR 0042); the numbers are starting values, adjusted after measuring real use. History is kept for years, not for 30 days. For
 orientation, an assumption and not a measurement: 1,000 records a day at 1 KB each is about 365 MB a year before indexes.
 
 #### What is kept
