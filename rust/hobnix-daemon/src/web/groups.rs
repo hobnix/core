@@ -47,9 +47,9 @@ impl Group {
         }
     }
 
-    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6).
+    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6) and sign-in (#1430 step 5).
     fn is_built(self) -> bool {
-        matches!(self, Group::Skeleton)
+        matches!(self, Group::Skeleton | Group::Signin)
     }
 }
 
@@ -170,10 +170,23 @@ mod tests {
 
     #[test]
     fn a_group_that_is_not_built_is_refused() {
-        assert_eq!(parsed(&["signin"]), Err(GroupError::NotBuilt("signin")));
+        assert_eq!(parsed(&["reads"]), Err(GroupError::NeedsSignin("reads")));
         assert_eq!(
-            parsed(&["skeleton", "signin", "events"]),
-            Err(GroupError::NotBuilt("signin"))
+            parsed(&["skeleton", "signin", "reads"]),
+            Err(GroupError::NotBuilt("reads"))
+        );
+        assert_eq!(
+            parsed(&["signin", "events"]),
+            Err(GroupError::NotBuilt("events"))
+        );
+    }
+
+    #[test]
+    fn signin_is_taken_with_or_without_the_skeleton() {
+        assert_eq!(parsed(&["signin"]).unwrap().names(), "signin");
+        assert_eq!(
+            parsed(&["signin", "skeleton"]).unwrap().names(),
+            "skeleton,signin"
         );
     }
 

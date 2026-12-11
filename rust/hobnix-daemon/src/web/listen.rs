@@ -5,6 +5,7 @@ use super::client::{Client, Proxies};
 use super::forward::{Task, Upstream};
 use super::host::HostNames;
 use super::reply::{self, Body};
+use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
 use super::text::header_text;
 use crate::journal::Journal;
@@ -58,6 +59,8 @@ pub(crate) struct Context {
     pub(crate) legacy_socket: std::path::PathBuf,
     /// The skeleton group when Rust serves it; None forwards it.
     skeleton: Option<Skeleton>,
+    /// The sign-in group when Rust serves it; None forwards it.
+    signin: Option<Signin>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -76,7 +79,16 @@ impl Context {
             journal,
             legacy_socket,
             skeleton: None,
+            signin: None,
             next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The context with the sign-in group served by Rust.
+    pub(crate) fn with_signin(self, signin: Signin) -> Context {
+        Context {
+            signin: Some(signin),
+            ..self
         }
     }
 
@@ -231,6 +243,12 @@ async fn handle(
         && let Some(route) = skeleton::route(&request)
     {
         return skeleton::serve(route, &request, &client, skeleton, context.journal, id).await;
+    }
+    if let Some(signin) = &context.signin {
+        if let Some(route) = signin::route(&request) {
+            return signin::serve(route, request, &client, signin, context.journal, id).await;
+        }
+        signin::touch(signin, &request, context.journal);
     }
     upstream.forward(request, &client, id).await
 }

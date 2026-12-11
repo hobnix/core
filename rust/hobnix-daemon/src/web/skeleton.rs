@@ -7,13 +7,13 @@
 use super::client::Client;
 use super::daemon::{self, DaemonError, LOOKUP_TIMEOUT};
 use super::reply::{self, Body};
-use super::text::header_text;
+use super::text::{header_text, is_bearer};
 use super::{csp, hello, static_files, theme};
 use crate::journal::Journal;
 use hobnix_core::api::socket::{Fact, PageValues, Request as DaemonRequest};
 use hobnix_core::log::Level;
 use hyper::body::Bytes;
-use hyper::header::{self, AUTHORIZATION, HOST, HeaderValue};
+use hyper::header::{self, HOST, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use static_files::Found;
 use std::path::PathBuf;
@@ -73,11 +73,7 @@ pub(crate) fn route<B>(request: &Request<B>) -> Option<Route> {
     if ![Method::GET, Method::HEAD].contains(request.method()) {
         return None;
     }
-    let bearer = header_text(request.headers(), AUTHORIZATION);
-    if bearer
-        .get(..7)
-        .is_some_and(|start| start.eq_ignore_ascii_case("bearer "))
-    {
+    if is_bearer(request.headers()) {
         return None;
     }
     let uri = request.uri();
