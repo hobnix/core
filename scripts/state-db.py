@@ -25,6 +25,7 @@ Commands (machine readable output; scripts/state.sh makes the pretty version for
   usage-record <key> <used> <size>  one reading of a pool / filesystem fill level (bytes; backup: percent and 100), at most one per hour and key
   usage <key> [days]         the readings of the last N days (default 60): time TAB used TAB size, oldest first (scripts/forecast.py reads them)
   read-get <key>             the kept output (nothing and exit 1 when there is none)
+  demand-put <topic>...      lease the topics the open pages of the web server want (D14, table `demand`, 30 s); `*` = every topic (hobnixd calls it)
   live-sample <topic> <ms>            a browser sample of the delay of a live topic (#486; the web interface calls it)
   topic-bump <topic|event:kind|kind:name|@group|--all>...  count one change up in the table `topics` (docs/adr/0005-events.md rule 5): live_refresh and the collector call it
   read-fail <key> --err TEXT [--ms N] [--rc N]  a run with no output: keeps the old output, records err and ts_err (#324)
@@ -1485,6 +1486,24 @@ def cmd_topic_bump(args):
     return 0
 
 
+def cmd_demand_put(args):
+    """demand-put <topic>...: lease the topics for DEMAND_LEASE seconds, as the web server did from Python (docs/PLAN-live-interface.md D14). Best
+    effort and silent like topic-bump: no database folder or a busy database writes nothing and the exit code is 0; a word that is no topic is 1."""
+    if not 1 <= len(args) <= 256 or not all(a == "*" or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@=-]{0,127}", a) for a in args):
+        return 1
+    if not os.path.isdir(os.path.dirname(DB) or "."):
+        return 0
+    try:
+        c = demand_open()
+        try:
+            demand_put(c, sorted(set(args)), time.time())
+        finally:
+            c.close()
+    except (sqlite3.Error, OSError):
+        pass
+    return 0
+
+
 def cmd_live_sample(args):
     """live-sample <topic> <ms>: a browser sample of the delay of a topic (web-serve.py calls it). Best effort and silent like topic-bump."""
     if len(args) != 2 or not re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", args[0]) or not args[1].isdigit() or int(args[1]) > 600000:
@@ -1616,6 +1635,8 @@ def main(argv):
         return cmd_read_put(args)
     if cmd == "topic-bump":
         return cmd_topic_bump(args)
+    if cmd == "demand-put":
+        return cmd_demand_put(args)
     if cmd == "live-sample":
         return cmd_live_sample(args)
     if cmd == "read-fail":

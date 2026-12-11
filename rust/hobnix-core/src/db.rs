@@ -1,6 +1,7 @@
 //! Opening /var/lib/hs/state.db for writing (hobnix/core#1336). Python owns the schema while both write: this code never creates a file or a
 //! table, never migrates, and changes no setting that stays in the file (`journal_mode`, `user_version`, `meta.oldest_writer`).
 
+pub mod events;
 pub mod history;
 pub mod history_store;
 pub mod live;
