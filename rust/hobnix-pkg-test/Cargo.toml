@@ -1,0 +1,16 @@
+[package]
+name = "hobnix-pkg-test"
+description = "Test harness of the Hobnix package SDK: run a command against a fake core and read the result lines and events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hobnix-pkg = { workspace = true }
+hobnix-pkg-command = { workspace = true, features = ["macros"] }
+serde_json = { workspace = true }
