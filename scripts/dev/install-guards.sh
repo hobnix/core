@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the git hooks of this repository (git hooks are not versioned). Run once per clone:
 #   bash scripts/dev/install-guards.sh
-# pre-commit: refuses commits in the primary checkout; worktrees are not affected. Override: HS_ALLOW_PRIMARY=1 git commit ...
+# pre-commit: refuses commits in the primary checkout; worktrees are not affected.
 # commit-msg: refuses AI attribution lines (scripts/dev/ai-attribution-check.sh; CLAUDE.md "Git").
 set -eu
 common=$(git rev-parse --git-common-dir)
@@ -21,9 +21,8 @@ install() {
 install pre-commit hobnix-primary-guard <<'HOOK'
 #!/bin/sh
 # hobnix-primary-guard: no commits in the primary checkout (agents and people work in worktrees).
-[ "${HS_ALLOW_PRIMARY:-}" = 1 ] && exit 0
 if [ "$(cd "$(git rev-parse --absolute-git-dir)" && pwd)" = "$(cd "$(git rev-parse --git-common-dir)" && pwd)" ]; then
-  echo "Commit refused: this is the primary checkout. Use a worktree (git worktree add ...). Override: HS_ALLOW_PRIMARY=1" >&2
+  echo "Commit refused: this is the primary checkout. Use a worktree (git worktree add ...)." >&2
   exit 1
 fi
 HOOK
