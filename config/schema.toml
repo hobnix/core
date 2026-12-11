@@ -464,8 +464,8 @@ default = '"state"'
 choices = ["state", "history"]
 doc = '''
 # Which file holds the event log: "state" (state.db, as before; default) or "history" (history.db, kept for years with daily totals).
-# Leave it on "state": the move of the old events and the switch of the readers are built in steps (ADR 0042) and nothing reads this
-# value yet.'''
+# Leave it on "state": the move of the old events and the switch of the writers and readers are built in steps (ADR 0042). The Rust
+# event writer and the push notifier follow this value; the Python writer and readers do not yet, so "history" would split the log.'''
 value = '''
 historyStore = "state"'''
 

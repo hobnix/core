@@ -27,6 +27,7 @@ fn paths(dir: &TempDir) -> NotifyPaths {
     NotifyPaths {
         state_dir: dir.0.join("state"),
         database: dir.0.join("state.db"),
+        setting_warning: None,
         rules_dir: dir.0.join("rules.d"),
         core_rules: scripts.join("lib").join("notify-rules.tsv"),
         kinds: KindFiles {
@@ -193,4 +194,38 @@ fn the_open_flags_do_not_follow_a_link() {
         .expect_err("a link is refused");
     // ELOOP
     assert_eq!(error.raw_os_error(), Some(40));
+}
+
+fn paths_from(dir: &TempDir, setting: Option<&str>) -> NotifyPaths {
+    let settings = dir.0.join("settings");
+    std::fs::create_dir_all(&settings).expect("settings");
+    if let Some(setting) = setting {
+        std::fs::write(settings.join("historyStore"), setting).expect("setting");
+    }
+    NotifyPaths::from_config(&Config::from_variables([(
+        "HS_STATE_DIR",
+        dir.0.as_os_str().to_owned(),
+    )]))
+}
+
+#[test]
+fn the_notifier_reads_state_db_unless_the_setting_names_history_db() {
+    let dir = TempDir::new("notify-store");
+    let none = paths_from(&dir, None);
+    assert_eq!(none.database, dir.0.join("state.db"));
+    assert_eq!(none.setting_warning, None);
+    let history = paths_from(&dir, Some("history\n"));
+    assert_eq!(history.database, dir.0.join("history.db"));
+    assert_eq!(history.setting_warning, None);
+}
+
+#[test]
+fn a_setting_it_cannot_read_is_a_warning_of_the_run_and_state_db_stays() {
+    let dir = TempDir::new("notify-store-bad");
+    let paths = paths_from(&dir, Some("both\n"));
+    assert_eq!(paths.database, dir.0.join("state.db"));
+    let warning = paths.setting_warning.clone().expect("a warning");
+    assert!(warning.contains("historyStore"), "{warning}");
+    let report = notify_pending(&paths, &[], &FakeScripts::default());
+    assert!(report.warnings.contains(&warning), "{:?}", report.warnings);
 }
