@@ -466,7 +466,7 @@ st_give() {   # the share apps into docker at /shares/apps, as the one mapped us
   cmd_mount "$APPS_SHARE" "$DOCKER_APPS_ROOT" --as "$as" --yes
 }
 st_manager() {
-  local ip port url
+  local ip port url manager_default_port manager_dir
   . "$here/providers/docker/$MANAGER.sh"
   ip=$(ct_ip); [ -n "$ip" ] || ip=$CT
   port=$manager_default_port; url="http://$ip:$port"

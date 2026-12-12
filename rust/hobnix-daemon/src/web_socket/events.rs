@@ -6,15 +6,19 @@
 //! Not in this step: the datagram that wakes the watcher at once (the watcher polls every second, as web-serve.py does without the
 //! socket) and the numbers of `hs live measure`.
 
+mod serve;
 mod stream;
 mod watch;
 
+pub use serve::{Opened, PING, run, subscribe};
 pub use stream::{Item, Stream};
 
 use hobnix_core::db::events::EventRow;
+use hobnix_core::system::Host;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 use stream::Queue;
 use watch::Watch;
 
@@ -35,6 +39,8 @@ pub struct EventHub {
     settings: HubSettings,
     streams: Mutex<Vec<Arc<Queue>>>,
     watch: Mutex<Watch>,
+    /// Set when a stream came or changed its topics: the lease thread writes at once.
+    lease_now: (Mutex<bool>, Condvar),
     /// Called once per round that saw a change made outside the web interface: the read cache is cleared.
     on_change: Box<dyn Fn() + Send + Sync>,
 }
@@ -67,6 +73,7 @@ impl EventHub {
             settings,
             streams: Mutex::new(Vec::new()),
             watch: Mutex::new(Watch::default()),
+            lease_now: (Mutex::new(false), Condvar::new()),
             on_change,
         })
     }
@@ -162,6 +169,21 @@ impl EventHub {
         self.poll_heartbeat(now);
     }
 
+    /// Asks the lease thread to write the leases now.
+    pub(crate) fn wake_leases(&self) {
+        *held(&self.lease_now.0) = true;
+        self.lease_now.1.notify_one();
+    }
+
+    /// Starts the watcher (a round every second) and the lease writer (every 10 seconds while a stream is open, at once when one comes
+    /// or changes its topics). Both end when the hub is gone.
+    pub fn start(self: &Arc<EventHub>, host: Host) {
+        let watcher = Arc::downgrade(self);
+        std::thread::spawn(move || watch_loop(&watcher));
+        let leaser = Arc::downgrade(self);
+        std::thread::spawn(move || lease_loop(&leaser, &host));
+    }
+
     /// An event row as an item.
     pub(crate) fn domain(row: EventRow) -> Item {
         Item::Domain(Box::new(row))
@@ -177,6 +199,54 @@ impl EventHub {
 
     pub(crate) fn watch(&self) -> MutexGuard<'_, Watch> {
         held(&self.watch)
+    }
+}
+
+/// Seconds between two rounds of the watcher (`events_watch`).
+const WATCH_EVERY: Duration = Duration::from_secs(1);
+/// Seconds between two renewals of the leases while a stream is open (`lease_every`).
+const LEASE_EVERY: Duration = Duration::from_secs(10);
+/// A page that registers several topics in a row is one write.
+const LEASE_SETTLE: Duration = Duration::from_millis(50);
+
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+fn watch_loop(hub: &Weak<EventHub>) {
+    while let Some(hub) = hub.upgrade() {
+        hub.poll(now_seconds());
+        drop(hub);
+        std::thread::sleep(WATCH_EVERY);
+    }
+}
+
+fn lease_loop(hub: &Weak<EventHub>, host: &Host) {
+    loop {
+        let Some(hub) = hub.upgrade() else {
+            return;
+        };
+        let topics: Vec<String> = hub.demanded().into_iter().collect();
+        // best effort: no database, a busy one: the collector runs the topics at their idle interval
+        if !topics.is_empty() {
+            let _leased = host.scripts().demand_put(&topics);
+        }
+        let woken = {
+            let (flag, wake) = &hub.lease_now;
+            let guard = held(flag);
+            let (mut guard, _timeout) = wake
+                .wait_timeout_while(guard, LEASE_EVERY, |woken| !*woken)
+                .unwrap_or_else(PoisonError::into_inner);
+            std::mem::take(&mut *guard)
+        };
+        drop(hub);
+        if woken {
+            std::thread::sleep(LEASE_SETTLE);
+        }
     }
 }
 

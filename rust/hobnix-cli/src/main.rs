@@ -11,6 +11,7 @@ mod ct;
 mod event_notify;
 mod events;
 mod help;
+mod history;
 mod job;
 mod jobs;
 mod output;
@@ -32,6 +33,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
         Some("help") => help::run(rest, config),
+        Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),

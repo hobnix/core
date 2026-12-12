@@ -13,6 +13,7 @@
 #   hs config migrate         machine.nix -> machine.toml (the old file becomes machine.nix.migrated)
 #   --list                    machine-readable: new<TAB>option<TAB>description per new option, nothing else
 # Test knobs: HS_MACHINE_FILE, HS_MACHINE_EXAMPLE, HS_MACHINE_OLD (the old machine.nix), HS_STATE_DIR, HS_QUIET_OK=1.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"

@@ -13,6 +13,7 @@
 # resume         lift the pause of the parity sync, scrub and cache mover (setting autoMitigate) and
 #                acknowledge the problems that caused it, so the next health run does not pause again. Fix the cause first.
 # The list is /var/lib/hs/health-ack (id TAB time TAB until TAB who TAB note, columns are only added at the end, - = empty; rows of two columns are older ones); the health check reads it. Test knobs: HS_ACK_FILE, HS_HEALTH_CHECK, HS_BULK_PAUSE.
+# shellcheck source-path=SCRIPTDIR
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"

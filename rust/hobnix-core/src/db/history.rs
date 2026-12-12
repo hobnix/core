@@ -3,7 +3,9 @@
 //! schema and nothing else: no event or job is written here yet, and `state.db` is not touched.
 
 pub mod events;
+pub mod job_import;
 pub mod moving;
+pub mod status;
 
 use super::{check_sqlite, database_error};
 use crate::{Error, Result};

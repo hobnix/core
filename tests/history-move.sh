@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# The move of the event log into history.db and the way back (hobnix/core#1340, ADR 0042): `hobnix history status|move|back` against a
+# state.db that state-db.py made, with the Python and the Rust writer on both sides. The binary: HOBNIX_BIN, else rust/target/debug|release/
+# hobnix; without one, or off Linux, the test is skipped. No root, python3 only. Where nix is there it runs in scripts/dev/rust-shell.nix
+# (a binary that was built with an older SQLite of the system refuses to write).
+if [ -z "${CI:-}${HOBNIX_RUST_SHELL:-}" ] && [ "$(uname -s)" = Linux ] && command -v nix-shell >/dev/null; then
+  exec nix-shell "$(dirname "$0")/../scripts/dev/rust-shell.nix" --run "$(printf 'exec bash %q' "$0")"
+fi
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/lib.sh"
+command -v python3 >/dev/null || { echo "python3 missing: skipped"; exit 0; }
+wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
+bin=${HOBNIX_BIN:-}
+if [ -z "$bin" ] && [ "$(uname -s)" = Linux ]; then
+  for b in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$b" ] && { bin=$b; break; }; done
+fi
+[ -x "$bin" ] || { echo "no hobnix binary: skipped"; exit 0; }
+export HS_PLAIN=1 HS_LANG=en HS_CALLER=test PYTHONUTF8=1
+mkdir -p "$WORK/state/settings" "$WORK/pe"
+HS_STATE_DIR=$(wp "$WORK/state") HS_PKG_EVENTS_DIR=$(wp "$WORK/pe") HS_SCRIPTS=$(wp "$SCRIPTS")
+export HS_STATE_DIR HS_PKG_EVENTS_DIR HS_SCRIPTS
+unset HS_STATE_DB HS_HISTORY_DB HS_SETTINGS_DIR
+SD=$SCRIPTS/state-db.py
+setting() { printf '%s\n' "$1" > "$WORK/state/settings/historyStore"; }
+rows() { python3 -c "import sqlite3,sys; print(','.join(str(r[0]) for r in sqlite3.connect(sys.argv[1]).execute('SELECT id FROM events ORDER BY id')))" "$(wp "$WORK/state/$1")"; }
+H() { "$bin" history "$@"; }
+
+echo "-- before the move"
+for k in one two three; do python3 "$SD" emit "storage.$k" s t >/dev/null; done
+check_eq "state.db has the rows" "1,2,3" "$(rows state.db)"
+check_eq "status: setting, state, no history" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t-\t-\nmoved\t-')" "$(H status)"
+check_eq "status makes no file" "no" "$(test -e "$WORK/state/history.db" && echo yes || echo no)"
+check_eq "back without a history.db is missing (exit 2)" "2" "$(H back >/dev/null 2>&1; echo $?)"
+
+echo "-- move"
+check_eq "move copies the rows" "$(printf 'moved\t3')" "$(H move)"
+check_eq "history.db has the same ids" "1,2,3" "$(rows history.db)"
+check_eq "state.db is untouched" "1,2,3" "$(rows state.db)"
+check_eq "status after the move" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t3\t3\nmoved\t3')" "$(H status)"
+check_eq "a second move copies nothing" "$(printf 'moved\t0')" "$(H move)"
+check_eq "history.db is private" "600" "$(stat -c %a "$WORK/state/history.db" 2>/dev/null || stat -f %Lp "$WORK/state/history.db")"
+check_eq "a wrong word is a usage error" "2" "$(H frobnicate >/dev/null 2>&1; echo $?)"
+
+echo "-- writes after the setting: both writers, one file, ids go on"
+setting history
+python3 "$SD" emit storage.four s t >/dev/null
+"$bin" event-emit storage.five s t
+check_eq "history.db has the new rows" "1,2,3,4,5" "$(rows history.db)"
+check_eq "state.db got none" "1,2,3" "$(rows state.db)"
+
+echo "-- the way back"
+check_eq "back is refused while the setting says history" "1" "$(H back >/dev/null 2>&1; echo $?)"
+setting state
+check_eq "back gives the new rows" "$(printf 'returned\t2')" "$(H back)"
+check_eq "state.db has every id" "1,2,3,4,5" "$(rows state.db)"
+check_eq "a second back gives nothing" "$(printf 'returned\t0')" "$(H back)"
+python3 "$SD" emit storage.six s t >/dev/null
+check_eq "the next id goes on" "1,2,3,4,5,6" "$(rows state.db)"
+finish

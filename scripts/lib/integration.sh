@@ -12,6 +12,7 @@
 #                                    on stderr when refused or the key is locked or missing, and a line "code<TAB>..." (scripts/lib/error-codes.tsv) when refused.
 #                                    The old form integration_key <name> <caller> (first provider with a key file) still works for one release. The permission is a declared check only: it is not
 #                                    enforced (hobnix/server#239), a caller that reads the key file itself is not stopped.
+here=${here:-${BASH_SOURCE[0]%/*}/..}
 . "${BASH_SOURCE[0]%/*}/secret.sh"
 
 integration_available() {

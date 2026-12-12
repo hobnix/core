@@ -14,6 +14,7 @@
 # leaves a member alone while /var/lib/hs/recovering/<member> exists) until `finish`; the output goes to ANOTHER data disk, never the same device.
 # Test knobs: HS_BULK_BASE, HS_STATE_DIR, HS_PHOTOREC (stand-in), HS_FFPROBE (stand-in), HS_BULK_MOUNT, HS_RECOVER_DEV (a file or device instead of the
 # disk found by its label), HS_RECOVER_TEST=1 (no mount, no blockdev), HS_RECOVER_TICK (seconds between progress lines), HS_LOCK, HS_LOCK_ADMIN.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)   # absolute: the background job runs from another folder
 . "$here/lib/bulkpath.sh"
