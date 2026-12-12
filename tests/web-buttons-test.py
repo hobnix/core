@@ -6,10 +6,8 @@ import re
 import sys
 
 SRC = pathlib.Path(__file__).resolve().parent.parent / 'web' / 'src'
-# Deliberate exceptions, each with its reason.
-ALLOW = (
-    'ui/Button.svelte',     # the component itself
-)
+# Where the rule applies: to every file but the component that draws the button (it is the one place with the markup).
+COMPONENT = 'ui/Button.svelte'
 
 
 def tag_end(s, i):
@@ -34,7 +32,7 @@ def tag_end(s, i):
 bad = []
 for p in sorted(SRC.rglob('*.svelte')):
     rel = p.relative_to(SRC).as_posix()
-    if any(rel == a or (a.endswith('/') and rel.startswith(a)) for a in ALLOW):
+    if rel == COMPONENT:
         continue
     s = p.read_text(encoding='utf-8')
     for m in re.finditer(r'<button\b', s):

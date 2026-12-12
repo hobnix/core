@@ -25,6 +25,7 @@ const walk = (d) => readdirSync(d).flatMap((n) => { const p = `${d}/${n}`; retur
 const root = new URL('../web/src', import.meta.url).pathname;
 const starters = walk(root).filter((p) => /\.(svelte|js)$/.test(p) && /\bstart as doStart\b|\bdoStart\(/.test(readFileSync(p, 'utf8'))).map((p) => p.slice(root.length + 1)).sort();
 console.log('  starters: ' + starters.join(', '));
-const allowed = ['files/api.js', 'shell/CreateDialog.svelte', 'shell/PlanDialog.svelte', 'files/FmPlan.svelte'];
-check('only the plan dialogs start a change (found: ' + starters.join(', ') + ')', starters.every((s) => allowed.includes(s)));
+// the rule: a change is started by these (the plan dialogs and the file manager's plan), by no page
+const planDialogs = ['files/api.js', 'shell/CreateDialog.svelte', 'shell/PlanDialog.svelte', 'files/FmPlan.svelte'];
+check('only the plan dialogs start a change (found: ' + starters.join(', ') + ')', starters.every((s) => planDialogs.includes(s)));
 process.exit(bad ? 1 : 0);
