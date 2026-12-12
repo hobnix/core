@@ -49,7 +49,7 @@ case "$cmd" in
     job_guard_switch "system rollback"   # JR19: never beside a job that must not be cut off
     step "Rolling back"
     line "Generations:"
-    ls -1t /nix/var/nix/profiles/ 2>/dev/null | grep -E '^system-[0-9]+-link$' | head -n 5 | while IFS= read -r g; do note "$g"; done || true
+    find /nix/var/nix/profiles -mindepth 1 -maxdepth 1 -name 'system-*-link' -printf '%T@ %f\n' 2>/dev/null | sort -rn | cut -d' ' -f2 | grep -E '^system-[0-9]+-link$' | head -n 5 | while IFS= read -r g; do note "$g"; done || true
     warn "This switches the running system back to the previous generation (services restart)."
     if [ "${1:-}" = --yes ]; then
       # the web interface's job (system-change.sh): nothing is asked, and its log keeps everything nixos-rebuild prints
