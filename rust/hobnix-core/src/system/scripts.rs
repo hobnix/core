@@ -4,6 +4,7 @@
 mod contract;
 mod demand;
 mod environment;
+mod finished;
 mod job;
 mod live_read;
 mod notify;
@@ -14,6 +15,7 @@ mod sys_read;
 
 pub use self::contract::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use self::environment::{Caller, Environment};
+use self::finished::{succeeded, whole_text};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
@@ -152,11 +154,6 @@ impl BashScripts {
         };
         process::run(&call, SystemName::Scripts, run.action, script)
     }
-}
-
-/// The text of a whole answer.
-fn whole_text(finished: &Finished) -> Option<String> {
-    (!finished.is_stdout_cut).then(|| String::from_utf8_lossy(&finished.stdout).into_owned())
 }
 
 impl Scripts for BashScripts {
@@ -381,23 +378,6 @@ impl Scripts for BashScripts {
 
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
         self.run_sys_change(change)
-    }
-}
-
-/// Ok for exit code 0, else `exited` with the code.
-fn succeeded(
-    finished: &Finished,
-    action: &'static str,
-    object: &str,
-) -> std::result::Result<(), SystemError> {
-    match finished.code {
-        Some(0) => Ok(()),
-        code => Err(SystemError::new(
-            SystemName::Scripts,
-            action,
-            object,
-            SystemErrorKind::Exited(code),
-        )),
     }
 }
 
