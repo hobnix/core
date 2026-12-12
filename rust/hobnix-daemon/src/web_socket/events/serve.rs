@@ -175,7 +175,7 @@ fn line_of(item: Item, sent: &mut i64) -> Option<StreamLine> {
     }
 }
 
-/// Writes the lines of `opened` to `write` until it fails, the session is gone or [`MAX_AGE`] is over.
+/// Writes the lines of `opened` to `write` until it fails, the session is gone or the stream is 6 hours old.
 pub fn run(
     opened: Opened,
     signin: &Signin,
