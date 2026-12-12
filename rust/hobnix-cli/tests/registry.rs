@@ -1,12 +1,8 @@
-//! `hobnix registry` against the shell dispatcher: the same text as `hs sys registry` for the core rows.
+//! `hobnix registry`: the first four columns of the rows of a registry file. The comparison with the shell dispatcher is tests/registry-rust.sh
+//! (the build in the Nix sandbox has no scripts/).
 
 use std::io;
-use std::path::PathBuf;
 use std::process::{Command, Output};
-
-fn scripts() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts")
-}
 
 fn hobnix(args: &[&str], registry: Option<&str>) -> io::Result<Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_hobnix"));
@@ -14,7 +10,7 @@ fn hobnix(args: &[&str], registry: Option<&str>) -> io::Result<Output> {
         .args(args)
         .env_remove("HOBNIX_LOG")
         .env_remove("HS_REGISTRY")
-        .env("HS_SCRIPTS", scripts());
+        .env_remove("HS_SCRIPTS");
     if let Some(path) = registry {
         command.env("HS_REGISTRY", path);
     }
@@ -22,21 +18,21 @@ fn hobnix(args: &[&str], registry: Option<&str>) -> io::Result<Output> {
 }
 
 #[test]
-fn it_prints_what_the_shell_dispatcher_prints() -> io::Result<()> {
-    let empty = std::env::temp_dir().join(format!("hobnix-registry-{}", std::process::id()));
-    std::fs::create_dir_all(&empty)?;
-    let shell = Command::new("bash")
-        .arg(scripts().join("lib/hs.sh"))
-        .args(["sys", "registry"])
-        .env("HS_PACKAGES_DIR", &empty)
-        .env("HS_CALLER", "test")
-        .output()?;
-    std::fs::remove_dir_all(&empty)?;
-    assert_eq!(shell.status.code(), Some(0));
-    let rust = hobnix(&["registry"], None)?;
-    assert_eq!(rust.status.code(), Some(0));
-    assert_eq!(rust.stdout, shell.stdout);
-    assert!(rust.stderr.is_empty());
+fn it_prints_the_header_and_the_first_four_columns_of_every_row() -> io::Result<()> {
+    let file = std::env::temp_dir().join(format!("hobnix-registry-{}.tsv", std::process::id()));
+    std::fs::write(
+        &file,
+        "# kind\tpath\tscript\targs\thelp\n\nuser\tbackup\tbackup.sh\t-\t-\t-\treads\r\nsys\tsys ct list\trust:ct\t--list\tx\t-\n",
+    )?;
+    let o = hobnix(&["registry"], file.to_str());
+    std::fs::remove_file(&file)?;
+    let o = o?;
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout),
+        "kind\tpath\tscript\targs\nuser\tbackup\tbackup.sh\t-\nsys\tsys ct list\trust:ct\t--list\n"
+    );
+    assert!(o.stderr.is_empty());
     Ok(())
 }
 
