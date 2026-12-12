@@ -763,7 +763,10 @@ None of these is answered yet. Each names the issue that has to answer it (#1337
    the daemon: #1341. The web protocol, with the privilege split: #1266.
 3. The list of repair operations that run without a database (section 5.6): #1339.
 4. Push for a failed quick job that nobody watches (section 5.5): #1339.
-5. `hn` rename: does the Rust CLI start as `hn`, with `hs` as alias? Decide before P5: #1381.
+5. `hn` rename (#1381): working decision of 2026-12-12, **the owner has not confirmed it yet**: the Rust CLI does not start as `hn`. The name people
+   type stays `hs`, the program stays `hobnix`, and the rename to `hn` (with `hs` as alias) is its own milestone (PLAN-extensions-access.md), where paths
+   under `/var/lib/hs`, unit names and `hs` commands move together. The CLI keeps its program name in one constant. The orchestrator session chose this
+   while the owner was away, so that P5 can start; the owner decides, and #1381 stays open until then.
 6. German in the remaining bash scripts (`scripts/lib/i18n.sh`, part of the package contract). The web translations are not affected by the English-only
    CLI; #494 touches package texts. #1382.
 7. Python for extensions (section 10): #1383.
