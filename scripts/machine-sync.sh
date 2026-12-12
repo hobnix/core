@@ -13,6 +13,7 @@
 #   hs config migrate         machine.nix -> machine.toml (the old file becomes machine.nix.migrated)
 #   --list                    machine-readable: new<TAB>option<TAB>description per new option, nothing else
 # Test knobs: HS_MACHINE_FILE, HS_MACHINE_EXAMPLE, HS_MACHINE_OLD (the old machine.nix), HS_STATE_DIR, HS_QUIET_OK=1.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -41,7 +42,8 @@ spindown_checks() {
     pairs=$(printf '%s' "$json" | PYTHONUTF8=1 "$py" -c 'import json,sys
 d = json.load(sys.stdin)
 if not isinstance(d, dict): print("		-"); sys.exit(0)
-for k, v in d.items(): print("%s	%s" % (k, v if type(v) is int and v >= 0 else "-"))' | tr -d '') || pairs=
+for k, v in d.items(): print("%s	%s" % (k, v if type(v) is int and v >= 0 else "-"))' | tr -d '
+') || pairs=
   fi
   while IFS=$'	' read -r name val; do
     [ -n "$name" ] || continue

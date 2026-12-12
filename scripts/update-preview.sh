@@ -10,6 +10,7 @@
 # The update channel (setting updateChannel, lib/update-channel.sh) picks what the checkout is compared with: the newest matching tag, or
 # origin/develop; without a tag yet the upstream of the current branch. One line "channel: <name> (<label>)" says which.
 # Test knobs: HS_REPO (the checkout), HS_MACHINE_FILE, HS_PREVIEW_AS_ROOT (take the root path of part 3).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"

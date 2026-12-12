@@ -11,6 +11,7 @@
 #
 # Nothing here ever prints the content of a secret. Functions return 0 on success, 1 on failure; the messages go to stderr.
 
+# shellcheck source-path=SCRIPTDIR
 . "${BASH_SOURCE[0]%/*}/ui.sh"
 . "${BASH_SOURCE[0]%/*}/crypt.sh"
 
