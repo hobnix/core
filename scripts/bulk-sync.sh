@@ -3,6 +3,7 @@
 # help.de: (Bauart snapraid) aktualisiert die Parität jetzt, oder prüft mit --scrub einen Teil der Daten
 # args: [--force] [--force-uuid] [--scrub] [--no-mover]
 # HS_SYNC_DONE=<file>: "synced" is written into it only when a sync really ran and finished (manage-pool.sh adopt --spare).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
 here=$(dirname "$0")

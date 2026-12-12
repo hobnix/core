@@ -19,6 +19,7 @@
 # whose value is not known is left out); uses = name TAB who uses it, one row per vault item (name without the folder), text in English.
 # HS_VAULT_DIR is the mount point (/var/lib/hs-vault), HS_STATE_DIR the state directory (vault-uuid, vault-binds, vault-header),
 # HS_SAMBA_PRIVATE the Samba folder, HS_VAULT_OPEN=1 makes vault_is_open true (tests).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"

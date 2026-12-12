@@ -9,6 +9,7 @@
 # (config:* ignored) rolls back the same way; it ends early as soon as nothing new is left. --no-rollback skips both checks.
 # Test knobs: HS_REPO, HS_STATE_DIR, HS_CURRENT_SYSTEM, HS_POST_WAIT, HS_POST_TRIES, HS_UPDATE_YES, HS_NO_ROLLBACK,
 # HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/locked.sh"

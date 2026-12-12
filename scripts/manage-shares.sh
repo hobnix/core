@@ -2,6 +2,7 @@
 # help: who may read or write which share (users and groups), in a full-screen interface
 # help.de: wer welche Freigabe lesen oder schreiben darf (Benutzer und Gruppen), in einer Vollbild-Oberfläche
 # args: [--plain]
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
 # Used by the web interface (Shares):
