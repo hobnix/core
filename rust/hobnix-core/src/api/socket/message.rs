@@ -10,12 +10,14 @@ use serde_json::{Map, Value};
 use super::{DAEMON_PROTOCOL, PROTOCOL};
 
 mod change;
+mod events;
 mod live;
 mod read;
 mod session_ops;
 mod signin;
 
 pub use change::{ChangeOutcome, PlanRequest, StartRequest};
+pub use events::{EventsOpened, EventsRequest, EventsSubscribeRequest, StreamLine};
 pub use live::{LiveOutcome, LiveRefreshRequest, LiveSampleRequest};
 pub use read::{ReadOutcome, ReadRequest};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
@@ -81,6 +83,11 @@ pub enum Request {
     /// Delay samples of the Live state page ([`LiveSampleRequest`]; hobnixd answers a [`LiveOutcome`]).
     #[serde(rename = "live-sample")]
     LiveSample(LiveSampleRequest),
+    /// Open an event stream ([`EventsRequest`]; hobnixd answers an [`EventsOpened`], then [`StreamLine`]s).
+    Events(EventsRequest),
+    /// Change the topics of an open stream ([`EventsSubscribeRequest`]; hobnixd answers a [`ChangeOutcome`]).
+    #[serde(rename = "events-subscribe")]
+    EventsSubscribe(EventsSubscribeRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -99,6 +106,8 @@ impl Request {
             Request::Start(_) => "start",
             Request::LiveRefresh(_) => "live-refresh",
             Request::LiveSample(_) => "live-sample",
+            Request::Events(_) => "events",
+            Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
 }
@@ -156,6 +165,8 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "start" => typed(fields, Request::Start),
             "live-refresh" => typed(fields, Request::LiveRefresh),
             "live-sample" => typed(fields, Request::LiveSample),
+            "events" => typed(fields, Request::Events),
+            "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {
                 SigninRequest::deserialize(Value::Object(fields))

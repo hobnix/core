@@ -291,3 +291,20 @@ fn the_socket_is_opened_only_when_the_unit_names_it() {
         Path::new("/p")
     );
 }
+
+#[tokio::test]
+async fn the_event_lines_are_refused_while_signin_is_not_in_the_routes() {
+    let served = serve_for("events-off", |own| own);
+    let credential = r#""credential":{"kind":"cookie","token":"t"},"client":"192.168.1.5""#;
+    for request in [
+        format!(r#"{{"op":"events",{credential}}}"#),
+        format!(r#"{{"op":"events-subscribe",{credential},"sid":null,"topics":null}}"#),
+    ] {
+        let answer = raw(
+            &served.socket,
+            format!("{{\"protocol\":1}}\n{request}\n").into_bytes(),
+        )
+        .await;
+        assert!(answer.contains("daemon.disabled"), "{request}: {answer}");
+    }
+}

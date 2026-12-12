@@ -1,23 +1,27 @@
 //! The listener of the web socket: the uid check on every accept, at most [`MAX_CONNECTIONS`] at once, and one exchange per connection
 //! on the blocking pool (the lines are read with the std codec of `hobnix_core::api::socket`, and `facts` may run a program).
 
+mod build;
 mod deadline;
 mod lines;
+mod stream;
 
-use super::auth::{AuthSettings, Signin};
+use super::auth::Signin;
 use super::changes::ChangeStore;
+use super::events::{self, EventHub};
 use super::facts::Facts;
 use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
-use super::reads::{ReadSettings, ReadStore};
+use super::reads::ReadStore;
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
+use build::exchange_of;
 use deadline::Deadline;
 use hobnix_core::api::socket::{DAEMON_DISABLED, Hello, MAX_REQUEST_LINE, Reply, Request};
 use hobnix_core::log::Level;
+use hobnix_core::system::Host;
 use hobnix_core::system::socket::bind_group_listener;
-use hobnix_core::system::{Config, Host};
 use lines::{Refusal, receive, receive_within, send, too_long};
 use std::io::{self, BufReader};
 use std::os::unix::net::UnixStream;
@@ -46,6 +50,7 @@ pub struct Exchange {
     reads: Option<ReadStore>,
     changes: Option<ChangeStore>,
     live: Option<LiveStore>,
+    events: Option<Arc<EventHub>>,
     line_wait: Duration,
 }
 
@@ -59,6 +64,7 @@ impl Exchange {
             reads: None,
             changes: None,
             live: None,
+            events: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -88,6 +94,13 @@ impl Exchange {
     #[must_use]
     pub fn with_live(mut self, live: Option<LiveStore>) -> Exchange {
         self.live = live;
+        self
+    }
+
+    /// The same serving the event streams from `events` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_events(mut self, events: Option<Arc<EventHub>>) -> Exchange {
+        self.events = events;
         self
     }
 
@@ -130,6 +143,14 @@ impl Exchange {
                 (Some(signin), Some(live)) => serde_json::to_value(live.sample(signin, &request)),
                 _ => return disabled(),
             },
+            Request::EventsSubscribe(request) => match (&self.signin, &self.events) {
+                (Some(signin), Some(hub)) => {
+                    serde_json::to_value(events::subscribe(hub, signin, &request))
+                }
+                _ => return disabled(),
+            },
+            // a stream is many lines: `serve` writes it, never `answer`
+            Request::Events(_) => return disabled(),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -159,6 +180,10 @@ impl Exchange {
             other => other?,
         };
         let op = request.operation();
+        if let Request::Events(request) = request {
+            self.stream(&mut connection, &request)?;
+            return Ok(op);
+        }
         send(&mut connection, &self.answer(request))?;
         Ok(op)
     }
@@ -170,42 +195,6 @@ fn disabled() -> Reply {
         code: DAEMON_DISABLED.to_owned(),
         error: "signin is not in webRustRoutes".to_owned(),
     }
-}
-
-/// What the socket of `settings` answers, from the environment of this program.
-fn exchange_of(settings: Settings, host: Host, journal: Journal) -> Exchange {
-    let config = Config::from_env();
-    let reads = ReadStore::new(
-        Host::from_config(&config),
-        ReadSettings::from_env(),
-        settings.page.clone(),
-    );
-    let change_host = Host::from_config(&config);
-    let live_host = Host::from_config(&config);
-    let signin = Signin::start(
-        AuthSettings::from_env(),
-        settings.page.clone(),
-        config,
-        journal,
-    );
-    // the reads, the changes and the sign-in are one group of `webRustRoutes` for now: no sign-in, no read and no change
-    let reads = reads.filter(|_| signin.is_some());
-    // a start forgets the kept answers of these reads
-    let changes = reads
-        .clone()
-        .and_then(|kept| ChangeStore::from_env(change_host, kept, journal));
-    if let Some(reads) = &reads {
-        reads.start_warmer();
-    }
-    let live = signin
-        .is_some()
-        .then(|| LiveStore::from_env(live_host, journal));
-    let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
-    Exchange::new(settings.page, facts)
-        .with_signin(signin)
-        .with_reads(reads)
-        .with_changes(changes)
-        .with_live(live)
 }
 
 /// Opens the web socket of `settings` and answers until the shutdown token turns true. Without the account of the web role, or when
