@@ -38,12 +38,13 @@ def runtime_setting(key):
 
 def history_store():
     """Which file holds the event log (ADR 0042): "state" (state.db, the default) or "history" (history.db), from the runtime setting
-    historyStore. Any other value is an error, not a guess, so that no program writes events where another does not read them. Same rule as
-    `event_store` in rust/hobnix-core/src/db/history_store.rs. Nothing calls it yet."""
-    value = runtime_setting("historyStore") or "state"
-    if value not in ("state", "history"):
-        raise ValueError('historyStore is "%s": it must be "state" or "history"' % value)
-    return value
+    historyStore. Any other value is a ValueError, not a guess. The rule itself is scripts/lib/event_store.py (also read by state-db.py,
+    ext_service.py and web-serve.py) and rust/hobnix-core/src/db/history_store.rs."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("event_store", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "event_store.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.history_store()
 
 
 def capabilities():

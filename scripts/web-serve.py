@@ -2576,6 +2576,19 @@ def state_db_path():
     return ls.state_db_path()
 
 
+_EVENT_STORE = None
+
+
+def event_store_module():
+    """scripts/lib/event_store.py: which file holds the event log (setting historyStore, ADR 0042). Loaded once; its rule is read each call."""
+    global _EVENT_STORE
+    if _EVENT_STORE is None:
+        spec = importlib.util.spec_from_file_location("event_store", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "event_store.py"))
+        _EVENT_STORE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_EVENT_STORE)
+    return _EVENT_STORE
+
+
 def collector_alive(hb, now=None):
     """The heartbeat row (time, every) of the collector is fresh: not older than max(15, 3 x every) seconds (one rule for `down` and for the status of a document)."""
     return ls.collector_alive(hb, now)
@@ -2968,7 +2981,8 @@ class Events:
             pass
 
     def _event_db(self):
-        return env("HS_STATE_DB", os.path.join(env("HS_STATE_DIR", "/var/lib/hs"), "state.db"))
+        """The file that holds the event log: state.db, or history.db when the setting historyStore says so (scripts/lib/event_store.py)."""
+        return event_store_module().read_path()
 
     def read_events(self, after, limit=None):
         """-> the event-log rows with id > after (oldest first, dicts as the stream sends them); None when the log cannot be read now.
