@@ -108,6 +108,11 @@ impl Config {
             .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))
     }
 
+    /// The command list: `HS_REGISTRY` (the test knob of scripts/lib/registry-load.sh), else `lib/registry.tsv` of the scripts folder.
+    pub fn registry_file(&self) -> Option<String> {
+        self.script("HS_REGISTRY", "lib/registry.tsv")
+    }
+
     pub(crate) fn scripts_folder(&self) -> Option<&str> {
         self.filled("HS_SCRIPTS")
     }
