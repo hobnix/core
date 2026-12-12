@@ -10,6 +10,7 @@ mod backup_volumes;
 mod ct;
 mod event_notify;
 mod events;
+mod help;
 mod job;
 mod jobs;
 mod output;
@@ -17,6 +18,7 @@ mod pair;
 mod registry;
 mod secrets;
 mod token_store;
+mod ui;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -29,6 +31,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("help") => help::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
