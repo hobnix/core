@@ -2,6 +2,7 @@
 //! write secrets, so no error takes in anything a script read or wrote (SA8).
 
 mod contract;
+mod demand;
 mod environment;
 mod job;
 mod notify;
@@ -256,6 +257,10 @@ impl Scripts for BashScripts {
         })?;
         succeeded(&finished, ACTION, "live.sh")?;
         refresh::unnamed(&unknown)
+    }
+
+    fn demand_put(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
+        self.state_db_demand(topics)
     }
 
     fn live_sample(&self, topic: &str, ms: u32) -> std::result::Result<(), SystemError> {

@@ -99,6 +99,19 @@ class Leases(unittest.TestCase):
         self.assertEqual(sdb.demand_active(c, 1040), {"a": 1050})
         c.close()
 
+    def test_the_command_leases_the_topics_it_is_given(self):
+        c = sdb.demand_open()
+        c.execute("DELETE FROM demand")
+        c.commit()
+        self.assertEqual(sdb.cmd_demand_put(["status", "disks", "*", "status"]), 0)
+        now = int(time.time())
+        self.assertEqual(sorted(sdb.demand_active(c, now)), ["*", "disks", "status"])
+        c.close()
+
+    def test_the_command_refuses_what_is_no_topic(self):
+        for bad in ([], ["-x"], ["a b"], ["a/b"], ["x" * 129], ["a"] * 257):
+            self.assertEqual(sdb.cmd_demand_put(bad), 1, bad)
+
     def test_the_live_database_has_the_table(self):
         c = sdb.live_open()
         self.assertGreaterEqual(c.execute("SELECT count(*) FROM demand").fetchone()[0], 0)

@@ -97,6 +97,12 @@ impl Scripts for FakeScripts {
         self.outcome("live.sh")
     }
 
+    fn demand_put(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
+        self.changes
+            .record(format!("demand_put {}", topics.join(" ")));
+        self.outcome("state-db.py")
+    }
+
     fn live_sample(&self, topic: &str, ms: u32) -> std::result::Result<(), SystemError> {
         self.changes.record(format!("live_sample {topic} {ms}"));
         self.outcome("state-db.py")

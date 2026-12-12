@@ -84,6 +84,13 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// left words out.
     fn refresh_topics(&self, topics: &[String]) -> std::result::Result<(), SystemError>;
 
+    /// Change. Leases `topics` for the collector (`state-db.py demand-put`, D14): what the open event streams want, `*` for every topic.
+    /// No topic is no call. A word that is no topic, or more than 256 of them, is `Refused` and nothing runs.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed; `Refused` for words that cannot be leased.
+    fn demand_put(&self, topics: &[String]) -> std::result::Result<(), SystemError>;
+
     /// Change. Writes one delay sample of the Live state page (`state-db.py live-sample <topic> <ms>`, #486): how long after `changed`
     /// the browser showed the new data. Only the topic and the number are kept. A topic that is no plain word (`[A-Za-z0-9_.@-]{1,64}`)
     /// or a delay over ten minutes is `Refused`, and nothing runs.
