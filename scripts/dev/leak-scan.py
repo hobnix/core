@@ -9,11 +9,11 @@ repository yet). Two kinds of findings, one per line `file:line: kind: text`, ex
   mail     built in: an e-mail address whose domain is not example.* / localhost / users.noreply.github.com / a placeholder
   own      one regular expression per line of the --patterns file (case-insensitive; `#` lines and empty lines are skipped): the
            names, domains and hosts of the author's server. That file is NOT part of the repository (it would be the leak itself).
-A file `.leak-allow` in <folder> holds `path-glob<TAB>kind` lines (kind secret|mail|own|*) for findings that are harmless on purpose
-(test fixtures with a private-key header, unit names that look like addresses); `#` lines are comments.
+There is no list of files or findings to skip: a finding is fixed (a fixture builds its secret at run time), or the rule says which kind of
+text is not a finding. `mail` skips the text that has the shape of an address but is none: a systemd instance unit (`name@instance.service`
+and the other unit types), a tailnet host (`*.ts.net`), the git/ssh user of github.com and the key type `sk-ssh-ed25519@openssh.com`.
 Binary files and fonts are skipped. Standard library plus git.
 """
-import fnmatch
 import os
 import re
 import subprocess
@@ -27,7 +27,7 @@ SECRET = [
     (re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['\"][A-Za-z0-9+/_\-]{16,}['\"]"), "literal credential"),
 ]
 MAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
-MAIL_OK = re.compile(r"(?i)^(example\.[a-z]+|.*\.example|localhost|users\.noreply\.github\.com|anthropic\.com|.*\.local|.*\.lan|.*\.test|.*\.invalid|.*\.(svg|png|webp|jpg))$")
+MAIL_OK = re.compile(r"(?i)^(example\.[a-z]+|.*\.example|localhost|users\.noreply\.github\.com|anthropic\.com|.*\.local|.*\.lan|.*\.test|.*\.invalid|.*\.(svg|png|webp|jpg)|.*\.(service|timer|socket|mount|path|target)|.*\.ts\.net|github\.com|openssh\.com)$")
 SKIP_EXT = (".woff", ".woff2", ".ttf", ".otf", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf", ".zip", ".gz", ".iso")
 
 
@@ -60,15 +60,6 @@ def main(argv):
         else:
             folder = a
         i += 1
-    allow = []
-    try:
-        with open(os.path.join(folder, ".leak-allow"), encoding="utf-8") as f:
-            for l in f:
-                if l.strip() and not l.startswith("#"):
-                    g, _, k = l.rstrip("\n").partition("\t")
-                    allow.append((g.strip(), (k or "*").strip()))
-    except OSError:
-        pass
     found = 0
     for rel in files(folder, all_files):
         if rel.lower().endswith(SKIP_EXT):
@@ -83,8 +74,6 @@ def main(argv):
             hits += [("mail", m.group(0)) for m in MAIL.finditer(line) if not MAIL_OK.match(m.group(1))]
             hits += [("own", m.group(0)) for rx in patterns for m in [rx.search(line)] if m]
             for kind, text in hits:
-                if any(fnmatch.fnmatch(rel, g) and k in ("*", kind) for g, k in allow):
-                    continue
                 print(f"{rel}:{n}: {kind}: {text}")
                 found += 1
     return 1 if found else 0
