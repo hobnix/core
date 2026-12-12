@@ -46,6 +46,22 @@ pub struct EventRow {
     pub payload: Option<Value>,
 }
 
+impl EventRow {
+    /// The row as a page gets it: `id`, `time`, `source`, `kind`, `subject`, `level`, `text`, `payload` in this order.
+    pub fn to_json(&self) -> Value {
+        serde_json::json!({
+            "id": self.id,
+            "time": self.time,
+            "source": self.source,
+            "kind": self.kind,
+            "subject": self.subject,
+            "level": self.level,
+            "text": self.text,
+            "payload": self.payload,
+        })
+    }
+}
+
 /// What a read of the rows after an id gives.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EventsAfter {

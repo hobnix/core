@@ -23,12 +23,17 @@ const MIN_FRESH: i64 = 15;
 
 impl EventHub {
     /// The file of the event log by the setting `historyStore`; None when the setting is refused (no event goes by a guess).
-    fn event_file(&self) -> Option<PathBuf> {
+    pub(crate) fn event_file(&self) -> Option<PathBuf> {
         let settings = self.settings();
         match event_store(&settings.settings_dir).ok()? {
             EventStore::State => Some(settings.state_db.clone()),
             EventStore::History => Some(settings.state_db.with_file_name("history.db")),
         }
+    }
+
+    /// True when the first look or the last one found the collector down.
+    pub(crate) fn collector_is_down(&self) -> bool {
+        self.watch().collector_up == Some(false)
     }
 
     /// Every topic whose generation moved gets a `changed`. A change made outside the web interface also clears the read cache; a

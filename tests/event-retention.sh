@@ -74,10 +74,8 @@ check_eq "metric: about a month of raw ticks, audit: the whole window" "1680 182
 check_eq "an undeclared kind follows the general limit only" "1825" "$(sed -n 3p <<<"$out")"
 check_eq "rollups: 60 months x 2 users, no tick lost" "120 87600 438000" "$(sed -n 4p <<<"$out")"
 check_eq "a month row adds up (Feb 2020: 29 days x 24)" "696" "$(sed -n 5p <<<"$out")"
-check_eq "5 years stay under a megabyte" "True" "$(sed -n 6p <<<"$out" | tr -d '
-')"
-check_eq "the rollup table alone is under 50 KB" "True" "$(sed -n 7p <<<"$out" | tr -d '
-')"
+check_eq "5 years stay under a megabyte" "True" "$(sed -n 6p <<<"$out" | tr -d '')"
+check_eq "the rollup table alone is under 50 KB" "True" "$(sed -n 7p <<<"$out" | tr -d '')"
 
 echo "-- the command line"
 rm -f "$HS_STATE_DB"
