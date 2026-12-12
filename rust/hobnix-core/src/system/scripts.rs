@@ -376,6 +376,10 @@ impl Scripts for BashScripts {
         self.run_live_read(words)
     }
 
+    fn capability_on(&self, name: &str) -> bool {
+        self.run_capability_on(name)
+    }
+
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
         self.run_sys_change(change)
     }

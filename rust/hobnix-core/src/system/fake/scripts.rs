@@ -21,6 +21,8 @@ pub struct FakeScripts {
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
     /// What a read of the live collector answers: the words joined by a space, the exit code, the output and the error output.
     pub live_reads: Vec<(&'static str, i32, &'static str, &'static str)>,
+    /// The capabilities that are off; every other one is on.
+    pub capabilities_off: Vec<&'static str>,
     /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
     pub sys_changes: Vec<(&'static str, i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
@@ -198,6 +200,12 @@ impl Scripts for FakeScripts {
                     err: (*err).to_string(),
                 },
             )
+    }
+
+    /// Recorded as `capability_on <name>`; on unless `capabilities_off` names it.
+    fn capability_on(&self, name: &str) -> bool {
+        self.changes.record(format!("capability_on {name}"));
+        !self.capabilities_off.contains(&name)
     }
 
     /// Recorded as `sys_change <words> as <actor> request <id or -> stdin <text or ->`; the answer is found as in `sys_read`.

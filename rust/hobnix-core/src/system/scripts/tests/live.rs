@@ -105,3 +105,18 @@ fn a_secret_of_the_environment_does_not_reach_a_live_read() {
     let read = adapter.live_read(&["status".to_string()]);
     assert!(read.out.starts_with("[]["), "{}", read.out);
 }
+
+#[test]
+fn a_capability_is_on_when_the_function_says_so() {
+    let scripted = Scripted::new("capability");
+    scripted.write(
+        "lib/capability.sh",
+        "capability_on() { [ \"$1\" = storage ]; }\n",
+    );
+    let adapter = scripted.adapter(&[]);
+    assert!(adapter.capability_on("storage"));
+    assert!(!adapter.capability_on("gateway"));
+    // no library: off
+    let bare = Scripted::new("capability-none").adapter(&[]);
+    assert!(!bare.capability_on("storage"));
+}

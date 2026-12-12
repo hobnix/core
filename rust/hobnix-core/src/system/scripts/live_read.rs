@@ -56,6 +56,43 @@ impl BashScripts {
     }
 }
 
+/// `capability_on` asks the shell function of lib/capability.sh: a question gets 10 s.
+const CAPABILITY_TIME_LIMIT: Duration = Duration::from_secs(10);
+
+impl BashScripts {
+    /// See [`super::Scripts::capability_on`].
+    pub(super) fn run_capability_on(&self, name: &str) -> bool {
+        let (Some(bash), Some(library)) = (self.bash.as_ref(), self.in_folder("lib/capability.sh"))
+        else {
+            return false;
+        };
+        let args = [
+            "-c",
+            ". \"$1\"; capability_on \"$2\"",
+            "_",
+            library.as_str(),
+            name,
+        ];
+        let env: Vec<(&str, &OsStr)> = self
+            .sys
+            .variables
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_os_str()))
+            .collect();
+        let call = Call {
+            program: bash,
+            args: &args,
+            search_path: &self.search_path,
+            env: &env,
+            streams: Streams::KeptErrors,
+            time_limit: Some(CAPABILITY_TIME_LIMIT),
+            output_limit: OUTPUT_LIMIT,
+        };
+        process::run(&call, SystemName::Scripts, "ask", "capability_on")
+            .is_ok_and(|finished| finished.code == Some(0))
+    }
+}
+
 fn not_run(reason: &str) -> LiveRead {
     LiveRead {
         code: NOT_RUN,

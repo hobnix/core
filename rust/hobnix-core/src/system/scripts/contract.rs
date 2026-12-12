@@ -154,6 +154,10 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// answers more than can be kept: 127, no output and a text that says so.
     fn live_read(&self, words: &[String]) -> LiveRead;
 
+    /// Read. Whether the capability `name` is on (`capability_on` of lib/capability.sh, as `cap_on` of `scripts/live_state.py` asks it, with
+    /// the environment of [`Scripts::live_read`]). False when it is off, and when the question cannot be asked or takes more than 10 s.
+    fn capability_on(&self, name: &str) -> bool;
+
     /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
     /// request id of `change`, in 60 s at most.
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
