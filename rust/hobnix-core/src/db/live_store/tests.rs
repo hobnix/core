@@ -169,3 +169,99 @@ fn the_beat_and_the_demand_rows() {
     assert_eq!(demand.len(), 1);
     assert_eq!(demand["status"], 100);
 }
+
+/// The same operations through `state-db.py` on one database and through `LiveStore` on another: every row of the five tables is equal.
+#[test]
+fn the_rows_are_those_state_db_py_writes() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/state-db.py");
+    let driver = r#"
+import importlib.util, sys, json
+spec = importlib.util.spec_from_file_location("sdb", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+c = m.live_open()
+if sys.argv[2] == "ops":
+    m.live_put(c, "status", "a\n", 0, 5, "hs", 10, 1000)
+    m.live_put(c, "status", "b\n", 1, 6, "hs", 12, 1000)
+    m.live_fail(c, "status", 2, 7, "boom", "hs", 12, 1000)
+    m.live_fail(c, "fresh", 3, 8, "no", "x", 4, 1000)
+    m.live_put(c, "unicode", "äß\n", 0, 1, "hs", 10, 1000)
+    m.live_delete(c, "unicode")
+    for n in (3, 9, 1):
+        m.live_delay_put(c, "status", n, 1000)
+    m.live_delay_put(c, "status", -5, 1000, True)
+    m.live_beat(c, "hs-live", 5, 900, 1000, {"beats": 2, "docs": 3, "fails": 1, "bytes": 9, "slow": 0, "wait_ms": 4}, None)
+out = {}
+for table, key in (("live", "topic"), ("topics", "topic"), ("heartbeat", "name"), ("live_delay", "topic")):
+    out[table] = [list(r) for r in c.execute("SELECT * FROM %s ORDER BY %s" % (table, key))]
+print(json.dumps(out))
+"#;
+    let python = |db: &std::path::Path, mode: &str| -> Option<String> {
+        let output = std::process::Command::new("python3")
+            .args(["-I", "-c", driver, script, mode])
+            .env("HS_STATE_DB", db)
+            .env("HS_NOW", "1000")
+            .env("HS_RUN_DIR", db.parent()?)
+            .output()
+            .ok()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    let dir = TempDir::new("live-parity");
+    let (left, right) = (dir.0.join("python.db"), dir.0.join("rust.db"));
+    if python(&left, "init").is_none() {
+        return; // no python3 here
+    }
+    python(&right, "init");
+    let mut store = LiveStore::open(&right, None).expect("open");
+    let go = |rc, millis, ttl| Run {
+        rc,
+        millis,
+        source: "hs",
+        ttl,
+        now: 1000,
+    };
+    store.put("status", "a\n", go(0, 5, 10)).expect("put");
+    store.put("status", "b\n", go(1, 6, 12)).expect("put");
+    store.fail("status", "boom", go(2, 7, 12)).expect("fail");
+    store
+        .fail(
+            "fresh",
+            "no",
+            Run {
+                source: "x",
+                ..go(3, 8, 4)
+            },
+        )
+        .expect("fail");
+    store
+        .put("unicode", "ä\u{df}\n", go(0, 1, 10))
+        .expect("put");
+    store.delete("unicode").expect("delete");
+    for n in [3, 9, 1] {
+        store
+            .delay("status", n, 1000, DelaySource::Collector)
+            .expect("delay");
+    }
+    store
+        .delay("status", -5, 1000, DelaySource::Browser)
+        .expect("delay");
+    let counts = Counts {
+        beats: 2,
+        docs: 3,
+        fails: 1,
+        bytes: 9,
+        slow: 0,
+        wait_ms: 4,
+    };
+    store
+        .beat("hs-live", 5, 900, 1000, counts, None)
+        .expect("beat");
+    drop(store);
+    // the Python run on the first database does the same; both are then dumped by Python, so the comparison is one text
+    let expected = python(&left, "ops").expect("python");
+    let found = python(&right, "dump").expect("python");
+    assert_eq!(found, expected);
+}
