@@ -108,7 +108,7 @@ fn raise_sequence(transaction: &Transaction<'_>, seq: i64) -> Result<()> {
     }
 }
 
-fn open_state_read_only(path: &Path) -> Result<Connection> {
+pub(super) fn open_state_read_only(path: &Path) -> Result<Connection> {
     if !path.is_file() {
         return Err(Error::missing(format!(
             "no state database at {}",
