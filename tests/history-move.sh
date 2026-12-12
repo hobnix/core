@@ -20,24 +20,37 @@ mkdir -p "$WORK/state/settings" "$WORK/pe"
 HS_STATE_DIR=$(wp "$WORK/state") HS_PKG_EVENTS_DIR=$(wp "$WORK/pe") HS_SCRIPTS=$(wp "$SCRIPTS")
 export HS_STATE_DIR HS_PKG_EVENTS_DIR HS_SCRIPTS
 unset HS_STATE_DB HS_HISTORY_DB HS_SETTINGS_DIR
+HS_JOBS_DIR=$(wp "$WORK/jobs"); export HS_JOBS_DIR
 SD=$SCRIPTS/state-db.py
 setting() { printf '%s\n' "$1" > "$WORK/state/settings/historyStore"; }
 rows() { python3 -c "import sqlite3,sys; print(','.join(str(r[0]) for r in sqlite3.connect(sys.argv[1]).execute('SELECT id FROM events ORDER BY id')))" "$(wp "$WORK/state/$1")"; }
 H() { "$bin" history "$@"; }
 
+mkdir -p "$HS_JOBS_DIR"
+job() { printf '{"id":"%s","slug":"backup","source":"cli","initiator":"alice","queued":"2026-11-30T10:00:00Z","started":"2026-11-30T10:00:05Z","ended":"%s","state":"%s","exit":0}\n' "$1" "$2" "$3" > "$HS_JOBS_DIR/$1.json"; }
+job 20261130-100000-backup-abcd 2026-11-30T10:01:05Z ok
+job 20261130-110000-backup-efgh 2026-11-30T10:00:35Z failed
+job 20261201-090000-backup-ijkl null running
+printf 'not json' > "$HS_JOBS_DIR/20261130-120000-x-aaaa.json"
+jobrows() { python3 -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM jobs').fetchone()[0])" "$(wp "$WORK/state/history.db")"; }
+
 echo "-- before the move"
 for k in one two three; do python3 "$SD" emit "storage.$k" s t >/dev/null; done
 check_eq "state.db has the rows" "1,2,3" "$(rows state.db)"
-check_eq "status: setting, state, no history" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t-\t-\nmoved\t-')" "$(H status)"
+check_eq "status: setting, state, no history" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t-\t-\nmoved\t-\njobs\t-')" "$(H status)"
 check_eq "status makes no file" "no" "$(test -e "$WORK/state/history.db" && echo yes || echo no)"
 check_eq "back without a history.db is missing (exit 2)" "2" "$(H back >/dev/null 2>&1; echo $?)"
 
 echo "-- move"
-check_eq "move copies the rows" "$(printf 'moved\t3')" "$(H move)"
+check_eq "move copies the rows and the finished jobs" "$(printf 'moved\t3\njobs\t2\t0\t1\t1')" "$(H move 2>/dev/null)"
+check_out "and names what is no record" "not a job record: 20261130-120000-x-aaaa.json" bash -c "'$bin' history move 2>&1 >/dev/null"
+check_eq "history.db has the two jobs" "2" "$(jobrows)"
+check_eq "the job files stay" "4" "$(ls "$HS_JOBS_DIR" | wc -l | tr -d ' ')"
 check_eq "history.db has the same ids" "1,2,3" "$(rows history.db)"
 check_eq "state.db is untouched" "1,2,3" "$(rows state.db)"
-check_eq "status after the move" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t3\t3\nmoved\t3')" "$(H status)"
-check_eq "a second move copies nothing" "$(printf 'moved\t0')" "$(H move)"
+check_eq "status after the move" "$(printf 'store\tstate\nstate\t3\t3\nhistory\t3\t3\nmoved\t3\njobs\t2')" "$(H status)"
+check_eq "a second move copies nothing" "$(printf 'moved\t0\njobs\t0\t2\t1\t1')" "$(H move 2>/dev/null)"
+check_eq "and the totals stay as they were" "$(printf '2\t1\t90000')" "$(python3 -c "import sqlite3,sys; print('\t'.join(map(str, sqlite3.connect(sys.argv[1]).execute(\"SELECT count, failures, duration_ms FROM daily WHERE operation='backup'\").fetchone())))" "$(wp "$WORK/state/history.db")")"
 check_eq "history.db is private" "600" "$(stat -c %a "$WORK/state/history.db" 2>/dev/null || stat -f %Lp "$WORK/state/history.db")"
 check_eq "a wrong word is a usage error" "2" "$(H frobnicate >/dev/null 2>&1; echo $?)"
 
