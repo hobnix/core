@@ -77,6 +77,95 @@ stderr. The full example is `sdk/examples/python/hello.py`.
 Go has no library on purpose: the protocol is five message types and the example is the whole of it, standard library only. Copy
 `sdk/examples/go/main.go`, build it with `go build`, and point the row of `commands.tsv` at the binary.
 
+## A Rust extension, start to finish
+
+This walk-through builds a command extension in Rust from the template and needs nothing from the core's source tree. The reference for each part is in "Write it in Rust" below.
+
+### Before you start
+
+- A Hobnix server or a checkout of the core, to run `hs pkg new` (the command writes the files; it does not build anything).
+- A checkout of a package repository: a folder with `index.toml` and a folder `extensions/`.
+- `rustup` with internet access: the crate pins its own toolchain in `rust-toolchain.toml` and downloads it on first use, and it takes the SDK from `github.com/hobnix/core` through cargo's git support.
+
+### Start the package
+
+In the package repository:
+
+```bash
+hs pkg new my-ext --template extension --protocol rust
+```
+
+You get the package folder `extensions/my-ext/` and, when the repository has none yet, `.github/workflows/rust.yml`:
+
+| File | What it is |
+| --- | --- |
+| `package.toml` | the manifest, with `protocol = [1]` and a `[[binary]]` whose `sha256` is empty (not built yet) |
+| `commands.tsv` | the rows of the commands; made by the code, see below |
+| `Cargo.toml`, `rust-toolchain.toml` | the crate (its own Cargo workspace) and its pinned toolchain; `Cargo.lock` appears on the first build: commit it |
+| `src/lib.rs` | the command `list`, written with `#[command]` and `commands!` |
+| `src/main.rs` | the program: it runs the commands, or prints the rows with `--commands-tsv` |
+| `tests/commands.rs` | the tests: the drift check of `commands.tsv` and the command run against a fake core |
+
+### Run the tests
+
+```bash
+cd extensions/my-ext
+cargo test
+```
+
+The four tests pass without an edit. One of them compares the rows in `commands.tsv` with the rows the code makes; if they differ the test says so.
+
+### Change the command
+
+Edit `src/lib.rs`: rename `list`, or add a function with `#[command(...)]` and name it in `commands!(...)`. Take arguments as a struct with `#[derive(Args)]` (see "Commands from code" below). Then print the new rows and paste them into `commands.tsv`:
+
+```bash
+cargo run -q -- --commands-tsv
+```
+
+`cargo test` fails until `commands.tsv` and the code agree. To test a command, add a test beside the others:
+
+```rust
+let report = CommandRun::new(&["list"]).run_commands(&table());
+assert!(report.ok());
+```
+
+`CommandRun` (crate `hobnix-pkg-test`) takes the arguments (`.argv(&["a"])`), the answers of the host (`.answers(FakeCtx::new().with_credential(..))`) and returns a `Report` with the result, the events, the log and the progress lines.
+
+### Try it by hand
+
+The program speaks the command protocol: one request line on standard input, lines of JSON on standard output, the last one the result:
+
+```bash
+echo '{"v":1,"type":"request","id":"0123456789abcdef","command":["list"],"argv":[],"lang":"en","caller":"cli","timeout_ms":30000}' | cargo run -q
+```
+
+The answer is one line, for example `{"data":[["a","1"],["b",""]],"ok":true,"type":"result","v":1}`. `HS_STATE_DIR=<folder>` makes the `list` command read `<folder>/my-ext/entries` (name, a tab, value per line).
+
+### Check and push
+
+`.github/workflows/rust.yml` runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` and the checks of the core on every push and pull request, so run the first three before you push:
+
+```bash
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+On `develop` the program is not committed and `sha256` stays empty. The release preparation builds the static program (`x86_64-unknown-linux-musl`), writes its hash and commits it on the release pull request (ADR 0031, `docs/adr/0031-rust-extensions.md`). Before a release the SDK pin in `Cargo.toml` must be a core tag (`tag = "vX.Y.Z"`): the template pins a commit when it was written by a core between releases, and a release refuses that.
+
+### Install it on a server
+
+After a release, on the server: add the repository with the key that signs its release tags, fetch it, install the package and switch it on.
+
+```bash
+hs pkg repo add <name> <url> --key <allowed_signers file>
+hs pkg fetch <name>
+hs pkg install my-ext
+hs ext enable my-ext
+hs ext my-ext list
+```
+
+Not tested on hardware yet.
+
 ## Write it in Rust
 
 The SDK is three crates in `rust/` (0.14; docs/PLAN-package-sdk.md):
