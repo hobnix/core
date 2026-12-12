@@ -42,8 +42,7 @@ spindown_checks() {
     pairs=$(printf '%s' "$json" | PYTHONUTF8=1 "$py" -c 'import json,sys
 d = json.load(sys.stdin)
 if not isinstance(d, dict): print("		-"); sys.exit(0)
-for k, v in d.items(): print("%s	%s" % (k, v if type(v) is int and v >= 0 else "-"))' | tr -d '
-') || pairs=
+for k, v in d.items(): print("%s	%s" % (k, v if type(v) is int and v >= 0 else "-"))' | tr -d '') || pairs=
   fi
   while IFS=$'	' read -r name val; do
     [ -n "$name" ] || continue
