@@ -170,11 +170,7 @@ fn the_beat_and_the_demand_rows() {
     assert_eq!(demand["status"], 100);
 }
 
-/// The same operations through `state-db.py` on one database and through `LiveStore` on another: every row of the five tables is equal.
-#[test]
-fn the_rows_are_those_state_db_py_writes() {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/state-db.py");
-    let driver = r#"
+const DRIVER: &str = r#"
 import importlib.util, sys, json
 spec = importlib.util.spec_from_file_location("sdb", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 c = m.live_open()
@@ -194,28 +190,10 @@ for table, key in (("live", "topic"), ("topics", "topic"), ("heartbeat", "name")
     out[table] = [list(r) for r in c.execute("SELECT * FROM %s ORDER BY %s" % (table, key))]
 print(json.dumps(out))
 "#;
-    let python = |db: &std::path::Path, mode: &str| -> Option<String> {
-        let output = std::process::Command::new("python3")
-            .args(["-I", "-c", driver, script, mode])
-            .env("HS_STATE_DB", db)
-            .env("HS_NOW", "1000")
-            .env("HS_RUN_DIR", db.parent()?)
-            .output()
-            .ok()?;
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    };
-    let dir = TempDir::new("live-parity");
-    let (left, right) = (dir.0.join("python.db"), dir.0.join("rust.db"));
-    if python(&left, "init").is_none() {
-        return; // no python3 here
-    }
-    python(&right, "init");
-    let mut store = LiveStore::open(&right, None).expect("open");
+
+/// The operations of `DRIVER` in mode `ops`, through `LiveStore`.
+fn rust_operations(path: &std::path::Path) {
+    let mut store = LiveStore::open(path, None).expect("open");
     let go = |rc, millis, ttl| Run {
         rc,
         millis,
@@ -259,7 +237,34 @@ print(json.dumps(out))
     store
         .beat("hs-live", 5, 900, 1000, counts, None)
         .expect("beat");
-    drop(store);
+}
+
+/// The same operations through `state-db.py` on one database and through `LiveStore` on another: every row of the five tables is equal.
+#[test]
+fn the_rows_are_those_state_db_py_writes() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/state-db.py");
+    let python = |db: &std::path::Path, mode: &str| -> Option<String> {
+        let output = std::process::Command::new("python3")
+            .args(["-I", "-c", DRIVER, script, mode])
+            .env("HS_STATE_DB", db)
+            .env("HS_NOW", "1000")
+            .env("HS_RUN_DIR", db.parent()?)
+            .output()
+            .ok()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    let dir = TempDir::new("live-parity");
+    let (left, right) = (dir.0.join("python.db"), dir.0.join("rust.db"));
+    if python(&left, "init").is_none() {
+        return; // no python3 here
+    }
+    python(&right, "init");
+    rust_operations(&right);
     // the Python run on the first database does the same; both are then dumped by Python, so the comparison is one text
     let expected = python(&left, "ops").expect("python");
     let found = python(&right, "dump").expect("python");
