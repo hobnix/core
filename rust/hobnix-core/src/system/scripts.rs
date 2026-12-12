@@ -5,13 +5,14 @@ mod contract;
 mod demand;
 mod environment;
 mod job;
+mod live_read;
 mod notify;
 mod refresh;
 mod sample;
 mod sys_change;
 mod sys_read;
 
-pub use self::contract::{JobSpec, Push, Scripts, SysChange};
+pub use self::contract::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use self::environment::{Caller, Environment};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -372,6 +373,10 @@ impl Scripts for BashScripts {
 
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
         self.run_sys_read(argv, actor)
+    }
+
+    fn live_read(&self, words: &[String]) -> LiveRead {
+        self.run_live_read(words)
     }
 
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {

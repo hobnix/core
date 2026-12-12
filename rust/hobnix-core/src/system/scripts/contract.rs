@@ -149,9 +149,25 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
 
+    /// Read. One read of the live collector (`hs sys <words>` as `HS_CALLER=ui`, `live-collect.py` `hs_run`): the exit code, the output and
+    /// the error output, in 90 s at most. At the time limit: 124, no output and the text `timeout after 90 s`; when it cannot run or
+    /// answers more than can be kept: 127, no output and a text that says so.
+    fn live_read(&self, words: &[String]) -> LiveRead;
+
     /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
     /// request id of `change`, in 60 s at most.
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
+}
+
+/// What one read of the live collector gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveRead {
+    /// The exit code (-1 after a signal).
+    pub code: i32,
+    /// What the read printed.
+    pub out: String,
+    /// What it wrote to its error output.
+    pub err: String,
 }
 
 /// One plan or start of the web interface.

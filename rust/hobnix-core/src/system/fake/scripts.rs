@@ -3,7 +3,7 @@
 use super::Changes;
 use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
-use crate::system::{JobSpec, Push, Scripts, SysChange};
+use crate::system::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -19,6 +19,8 @@ pub struct FakeScripts {
     pub overview_status: Option<(i32, &'static str)>,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
+    /// What a read of the live collector answers: the words joined by a space, the exit code, the output and the error output.
+    pub live_reads: Vec<(&'static str, i32, &'static str, &'static str)>,
     /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
     pub sys_changes: Vec<(&'static str, i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
@@ -175,6 +177,27 @@ impl Scripts for FakeScripts {
             .map_or((127, String::new()), |(_, code, output)| {
                 (*code, (*output).to_string())
             })
+    }
+
+    /// Recorded as `live_read <words>`; the answer is the one named for the words joined by a space, else 127, no output and `not run`.
+    fn live_read(&self, words: &[String]) -> LiveRead {
+        let joined = words.join(" ");
+        self.changes.record(format!("live_read {joined}"));
+        self.live_reads
+            .iter()
+            .find(|(name, _, _, _)| *name == joined)
+            .map_or_else(
+                || LiveRead {
+                    code: 127,
+                    out: String::new(),
+                    err: "not run".to_string(),
+                },
+                |(_, code, out, err)| LiveRead {
+                    code: *code,
+                    out: (*out).to_string(),
+                    err: (*err).to_string(),
+                },
+            )
     }
 
     /// Recorded as `sys_change <words> as <actor> request <id or -> stdin <text or ->`; the answer is found as in `sys_read`.
