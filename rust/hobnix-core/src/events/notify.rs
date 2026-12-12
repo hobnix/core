@@ -11,6 +11,7 @@ mod spool;
 mod value;
 
 use super::KindFiles;
+use crate::db::history_store::{EventStore, event_store};
 use crate::system::{Config, Push, Scripts, SystemErrorKind};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value};
@@ -27,8 +28,10 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct NotifyPaths {
     /// `HS_STATE_DIR`: the cursor, the lock and the payload files.
     pub state_dir: PathBuf,
-    /// `HS_STATE_DB`.
+    /// The file the event log is in: `HS_STATE_DB`, or with the setting `historyStore = history` `HS_HISTORY_DB` (ADR 0042).
     pub database: PathBuf,
+    /// Why the setting could not be read; the run says so and reads `state.db`, as before the setting existed.
+    pub setting_warning: Option<String>,
     /// `HS_NOTIFY_RULES_DIR`, else `<state>/notify-rules.d`.
     pub rules_dir: PathBuf,
     /// `HS_NOTIFY_RULES`, else lib/notify-rules.tsv of the scripts.
@@ -44,8 +47,19 @@ impl NotifyPaths {
         let path = |name: &str| config.filled(name).map(PathBuf::from);
         let state_dir = path("HS_STATE_DIR").unwrap_or_else(|| PathBuf::from("/var/lib/hs"));
         let scripts = path("HS_SCRIPTS").unwrap_or_else(|| PathBuf::from("/etc/nixos/scripts"));
+        let settings_dir = path("HS_SETTINGS_DIR").unwrap_or_else(|| state_dir.join("settings"));
+        let state_database = path("HS_STATE_DB").unwrap_or_else(|| state_dir.join("state.db"));
+        let (database, setting_warning) = match event_store(&settings_dir) {
+            Ok(EventStore::State) => (state_database, None),
+            Ok(EventStore::History) => (
+                path("HS_HISTORY_DB").unwrap_or_else(|| state_dir.join("history.db")),
+                None,
+            ),
+            Err(error) => (state_database, Some(error.to_string())),
+        };
         Self {
-            database: path("HS_STATE_DB").unwrap_or_else(|| state_dir.join("state.db")),
+            database,
+            setting_warning,
             rules_dir: path("HS_NOTIFY_RULES_DIR")
                 .unwrap_or_else(|| state_dir.join("notify-rules.d")),
             core_rules: path("HS_NOTIFY_RULES")
@@ -268,6 +282,7 @@ pub fn notify_pending(
 ) -> NotifyReport {
     const UNREADABLE: &str = "the event log cannot be read";
     let mut report = NotifyReport::default();
+    report.warnings.extend(paths.setting_warning.clone());
     // held until the run ends
     let Some(_lock) = take_lock(paths, &mut report) else {
         return report;

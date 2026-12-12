@@ -8,6 +8,8 @@ mod payload;
 pub use kinds::KindFiles;
 
 use crate::Result;
+use crate::db::history::HistoryDb;
+use crate::db::history::events::{EventClass, NewEvent};
 use crate::db::{StateDb, database_error};
 use kinds::ShortLived;
 use rusqlite::{Connection, TransactionBehavior, params};
@@ -214,6 +216,47 @@ pub fn emit(
     ))?;
     database_error(trim(&transaction, now, retention, &short_lived))?;
     database_error(transaction.commit())
+}
+
+/// The class a package kind declared (`ephemeral`, `metric`), else `normal`. The classes of core kinds and `important` come with the
+/// retention step (ADR 0042).
+fn class_of(name: &EventName, short_lived: &ShortLived) -> EventClass {
+    let full = name.to_string();
+    if short_lived.ephemeral.contains(&full) {
+        EventClass::Ephemeral
+    } else if short_lived.metric.contains(&full) {
+        EventClass::Metric
+    } else {
+        EventClass::Normal
+    }
+}
+
+/// The same event as [`emit`], written to `history.db` (`historyStore = history`). Nothing is trimmed there yet. The caller pokes the web
+/// server after a success.
+///
+/// # Errors
+/// `Refused` when the old events were not moved first; `Failed` with the `SQLite` message when the insert fails.
+pub fn emit_history(
+    db: &mut HistoryDb,
+    now: i64,
+    request: &EmitRequest,
+    files: &KindFiles,
+) -> Result<()> {
+    let level = request.level.unwrap_or_else(|| files.level(&request.name));
+    let payload = request.payload.as_deref().and_then(payload::normalise);
+    let subject = one_line(&request.subject);
+    let text = one_line(&request.text);
+    db.insert_event(&NewEvent {
+        time: now,
+        source: &request.name.source,
+        kind: &request.name.kind,
+        subject: &subject,
+        text: &text,
+        level: level.as_str(),
+        payload: payload.as_deref(),
+        class: class_of(&request.name, &files.short_lived()),
+    })
+    .map(drop)
 }
 
 #[cfg(test)]

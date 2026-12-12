@@ -88,6 +88,7 @@ mod tests {
         let paths = NotifyPaths {
             state_dir: dir.join("state"),
             database: dir.join("state.db"),
+            setting_warning: None,
             rules_dir: dir.join("rules.d"),
             core_rules: dir.join("rules.tsv"),
             kinds: KindFiles {

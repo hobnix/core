@@ -5,6 +5,8 @@
 
 use crate::output;
 use hobnix_core::db::StateDb;
+use hobnix_core::db::history::HistoryDb;
+use hobnix_core::db::history_store::{EventStore, event_store};
 use hobnix_core::events::{self, EmitRequest, EventName, KindFiles, Level, Retention};
 use hobnix_core::system::socket;
 use hobnix_core::{EXIT_OK, Error, Result};
@@ -64,6 +66,16 @@ impl<F: Fn(&str) -> Option<OsString>> Environment<F> {
 
     fn state_dir(&self) -> PathBuf {
         (self.0)("HS_STATE_DIR").map_or_else(|| PathBuf::from("/var/lib/hs"), PathBuf::from)
+    }
+
+    fn settings_dir(&self) -> PathBuf {
+        self.filled("HS_SETTINGS_DIR")
+            .unwrap_or_else(|| self.state_dir().join("settings"))
+    }
+
+    fn history_database(&self) -> PathBuf {
+        self.filled("HS_HISTORY_DB")
+            .unwrap_or_else(|| self.state_dir().join("history.db"))
     }
 
     fn database(&self) -> PathBuf {
@@ -129,14 +141,29 @@ impl<F: Fn(&str) -> Option<OsString>> Environment<F> {
 
 fn write(request: &EmitRequest) -> Result<()> {
     let environment = Environment(|name: &str| std::env::var_os(name));
-    let retention = environment.retention()?;
-    let mut db = StateDb::open_rw(&environment.database())?;
-    let now = environment.now()?;
-    events::emit(&mut db, now, request, retention, &environment.kind_files())?;
-    drop(db);
+    write_in(&environment, request)?;
     // best effort: whether anybody listens does not change the result
     socket::poke(&environment.socket());
     Ok(())
+}
+
+/// The file is the one the setting `historyStore` names (ADR 0042); a value that is neither `state` nor `history` is an error, never a guess.
+fn write_in<F: Fn(&str) -> Option<OsString>>(
+    environment: &Environment<F>,
+    request: &EmitRequest,
+) -> Result<()> {
+    let now = environment.now()?;
+    match event_store(&environment.settings_dir())? {
+        EventStore::State => {
+            let retention = environment.retention()?;
+            let mut db = StateDb::open_rw(&environment.database())?;
+            events::emit(&mut db, now, request, retention, &environment.kind_files())
+        }
+        EventStore::History => {
+            let mut db = HistoryDb::open_existing(&environment.history_database())?;
+            events::emit_history(&mut db, now, request, &environment.kind_files())
+        }
+    }
 }
 
 pub(crate) fn run(args: &[String]) -> Result<u8> {
@@ -229,5 +256,46 @@ mod tests {
                 .is_err()
         );
         assert!(matches!(environment(&[("HS_NOW", " 5 ")]).now(), Ok(5)));
+    }
+
+    fn request() -> EmitRequest {
+        EmitRequest {
+            name: EventName::parse("storage.new").expect("kind"),
+            subject: String::new(),
+            text: String::new(),
+            level: None,
+            payload: None,
+        }
+    }
+
+    /// An environment with `HS_STATE_DIR` in a fresh folder and the setting `historyStore` written as `value`.
+    fn with_setting(name: &str, value: &str) -> (PathBuf, impl Fn(&str) -> Option<OsString>) {
+        let dir = std::env::temp_dir().join(format!("hobnix-cli-{name}-{}", std::process::id()));
+        let settings = dir.join("settings");
+        std::fs::create_dir_all(&settings).expect("dir");
+        std::fs::write(settings.join("historyStore"), value).expect("setting");
+        let state = dir.clone();
+        (dir, move |key: &str| {
+            (key == "HS_STATE_DIR").then(|| state.clone().into_os_string())
+        })
+    }
+
+    #[test]
+    fn the_setting_history_without_a_history_database_is_missing_and_makes_none() {
+        let (dir, lookup) = with_setting("history-none", "history\n");
+        let result = write_in(&Environment(lookup), &request());
+        assert!(matches!(result, Err(Error::Missing(_))), "{result:?}");
+        assert!(!dir.join("history.db").exists());
+        assert!(!dir.join("state.db").exists());
+        std::fs::remove_dir_all(dir).expect("clean");
+    }
+
+    #[test]
+    fn a_setting_that_is_neither_value_is_refused_and_nothing_is_written() {
+        let (dir, lookup) = with_setting("history-bad", "both\n");
+        let result = write_in(&Environment(lookup), &request());
+        assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
+        assert!(!dir.join("history.db").exists());
+        std::fs::remove_dir_all(dir).expect("clean");
     }
 }
