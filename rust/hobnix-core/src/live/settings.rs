@@ -20,6 +20,8 @@ pub struct Settings {
     pub topics_file: PathBuf,
     /// The slow reads (`HS_COLLECTED_FILE`, else lib/collected-reads.tsv of the scripts folder).
     pub collected_file: PathBuf,
+    /// The named events (`HS_EVENT_TOPICS`, else lib/event-topics.tsv of the scripts folder).
+    pub event_topics_file: PathBuf,
     /// The datagram socket of the web server, poked after a counter (`HS_LIVE_SOCK`, else live.sock of `HS_RUN_DIR`).
     pub web_socket: PathBuf,
     /// Reads at once (`HS_LIVE_PARALLEL`, 4).
@@ -61,6 +63,8 @@ impl Settings {
             topics_file: path("HS_LIVE_TOPICS").unwrap_or_else(|| in_scripts("live-topics.tsv")),
             collected_file: path("HS_COLLECTED_FILE")
                 .unwrap_or_else(|| in_scripts("collected-reads.tsv")),
+            event_topics_file: path("HS_EVENT_TOPICS")
+                .unwrap_or_else(|| in_scripts("event-topics.tsv")),
             web_socket: path("HS_LIVE_SOCK").unwrap_or_else(|| {
                 path("HS_RUN_DIR")
                     .unwrap_or_else(|| PathBuf::from("/run/hs"))

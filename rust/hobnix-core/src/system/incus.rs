@@ -10,6 +10,7 @@ mod tests;
 
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::follow::{Follower, LineFollower, Watch};
 use super::process::{self, Call, Streams};
 use super::program::Program;
 use crate::locks::InstanceName;
@@ -63,6 +64,65 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Incus::start`].
     fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError>;
+
+    /// Read. Follows the lifecycle events of Incus (`incus monitor --type=lifecycle --format=json`): one JSON line for each.
+    ///
+    /// # Errors
+    /// `NotFound` when the client cannot be started.
+    fn follow_lifecycle(&self) -> Result<Box<dyn LineFollower>, SystemError>;
+
+    /// Read. Follows the container, network and volume events of the Docker inside the instance `docker`
+    /// (`incus exec docker -- docker events --format {{json .}} ...`): one JSON line for each.
+    ///
+    /// # Errors
+    /// As [`Incus::follow_lifecycle`].
+    fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError>;
+}
+
+/// The lifecycle events of Incus as JSON lines.
+const LIFECYCLE_ARGUMENTS: [&str; 3] = ["monitor", "--type=lifecycle", "--format=json"];
+
+/// The real lifecycle actions of a Docker container, network and volume: no `exec_*` and no `health_status`, which come once for each run of
+/// a health check and each container.
+const DOCKER_ACTIONS: [&str; 16] = [
+    "create",
+    "start",
+    "stop",
+    "die",
+    "destroy",
+    "kill",
+    "pause",
+    "unpause",
+    "rename",
+    "update",
+    "remove",
+    "oom",
+    "connect",
+    "disconnect",
+    "mount",
+    "unmount",
+];
+
+/// The arguments of `docker events` inside the instance `docker`.
+fn docker_arguments() -> Vec<String> {
+    let mut args: Vec<String> = [
+        "exec",
+        "docker",
+        "--",
+        "docker",
+        "events",
+        "--format",
+        "{{json .}}",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    for kind in ["container", "network", "volume"] {
+        args.extend(["--filter".to_string(), format!("type={kind}")]);
+    }
+    for action in DOCKER_ACTIONS {
+        args.extend(["--filter".to_string(), format!("event={action}")]);
+    }
+    args
 }
 
 /// What kind of machine an instance is.
@@ -186,6 +246,36 @@ impl IncusTool {
     }
 }
 
+impl IncusTool {
+    /// Starts the client with `args` as a follower of its output.
+    fn follow(&self, args: &[&str], object: &str) -> Result<Box<dyn LineFollower>, SystemError> {
+        let action = "monitor";
+        let program = self.program.as_ref().ok_or_else(|| {
+            SystemError::new(
+                SystemName::Incus,
+                action,
+                self.name.as_str(),
+                SystemErrorKind::NotFound,
+            )
+        })?;
+        let environment: Vec<(&str, &OsStr)> = self
+            .environment
+            .iter()
+            .map(|(name, value)| (*name, value.as_os_str()))
+            .collect();
+        let follower = Follower::start(&Watch {
+            program,
+            args,
+            search_path: &self.search_path,
+            env: &environment,
+            system: SystemName::Incus,
+            action,
+            object,
+        })?;
+        Ok(Box::new(follower))
+    }
+}
+
 impl Incus for IncusTool {
     fn instances(&self) -> Result<Vec<Instance>, SystemError> {
         let answer = self.read(
@@ -207,6 +297,16 @@ impl Incus for IncusTool {
         let args = ["stop", name.as_str()];
         self.read("stop", name.as_str(), &args, CHANGE_TIME_LIMIT)?;
         Ok(())
+    }
+
+    fn follow_lifecycle(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        self.follow(&LIFECYCLE_ARGUMENTS, "lifecycle")
+    }
+
+    fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        let args = docker_arguments();
+        let words: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.follow(&words, "docker events")
     }
 
     fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError> {

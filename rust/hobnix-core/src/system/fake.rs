@@ -228,6 +228,10 @@ pub struct FakeIncus {
     failure: Option<SystemErrorKind>,
     /// When set, only the change calls fail this way; they are still recorded.
     pub change_failure: Option<SystemErrorKind>,
+    /// The lines each [`Incus::follow_lifecycle`] gives, before its end.
+    pub lifecycle: Vec<String>,
+    /// The lines each [`Incus::follow_docker`] gives, before its end.
+    pub docker: Vec<String>,
     /// The change calls.
     pub changes: Changes,
 }
@@ -246,6 +250,20 @@ impl FakeIncus {
         FakeIncus {
             failure: Some(kind),
             ..FakeIncus::default()
+        }
+    }
+
+    /// A follower of `lines`, or the failure of every call.
+    fn followed(
+        &self,
+        object: &str,
+        lines: &[String],
+    ) -> Result<Box<dyn LineFollower>, SystemError> {
+        match self.failure {
+            Some(kind) => Err(SystemError::new(SystemName::Incus, "monitor", object, kind)),
+            None => Ok(Box::new(FakeFollower {
+                lines: lines.iter().cloned().collect(),
+            })),
         }
     }
 
@@ -287,6 +305,14 @@ impl Incus for FakeIncus {
 
     fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError> {
         self.change("unset boot.autostart", name)
+    }
+
+    fn follow_lifecycle(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        self.followed("lifecycle", &self.lifecycle)
+    }
+
+    fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        self.followed("docker events", &self.docker)
     }
 }
 

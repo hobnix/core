@@ -47,6 +47,7 @@ impl Bench {
             locked_marker: dir.join("locked"),
             topics_file: dir.join("topics.tsv"),
             collected_file: dir.join("reads.tsv"),
+            event_topics_file: dir.join("events.tsv"),
             web_socket: dir.join("live.sock"),
             parallel: 4,
             beat_every: Duration::from_secs(1),
