@@ -8,6 +8,7 @@
 
 mod beat;
 mod counters;
+mod load;
 mod read;
 mod shared;
 mod stream;
@@ -53,13 +54,19 @@ pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 }
             }
             ended = tasks.join_next() => {
-                // a topic or the heartbeat that ends before the stop is a failure the supervisor must see
+                // a task that ends is a failure the supervisor must see, unless the shutdown is what ended it
                 if ended.is_some() {
-                    shared.journal().write(Level::Error, "live_task_ended", &[]);
+                    if !*shutdown.borrow() {
+                        shared.journal().write(Level::Error, "live_task_ended", &[]);
+                    }
                     break;
                 }
             }
         }
+    }
+    // a failure ends the others too: `start` begins again. At the shutdown they end by themselves.
+    if !*shutdown.borrow() {
+        tasks.abort_all();
     }
     while tasks.join_next().await.is_some() {}
 }

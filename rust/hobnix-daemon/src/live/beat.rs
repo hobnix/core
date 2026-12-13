@@ -1,5 +1,6 @@
 //! The heartbeat (`Collector.beat`): one row every few seconds, which the web interface reads to say `down` when it gets old.
 
+use super::load;
 use super::shared::Shared;
 use hobnix_core::jobs::now_whole_seconds;
 use hobnix_core::log::Level;
@@ -12,7 +13,6 @@ const NAME: &str = "hs-live";
 
 /// One beat. Blocking: the store lock and the write.
 fn write(shared: &Shared) -> hobnix_core::Result<()> {
-    let mut store = shared.store();
     let (counts, read) = {
         let mut books = shared.books();
         books.counts.beats += 1;
@@ -20,14 +20,17 @@ fn write(shared: &Shared) -> hobnix_core::Result<()> {
         (books.counts, read)
     };
     let every = i64::try_from(shared.settings().beat_every.as_secs()).unwrap_or(i64::MAX);
-    store.beat(
+    shared.store().beat(
         NAME,
         every,
         shared.started(),
         now_whole_seconds(),
         counts,
         read,
-    )
+    )?;
+    // the file is no reason to hold the store: its lock is let go first
+    load::write(shared);
+    Ok(())
 }
 
 /// Beats until the shutdown. A failed write is said once until a beat succeeds again.
