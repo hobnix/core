@@ -41,7 +41,7 @@ case "$(uname -s)" in
   *) check_eq "the file is 0640" "640" "$(stat -c %a "$HS_GATEWAY_DIR/routes/local-$H.yml")" ;;
 esac
 check "a bad host is a render error (exit 1)" bash -c "! $P ensure 'Bad Host' / 1.2.3.4:80"
-check_eq "and left no file or temp file" "" "$(ls "$HS_GATEWAY_DIR/tmp"; ls "$HS_GATEWAY_DIR/routes" | grep -v "^local-$H")"
+check_eq "and left no file or temp file" "" "$(ls "$HS_GATEWAY_DIR/tmp"; find "$HS_GATEWAY_DIR/routes" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -v "^local-$H")"
 
 echo "-- remove"
 check "remove one path" $P remove "$H" /api

@@ -113,6 +113,15 @@ impl Config {
         self.script("HS_REGISTRY", "lib/registry.tsv")
     }
 
+    /// The file of a registry `script` column: an absolute path as it is, else a path under the scripts folder (`HS_SCRIPTS`).
+    pub fn script_path(&self, script: &str) -> Option<PathBuf> {
+        if script.starts_with('/') {
+            return Some(PathBuf::from(script));
+        }
+        self.scripts_folder()
+            .map(|folder| PathBuf::from(folder).join(script))
+    }
+
     pub(crate) fn scripts_folder(&self) -> Option<&str> {
         self.filled("HS_SCRIPTS")
     }

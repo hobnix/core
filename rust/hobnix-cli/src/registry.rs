@@ -17,6 +17,28 @@ pub(crate) struct Row {
     pub(crate) path: String,
     pub(crate) script: String,
     pub(crate) args: String,
+    /// The English help text, `-` when it is the `# help:` line of the script.
+    pub(crate) help: String,
+    /// The comma separated flags (`nohelp`, `fallback:<script>`, ...), empty when the row has none.
+    pub(crate) flags: String,
+}
+
+impl Row {
+    /// The script that documents the row: its own, or for a `rust:` row the script of its `fallback:` flag.
+    pub(crate) fn doc_script(&self) -> &str {
+        let fallback = self
+            .flags
+            .split(',')
+            .find_map(|f| f.strip_prefix("fallback:"));
+        match fallback {
+            Some(script) if self.script.starts_with("rust:") => script,
+            _ => &self.script,
+        }
+    }
+
+    pub(crate) fn has_flag(&self, flag: &str) -> bool {
+        self.flags.split(',').any(|f| f == flag)
+    }
 }
 
 /// The rows of a registry text. Comment lines (`#`) and empty lines are left out; a carriage return at the end of a line is dropped.
@@ -47,6 +69,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Row>> {
             path: path.to_string(),
             script: script.to_string(),
             args: args.to_string(),
+            help: columns.next().unwrap_or("-").to_string(),
+            flags: columns.nth(1).unwrap_or("").to_string(),
         });
     }
     Ok(rows)
@@ -64,6 +88,18 @@ pub(crate) fn render(rows: &[Row]) -> String {
     out
 }
 
+/// The rows of the registry file.
+///
+/// # Errors
+/// `Missing` when the file cannot be read, `Failed` for a malformed row.
+pub(crate) fn load(config: &Config) -> Result<Vec<Row>> {
+    let path = file(config)?;
+    let text = std::fs::read_to_string(&path).map_err(|error| {
+        Error::missing(format!("cannot read {}", path.display())).because(error)
+    })?;
+    parse(&text)
+}
+
 /// The registry file: `HS_REGISTRY` (a test knob of registry-load.sh), else `lib/registry.tsv` of `HS_SCRIPTS`.
 fn file(config: &Config) -> Result<PathBuf> {
     config
@@ -77,11 +113,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if !args.is_empty() {
         return Err(Error::refused("usage: hobnix registry"));
     }
-    let path = file(config)?;
-    let text = std::fs::read_to_string(&path).map_err(|error| {
-        Error::missing(format!("cannot read {}", path.display())).because(error)
-    })?;
-    crate::output::answer(&render(&parse(&text)?))?;
+    crate::output::answer(&render(&load(config)?))?;
     Ok(hobnix_core::EXIT_OK)
 }
 
@@ -117,6 +149,8 @@ mod tests {
             path: "x y".into(),
             script: "rust:z".into(),
             args: "list".into(),
+            help: "-".into(),
+            flags: String::new(),
         };
         assert_eq!(
             render(&[row]),
