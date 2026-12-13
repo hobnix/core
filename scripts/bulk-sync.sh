@@ -202,7 +202,8 @@ for attempt in 1 2 3; do
     break
   fi
 done
-show_sync $($ok_sync && echo 14 || echo 40)
+sync_wait=14; $ok_sync || sync_wait=40
+show_sync "$sync_wait"
 if ! $ok_sync; then
   # SnapRAID names the files in lines like "Unexpected time change at file ..." / "WARNING! ..."; the job log would otherwise keep none
   unexpected=$(grep -E 'Unexpected|WARNING' <<<"$spin_out" | awk '!seen[$0]++' || true)

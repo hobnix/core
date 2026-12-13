@@ -15,7 +15,7 @@ export HS_BULK_TYPE_FILE=$WORK/bulk-type HS_SNAPRAID_CONF=$WORK/snapraid.conf
 sync_() { rc=0; out=$(timeout 30 bash "$SCRIPTS/bulk-sync.sh" 2>&1 </dev/null) || rc=$?; }
 
 echo "-- the sync skips for a disk that is away on purpose"
-echo $(date +%s) > "$HS_DETACHED_DIR/data-04"
+date +%s > "$HS_DETACHED_DIR/data-04"
 sync_
 check_eq "detached: exit 0" 0 "$rc"
 grep -q "data-04 is detached. Not syncing" <<<"$out" && pass "says which disk and why" || fail "detached: $out"

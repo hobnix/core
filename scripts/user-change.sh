@@ -166,12 +166,12 @@ case "$action" in
     rc=0
     # one reading of the domain checks every change (the dry run of --member would ask the controller once per change)
     users=$(bash "$mu" --list 2>/dev/null | cut -f1 || true)
-    groups=$(bash "$mu" --groups 2>/dev/null | cut -f1 || true)
+    known_groups=$(bash "$mu" --groups 2>/dev/null | cut -f1 || true)
     for c in "${changes[@]}"; do
       if ! [[ "$c" =~ ^[^:=]+:[^=]+=(add|remove)$ ]]; then dry="expected <user>:<group>=add|remove, got '$c'"; rc=1; break; fi
       user=${c%%:*}; rest=${c#*:}; group=${rest%=*}; mode=${rest##*=}
       if ! has_line "$users" "$user"; then dry="No user called '$user'."; rc=1; break; fi
-      if ! has_line "$groups" "$group"; then dry="No group called '$group'."; rc=1; break; fi
+      if ! has_line "$known_groups" "$group"; then dry="No group called '$group'."; rc=1; break; fi
       if ! $local_be && has_line "$group" "domain users"; then dry="Every user is in Domain Users; that can't be changed here."; rc=1; break; fi
       if ! $local_be && [ "$mode" = remove ] && has_line "$user" administrator && has_line "$group" "domain admins"; then dry="Not possible: Administrator must stay in Domain Admins."; rc=1; break; fi
     done ;;

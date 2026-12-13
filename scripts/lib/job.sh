@@ -108,10 +108,10 @@ hs_job_record() {
     new)  event_emit job.queued "$out" "job queued" || true ;;
     run)  _hs_job_key_arg; event_emit job.running "$id" "job started" ${_HS_KEYARG[@]+"${_HS_KEYARG[@]}"} || true ;;
     wait)   # ADR 0018: the payload names the question key and its kind, never a label, a default or an answer
-      local key="" qkind="" prev=""
+      local key="" qkind="" prevarg=""
       for line in "${@:3}"; do
-        case "$prev" in --key) key=$line ;; --kind) qkind=$line ;; esac
-        prev=$line
+        case "$prevarg" in --key) key=$line ;; --kind) qkind=$line ;; esac
+        prevarg=$line
       done
       event_emit job.waiting "$id" "job waits for input" --payload "$(printf '{"key":"%s","kind":"%s"}' "${key//[^A-Za-z0-9._-]/}" "${qkind//[^a-z]/}")" || true ;;
     resume) event_emit job.resumed "$id" "job got its answer" || true ;;

@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
     --list)    list=true; shift ;;
     --readings) readings=true; shift ;;
     --wake)    [ $# -ge 2 ] || usage; wake=$2; shift 2 ;;
-    --test)    [ $# -ge 3 ] || usage; action=test; kind=$2; target=$3; shift 3 ;;
+    --test)    [ $# -ge 3 ] || usage; action='test'; kind=$2; target=$3; shift 3 ;;
     --results) [ $# -ge 2 ] || usage; action=results; target=$2; shift 2 ;;
     -*)        usage ;;
     *)         [ -z "$target" ] || usage; target=$1; shift ;;
@@ -212,7 +212,7 @@ readings_rows() {
     elif ! jq -e '.smart_status' <<<"$js" >/dev/null 2>&1; then
       state=unreadable
     else
-      state=read
+      state='read'
     fi
     if [ "$state" = read ]; then
       wwn=$(jq -r 'if .wwn then "\(.wwn.naa)-\(.wwn.oui)-\(.wwn.id)" elif ((.nvme_namespaces // [])[0].eui64 // null) then (.nvme_namespaces[0].eui64 | "eui-\(.oui)-\(.ext_id)") else "-" end' <<<"$js")
