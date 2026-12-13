@@ -122,6 +122,12 @@ impl Config {
             .map(|folder| PathBuf::from(folder).join(script))
     }
 
+    /// The folder of the completion caches: `HS_COMPLETE_DIR`, else `/run/hs/complete` (scripts/lib/hs.sh).
+    pub fn complete_dir(&self) -> PathBuf {
+        self.filled("HS_COMPLETE_DIR")
+            .map_or_else(|| PathBuf::from("/run/hs/complete"), PathBuf::from)
+    }
+
     pub(crate) fn scripts_folder(&self) -> Option<&str> {
         self.filled("HS_SCRIPTS")
     }
