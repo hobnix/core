@@ -29,10 +29,9 @@ fn needs_shell(row: &Row) -> bool {
             .any(|flag| matches!(flag, "long" | "changes" | "proto") || flag.starts_with("legacy:"))
 }
 
-/// True when the shell dispatcher would ask a person before it runs a system command.
-fn asks_first(row: &Row) -> bool {
-    row.kind == "sys"
-        && std::env::var_os("HS_CALLER").is_none_or(|caller| caller.is_empty())
+/// True when a person is at a terminal and no caller is named: the shell dispatcher then asks before it runs a system command.
+fn person_at_terminal() -> bool {
+    std::env::var_os("HS_CALLER").is_none_or(|caller| caller.is_empty())
         && (std::io::stdout().is_terminal() || std::env::var_os("HS_FORCE_TTY").is_some())
 }
 
@@ -49,7 +48,8 @@ enum Plan {
     Shell,
 }
 
-fn plan(rows: &[Row], typed: &[String]) -> Plan {
+/// What to do with `typed`. `person_here`: see [`person_at_terminal`].
+fn plan(rows: &[Row], typed: &[String], person_here: bool) -> Plan {
     let first = typed.first().map(String::as_str);
     let second = typed.get(1).map(String::as_str);
     let package_row = first == Some("ext") || (first == Some("sys") && second == Some("ext"));
@@ -63,7 +63,7 @@ fn plan(rows: &[Row], typed: &[String]) -> Plan {
     };
     let rest = typed.get(found.consumed..).unwrap_or_default();
     if needs_shell(found.row)
-        || asks_first(found.row)
+        || (found.row.kind == "sys" && person_here)
         || resolve::extra_guard(found.row, rest).is_err()
     {
         return Plan::Shell;
@@ -98,7 +98,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         .script_path("lib/hs.sh")
         .ok_or_else(|| Error::missing(format!("the scripts folder of {PROGRAM} is not set")))?;
     let rows = registry::load(config)?;
-    let text = match plan(&rows, args) {
+    let text = match plan(&rows, args, person_at_terminal()) {
         Plan::Shell => {
             debug(config, "shell");
             let mut program = vec!["bash".to_string(), shell.to_string_lossy().into_owned()];

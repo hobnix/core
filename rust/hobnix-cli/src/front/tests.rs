@@ -20,7 +20,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 fn planned(text: &str) -> Plan {
-    plan(&rows(), &words(text))
+    plan(&rows(), &words(text), false)
 }
 
 #[test]
@@ -45,13 +45,27 @@ fn a_plain_row_runs_its_script_with_the_built_arguments() {
 
 #[test]
 fn a_system_row_runs_plain_when_a_caller_is_named() {
-    // HS_CALLER is set by the web interface and the timers; in a test run without a terminal no question is asked either
+    // nobody is at a terminal (the web interface and the timers name a caller): no question is asked
     assert_eq!(
         planned("sys thing x"),
         Plan::Run {
             script: "thing.sh".into(),
             args: words("x"),
             plain: true
+        }
+    );
+}
+
+#[test]
+fn a_system_row_at_a_terminal_goes_to_the_shell_dispatcher_which_asks() {
+    assert_eq!(plan(&rows(), &words("sys thing x"), true), Plan::Shell);
+    // a user row is not asked about
+    assert_eq!(
+        plan(&rows(), &words("plain"), true),
+        Plan::Run {
+            script: "plain.sh".into(),
+            args: Vec::new(),
+            plain: false
         }
     );
 }
