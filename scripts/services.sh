@@ -379,7 +379,7 @@ case "$cmd" in
     newkey=
     chmod 600 "$state/$ksecret" 2>/dev/null || true
     ok "$(t 'The key for %s is stored.' "$ksvc")"
-    while IFS=$'\t' read -r r_svc r_idx r_label r_state r_value r_unit; do
+    while IFS=$'\t' read -r _ _ _ r_state r_value _; do
       if [ "$r_state" = ok ]; then ok "$(t '%s answers with a value: %s' "$ksvc" "$r_value")"
       else warn "$(t '%s gives no value (state %s).' "$ksvc" "$r_state")"; fi
     done < <(stats_rows "$ksvc") ;;

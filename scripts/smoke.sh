@@ -45,7 +45,6 @@ result() {   # result <kind> <name> <ok|fail|skip> <detail>
 }
 
 # does the registry have a row for these words? (<values> in a path match any word)
-registry=${HS_REGISTRY:-$here/lib/registry.tsv}
 . "$here/lib/registry-load.sh"   # the core list plus the commands of the extensions that are on
 in_registry() {
   awk -F'\t' -v w="$1" '$1 == "user" || ($1 == "sys" && substr(w, 1, 4) == "sys ") {

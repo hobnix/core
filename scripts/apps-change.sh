@@ -54,7 +54,7 @@ case "$action" in remove) exec bash "${HS_APPS_REMOVE:-$here/apps-remove.sh}" "$
 [[ "$name" =~ $word ]] || refuse_code name.invalid "not a package name (lower case letters, digits and dashes)"
 shift 3 || true
 
-repo="" tag="" ct="" ask_again=false from="" from_phase="" by="" role="" confirm=""
+repo="" tag="" ct="" ask_again=false from="" from_phase="" by="" confirm=""
 declare -A given=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,7 +67,7 @@ while [ $# -gt 0 ]; do
                else [[ " ${steps_all[*]} " == *" $2 "* ]] || refuse_code apps.from-invalid "--from names one of: ${steps_all[*]}, run:<phase>"; from=$2; fi
                shift 2 ;;
     --by)      [ $# -ge 2 ] && [[ "$2" =~ ^[A-Za-z0-9._@\\-]{1,64}$ ]] || refuse_code apps.by-invalid "--by needs a user name"; by=$2; shift 2 ;;
-    --role)    [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code apps.role-invalid "--role needs a role"; role=$2; shift 2 ;;
+    --role)    [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code apps.role-invalid "--role needs a role"; shift 2 ;;
     --confirm) [ $# -ge 2 ] || refuse_code confirm.missing "--confirm needs a value"; confirm=$2; shift 2 ;;
     --set)     [ $# -ge 2 ] && [[ "$2" =~ ^([A-Z][A-Z0-9_]{0,30})=(.*)$ ]] || refuse_code apps.set-invalid "--set needs KEY=value"
                given[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}; shift 2 ;;
@@ -278,7 +278,6 @@ PY
   recipe_file=""
   nphase=1
   n=0; skipping=false; [ -z "$from" ] || skipping=true
-  result_open="-"
   for s in "${jsteps[@]}"; do
     n=$((n + 1))
     if $skipping; then

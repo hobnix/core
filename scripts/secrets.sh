@@ -34,7 +34,6 @@ for k in "$ssh_dir"/ssh_host_*_key; do [ -e "$k" ] && items+=$'\n'"$k|SSH host k
 # vault are never changed here (not even by `fix`); a secret still on the plain disk that belongs there is flagged.
 vault_conf=false; vault_open=false
 if vault_configured; then vault_conf=true; if vault_is_open; then vault_open=true; fi; fi
-vault_dir=${HS_VAULT_DIR:-/var/lib/hs-vault}
 bad=0
 moves=0   # secrets that belong in the vault and are still on the plain disk
 closed=0  # secrets that are in the closed vault
