@@ -20,16 +20,6 @@ fn watch_bench(name: &str, fake: FakeScripts, incus: FakeIncus) -> Bench {
     Bench::build(name, fake, WATCHED, incus, events)
 }
 
-async fn until(mut done: impl FnMut() -> bool) {
-    for _ in 0..100 {
-        if done() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the condition did not come true");
-}
-
 #[tokio::test]
 async fn the_incus_watcher_refreshes_what_an_event_names_and_writes_four_facts_once() {
     let incus = FakeIncus::following(vec![
