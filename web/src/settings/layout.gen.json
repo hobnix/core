@@ -38,6 +38,8 @@
   "webTerminal": "access",
   "recipeQuestionHours": "access",
   "historyStore": "backups",
+  "historyDetailDays": "backups",
+  "historyMaxGB": "backups",
   "webTerminalIdleMinutes": "access",
   "webTerminalMaxHours": "access",
   "appsAutoupdateEnabled": "advanced",

@@ -8,6 +8,7 @@ use crate::output;
 use hobnix_core::db::StateDb;
 use hobnix_core::db::backup::backup_database;
 use hobnix_core::db::history::HistoryDb;
+use hobnix_core::db::history::housekeeping::Limits;
 use hobnix_core::db::history::job_import::JobImport;
 use hobnix_core::db::history::status::{EventLog, status};
 use hobnix_core::db::history_store::{EventStore, HistoryPaths};
@@ -15,7 +16,7 @@ use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error, Result};
 
 const EXIT_USAGE: u8 = 2;
-const USAGE: &str = "usage: history status|move|back|backup DIR";
+const USAGE: &str = "usage: history status|move|back|backup DIR|housekeeping";
 
 fn number(value: Option<i64>) -> String {
     value.map_or_else(|| "-".to_string(), |n| n.to_string())
@@ -101,6 +102,30 @@ fn backup_in(paths: &HistoryPaths, dir: &str) -> Result<()> {
     output::answer(&lines.concat())
 }
 
+/// The daily housekeeping of `history.db` (plan 6.2): only when the setting `historyStore` says history, and a file is there. Prints
+/// `skipped<TAB>reason`, or `housekeeping<TAB>ephemeral<TAB>metric<TAB>normal<TAB>job details<TAB>for space<TAB>used bytes`; the warnings go
+/// to stderr as `hs-history: <line>` and do not change the exit code.
+fn housekeeping_in(paths: &HistoryPaths) -> Result<()> {
+    if status(paths)?.store != EventStore::History {
+        return output::answer("skipped\tthe setting historyStore is state\n");
+    }
+    if !paths.history_db.is_file() {
+        return output::answer("skipped\tthere is no history.db\n");
+    }
+    let limits = Limits::from_settings(&paths.settings_dir)?;
+    let now = hobnix_core::jobs::now_whole_seconds();
+    let mut history = HistoryDb::open_existing(&paths.history_db)?;
+    let done = history.housekeeping(now, &limits)?;
+    for warning in &done.warnings {
+        // a lost warning does not change the run
+        output::error_line(format_args!("hs-history: {warning}")).unwrap_or_default();
+    }
+    output::answer(&format!(
+        "housekeeping\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        done.ephemeral, done.metric, done.normal, done.job_details, done.for_space, done.used_bytes
+    ))
+}
+
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let paths = HistoryPaths::from_config(config);
     match args {
@@ -108,6 +133,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         [word] if word == "status" => show(&paths)?,
         [word] if word == "move" => move_in(&paths)?,
         [word] if word == "back" => back_in(&paths)?,
+        [word] if word == "housekeeping" => housekeeping_in(&paths)?,
         _ => {
             let written = output::error_line(format_args!("hobnix: {USAGE}"));
             return Ok(output::exit_with(written, EXIT_USAGE));

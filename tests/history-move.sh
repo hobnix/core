@@ -81,4 +81,23 @@ check_eq "and is private" "600" "$(stat -c %a "$bk/history.db" 2>/dev/null || st
 check_eq "only the two copies are there: no partial, -wal or -shm file" "2" "$(find "$bk" -type f | wc -l | tr -d ' ')"
 check_eq "a folder that is not there is missing (exit 2)" "2" "$(H backup "$WORK/none" >/dev/null 2>&1; echo $?)"
 check_eq "the copy can be the new history.db: status reads it" "$(printf 'store\tstate\nstate\t-\t-\nhistory\t5\t5\nmoved\t3\njobs\t2')" "$(HS_STATE_DIR=$(wp "$bk") HS_STATE_DB=$(wp "$bk/none.db") "$bin" history status)"
+
+echo "-- housekeeping: only while the log is in history.db; old rows go by class"
+check_eq "skipped while the setting is state" "$(printf 'skipped\tthe setting historyStore is state')" "$(H housekeeping)"
+setting history
+python3 - "$(wp "$WORK/state/history.db")" <<'PY'
+import sqlite3, sys, time
+now = int(time.time())
+c = sqlite3.connect(sys.argv[1])
+for id, age, cls in ((100, 10, "ephemeral"), (101, 400, "normal"), (102, 400, "important"), (103, 1, "normal")):
+    c.execute("INSERT INTO events (id, time, kind, class) VALUES (?, ?, 'old.row', ?)", (id, now - age * 86400, cls))
+c.commit()
+PY
+check_eq "removes the old short-lived and old normal row" "$(printf 'housekeeping\t1\t0\t1\t0\t0')" "$(H housekeeping 2>/dev/null | cut -f1-6)"
+check_eq "the old important and the new rows stay" "1,2,3,4,5,102,103" "$(python3 -c "import sqlite3,sys; print(','.join(str(r[0]) for r in sqlite3.connect(sys.argv[1]).execute('SELECT id FROM events ORDER BY id')))" "$(wp "$WORK/state/history.db")")"
+check_eq "a second run removes nothing" "$(printf 'housekeeping\t0\t0\t0\t0\t0')" "$(H housekeeping 2>/dev/null | cut -f1-6)"
+printf 'many\n' > "$WORK/state/settings/historyMaxGB"
+check_eq "a limit that is no number is refused" "1" "$(H housekeeping >/dev/null 2>&1; echo $?)"
+rm -f "$WORK/state/settings/historyMaxGB"
+setting state
 finish

@@ -1,0 +1,5 @@
+date  = "2026-12-13"
+type  = "feature"
+title = "history.db removes old history by age limits and a storage limit"
+docs  = "operations#keep-the-event-log-and-job-records-for-years"
+body  = """New settings historyDetailDays (default 365) and historyMaxGB (default 2) and a daily housekeeping. Important events, daily totals, failed jobs and jobs that run are never removed. It does nothing while historyStore is state, which is still the default."""

@@ -745,6 +745,25 @@ in
     timerConfig = { OnCalendar = "daily"; RandomizedDelaySec = "6h"; Persistent = true; OnBootSec = "15min"; };
   };
 
+  # history.db (ADR 0042, plan 6.2): once a day the events and job details older than the age limits go (hs history housekeeping). It does
+  # nothing while the setting historyStore is state. Not tested on hardware yet.
+  systemd.services.hs-history-housekeeping = lib.mkIf (!isEdge) {
+    description = "Remove old history from history.db (hs history housekeeping)";
+    environment = {
+      HS_CALLER = "timer";
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+    };
+    path = [ "/run/current-system/sw" pkgs.python3 ];
+    serviceConfig = { Type = "oneshot"; Nice = 10; };
+    onFailure = notifyFailure;
+    script = "bash ${./scripts}/history.sh housekeeping";
+  };
+  systemd.timers.hs-history-housekeeping = lib.mkIf (!isEdge) {
+    description = "Timer of hs-history-housekeeping";
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "daily"; RandomizedDelaySec = "2h"; Persistent = true; };
+  };
+
   # Old system generations pile up and fill the root disk. Weekly: delete the ones older than
   # 30 days (the newer ones stay for `hs system rollback`).
   systemd.services.hs-system-gc = {

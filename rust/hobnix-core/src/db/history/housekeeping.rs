@@ -6,6 +6,7 @@ use super::HistoryDb;
 use crate::db::database_error;
 use crate::{Error, Result};
 use rusqlite::params;
+use std::path::Path;
 
 const SECONDS_PER_DAY: i64 = 86_400;
 /// Rows removed or cleared in one statement while the storage limit is enforced: the size is looked at again after each.
@@ -37,6 +38,55 @@ impl Default for Limits {
             ephemeral_days: 7,
             metric_days: 35,
         }
+    }
+}
+
+const BYTES_PER_GB: u64 = 1024 * 1024 * 1024;
+
+/// A whole number above zero from the setting file `name` in `dir`; `default` when there is no file or it is empty.
+fn setting_number(dir: &Path, name: &str, default: u64) -> Result<u64> {
+    let text = match std::fs::read_to_string(dir.join(name)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(default),
+        Err(error) => {
+            return Err(Error::failed(format!("setting {name}: {error}")).because(error));
+        }
+    };
+    let word = text.lines().next().map_or("", str::trim);
+    if word.is_empty() {
+        return Ok(default);
+    }
+    match word.parse::<u64>() {
+        Ok(number) if number > 0 => Ok(number),
+        _ => Err(Error::refused(format!(
+            "setting {name} is \"{word}\": it must be a whole number above zero"
+        ))),
+    }
+}
+
+impl Limits {
+    /// The limits the settings name: `historyDetailDays` (default 365) and `historyMaxGB` (default 2; a GB here is 1024 x 1024 x 1024
+    /// bytes), as files in the settings folder.
+    ///
+    /// # Errors
+    /// `Refused` for a value that is not a whole number above zero: the limits are not guessed.
+    pub fn from_settings(settings_dir: &Path) -> Result<Self> {
+        let standard = Self::default();
+        let days = setting_number(
+            settings_dir,
+            "historyDetailDays",
+            u64::try_from(standard.detail_days).unwrap_or(365),
+        )?;
+        let gigabytes = setting_number(
+            settings_dir,
+            "historyMaxGB",
+            standard.max_bytes / BYTES_PER_GB,
+        )?;
+        Ok(Self {
+            detail_days: i64::try_from(days).unwrap_or(i64::MAX),
+            max_bytes: gigabytes.saturating_mul(BYTES_PER_GB),
+            ..standard
+        })
     }
 }
 
@@ -422,6 +472,32 @@ mod tests {
             (0, 0, 0, 0)
         );
         assert_eq!(count(&c, "SELECT COUNT(*) FROM events"), 1);
+    }
+
+    #[test]
+    fn the_limits_come_from_the_settings_with_the_defaults_when_there_are_none() {
+        let dir = TempDir::new("keep-settings");
+        assert_eq!(Limits::from_settings(&dir.0).unwrap(), Limits::default());
+        std::fs::write(dir.0.join("historyDetailDays"), "30\n").unwrap();
+        std::fs::write(dir.0.join("historyMaxGB"), "5\n").unwrap();
+        let set = Limits::from_settings(&dir.0).unwrap();
+        assert_eq!(
+            (set.detail_days, set.max_bytes),
+            (30, 5 * 1024 * 1024 * 1024)
+        );
+        assert_eq!((set.ephemeral_days, set.metric_days), (7, 35));
+    }
+
+    #[test]
+    fn a_setting_that_is_no_number_above_zero_is_refused_and_not_guessed() {
+        for bad in ["0", "-3", "many", "1.5", "2GB"] {
+            let dir = TempDir::new("keep-bad-setting");
+            std::fs::write(dir.0.join("historyMaxGB"), bad).unwrap();
+            assert!(
+                matches!(Limits::from_settings(&dir.0), Err(Error::Refused(_))),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

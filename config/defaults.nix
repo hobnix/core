@@ -28,6 +28,8 @@
   webTerminal = false;
   recipeQuestionHours = 24;
   historyStore = "state";
+  historyDetailDays = 365;
+  historyMaxGB = 2;
   webTerminalIdleMinutes = 30;
   webTerminalMaxHours = 8;
   appsAutoupdateEnabled = false;

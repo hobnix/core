@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # help: the event log and the job records: where they are kept, the move into history.db and the way back
 # help.de: das Ereignisprotokoll und die Auftragsdatensätze: wo sie liegen, der Umzug nach history.db und der Weg zurück
-# args: status | move [--yes] | back [--yes]
+# args: status | move [--yes] | back [--yes] | housekeeping [--yes]
 # history.db keeps events, job records and their daily totals for years (ADR 0042); state.db keeps the measurements. `move` copies the old
 # events and the finished job records into history.db (ids kept, nothing is removed from state.db or the job folder). `back` gives the events
 # written to history.db after the move back to state.db. Neither changes the setting historyStore: `hs config set historyStore history|state`.
-# The work is `hobnix history status|move|back` of the core. Test knobs: HOBNIX_BIN, HS_STATE_DIR, HS_JOBS_DIR.
+# `housekeeping` removes what is older than the age limits of history.db (settings historyDetailDays and historyMaxGB, plan 6.2); a daily timer
+# runs it (hs-history-housekeeping), and it does nothing while historyStore is state. The work is `hobnix history status|move|back|housekeeping`. Test knobs: HOBNIX_BIN, HS_STATE_DIR, HS_JOBS_DIR.
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -16,7 +17,7 @@ shift || true
 for arg in "$@"; do
   case "$arg" in
     --yes|-y) yes=1 ;;
-    *) fail "$(t 'Unknown option: %s (hs history status | move [--yes] | back [--yes])' "$arg")" ;;
+    *) fail "$(t 'Unknown option: %s (hs history status | move [--yes] | back [--yes] | housekeeping [--yes])' "$arg")" ;;
   esac
 done
 
@@ -57,6 +58,19 @@ case "$word" in
     ok "$(t 'Job records: %s new, %s already there, %s still running' "$(field jobs 2)" "$(field jobs 3)" "$(field jobs 4)")"
     [ "$(field jobs 5)" = 0 ] || warn "$(t '%s files in the job folder are no job record and were left as they are' "$(field jobs 5)")"
     note "$(t 'Next: hs config set historyStore history (the log is then written to history.db), hs history back and historyStore state undo it.')" ;;
+  housekeeping)
+    need_root
+    step "$(t 'Plan: remove old history from history.db')"
+    note "$(t 'Removes events and job details that are older than the age limits (settings historyDetailDays and historyMaxGB). Important events, daily totals, failed jobs and jobs that run are never removed.')"
+    [ "${HS_CALLER:-}" = timer ] || approve "$(t 'Remove old history now?')"
+    result=$("$bin" history housekeeping) || fail "$(t 'The housekeeping failed; see the line above. Check historyDetailDays and historyMaxGB.')"
+    report=$result
+    if [ "$(field skipped 1)" = skipped ]; then
+      note "$(t 'Nothing to do: %s' "$(field skipped 2)")"
+    else
+      ok "$(t 'Removed: %s short-lived, %s raw, %s old normal events, details of %s jobs; %s more because of the storage limit' "$(field housekeeping 2)" "$(field housekeeping 3)" "$(field housekeeping 4)" "$(field housekeeping 5)" "$(field housekeeping 6)")"
+      note "$(t 'history.db uses %s bytes' "$(field housekeeping 7)")"
+    fi ;;
   back)
     need_root
     step "$(t 'Plan: give the events written to history.db back to state.db')"
@@ -67,5 +81,5 @@ case "$word" in
     report=$result
     ok "$(t '%s events given back' "$(field returned 2)")" ;;
   *)
-    fail "$(t 'Unknown word: %s (hs history status | move | back)' "$word")" ;;
+    fail "$(t 'Unknown word: %s (hs history status | move | back | housekeeping)' "$word")" ;;
 esac
