@@ -71,9 +71,9 @@ case "$action" in
     newest=$(printf '%s\n' "$list" | tail -n 1 | cut -f1 | sed 's/^[^@]*@//')
     [ -n "$name" ] || name=$newest
     printf '%s\n' "$list" | cut -f1 | grep -x "$ds@$name" >/dev/null || fail "$(t "No snapshot '%s' on this share." "$name")"
-    extra=""
+    extra=()
     if [ "$name" != "$newest" ]; then
-      extra="-r"
+      extra=(-r)
       warn "$(t 'Newer snapshots exist; going back to %s deletes every snapshot after it.' "$name")"
     fi
     danger "$(t 'Everything written to the share after the snapshot %s is lost.' "$name")"
@@ -81,8 +81,7 @@ case "$action" in
       interactive || fail "Nothing is changed without --yes when there is no terminal."
       confirm_name "$share" "$(t 'the share')" || fail "cancelled"
     fi
-    # shellcheck disable=SC2086
-    "$zfs" rollback $extra "$ds@$name"
+    "$zfs" rollback ${extra[@]+"${extra[@]}"} "$ds@$name"
     live_refresh_shares
     ok "$(t 'The share is back at %s.' "$name")" ;;
   *) usage ;;

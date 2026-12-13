@@ -25,8 +25,8 @@ integration_available_strict() {   # integration_available_strict <integration>:
   recipes=$(bash "$here/recipes-list.sh" --list 2>/dev/null) || return 1
   unknown=$(awk -F'\t' '$4=="unknown"{print $1}' <<<"$recipes")
   if [ -n "$unknown" ]; then   # without --services this asks Incus nothing
-    # shellcheck disable=SC2086
-    offers=$(python3 -I "$here/pkg.py" integrations --only "$1" $unknown) || return 1
+    local -a unk; mapfile -t unk < <(printf '%s' "$unknown")
+    offers=$(python3 -I "$here/pkg.py" integrations --only "$1" "${unk[@]}") || return 1
     [ -z "$offers" ] || return 1
   fi
   awk -F'\t' '$4=="installed"{print $1}' <<<"$recipes"
@@ -41,8 +41,8 @@ integration_credentials() {   # integration_credentials <caller>: "<name><TAB><k
   while IFS= read -r perm; do
     case "$perm" in integration:*) name=${perm#integration:} ;; *) continue ;; esac
     # one line per provider that offers the integration with a key file; one without a key file gives nothing (no failure)
-    # shellcheck disable=SC2086
-    grants=$(python3 -I "$here/pkg.py" integration-grants "$name" "$caller" $on 2> >(while IFS=$'\t' read -r _ msg; do warn "$msg" >&2; done)) || { warn "${grants#*$'\t'}" >&2; continue; }
+    local -a onl; mapfile -t onl < <(printf '%s' "$on")
+    grants=$(python3 -I "$here/pkg.py" integration-grants "$name" "$caller" ${onl[@]+"${onl[@]}"} 2> >(while IFS=$'\t' read -r _ msg; do warn "$msg" >&2; done)) || { warn "${grants#*$'\t'}" >&2; continue; }
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       prov=${line#*$'\t'}; path=${line%%$'\t'*}
@@ -59,8 +59,8 @@ integration_key() {
   local name=$1 provider=- caller on path st code
   if [ "$#" -ge 3 ]; then provider=$2 caller=$3; else caller=$2; fi
   on=$(integration_available)
-  # shellcheck disable=SC2086
-  path=$(python3 -I "$here/pkg.py" integration-key "$name" "$caller" "$provider" $on) || {
+  local -a onl; mapfile -t onl < <(printf '%s' "$on")
+  path=$(python3 -I "$here/pkg.py" integration-key "$name" "$caller" "$provider" ${onl[@]+"${onl[@]}"}) || {
     code=${path%%$'	'*}
     warn "${path#*$'	'}" >&2; printf 'code	%s
 ' "$code" >&2; return 1; }
