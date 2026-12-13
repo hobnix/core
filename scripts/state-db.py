@@ -417,8 +417,17 @@ def events_target():
 
 
 def event_class(source, kind):
-    """The class stored with a row in history.db: what a package declared (`ephemeral`, `metric`), else `normal`."""
+    """The class stored with a row in history.db: for a core kind the one in lib/event-classes.tsv (`important`, `ephemeral`), for a package kind
+    what its package declared (`ephemeral`, `metric`), else `normal`. The same rule as the Rust writer."""
     if source != "pkg":
+        try:
+            with open(os.path.join(HERE, "lib", "event-classes.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    p = line.rstrip("\n").split("\t")
+                    if len(p) >= 2 and p[0] == "%s.%s" % (source, kind) and p[1] in ("important", "ephemeral"):
+                        return p[1]
+        except OSError:
+            pass
         return "normal"
     try:
         by = _pkg_events().kinds_by_retention()
