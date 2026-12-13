@@ -23,7 +23,7 @@ netcheck_rows() {
   # link
   if [ -n "$up" ]; then printf 'link\tok\t%s\t-\n' "$up"
   else
-    first=link; first_fix="Connect a network cable between this server and the router."
+    first='link'; first_fix="Connect a network cable between this server and the router."
     printf 'link\tfail\t-\t%s\n' "$first_fix"
   fi
   # wireless

@@ -286,7 +286,7 @@ if [ "$rc" -ne 0 ]; then
   reason=$(printf '%s\n' "$dry" | awk 'NF { sub(/^[ \t]+/, ""); print; exit }')
   refuse_code disk.test-refused "${reason:-the disk is not available}"
 fi
-cmd=$(printf '%s\n' "$dry" | sed -n 's/^[ \t]*Would run: //p' | sed -n 1p)
+would_run=$(printf '%s\n' "$dry" | sed -n 's/^[ \t]*Would run: //p' | sed -n 1p)
 res=$(bash "$health" --results "$disk" </dev/null 2>&1 || true)
 if grep -q 'A test is running' <<<"$res"; then
   refuse_code disk.test-running "A self-test is running in $disk already. Wait until it is done."
@@ -314,6 +314,6 @@ else
 fi
 [ -z "$inuse" ] || printf 'note\t%s\n' "$inuse"
 printf 'note\tThe outcome shows under Self-tests of the disk.\n'
-[ -z "$cmd" ] || printf 'command\t%s\n' "$cmd"
+[ -z "$would_run" ] || printf 'command\t%s\n' "$would_run"
 if [ "$kind" = long ]; then printf 'long\tyes\n'; else printf 'long\tno\n'; fi
 exit 0

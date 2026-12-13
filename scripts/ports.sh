@@ -238,7 +238,7 @@ for where in host ${running[@]+"${running[@]}"}; do
   fi
   while IFS=$'\t' read -r proto port bind proc; do
     [ -n "$port" ] || continue
-    if lab=$(admin_of "$where" "$port"); then st=admin; note=${lab%%$'\t'*}
+    if lab=$(admin_of "$where" "$port"); then st='admin'; note=${lab%%$'\t'*}
     elif is_expected "$where" "$port"; then st=expected; note="-"
     elif [ "$proto" = udp ] && [ "$port" -ge 32768 ]; then st=expected; note="ephemeral"   # random high UDP ports: QUIC, mDNS answers, resolver sockets
     else st=unexpected; note="-"; fi

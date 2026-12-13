@@ -109,10 +109,10 @@ check_eq "--encrypt without a passphrase is refused" 1 "$rc"
 
 echo "-- through the dispatcher: hs sys pool plan ..."
 echo zfs > "$BT"; echo two > "$SCEN"
-rc=0; out=$(HS_CALLER=test timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace --member ata-A --disks ata-FAKE_sdy </dev/null 2>/dev/null) || rc=$?
+rc=0; out=$(HS_CALLER='test' timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace --member ata-A --disks ata-FAKE_sdy </dev/null 2>/dev/null) || rc=$?
 check_eq "hs sys pool plan runs pool-change.sh with the words and options" 0 "$rc"
 has '^confirm_name	ata-A$' && pass "and prints the plan" || fail "dispatcher: $out"
-rc=0; out=$(HS_CALLER=test timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace </dev/null 2>/dev/null) || rc=$?
+rc=0; out=$(HS_CALLER='test' timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace </dev/null 2>/dev/null) || rc=$?
 check_eq "missing input is exit 2 through the dispatcher too" 2 "$rc"
 
 echo "-- a disk that holds data: the plan names it and the danger line says so"

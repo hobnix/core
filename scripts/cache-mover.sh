@@ -81,7 +81,8 @@ for c in "$cache"/shares/*/ "$cache"/sensitive/*/; do
   before=$(find "$src" \( -type f -o -type l \) | wc -l)
   if [ "$before" -gt 0 ]; then
     # -d with a file list: create the listed folders, don't descend on our own
-    rsync -aHAX -d --from0 --files-from="$list" --remove-source-files $([ -t 1 ] && echo --info=progress2) "$src/" "$dst/" || {
+    prog=(); if [ -t 1 ]; then prog=(--info=progress2); fi
+    rsync -aHAX -d --from0 --files-from="$list" --remove-source-files ${prog[@]+"${prog[@]}"} "$src/" "$dst/" || {
       warn "$(t '%s: some files could not be moved (see above)' "${rel##*/}")"; problems=1; }
     find "$src" -mindepth 1 -type d -empty -delete
   fi

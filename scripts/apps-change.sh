@@ -233,7 +233,7 @@ if [ "$verb" = run ]; then
   total=${#jsteps[@]}
   . "$here/lib/created.sh"
   # a failed run leaves its step and reason on the record (the Retry and Remove buttons read them; docs/PLAN-app-lifecycle.md Q3)
-  cur_step=read; last_reason=""
+  cur_step='read'; last_reason=""
   _ui_fail_body=$(declare -f fail | sed '1s/^fail/_ui_fail/'); eval "$_ui_fail_body"
   fail() { last_reason=$*; _ui_fail "$@"; }
   on_exit() {

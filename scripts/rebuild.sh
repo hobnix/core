@@ -241,8 +241,9 @@ link_check() {
 # (docs/PLAN-capabilities-repo.md, Q3). For a vendored package the evaluation would stop with an error anyway; this says the same in plain words, before
 # anything is built. A name that is nowhere (for example games or posters, which live in hobnix/extensions) is only named: the build ignores it.
 vendor_check() {
-  local out line name problem cmd rc=0
-  out=$(python3 "$(dirname "$0")/pkg.py" vendor-verify $(capability_list) 2>/dev/null) || rc=$?
+  local out line name problem cmd rc=0 caps
+  mapfile -t caps < <(capability_list)
+  out=$(python3 "$(dirname "$0")/pkg.py" vendor-verify ${caps[@]+"${caps[@]}"} 2>/dev/null) || rc=$?
   [ -n "$out" ] || return 0   # nothing found, or the check itself could not run (no pkg.py beside this script): the evaluation still checks the hashes
   while IFS=$'	' read -r name problem cmd; do
     [ -n "$name" ] || continue
