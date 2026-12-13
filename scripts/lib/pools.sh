@@ -112,8 +112,8 @@ pool_root() { printf '%s/%s\n' "${HS_POOLS_ROOT:-}" "$1"; }
 pool_mounted() { "${HS_MOUNTPOINT:-mountpoint}" -q "$(pool_root "$1")"; }
 pool_name_ok() {
   [[ $1 =~ ^[a-z][a-z0-9]{0,11}$ ]] || return 1
-  case " mirror raidz raidz1 raidz2 raidz3 draid spare log cache special dedup default dir none system incus boot nix etc var home root tmp usr bin sbin lib lib64 srv mnt run proc sys dev opt media " in
-    *" $1 "*) return 1 ;;
+  case $1 in
+    mirror|raidz|raidz1|raidz2|raidz3|draid|spare|log|cache|special|dedup|default|dir|none|system|incus|boot|nix|etc|var|home|root|tmp|usr|bin|sbin|lib|lib64|srv|mnt|run|proc|sys|dev|opt|media) return 1 ;;
   esac
   return 0
 }

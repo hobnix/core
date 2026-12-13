@@ -1118,7 +1118,7 @@ cmd_du() {
   mkdir -p "$ddir" 2>/dev/null || refuse_code fm.state-unwritable "$fm_dir is not writable"
   if [ "$now" = yes ]; then
     # inside the job: no pool lock (a measurement changes nothing); the answer goes to the cache and is printed
-    trap "rm -f -- $(printf '%q' "$run")" EXIT   # the path now: $run is local to this function and gone when the trap runs
+    FM_RUN_FILE=$run; trap 'rm -f -- "$FM_RUN_FILE"' EXIT   # a global: $run is local to this function and gone when the trap runs
     fm_scan 600 "$real"
     mt=$(stat -c %Y -- "$real" 2>/dev/null || echo 0)
     local t dirs; t=$(fm_now); dirs=$((S_DIRS > 0 ? S_DIRS - 1 : 0))

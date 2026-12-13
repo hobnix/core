@@ -214,6 +214,8 @@ if [ "$verb" = start ]; then
     repo-remove)
       rc=0; out=$(bash "$pkg" repo remove "$name" </dev/null 2>&1) || rc=$? ;;
     fetch)
+      # shellcheck source=scripts/lib/job.sh
+      # shellcheck source-path=SCRIPTDIR/..
       . "${HS_JOB_LIB:-$here/lib/job.sh}"
       unit=$(hs_job "pkg-fetch${repo:+-$repo}" "hs pkg fetch${repo:+ $repo}" -- bash -c '"$@" </dev/null' _ "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
       printf 'status\tstarted\nunit\t%s\n' "$unit"; exit 0 ;;

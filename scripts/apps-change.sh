@@ -369,6 +369,8 @@ fi
 if [ "$verb" = start ]; then
   if [ -n "$red" ]; then [ "$confirm" = "$red" ] || refuse_code confirm.missing "type the name ($red) to confirm"; fi
   if job_rebuilds; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
+  # shellcheck source=scripts/lib/job.sh
+  # shellcheck source-path=SCRIPTDIR/..
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   env_lines=""
   for i in "${!ak[@]}"; do
