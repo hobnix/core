@@ -2,6 +2,8 @@
 # Helpers for the integration tests (tests/run.sh). They need root, loop devices and, for some
 # tests, xfs, device-mapper (LUKS), restic, mergerfs. A test that cannot run on this machine
 # says "skip"; in CI (REQUIRE_ALL=1) a skip counts as a failure, so nothing is silently untested.
+# Reads (set by the test that sources this file): rc and out, the last command run (check_busy).
+: "${rc:=}" "${out:=}"
 
 T_PASS=0; T_FAIL=0; T_SKIP=0
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -190,8 +192,7 @@ cleanup() {
   local m d
   for m in $(findmnt -rn -o TARGET | grep "^$WORK" | sort -r); do umount -l "$m" 2>/dev/null || true; done
   if $POOL_MOUNTS_OURS; then   # every mount of the pool, deepest first; a mount can be stacked, so look again until it is gone
-    local i
-    for i in 1 2 3; do
+    for _ in 1 2 3; do
       for m in $(test_mounts); do umount -l "$m" 2>/dev/null || true; done
       [ -z "$(test_mounts)" ] && break
     done
@@ -243,9 +244,9 @@ except subprocess.TimeoutExpired:
 PY
 }
 gone() {   # gone <file of process ids>: none of them runs any more (a zombie counts as gone)
-  local p i
+  local p
   for p in $(cat "$1"); do
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
       case "$(ps -o stat= -p "$p" 2>/dev/null)" in ""|Z*) continue 2 ;; esac
       sleep 0.2
     done
