@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `hobnix front` (rust/hobnix-cli/src/front.rs, #1428 step 6) plans what the shell dispatcher does, and running that plan gives the same
+# `hobnix front` (rust/hobnix-cli/src/front.rs, #1428 steps 6 and 10) plans what the shell dispatcher does, and running that plan gives the same
 # output and exit code: for the plain path (a script with the built arguments) and for everything else (lib/hs.sh). The executor below is the
 # one the launcher will have: Rust starts nothing (ADR 0036 SA1). A fixture registry whose scripts print what they
 # get stands in for the real rows; The plan's first word says which way each command went. Binary: HOBNIX_BIN, else rust/target/debug|release/hobnix;
@@ -14,6 +14,7 @@ fi
 # shellcheck source=tests/lib.sh
 . "$root/tests/lib.sh"
 unset HOBNIX_LOG HS_CALLER HS_FORCE_TTY
+export HS_LIVE_LOG=/dev/null HS_AUDIT_OFF=1
 export HS_LANG=en HS_PLAIN='' HS_REGISTRY=$WORK/registry.tsv HS_PACKAGES_DIR=$WORK/packages HS_STATE_DIR=$WORK/state HS_SCRIPTS=$root/scripts
 mkdir -p "$WORK/packages" "$WORK/state"
 cat > "$WORK/show.sh" <<'F'
@@ -30,6 +31,9 @@ S=$WORK/show.sh; Fl=$WORK/fail.sh
   printf 'user\tflag\t%s\tgo {?--dry-run} {?--repo=}\t-\t-\n' "$S"
   printf 'user\tfails\t%s\t-\t-\t-\n' "$Fl"
   printf 'user\tslow\t%s\t-\t-\t-\tlong\n' "$S"
+  printf 'user\tmake\t%s\tmake\t-\t-\tchanges,topic:system\n' "$S"
+  printf 'user\tsave\t%s\t-\t-\t-\tlong,changes\n' "$S"
+  printf 'user\tlegacy\t%s\t-\t-\t-\tlegacy:ext x legacy\n' "$S"
   printf 'sys\tsys thing\t%s\t-\t-\t-\n' "$S"
 } > "$WORK/registry.tsv"
 planned=
@@ -37,7 +41,8 @@ via_rust() {   # via_rust <words...>: run the plan of `hobnix front` as the laun
   local -a plan
   mapfile -d '' -t plan < <("$bin" front "$@")
   planned=${plan[0]:-none}
-  if [ "${plan[1]:-0}" = 1 ]; then HS_PLAIN=1 "${plan[@]:2}"; else "${plan[@]:2}"; fi
+  # the plan: way, HS_PLAIN, typed words, flags, path, then the program (the side effects of a change are tests/front-launcher.sh)
+  if [ "${plan[1]:-0}" = 1 ]; then HS_PLAIN=1 "${plan[@]:5}"; else "${plan[@]:5}"; fi
 }
 same() {   # same <expected plan: plain|shell> <words...>
   local way=$1 label rc_s rc_r; shift
@@ -61,7 +66,10 @@ same plain sys thing x
 unset HS_CALLER
 same shell share media show --x
 same shell flag --force
-same shell slow
+same plain slow
+same change make x
+same change save
+same shell legacy
 same shell unknown words
 same shell sys registry
 finish

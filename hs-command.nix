@@ -34,9 +34,17 @@
           if [ -t 1 ]; then tty=1; else tty=0; fi
           plan=()
           mapfile -d "" -t plan < <(HOBNIX_FRONT_TTY=$tty hobnix front "$@" 2>/dev/null) || plan=()
-          if [ "''${#plan[@]}" -ge 3 ]; then
+          # the plan: way, HS_PLAIN, the words typed, the flags and the path of the row, then the program and its arguments
+          if [ "''${#plan[@]}" -ge 6 ]; then
             [ "''${plan[1]}" != 1 ] || export HS_PLAIN=1
-            exec "''${plan[@]:2}"
+            if [ "''${plan[0]}" = change ]; then
+              # a row that changes something: after it, the areas are read again and who did what is recorded (lib/after-change.sh)
+              . "$dir/lib/after-change.sh"
+              if "''${plan[@]:5}"; then rc=0; else rc=$?; fi
+              after_change "''${plan[2]}" "$rc" "''${plan[3]}" "''${plan[4]}"
+              exit "$rc"
+            fi
+            exec "''${plan[@]:5}"
           fi
         fi
       fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The `hs` launcher (hs-command.nix, #1428 step 7) with HS_FRONT=rust: it runs the plan of `hobnix front` and gives the same output and exit
+# The `hs` launcher (hs-command.nix, #1428 steps 7 and 10) with HS_FRONT=rust: it runs the plan of `hobnix front` and gives the same output and exit
 # code as the old way; the commands of scripts/lib/front-stays-bash.txt (ADR 0033 D12) never reach hobnix; no hobnix, or one that fails,
 # is the old way. The launcher is rendered from the real file with a stub for pkgs (needs nix-instantiate, skipped (77) without it); a fixture
 # registry whose scripts print what they get stands in for the real rows. Binary: HOBNIX_BIN, else rust/target/debug|release/hobnix.
@@ -11,6 +11,7 @@ if [ -z "$bin" ]; then
 fi
 [ -n "$bin" ] && [ -x "$bin" ] || { echo "  skip  no hobnix binary (cargo build in rust/, or HOBNIX_BIN)"; exit 77; }
 command -v nix-instantiate >/dev/null 2>&1 || { echo "  skip  needs nix-instantiate"; exit 77; }
+command -v python3 >/dev/null 2>&1 || { echo "  skip  needs python3"; exit 77; }
 # shellcheck source=tests/lib.sh
 . "$root/tests/lib.sh"
 unset HOBNIX_LOG HS_CALLER HS_FORCE_TTY HS_FRONT HOBNIX_FRONT_TTY
@@ -37,6 +38,9 @@ S=$WORK/show.sh
   printf 'user\tupdate\t%s\t-\t-\t-\n' "$S"
   printf 'user\tdisk <disk> recover\t%s\trecover {1}\t-\t-\n' "$S"
   printf 'sys\tsys thing\t%s\t-\t-\t-\n' "$S"
+  printf 'user\tmake\t%s\tmake\t-\t-\tchanges,topic:system,topic:disks\n' "$S"
+  printf 'user\tbreak\t%s\t-\t-\t-\tchanges\n' "$WORK/fail.sh"
+  printf 'user\tsave\t%s\t-\t-\t-\tlong,changes,topic:shares\n' "$S"
 } > "$WORK/registry.tsv"
 # a hobnix that records that it was called, and one that fails
 printf '#!/bin/sh\necho called >> "%s/calls"\nexec "%s" "$@"\n' "$WORK" "$bin" > "$WORK/bin/hobnix"; chmod +x "$WORK/bin/hobnix"
@@ -62,6 +66,25 @@ same sys thing x
 same unknown words
 check_eq "the Rust front was asked for the commands that are not on the list" 5 "$(wc -l < "$WORK/calls" 2>/dev/null || echo 0)"
 rm -f "$WORK/calls"
+# a change leaves the same traces: the areas read again (HS_LIVE_LOG) and the audit rows (never the arguments after the words)
+export HS_EVENT_NOROOT=1 HS_AUDIT_FORCE=1 HS_CALLER=test HS_STATE_DB=$WORK/state.db
+effects() {   # effects <HS_FRONT value> <words...>: the exit code, the live topics, the audit rows without their time
+  local front=$1; shift
+  rm -f "$WORK/live.log" "$WORK/state.db"
+  PATH=$WORK/bin:$BASE HS_FRONT=$front HS_LIVE_LOG=$WORK/live.log SUDO_USER=alice bash "$WORK/hs" "$@" > /dev/null 2>&1 < /dev/null
+  echo "exit $?"
+  cat "$WORK/live.log" 2>/dev/null
+  python3 "$root/scripts/state-db.py" audit-list 2>/dev/null | cut -f3-
+}
+rm -f "$WORK/calls"
+for typed in "make x --password=secret" "break" "save"; do
+  # shellcheck disable=SC2086
+  old=$(effects "" $typed); new=$(effects rust $typed)
+  check_eq "traces of a change: $typed" "$old" "$new"
+done
+check_eq "the traces are there (the live topics and one audit row)" "3" "$(effects rust make x | wc -l | tr -d ' ')"
+check_eq "the Rust front was asked for the three changes and the one more" 4 "$(wc -l < "$WORK/calls" 2>/dev/null || echo 0)"
+rm -f "$WORK/calls"
 same update
 same disk sda recover
 check_eq "update and disk recover never reach hobnix (D12)" "" "$(cat "$WORK/calls" 2>/dev/null)"
@@ -70,6 +93,6 @@ check_eq "without HS_FRONT=rust hobnix is not asked" "" "$(run "$WORK/bin" "" pl
 check_eq "no hobnix at all is the old way" "$(run - '' plain a)" "$(run - rust plain a)"
 check_eq "a hobnix that fails is the old way" "$(run - '' plain a)" "$(run "$WORK/broken" rust plain a)"
 # a person at a terminal is asked before a system command: the launcher says so, and the plan hands the command to the shell dispatcher
-check_eq "a system command at a terminal is planned for the shell dispatcher" shell "$(HOBNIX_FRONT_TTY=1 HS_SCRIPTS=$root/scripts "$bin" front sys thing x | tr '\0' '\n' | head -n 1)"
+check_eq "a system command at a terminal is planned for the shell dispatcher" shell "$(env -u HS_CALLER HOBNIX_FRONT_TTY=1 HS_SCRIPTS=$root/scripts "$bin" front sys thing x | tr '\0' '\n' | head -n 1)"
 check_eq "without a terminal it is a plain plan" plain "$(HOBNIX_FRONT_TTY=0 HS_SCRIPTS=$root/scripts "$bin" front sys thing x | tr '\0' '\n' | head -n 1)"
 finish
