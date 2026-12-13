@@ -76,6 +76,21 @@ hardware yet.
 
 A change made in the web interface names the signed-in person (`<user>`, or `<user> via token <id>` for an API token); the token itself is never logged. Roles and tokens are in [Web interface](web-interface.md#roles-and-sign-in-of-programs).
 
+### Keep the event log and job records for years
+
+```bash
+hs history status
+sudo hs history move
+```
+
+The event log and the job records can live in one file, `/var/lib/hs/history.db`, with daily totals, so history lasts years and the
+measurements stay in `state.db` (ADR 0042). `hs history status` shows which file the log is written to (the setting `historyStore`), how
+many events each file has and how many job rows `history.db` has. `sudo hs history move` shows its plan, then copies the events (their ids stay
+the same) and the finished job records into `history.db`. It removes nothing from `state.db` or the job folder, and a second run copies only
+what is new. Nothing writes to `history.db` until you set `sudo hs config set historyStore history`; set it back with
+`sudo hs config set historyStore state` and give the events written meanwhile back with `sudo hs history back`. Leave the setting on `state`
+for now: the age limits of `history.db` and its backup are not built yet. Not tested on hardware yet.
+
 ### Locked out of the web interface
 
 The local account (`adminuser`) is always an admin and works while the domain controller is down. If sign-in is locked after wrong tries, run `sudo hs web unlock-login` on the server. A token above viewer stops working after a day without a domain controller; create a new one with `sudo hs token create <name>` once it is back, or revoke it with `sudo hs token revoke <name>`. Planned, not built: a second factor, with a reset command for a lost one. Not tested on hardware yet.

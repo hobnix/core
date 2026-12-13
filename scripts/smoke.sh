@@ -159,6 +159,7 @@ default_probes() {
     $'hs event list\tevent list\t0' \
     $'hs event kinds\tevent kinds\t0' \
     $'hs audit\taudit\t0' \
+    $'hs history status\thistory status\t0 1' \
     $'hs sys audit\tsys audit\t0' \
     $'hs sys event list\tsys event list\t0' \
     $'hs sys netmap\tsys netmap\t0' \
