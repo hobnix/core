@@ -7,6 +7,7 @@ pub mod history;
 pub mod history_store;
 pub mod live;
 pub mod live_store;
+pub mod restore;
 
 use crate::{Error, Result};
 use rusqlite::types::ValueRef;
