@@ -4,13 +4,15 @@
 //! (what a read writes, how long a topic waits, which topics a refresh wakes) are `hobnix_core::live::rules`.
 //!
 //! This part: reads, the refresh of topics, the heartbeat, the waves of dependent topics, the watch of the change counters and the
-//! leases. The watchers of Docker, Incus and snapshots, and the load file follow.
+//! leases, and the watchers of Docker and Incus. The load file follows; the snapshots of service extensions come with the extension host.
 
 mod beat;
 mod counters;
 mod read;
 mod shared;
+mod stream;
 mod topic;
+mod watchers;
 mod wave;
 
 pub use shared::Shared;
@@ -38,6 +40,9 @@ pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
     tasks.spawn(beat::run(Arc::clone(&shared), shutdown.clone()));
     tasks.spawn(wave::run(Arc::clone(&shared), shutdown.clone()));
     tasks.spawn(counters::run(Arc::clone(&shared), shutdown.clone()));
+    for source in [watchers::Source::Docker, watchers::Source::Incus] {
+        tasks.spawn(watchers::run(Arc::clone(&shared), source, shutdown.clone()));
+    }
     while !*shutdown.borrow() {
         tokio::select! {
             // cancel safe: `changed` loses nothing when the other branch wins
@@ -81,7 +86,8 @@ pub fn prepare(config: &Config, host: Arc<Host>, journal: Journal) -> Option<Arc
             return None;
         }
     };
-    let shared = Shared::new(settings, table, store, host, journal);
+    let events = topics::load_event_topics(&settings.event_topics_file);
+    let shared = Shared::new(settings, table, store, host, journal).with_events(events);
     for problem in shared.problems() {
         journal.write(Level::Warn, "live_topics", &[("problem", problem)]);
     }

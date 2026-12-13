@@ -57,6 +57,7 @@ pub struct Shared {
     needs: BTreeMap<String, Vec<String>>,
     needed: BTreeSet<String>,
     wave_wake: Arc<Notify>,
+    events: BTreeMap<String, Vec<String>>,
     host: Arc<Host>,
     journal: Journal,
     store: Mutex<LiveStore>,
@@ -101,6 +102,7 @@ impl Shared {
             order: graph.order,
             needs: graph.needs,
             wave_wake: Arc::default(),
+            events: BTreeMap::new(),
             problems: graph.problems,
             host,
             journal,
@@ -113,6 +115,13 @@ impl Shared {
             busy,
             started: now_whole_seconds(),
         }
+    }
+
+    /// The named events (`event-topics.tsv`): the topics or `@groups` each kind of event refreshes.
+    #[must_use]
+    pub fn with_events(mut self, events: BTreeMap<String, Vec<String>>) -> Shared {
+        self.events = events;
+        self
     }
 
     pub(super) fn topics(&self) -> &[Topic] {
@@ -302,6 +311,26 @@ impl Shared {
             ],
         );
         names
+    }
+
+    /// Refreshes by a word as the counters and the watchers say it: `event:<kind>` is the topics (or groups) that event lists, `@group`
+    /// is a group, anything else a topic. A kind that lists nothing refreshes the group `@system`.
+    pub fn refresh_word(&self, word: &str, since: Option<i64>) -> Vec<String> {
+        let Some(kind) = word.strip_prefix("event:") else {
+            return self.refresh(&Request::parse(word), since);
+        };
+        let listed = self.events.get(kind).filter(|words| !words.is_empty());
+        let words = listed
+            .cloned()
+            .unwrap_or_else(|| vec!["@system".to_string()]);
+        if words.iter().any(|each| each.starts_with('@')) {
+            // a kind that lists groups: each word asks as it always did
+            return words
+                .iter()
+                .flat_map(|each| self.refresh(&Request::parse(each), since))
+                .collect();
+        }
+        self.refresh(&Request::Names(words.into_iter().collect()), since)
     }
 }
 
