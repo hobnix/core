@@ -1,0 +1,15 @@
+# The commands that never go through the Rust front (ADR 0033 D12): the installer and first run, unlock and recovery, `hs update` and its
+# rollback. They must work when the hobnix program is missing or broken, so the launcher (hs-command.nix) and the Rust front both read
+# this one list, and both leave a command that starts with these words to scripts/lib/hs.sh.
+# One command per line, its first words; `*` stands for any one word (a disk, a share). Lines starting with # are comments.
+installer
+first-run
+unlock
+vault
+update
+rebuild
+system rollback
+disk * recover
+disk * recover-finish
+backup restore
+backup config restore
