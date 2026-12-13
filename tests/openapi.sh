@@ -4,7 +4,6 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 GEN="python3 $SCRIPTS/openapi-gen.py"
-T=$'\t'
 
 echo "-- the committed document is current"
 check "docs/api/openapi.json is up to date (else: python3 scripts/openapi-gen.py write)" $GEN check

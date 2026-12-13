@@ -34,7 +34,6 @@ reader=$!
 sleep 0.5
 
 echo "-- the move (a running /bulk is not remounted)"
-before_pid=$(pgrep -f "fsname=bulk," | head -n1 || true)
 HS_DISKS_ROOT=$new HS_DETACHED_ROOT=$old mm >/dev/null
 mountpoint -q "$new/data-91" && mountpoint -q "$new/data-92" && pass "disks are mounted at the new place" || fail "new place not mounted"
 case "$(br /bulk)" in *"$old/data"*) fail "an old branch is left in /bulk: $(br /bulk)" ;; *"$new/data-91"*"$new/data-92"*) pass "/bulk has only the new branches" ;; *) fail "branches: $(br /bulk)" ;; esac
