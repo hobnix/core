@@ -13,7 +13,7 @@
 # Knobs: T_TIMEOUT (seconds per test, default 280, 900 in vm mode), T_FAILS (failure lines shown per test, default 6), HS_TEST_BASH (bash that runs a test).
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-cd "$root"
+cd "$root" || exit 1
 log=${HS_T_LOG:-$root/.work/test-logs}
 mkdir -p "$log"
 bash_bin=${HS_TEST_BASH:-bash}
