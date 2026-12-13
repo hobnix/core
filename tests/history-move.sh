@@ -69,4 +69,16 @@ check_eq "state.db has every id" "1,2,3,4,5" "$(rows state.db)"
 check_eq "a second back gives nothing" "$(printf 'returned\t0')" "$(H back)"
 python3 "$SD" emit storage.six s t >/dev/null
 check_eq "the next id goes on" "1,2,3,4,5,6" "$(rows state.db)"
+
+echo "-- backup: a whole copy of both databases, the live files untouched"
+bk=$WORK/bk; mkdir -p "$bk"
+out=$(H backup "$bk")
+check_match "both files are saved" "^backup	state.db	[0-9]+
+backup	history.db	[0-9]+$" "$out"
+check_eq "the copy of history.db has the ids" "1,2,3,4,5" "$(python3 -c "import sqlite3,sys; print(','.join(str(r[0]) for r in sqlite3.connect(sys.argv[1]).execute('SELECT id FROM events ORDER BY id')))" "$(wp "$bk/history.db")")"
+check_eq "and is whole" "ok" "$(python3 -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('PRAGMA integrity_check').fetchone()[0])" "$(wp "$bk/history.db")")"
+check_eq "and is private" "600" "$(stat -c %a "$bk/history.db" 2>/dev/null || stat -f %Lp "$bk/history.db")"
+check_eq "no partial file is left" "0" "$(ls "$bk" | grep -c partial || true)"
+check_eq "a folder that is not there is missing (exit 2)" "2" "$(H backup "$WORK/none" >/dev/null 2>&1; echo $?)"
+check_eq "the copy can be the new history.db: status reads it" "$(printf 'store\tstate\nstate\t-\t-\nhistory\t5\t5\nmoved\t3\njobs\t2')" "$(HS_STATE_DIR=$(wp "$bk") HS_STATE_DB=$(wp "$bk/none.db") "$bin" history status)"
 finish
