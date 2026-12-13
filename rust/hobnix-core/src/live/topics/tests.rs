@@ -99,3 +99,16 @@ fn the_real_table_parses_and_has_no_problem() {
     assert!(topics.len() > 60);
     assert!(graph(&topics).problems.is_empty());
 }
+
+#[test]
+fn the_files_are_read_and_a_missing_slow_list_is_no_error() {
+    let dir = std::env::temp_dir().join(format!("hobnix-live-load-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let (topics, reads) = (dir.join("topics.tsv"), dir.join("reads.tsv"));
+    std::fs::write(&topics, "disks\tmonitor disks\t60\n").expect("topics");
+    assert_eq!(load(&topics, &reads).expect("load")[0].interval, 60);
+    std::fs::write(&reads, "monitor disks\t15\n").expect("reads");
+    assert_eq!(load(&topics, &reads).expect("load")[0].interval, 15);
+    assert!(load(&dir.join("none.tsv"), &reads).is_err());
+    std::fs::remove_dir_all(&dir).unwrap_or_default();
+}

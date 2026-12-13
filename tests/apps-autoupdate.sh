@@ -5,7 +5,6 @@
 . "$(dirname "$0")/lib.sh"
 have python3 || { skip "needs python3"; finish; exit 0; }
 if ! have flock || [ ! -r /proc/self/fdinfo/0 ]; then skip "no flock or no /proc/self/fdinfo (Linux only): an update takes the instance locks"; finish; exit $?; fi
-tab=$'\t'
 export HS_LANG=en HS_PLAIN=1 HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/state/settings HS_RECIPES_DIR=$WORK/recipes HS_INCUS=$WORK/incus
 export HS_PKG_CMD=$WORK/pkg HS_MANAGE_CT=$WORK/ct HS_RECIPE_CMD=$WORK/recipe HS_HEALTH_CMD=$WORK/health HS_NOTIFY_CMD=$WORK/notify HS_AUTOUPDATE_WAIT=0
 mkdir -p "$HS_STATE_DIR/apps" "$HS_STATE_DIR/packages" "$HS_SETTINGS_DIR" "$HS_RECIPES_DIR"

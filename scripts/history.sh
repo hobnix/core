@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# help: the event log and the job records: where they are kept, the move into history.db and the way back
+# help.de: das Ereignisprotokoll und die Auftragsdatensätze: wo sie liegen, der Umzug nach history.db und der Weg zurück
+# args: status | move [--yes] | back [--yes]
+# history.db keeps events, job records and their daily totals for years (ADR 0042); state.db keeps the measurements. `move` copies the old
+# events and the finished job records into history.db (ids kept, nothing is removed from state.db or the job folder). `back` gives the events
+# written to history.db after the move back to state.db. Neither changes the setting historyStore: `hs config set historyStore history|state`.
+# The work is `hobnix history status|move|back` of the core. Test knobs: HOBNIX_BIN, HS_STATE_DIR, HS_JOBS_DIR.
+set -euo pipefail
+here=$(dirname "$0")
+. "$here/lib/ui.sh"
+bin=${HOBNIX_BIN:-hobnix}
+yes=0
+word=${1:-status}
+shift || true
+for arg in "$@"; do
+  case "$arg" in
+    --yes|-y) yes=1 ;;
+    *) fail "$(t 'Unknown option: %s (hs history status | move [--yes] | back [--yes])' "$arg")" ;;
+  esac
+done
+
+need_root() { [ "$(id -u)" = 0 ] || [ -n "${HS_HISTORY_NOROOT:-}" ] || fail "$(t 'This writes the history database: sudo hs history %s' "$word")"; }
+# one tab separated line of the core: its field, or -
+field() { awk -F'\t' -v key="$1" -v n="$2" '$1 == key { print $n; exit }' <<<"$report"; }
+count() { local v=$1; [ "$v" = "-" ] && echo "-" || echo "$v"; }
+
+# is a person here to answer? without a terminal the plan is shown and --yes is needed
+approve() {
+  [ "$yes" = 1 ] && return 0
+  [ -t 0 ] && [ -t 1 ] || fail "$(t 'This changes the event log files: run it at a terminal or add --yes')"
+  confirm "$1" || { note "$(t 'Nothing was changed.')"; exit 0; }
+}
+
+show_status() {
+  report=$("$bin" history status) || fail "$(t 'Cannot read the history state')"
+  step "$(t 'Event log and job records')"
+  KV_WIDTH=22 kv 'Setting historyStore' "$(field store 2)"
+  KV_WIDTH=22 kv 'state.db events' "$(field state 2) (newest $(field state 3))"
+  KV_WIDTH=22 kv 'history.db events' "$(field history 2) (newest $(field history 3))"
+  KV_WIDTH=22 kv 'Moved up to event id' "$(field moved 2)"
+  KV_WIDTH=22 kv 'history.db job rows' "$(field jobs 2)"
+}
+
+case "$word" in
+  status)
+    show_status ;;
+  move)
+    need_root
+    step "$(t 'Plan: move the event log and the job records into history.db')"
+    note "$(t 'Copies the events (ids kept) and the finished job records. Nothing is removed from state.db or the job folder.')"
+    note "$(t 'The setting historyStore is not changed.')"
+    approve "$(t 'Copy now?')"
+    result=$("$bin" history move) || fail "$(t 'The move failed; nothing was removed. Run it again: it continues where it stopped.')"
+    report=$result
+    ok "$(t '%s events copied' "$(field moved 2)")"
+    ok "$(t 'Job records: %s new, %s already there, %s still running' "$(field jobs 2)" "$(field jobs 3)" "$(field jobs 4)")"
+    [ "$(field jobs 5)" = 0 ] || warn "$(t '%s files in the job folder are no job record and were left as they are' "$(field jobs 5)")"
+    note "$(t 'Next: hs config set historyStore history (the log is then written to history.db), hs history back and historyStore state undo it.')" ;;
+  back)
+    need_root
+    step "$(t 'Plan: give the events written to history.db back to state.db')"
+    note "$(t 'Copies the events that were written to history.db after the move, with their ids. history.db is not changed.')"
+    note "$(t 'Needs historyStore set to state first: hs config set historyStore state')"
+    approve "$(t 'Copy now?')"
+    result=$("$bin" history back) || fail "$(t 'Nothing was copied. Is historyStore set to state, and did the move run?')"
+    report=$result
+    ok "$(t '%s events given back' "$(field returned 2)")" ;;
+  *)
+    fail "$(t 'Unknown word: %s (hs history status | move | back)' "$word")" ;;
+esac

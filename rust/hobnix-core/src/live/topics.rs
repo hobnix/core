@@ -5,6 +5,7 @@
 use crate::{Error, Result};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::path::Path;
 
 /// What a topic does while the storage is locked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +112,22 @@ fn row(columns: &[&str], interval: u64) -> Topic {
         ttl: seconds(column(columns, 7)),
         idle,
     }
+}
+
+/// The topics of the two files: `topics_file` parsed, then the intervals of `collected_file` applied (a missing `collected_file` changes nothing,
+/// as `reads_intervals` has it).
+///
+/// # Errors
+/// `Failed` when `topics_file` cannot be read or has a row with no interval.
+pub fn load(topics_file: &Path, collected_file: &Path) -> Result<Vec<Topic>> {
+    let text = std::fs::read_to_string(topics_file).map_err(|error| {
+        Error::failed(format!("live-topics: {}: {error}", topics_file.display())).because(error)
+    })?;
+    let mut topics = parse(&text)?;
+    if let Ok(reads) = std::fs::read_to_string(collected_file) {
+        apply_collected_reads(&mut topics, &reads);
+    }
+    Ok(topics)
 }
 
 /// `reads_intervals`: a topic is read at least as often as `collected-reads.tsv` says for its words, and never less often than its own row.

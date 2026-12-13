@@ -32,7 +32,7 @@ check_eq "an empty value removes the file; the fallback is back" "en" "$(setting
 setting_set webAccent '#112233'
 setting_unset webAccent
 check "unset removes it" bash -c '. "$1/lib/setting.sh"; ! setting_get webAccent' _ "$SCRIPTS"
-check_eq "no temp file is left behind" "0" "$(ls "$HS_STATE_DIR/settings" | grep -c tmp || true)"
+check_eq "no temp file is left behind" "0" "$(find "$HS_STATE_DIR/settings" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c tmp || true)"
 
 echo "-- the schema and setting.sh agree"
 want=$($GEN settings | tr -d $'\r' | awk -F"$(printf '\t')" '$2 != "" {print $1 " " $2}' | sort)

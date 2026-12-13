@@ -87,10 +87,10 @@ runfolder=$(ls -d "$HS_BULK_BASE"/data-03/shares/recovered/data-04-* 2>/dev/null
 call=$(cat "$WORK/photorec-calls")
 case "$call" in *"/cmd $WORK/disk.img"*"partition_none"*"fileopt,everything,disable,jpg,enable"*"mkv,enable"*"wholespace,search"*) pass "photorec: whole space of the device, only the media types";; *) fail "photorec call: $call";; esac
 case "$call" in *"/d $runfolder/raw/"*) pass "photorec writes below raw/ of the run folder";; *) fail "photorec output: $call";; esac
-ls "$runfolder/videos" | grep -q "^Heat_ Director_s Cut-0000001-2m05s.mkv$" && pass "a video is named by its title and length" || fail "videos: $(ls "$runfolder/videos" "$runfolder/videos/unreadable" 2>&1 | tr '\n' ' ')"
+find "$runfolder/videos" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -q "^Heat_ Director_s Cut-0000001-2m05s.mkv$" && pass "a video is named by its title and length" || fail "videos: $(ls "$runfolder/videos" "$runfolder/videos/unreadable" 2>&1 | tr '\n' ' ')"
 [ -f "$runfolder/videos/unreadable/f0000002.mkv" ] && pass "a video ffprobe cannot read is kept apart" || fail "unreadable video"
 [ -f "$runfolder/photos/f0000003.jpg" ] && pass "photos go to photos/" || fail "photos"
-ls "$runfolder/music" | grep -q "^Band - Song-0000004-1m01s.mp3$" && pass "music is named by artist and title" || fail "music: $(ls "$runfolder/music" | tr '\n' ' ')"
+find "$runfolder/music" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -q "^Band - Song-0000004-1m01s.mp3$" && pass "music is named by artist and title" || fail "music: $(ls "$runfolder/music" | tr '\n' ' ')"
 [ -f "$runfolder/documents/f0000005.pdf" ] && [ -f "$runfolder/other/f0000006.xyz" ] && pass "documents and other kinds are sorted" || fail "documents/other"
 [ -z "$(find "$runfolder/raw" -type f 2>/dev/null)" ] && pass "raw/ holds nothing after sorting" || fail "raw not empty"
 has "^files${T}6$" && pass "the count of files is reported" || fail "count: $out"

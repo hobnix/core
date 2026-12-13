@@ -7,6 +7,7 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod backup_volumes;
+mod complete;
 mod ct;
 mod event_notify;
 mod events;
@@ -29,6 +30,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             Ok(output::exit_with(written, EXIT_OK))
         }
         Some("backup-volumes") => backup_volumes::run_command(rest),
+        Some("complete") => complete::run(rest, config),
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),

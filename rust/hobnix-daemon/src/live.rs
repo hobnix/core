@@ -1,0 +1,92 @@
+//! The live collector of the daemon (ADR 0026, hobnix/core#1341 step 5d). It replaces `hs-live` (`scripts/live-collect.py`) behind
+//! `daemonLiveCollect`: one task for each topic of `live-topics.tsv` reads it at its interval (`hs sys <words>` as a child process),
+//! keeps the changed output in the table `live` (`hobnix_core::db::live_store`), and a heartbeat row says that it runs. The decisions
+//! (what a read writes, how long a topic waits, which topics a refresh wakes) are `hobnix_core::live::rules`.
+//!
+//! This part: reads, the refresh of topics, the heartbeat, the waves of dependent topics, the watch of the change counters and the
+//! leases. The watchers of Docker, Incus and snapshots, and the load file follow.
+
+mod beat;
+mod counters;
+mod read;
+mod shared;
+mod topic;
+mod wave;
+
+pub use shared::Shared;
+
+use crate::journal::Journal;
+use hobnix_core::db::live_store::LiveStore;
+use hobnix_core::live::settings::Settings;
+use hobnix_core::live::topics;
+use hobnix_core::log::Level;
+use hobnix_core::system::{Config, Host};
+use std::sync::Arc;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+
+/// Runs every topic and the heartbeat until the shutdown token turns true.
+pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
+    let mut tasks = JoinSet::new();
+    for topic in shared.topics() {
+        tasks.spawn(topic::run(
+            Arc::clone(&shared),
+            topic.clone(),
+            shutdown.clone(),
+        ));
+    }
+    tasks.spawn(beat::run(Arc::clone(&shared), shutdown.clone()));
+    tasks.spawn(wave::run(Arc::clone(&shared), shutdown.clone()));
+    tasks.spawn(counters::run(Arc::clone(&shared), shutdown.clone()));
+    while !*shutdown.borrow() {
+        tokio::select! {
+            // cancel safe: `changed` loses nothing when the other branch wins
+            changed = shutdown.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+            }
+            ended = tasks.join_next() => {
+                // a topic or the heartbeat that ends before the stop is a failure the supervisor must see
+                if ended.is_some() {
+                    shared.journal().write(Level::Error, "live_task_ended", &[]);
+                    break;
+                }
+            }
+        }
+    }
+    while tasks.join_next().await.is_some() {}
+}
+
+/// Opens the store and reads the tables; None, with the reason in the journal, when the collector cannot start.
+pub fn prepare(config: &Config, host: Arc<Host>, journal: Journal) -> Option<Arc<Shared>> {
+    let settings = Settings::from_config(config);
+    let loaded = topics::load(&settings.topics_file, &settings.collected_file);
+    let table = match loaded {
+        Ok(table) => table,
+        Err(error) => {
+            journal.write(
+                Level::Error,
+                "live_topics",
+                &[("error", &error.to_string())],
+            );
+            return None;
+        }
+    };
+    let store = LiveStore::open(&settings.database, Some(settings.web_socket.clone()));
+    let store = match store {
+        Ok(store) => store,
+        Err(error) => {
+            journal.write(Level::Error, "live_store", &[("error", &error.to_string())]);
+            return None;
+        }
+    };
+    let shared = Shared::new(settings, table, store, host, journal);
+    for problem in shared.problems() {
+        journal.write(Level::Warn, "live_topics", &[("problem", problem)]);
+    }
+    Some(Arc::new(shared))
+}
+
+#[cfg(test)]
+mod tests;

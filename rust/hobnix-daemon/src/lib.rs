@@ -5,6 +5,7 @@
 //! `rust/hobnix-core/tests/system_boundary.rs` reads this crate too).
 
 pub mod journal;
+pub mod live;
 pub mod monitor;
 pub mod notifier;
 pub mod pokes;
