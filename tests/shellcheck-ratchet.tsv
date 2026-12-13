@@ -55,7 +55,6 @@ scripts/release-channel.sh	1
 scripts/secrets.sh	2
 scripts/services.sh	4
 scripts/smoke.sh	1
-scripts/storage-incident.sh	14
 scripts/temp-disk.sh	1
 scripts/update.sh	1
 scripts/user-change.sh	2

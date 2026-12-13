@@ -50,6 +50,8 @@ pub struct HistoryPaths {
     pub state_db: PathBuf,
     /// `history.db`.
     pub history_db: PathBuf,
+    /// The job records (`HS_JOBS_DIR`).
+    pub jobs_dir: PathBuf,
 }
 
 impl HistoryPaths {
@@ -62,6 +64,7 @@ impl HistoryPaths {
             settings_dir: path("HS_SETTINGS_DIR").unwrap_or_else(|| state_dir.join("settings")),
             state_db: path("HS_STATE_DB").unwrap_or_else(|| state_dir.join("state.db")),
             history_db: path("HS_HISTORY_DB").unwrap_or_else(|| state_dir.join("history.db")),
+            jobs_dir: config.jobs_folder(),
         }
     }
 }

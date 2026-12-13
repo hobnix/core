@@ -64,8 +64,8 @@ REC=""
 rec() { local IFS=$'\t'; REC+="$*"$'\n'; }
 f() { [ -n "$1" ] && printf '%s' "$1" || printf -- '-'; }       # an empty field is written "-"
 
-declare -A mstate=() mgroup=() msize=() mdisk=() mdev=()        # key "<pool>/<member>"
-declare -A pool_bad=() pool_health=() inc_member=()
+declare -A mstate=() mgroup=() msize=()        # key "<pool>/<member>"
+declare -A pool_health=() inc_member=()
 members_of() { bash "$mp" "$1" --members 2>/dev/null || true; }
 
 # model+serial and device of a disk: from the disk table of the overview (name bytes type role temp health hours realloc pending crc model free ...)
@@ -82,7 +82,7 @@ disk_of_member() {   # <pool> <member> -> "dev<TAB>model serial" ("-" when unkno
 }
 
 collect_pools() {
-  local pool health line name size state group fs enc closed marks p
+  local pool health name size state group marks p
   marks=$(bash "$detach" marks 2>/dev/null | cut -f1 || true)       # data disks taken out by hand are not an incident
   for pool in $(pool_names); do
     health=""
@@ -90,7 +90,7 @@ collect_pools() {
     elif command -v "$zpool" >/dev/null 2>&1; then health=$("$zpool" list -H -o health "$pool" 2>/dev/null || true); fi
     [ -n "$health" ] || continue
     pool_health[$pool]=$health
-    while IFS=$'\t' read -r name size state group fs enc closed; do
+    while IFS=$'\t' read -r name size state group _ _ _; do
       [ -n "$name" ] || continue
       mstate["$pool/$name"]=$state; mgroup["$pool/$name"]=${group:--}; msize["$pool/$name"]=${size:-0}
       if [ "$state" != ONLINE ]; then
@@ -151,18 +151,18 @@ share_in_pool() {   # <pool> <path> <disks>: the share lives under the pool root
 
 # $pool_inc[<pool>]: space separated "member:kind"
 collect_impact() {
-  local pool=$1 members data_down=false parity_down=false key m
+  local pool=$1 data_down=false key m
   for key in "${!inc_member[@]}"; do
     [ "${key%%/*}" = "$pool" ] || continue
     m=${key#*/}
     if [ "${inc_member[$key]}" = down ]; then
       if pool_is_snapraid "$pool"; then
-        [ "${mgroup[$key]}" = parity ] && parity_down=true || data_down=true
+        [ "${mgroup[$key]}" = parity ] || data_down=true
       fi
     fi
   done
-  local name kind path cache size meas bk disks mounted impact want hit d
-  while IFS=$'\t' read -r name kind path cache size meas bk disks mounted; do
+  local name kind path cache size disks mounted impact want hit d
+  while IFS=$'\t' read -r name kind path cache size _ _ disks mounted; do
     [ -n "$name" ] && [ "$kind" != other ] || continue
     impact=""
     if ! share_in_pool "$pool" "$path" "$disks"; then   # the upload cache of a share lives on the apps pool (I6)
@@ -198,7 +198,7 @@ collect_impact() {
 }
 
 zfs_progress() {   # <pool>: resilver percent and text, from the scan lines of zpool status
-  local st scan pct txt
+  local st pct txt
   st=$("$zpool" status "$1" 2>/dev/null || true)
   grep -q 'resilver in progress' <<<"$st" || return 1
   txt=$(grep -E '% done' <<<"$st" | head -n1 | sed 's/^[[:space:]]*//')
@@ -208,7 +208,7 @@ zfs_progress() {   # <pool>: resilver percent and text, from the scan lines of z
 }
 
 collect() {
-  local pool key m kind sev text n ids line v
+  local pool key m kind sev text n v
   appfile=$(mktemp "${TMPDIR:-/tmp}/hs-incident.XXXXXX"); : > "$appfile"
   load_monitor; collect_pools; collect_smart
   declare -gA targets=()
@@ -311,7 +311,7 @@ collect() {
   # paused instances
   if [ -s "$paused_file" ]; then rec paused yes "$(paste -sd, "$paused_file")"; else rec paused no -; fi
   # steps and the next safe step: of the first affected pool
-  local p1=${pools_hit%% *} ph1 kind1
+  local p1=${pools_hit%% *} ph1
   ph1=$(awk -F'\t' -v p="$p1" '$1 == "phase" && $2 == p { print $3 }' <<<"$REC")
   local anyw; anyw=$(awk -F'\t' '$1 == "app" && $6 == "yes" && $4 == "RUNNING" { n++ } END { print n + 0 }' <<<"$REC")
   local s2=optional; [ "$anyw" -eq 0 ] && s2='done'
