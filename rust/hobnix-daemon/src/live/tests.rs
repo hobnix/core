@@ -59,6 +59,7 @@ impl Bench {
             topics_file: dir.join("topics.tsv"),
             collected_file: dir.join("reads.tsv"),
             event_topics_file: dir.join("events.tsv"),
+            load_file: dir.join("live-load.json"),
             web_socket: dir.join("live.sock"),
             parallel: 4,
             beat_every: Duration::from_secs(1),
@@ -248,5 +249,16 @@ async fn the_collector_reads_every_topic_beats_and_stops_on_the_shutdown() {
     assert!(beats >= 1);
 }
 
+async fn until(mut done: impl FnMut() -> bool) {
+    for _ in 0..100 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the condition did not come true");
+}
+
+mod load_file;
 mod refresh_path;
 mod watching;

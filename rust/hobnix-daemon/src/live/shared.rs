@@ -31,6 +31,10 @@ pub(super) struct Books {
     pub(super) failing: BTreeSet<String>,
     /// Topics whose pending wake came only from the group `any`.
     pub(super) soft: BTreeSet<String>,
+    /// When the reads of each topic started, in the last window.
+    pub(super) reads_at: BTreeMap<String, VecDeque<Instant>>,
+    /// Topics said to be read much more often than their interval (said once).
+    pub(super) said: BTreeSet<String>,
     /// The end and the length in seconds of every read of the last window.
     pub(super) busy: VecDeque<(Instant, f64)>,
     /// What the store did since the start, for the heartbeat.
@@ -66,6 +70,7 @@ pub struct Shared {
     busy: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
     reads: Arc<Semaphore>,
     started: i64,
+    cpu_at_start: f64,
 }
 
 pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -81,6 +86,7 @@ impl Shared {
         host: Arc<Host>,
         journal: Journal,
     ) -> Shared {
+        let cpu_at_start = host.kernel().process_cpu_seconds().unwrap_or(0.0);
         let graph = topics::graph(&table);
         let docs = store.load().unwrap_or_else(|error| {
             journal.write(Level::Warn, "live_load", &[("error", &error.to_string())]);
@@ -114,6 +120,7 @@ impl Shared {
             wakes,
             busy,
             started: now_whole_seconds(),
+            cpu_at_start,
         }
     }
 
@@ -154,6 +161,11 @@ impl Shared {
 
     pub(super) fn reads(&self) -> &Arc<Semaphore> {
         &self.reads
+    }
+
+    /// The CPU seconds that this process and its children had used when the collector began.
+    pub(super) fn cpu_at_start(&self) -> f64 {
+        self.cpu_at_start
     }
 
     pub(super) fn started(&self) -> i64 {

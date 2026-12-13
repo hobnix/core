@@ -14,6 +14,7 @@ fn nothing_set_gives_the_defaults_of_the_collector() {
     assert_eq!(found.database, PathBuf::from("/var/lib/hs/state.db"));
     assert_eq!(found.locked_marker, PathBuf::from("/run/hs/storage-locked"));
     assert_eq!(found.web_socket, PathBuf::from("/run/hs/live.sock"));
+    assert_eq!(found.load_file, PathBuf::from("/run/hs/live-load.json"));
     assert_eq!(found.parallel, 4);
     assert_eq!(found.beat_every, Duration::from_secs(5));
     assert_eq!(found.watch_every, Duration::from_secs(1));
@@ -37,6 +38,9 @@ fn the_scripts_folder_names_the_tables() {
     let named = settings(&[("HS_LIVE_TOPICS", "/t.tsv"), ("HS_RUN_DIR", "/run/x")]);
     assert_eq!(named.topics_file, PathBuf::from("/t.tsv"));
     assert_eq!(named.web_socket, PathBuf::from("/run/x/live.sock"));
+    assert_eq!(named.load_file, PathBuf::from("/run/x/live-load.json"));
+    let own = settings(&[("HS_LIVE_LOAD_FILE", "/l.json")]);
+    assert_eq!(own.load_file, PathBuf::from("/l.json"));
 }
 
 #[test]

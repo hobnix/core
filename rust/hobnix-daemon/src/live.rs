@@ -8,6 +8,7 @@
 
 mod beat;
 mod counters;
+mod load;
 mod read;
 mod shared;
 mod stream;
