@@ -49,7 +49,7 @@ check_eq "a wrong option fails" "1" "$(bash "$SCRIPTS/history.sh" status --force
 
 echo "-- root"
 if [ "$(id -u)" != 0 ]; then
-  check_match "move needs root" "sudo hs history move" "$(HS_HISTORY_NOROOT= H move --yes || true)"
+  check_match "move needs root" "sudo hs history move" "$(HS_HISTORY_NOROOT='' H move --yes || true)"
 else
   echo "  (running as root: the root check is not tried)"
 fi
