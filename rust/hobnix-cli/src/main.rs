@@ -17,6 +17,7 @@ mod history;
 mod job;
 mod jobs;
 mod output;
+mod packages;
 mod pair;
 mod registry;
 mod resolve;
