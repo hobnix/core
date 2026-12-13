@@ -3,13 +3,15 @@
 //! keeps the changed output in the table `live` (`hobnix_core::db::live_store`), and a heartbeat row says that it runs. The decisions
 //! (what a read writes, how long a topic waits, which topics a refresh wakes) are `hobnix_core::live::rules`.
 //!
-//! This part: reads, the refresh of topics and the heartbeat. The waves of dependent topics, the watch of the change counters and
-//! the leases, the watchers of Docker, Incus and snapshots, and the load file follow.
+//! This part: reads, the refresh of topics, the heartbeat, the waves of dependent topics, the watch of the change counters and the
+//! leases. The watchers of Docker, Incus and snapshots, and the load file follow.
 
 mod beat;
+mod counters;
 mod read;
 mod shared;
 mod topic;
+mod wave;
 
 pub use shared::Shared;
 
@@ -34,6 +36,8 @@ pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
         ));
     }
     tasks.spawn(beat::run(Arc::clone(&shared), shutdown.clone()));
+    tasks.spawn(wave::run(Arc::clone(&shared), shutdown.clone()));
+    tasks.spawn(counters::run(Arc::clone(&shared), shutdown.clone()));
     while !*shutdown.borrow() {
         tokio::select! {
             // cancel safe: `changed` loses nothing when the other branch wins

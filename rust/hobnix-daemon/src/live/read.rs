@@ -1,8 +1,8 @@
 //! One read of one topic (`collect` and `_store` of `scripts/live-collect.py`): skip it while the storage is locked or the capability
 //! is off, run `hs sys <words>`, and write what changed. Nothing is written when the output is the same.
 
-use super::shared::{Books, CAPABILITY_TTL, Shared};
-use hobnix_core::db::live_store::{Document, LiveStore, Run};
+use super::shared::{Books, CAPABILITY_TTL, Shared, now_millis};
+use hobnix_core::db::live_store::{DelaySource, Document, LiveStore, Run};
 use hobnix_core::jobs::now_whole_seconds;
 use hobnix_core::live::rules::{self, Event, Write};
 use hobnix_core::live::topics::{LockMode, Topic};
@@ -43,6 +43,8 @@ async fn capability_on(shared: &Arc<Shared>, topic: &Topic) -> bool {
 /// # Errors
 /// `Failed` when the state database cannot be written; the caller tries again later.
 pub(super) async fn collect(shared: &Arc<Shared>, topic: &Topic) -> Result<bool> {
+    // a trigger that comes during this read stays for the next one
+    let trigger = shared.books().triggers.remove(&topic.name);
     if topic.lock == LockMode::Skip && shared.settings().locked_marker.exists() {
         return Ok(false);
     }
@@ -71,7 +73,28 @@ pub(super) async fn collect(shared: &Arc<Shared>, topic: &Topic) -> Result<bool>
             .await
             .map_err(|error| Error::failed("a live write did not end").because(error))??;
     tell(shared, topic, events).await;
+    // only a read that made a new generation has a delay to show
+    if let (true, Some(since)) = (changed, trigger) {
+        record_delay(shared, &topic.name, since).await;
+    }
     Ok(changed)
+}
+
+/// The time from the trigger to the new generation (#486). A database that cannot be written now loses the sample, never the read.
+async fn record_delay(shared: &Arc<Shared>, name: &str, since: i64) {
+    let (writing, topic) = (Arc::clone(shared), name.to_string());
+    let written = tokio::task::spawn_blocking(move || {
+        let delay = now_millis().saturating_sub(since).max(0);
+        writing
+            .store()
+            .delay(&topic, delay, now_whole_seconds(), DelaySource::Collector)
+    })
+    .await;
+    if !matches!(written, Ok(Ok(()))) {
+        shared
+            .journal()
+            .write(Level::Warn, "live_delay_lost", &[("topic", name)]);
+    }
 }
 
 fn millis(duration: Duration) -> u64 {
