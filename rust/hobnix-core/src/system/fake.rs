@@ -180,7 +180,14 @@ impl Default for FakeKernel {
     }
 }
 
+/// The CPU seconds the fake kernel says this process used.
+pub const FAKE_CPU_SECONDS: f64 = 12.5;
+
 impl Kernel for FakeKernel {
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError> {
+        Ok(FAKE_CPU_SECONDS)
+    }
+
     fn uptime_seconds(&self) -> Result<f64, SystemError> {
         self.uptime
             .map_err(|kind| SystemError::new(SystemName::Kernel, "read", "uptime", kind))
@@ -204,6 +211,10 @@ pub struct FakeLockKernel {
 }
 
 impl Kernel for FakeLockKernel {
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError> {
+        FakeKernel::default().process_cpu_seconds()
+    }
+
     fn uptime_seconds(&self) -> Result<f64, SystemError> {
         FakeKernel::default().uptime_seconds()
     }
