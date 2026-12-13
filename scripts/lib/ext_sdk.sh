@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # the EXT_* variables are read by the extension that sources this file
+# Sets (for the extension that sources this file): the EXT_* variables ext_init reads from the request.
+export EXT_V EXT_ID EXT_LANG EXT_CALLER EXT_TIMEOUT_MS
 # Shell helper of the extension SDK (hobnix/server#197, docs/extensions-sdk.md). Source it from an extension that speaks the command
 # protocol (ADR 0010, docs/api/ext-protocol-v1.schema.json). Needs bash and jq; nothing else.
 #

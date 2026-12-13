@@ -190,23 +190,24 @@ crowded() {   # crowded <folder> <command...>: run it against the fixtures of cr
   local d=$1; shift
   HS_PACKAGES_DIR=$d/pk HS_STATE_DIR=$d/state HS_CAPABILITIES_FILE=$d/on HS_ETC_DIR=$d/etc HS_PACKAGE_REPOS_FILE=$WORK/official.toml "$@"
 }
+ext=(); sub=()
 for k in 4 8 16; do
   crowd "$WORK/crowd$k" "$k"
   : > "$WORK/crowd$k/ext.log"
   COUNT_LOG=$WORK/crowd$k/ext.log crowded "$WORK/crowd$k" bash -c '. "$1/lib/registry-load.sh"; : > "$COUNT_LOG"; PATH=$2:$PATH; hash -r; registry_rows > "$3"' _ "$SCRIPTS" "$SHIM" "$WORK/crowd$k/rows"
   : > "$WORK/crowd$k/sub.log"
   crowded "$WORK/crowd$k" bash -c '. "$1/lib/registry-load.sh"; set -T; trap "echo \$BASHPID >> \"$2\"" DEBUG; registry_rows > /dev/null' _ "$SCRIPTS" "$WORK/crowd$k/sub.log"
-  eval "ext$k=$(wc -l < "$WORK/crowd$k/ext.log" | tr -d ' ') sub$k=$(sort -u "$WORK/crowd$k/sub.log" | wc -l | tr -d ' ')"
+  ext[k]=$(wc -l < "$WORK/crowd$k/ext.log" | tr -d ' ')
+  sub[k]=$(sort -u "$WORK/crowd$k/sub.log" | wc -l | tr -d ' ')
   check_eq "$k packages: every row is loaded" "$((k * 3))" "$(grep -c "$tab.*$WORK/crowd$k/pk/crowd" "$WORK/crowd$k/rows")"
 done
-# shellcheck disable=SC2154   # set by the eval above
 {
-  echo "   external programs: $ext4 $ext8 $ext16, shells: $sub4 $sub8 $sub16 (4, 8, 16 packages)"
-  check "the shim counts" test "$ext4" -gt 4
-  check "external programs stay under 10 per package" test "$ext16" -le $((10 + 16 * 10))
-  check "shells stay under 12 per package" test "$sub16" -le $((20 + 16 * 12))
-  check "external programs grow linearly" test $((ext16 - ext8)) -le $((2 * (ext8 - ext4) + 4))
-  check "shells grow linearly" test $((sub16 - sub8)) -le $((2 * (sub8 - sub4) + 6))
+  echo "   external programs: ${ext[4]} ${ext[8]} ${ext[16]}, shells: ${sub[4]} ${sub[8]} ${sub[16]} (4, 8, 16 packages)"
+  check "the shim counts" test "${ext[4]}" -gt 4
+  check "external programs stay under 10 per package" test "${ext[16]}" -le $((10 + 16 * 10))
+  check "shells stay under 12 per package" test "${sub[16]}" -le $((20 + 16 * 12))
+  check "external programs grow linearly" test $((ext[16] - ext[8])) -le $((2 * (ext[8] - ext[4]) + 4))
+  check "shells grow linearly" test $((sub[16] - sub[8])) -le $((2 * (sub[8] - sub[4]) + 6))
 }
 
 echo "-- nothing of one call is kept for the next (a shell that installs or stages packages)"

@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # adopt_why is read by the caller when adopt_claim refuses
+# Sets (for the script that sources this file): adopt_why.
+export adopt_why
 # The names of the shares that adopting a disk makes (hs pool <pool> add --role adopt, scripts/manage-pool.sh). Sourced, not run; needs
 # lib/bulkpath.sh and lib/sharepath.sh, and merge_folders=true|false (--merge).
 #
