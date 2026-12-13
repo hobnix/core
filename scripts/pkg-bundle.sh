@@ -8,7 +8,7 @@
 # start: the same checks, then `status started` and `unit <name>`: ONE background job installs, switches on and rebuilds, and stops at the first failure.
 # `run <install-csv|-> <enable-csv|->` is what the job runs (never called by a person); it uses scripts/lib/install-steps.sh, as does the Install job of apps-change.sh.
 # Only the default repositories: a package of an added repository is installed from the Marketplace. Needs the network (O7).
-# Test knobs: HS_PKG (pkg.sh), HS_PARTS (parts.sh), HS_PART_CHANGE (part-change.sh), HS_REBUILD (rebuild.sh), HS_JOB_LIB (lib/job.sh),
+# Test knobs: HS_PKG (pkg.sh), HS_PARTS (parts.sh), HS_JOB_LIB (lib/job.sh),
 # HS_BUNDLE_NET (ok|fail: stands in for the network check), HS_LOCKED_MARKER, HS_MACHINE_FILE.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,8 +16,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/effect.sh"
 pkg=${HS_PKG:-$here/pkg.sh}
 parts=${HS_PARTS:-$here/parts.sh}
-partchange=${HS_PART_CHANGE:-$here/part-change.sh}
-rebuild=${HS_REBUILD:-$here/rebuild.sh}
 
 . "$here/lib/refuse-code.sh"   # refuse_code (ADR 0028)
 

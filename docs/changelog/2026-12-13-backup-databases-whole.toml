@@ -1,0 +1,5 @@
+date  = "2026-12-13"
+type  = "change"
+title = "The backup saves the state and history databases as whole copies"
+docs  = "backup-and-recovery#what-is-backed-up"
+body  = """hs backup now makes a whole copy of state.db and history.db with SQLite's own copy while they are in use, puts the copies in the host snapshot under backup-db, and leaves the live files out. Before, the files were copied as they were and a copy taken during a write could not be opened."""
