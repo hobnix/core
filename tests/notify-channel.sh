@@ -59,7 +59,7 @@ for r in "user${T}notify channel list" "user${T}notify channel show" "user${T}no
 done
 check "the rows carry the capability flag" test "$(grep -c "^[a-z]*${T}\(sys \)\?notify channel.*capability:notifications" "$reg")" -ge 8
 check "implied by the old push addresses" grep -q "^notifications${T}notifyUrl,notifyUrlSecond,notifications${T}" "$SCRIPTS/lib/capabilities.tsv"
-for f in notifications; do check "manifest and notes of $f exist" test -f "$ROOT/capabilities/$f/capability.toml" -a -f "$ROOT/capabilities/$f/NOTES.md"; done
+check "manifest and notes of notifications exist" test -f "$ROOT/capabilities/notifications/capability.toml" -a -f "$ROOT/capabilities/notifications/NOTES.md"
 
 echo "-- nothing set: no channels, a message is only journaled"
 C --list; check_eq "no channels" "" "$out"

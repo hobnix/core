@@ -64,7 +64,7 @@ exit 0
 FAKE
 chmod +x "$WORK/dstatus" "$WORK/dstatus-off" "$WORK/fbin/incus"
 C() {   # C <status script> <snippet>: a recipe called radarr asks for its runtime
-  PATH="$WORK/fbin:$PATH" WORK=$WORK HS_DOCKER_STATUS=$1 RECIPE_RUNS=docker bash -c 'state=$1; scripts=$2; app=radarr; ct=$app; . "$scripts/recipes/_lib.sh"; shift 2; '"$2" _ "$WORK" "$SCRIPTS" 2>&1
+  env PATH="$WORK/fbin:$PATH" WORK="$WORK" HS_DOCKER_STATUS="$1" RECIPE_RUNS=docker bash -c 'state=$1; scripts=$2; app=radarr; ct=$app; . "$scripts/recipes/_lib.sh"; shift 2; '"$2" _ "$WORK" "$SCRIPTS" 2>&1
 }
 : > "$WORK/incus.log"
 out=$(C "$WORK/dstatus" 'recipe_runtime lxc docker; echo "$ct $RUNS_DOCKER $ip $existed $conf"')

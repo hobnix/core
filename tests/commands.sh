@@ -112,7 +112,7 @@ check_out "help detail of a rust: row comes from the fallback script" "detail li
 check_out "hs sys registry shows the rust: value" "^sys	sys demo rs	rust:demo	" $F sys registry
 if HS_LANG=de $F help --all 2>&1 >/dev/null | grep -q "rust:"; then fail "help --all reads no header of a rust: row"; else pass "help --all reads no header of a rust: row"; fi
 
-echo "-- the REAL registry reaches the scripts with the right arguments (a wrong fixed-args field once sent "backup now" to backup.sh instead of "now")"
+echo "-- the REAL registry reaches the scripts with the right arguments (a wrong fixed-args field once sent \"backup now\" to backup.sh instead of \"now\")"
 real=$WORK/real; mkdir -p "$real/lib"
 cp -r "$SCRIPTS"/lib/job.sh "$SCRIPTS"/lib/hs.sh "$SCRIPTS"/lib/capability.sh "$SCRIPTS"/lib/registry-load.sh "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/refuse-code.sh "$SCRIPTS"/lib/registry.tsv "$real/lib/"
 for s in backup unlock services; do printf 'echo "args:$*"

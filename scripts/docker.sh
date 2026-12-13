@@ -465,9 +465,16 @@ st_give() {   # the share apps into docker at /shares/apps, as the one mapped us
   as=$(mapped_user); [ -n "$as" ] || as=1000:1000
   cmd_mount "$APPS_SHARE" "$DOCKER_APPS_ROOT" --as "$as" --yes
 }
+manager_load() {   # manager_load <arcane|portainer>: the settings and steps of one manager provider (providers/docker/<name>.sh)
+  case "$1" in
+    arcane) . "$here/providers/docker/arcane.sh" ;;
+    portainer) . "$here/providers/docker/portainer.sh" ;;
+    *) return 1 ;;
+  esac
+}
 st_manager() {
   local ip port url manager_default_port manager_dir
-  . "$here/providers/docker/$MANAGER.sh"
+  manager_load "$MANAGER"
   ip=$(ct_ip); [ -n "$ip" ] || ip=$CT
   port=$manager_default_port; url="http://$ip:$port"
   manager_prepare | inc exec "$CT" -- bash || return 1
@@ -579,7 +586,7 @@ cmd_enable() {
   next_step "$(t 'give it a fixed IP: hs ct docker ip')"
   case "$manager" in
     arcane|portainer)
-      mport=$( . "$here/providers/docker/$manager.sh"; printf '%s' "$manager_default_port" )
+      mport=$( manager_load "$manager"; printf '%s' "$manager_default_port" )
       next_step "$(t 'the manager: http://%s:%s' "$(ct_ip)" "$mport")" ;;
   esac
   return 0

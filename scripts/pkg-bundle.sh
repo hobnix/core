@@ -81,6 +81,8 @@ if [ ${#inst[@]} -eq 0 ] && [ ${#en[@]} -eq 0 ]; then refuse_code pkg.nothing-to
 
 if [ "$verb" = start ]; then
   . "$here/lib/ilock.sh"; ilock_check_switch   # the job ends in a rebuild
+  # shellcheck source=scripts/lib/job.sh
+  # shellcheck source-path=SCRIPTDIR/..
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   unit=$(hs_job "pkg-bundle" "hs pkg bundle $(join , "${picked[@]}")" -- bash "$here/pkg-bundle.sh" run "$(csv ${inst[@]+"${inst[@]}"})" "$(csv ${en[@]+"${en[@]}"})") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"

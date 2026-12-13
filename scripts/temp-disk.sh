@@ -193,7 +193,7 @@ cmd_copy() {
 
   # Written as adminuser like everything on the shares; Windows leftovers skipped
   local r=(rsync -rltD --partial --info=progress2 --human-readable
-           --chmod=D775,F664 --chown="$adm":users
+           "--chmod=D775,F664" --chown="$adm":users
            --exclude='$RECYCLE.BIN' --exclude='System Volume Information')
   $dry && r+=(--dry-run)
   "${r[@]}" "$src/" "$target/"

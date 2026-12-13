@@ -75,7 +75,7 @@ while IFS='|' read -r path what keep where; do
     fi
   else state_=ok; fi
   if $vault_conf && [ -n "$where" ] && [ "$state_" = ok ]; then
-    mv_name=$name; [ "$where" != bind ] || mv_name=samba-private
+    mv_name=$name; [ "$where" != bind ] || mv_name='samba-private'
     state_="$(t 'move it: hs vault move %s' "$mv_name")"; moves=$((moves + 1))
   fi
   rows+="$(basename "$path")"$'\t'"$mode"$'\t'"$owner"$'\t'"$state_"$'\t'"$what; $keep"$'\n'
