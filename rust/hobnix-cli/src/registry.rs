@@ -36,6 +36,13 @@ impl Row {
         }
     }
 
+    /// The capability named by the flag `capability:<name>`, which the command belongs to.
+    pub(crate) fn capability(&self) -> Option<&str> {
+        self.flags
+            .split(',')
+            .find_map(|f| f.strip_prefix("capability:"))
+    }
+
     pub(crate) fn has_flag(&self, flag: &str) -> bool {
         self.flags.split(',').any(|f| f == flag)
     }

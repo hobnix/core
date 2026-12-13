@@ -1,15 +1,14 @@
-//! `hobnix help --all`: the grouped list of every command, as `hs help --all` prints it (plain form).
-//!
-//! Without `--all` the list leaves out the commands of a capability that is off; that filter is not ported yet, so `hobnix help` alone is
-//! refused for now. `hs help <words>` and `hs help --search` stay in the shell dispatcher.
+//! `hobnix help [--all]`: the grouped list of the commands, as `hs help [--all]` prints it (plain form). Without `--all` the commands of
+//! a capability that is off are left out. `hs help <words>` and `hs help --search` stay in the shell dispatcher.
 
 use crate::registry::{self, Row};
 use crate::ui::Ui;
+use hobnix_core::capability::Capabilities;
 use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix help --all";
+const USAGE: &str = "usage: hobnix help [--all]";
 
 /// The first `# <key>: ` line of a script, as `header` of scripts/lib/hs.sh finds it. A `rust:` script has none; nor has a script
 /// that cannot be read.
@@ -39,12 +38,20 @@ fn description(config: &Config, row: &Row) -> String {
     }
 }
 
-fn write_list(config: &Config, rows: &[Row], ui: &mut Ui<'_>) -> std::io::Result<()> {
+fn write_list(config: &Config, rows: &[Row], all: bool, ui: &mut Ui<'_>) -> std::io::Result<()> {
+    let capabilities = Capabilities::from_config(config);
     ui.help_usage("usage: hs <command> [args]")?;
     ui.help_section("commands:")?;
     let mut group = "";
     for row in rows.iter().filter(|row| row.kind == "user") {
         if row.has_flag("nohelp") {
+            continue;
+        }
+        if !all
+            && row
+                .capability()
+                .is_some_and(|name| !capabilities.is_on(name))
+        {
             continue;
         }
         let first = row.path.split(' ').next().unwrap_or_default();
@@ -62,20 +69,24 @@ fn write_list(config: &Config, rows: &[Row], ui: &mut Ui<'_>) -> std::io::Result
         ui.help_item(&row.path, &description(config, row), Some(&arguments))?;
     }
     ui.help_item("help [--all]", "show this list", None)?;
-    ui.help_section("system commands (for the interface and timers):")?;
-    for row in rows.iter().filter(|row| row.kind == "sys") {
-        ui.help_item(&row.path, &description(config, row), None)?;
+    if all {
+        ui.help_section("system commands (for the interface and timers):")?;
+        for row in rows.iter().filter(|row| row.kind == "sys") {
+            ui.help_item(&row.path, &description(config, row), None)?;
+        }
     }
     Ok(())
 }
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
-    if args != ["--all"] {
-        return Err(Error::refused(USAGE));
-    }
+    let all = match args {
+        [] => false,
+        [word] if word == "--all" => true,
+        _ => return Err(Error::refused(USAGE)),
+    };
     let rows = registry::load(config)?;
     let mut bytes = Vec::new();
-    write_list(config, &rows, &mut Ui::new(&mut bytes))
+    write_list(config, &rows, all, &mut Ui::new(&mut bytes))
         .map_err(|error| Error::failed("cannot build the list").because(error))?;
     crate::output::answer(&String::from_utf8_lossy(&bytes))?;
     Ok(EXIT_OK)
