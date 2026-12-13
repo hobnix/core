@@ -19,10 +19,8 @@ scripts/lib/capability.sh	1
 scripts/lib/checkout.sh	1
 scripts/lib/config-keys.sh	2
 scripts/lib/crypt.sh	1
-scripts/lib/fm.sh	12
 scripts/lib/hs.sh	1
 scripts/lib/i18n.sh	1
-scripts/lib/internal-link.sh	2
 scripts/lib/job.sh	1
 scripts/lib/notify-route.sh	1
 scripts/lib/pools.sh	1
@@ -33,18 +31,14 @@ scripts/manage-shares.sh	3
 scripts/manage-users.sh	1
 scripts/monitor.sh	1
 scripts/notify-channel.sh	1
-scripts/notify.sh	2
 scripts/pkg-bundle.sh	1
 scripts/pkg-change.sh	1
 scripts/pkg.sh	1
 scripts/recipe-change.sh	1
-scripts/recipes/_lib.sh	4
-scripts/recipes/_media.sh	8
 scripts/release-change.sh	1
 scripts/release-channel.sh	1
 scripts/secrets.sh	1
 scripts/temp-disk.sh	1
-scripts/update.sh	1
 tests/commands.sh	1
 tests/docs.sh	1
 tests/event-log.sh	1
@@ -52,7 +46,6 @@ tests/event-notify.sh	3
 tests/ext-service.sh	1
 tests/job-record-rust.sh	1
 tests/lib-unraid.sh	1
-tests/lib.sh	2
 tests/notify-channel.sh	1
 tests/pool-change.sh	2
 tests/recipe-pieces.sh	3

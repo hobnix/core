@@ -35,7 +35,7 @@ done
 owner=$(stat -c %U "$repo")
 if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then
   g() { sudo -H -u "$owner" git -C "$repo" "$@"; }
-  UC_OWNER=$owner
+  export UC_OWNER=$owner
 else
   g() { git -C "$repo" "$@"; }
 fi
