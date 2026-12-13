@@ -113,7 +113,7 @@ done
 case "$type" in container|docker|vm) ;; *) refuse_code ct.value-invalid "type is container, docker or vm" ;; esac
 [ "$action" = create ] || { [ -z "$profile" ] && [ ${#binds[@]} -eq 0 ]; } || refuse_code ct.option-misplaced "--profile and --bind belong to create"
 [ "$action" = create ] || [ -z "$pool$iso" ] || refuse_code ct.option-misplaced "--pool and --iso belong to create"
-isopath="" isofree="" poolfree="" poolkind=""
+isopath="" poolfree="" poolkind=""
 if [ -n "$iso" ]; then
   [ "$type" = vm ] || refuse_code ct.iso-vm-only "An installer image (ISO) is for a virtual machine only."
   iso_valid_name "$iso" || refuse_code ct.iso-invalid "invalid image name '$iso'"

@@ -90,9 +90,9 @@ command -v "$photorec" >/dev/null 2>&1 || refuse_code disk.tool-missing "photore
 fstype=$(blkid -o value -s TYPE "$dev" 2>/dev/null || true)
 devsize=$(size_of "$dev")
 mounted=no; ismnt "$dir" && mounted=yes
-used=""; free=""
+free=""
 if [ "$mounted" = yes ]; then
-  used=$(df -B1 --output=used "$dir" | tail -n1 | tr -d ' '); free=$(avail_of "$dir")
+  free=$(avail_of "$dir")
 fi
 
 # target disk: another data disk that is mounted and not out for a recovery itself; the one with the most room when none is named

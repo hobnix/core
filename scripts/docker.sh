@@ -698,7 +698,7 @@ cmd_disable() {
 }
 
 remote_mounted() {   # remote_mounted <peer>: the peer is set up (hs remote add) and one of its shares is mounted now, as hs remote attach needs
-  local p h sh rest mp=${HS_MOUNTPOINT:-mountpoint}
+  local p sh rest mp=${HS_MOUNTPOINT:-mountpoint}
   [ -f "${HS_STATE_DIR:-/var/lib/hs}/remote-mounts" ] || return 1
   while IFS=$'	' read -r p _ sh rest; do
     [ "$p" = "$1" ] || continue

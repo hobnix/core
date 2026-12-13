@@ -556,7 +556,7 @@ plan_lines_restore() {
 }
 
 plan_lines() {
-  local what hb hs_
+  local what hb
   hb=$(fm_human "$bytes")
   local src_txt="${S_LABEL}:/${srel}"
   local dst_txt=""; if [ "$has_dst" = yes ]; then dst_txt="${D_LABEL}:/${drel}"; fi
@@ -710,7 +710,7 @@ fm_chown() {   # fm_chown <new> <like>
 
 # copy (or move) one regular file
 do_file() {   # do_file <src> <dst> <rel> <size> <mtime>
-  local src=$1 dst=$2 rel=$3 size=$4 mt=$5 ex=no dd tmp s1 s2 s3 dmt
+  local src=$1 dst=$2 rel=$3 mt=$5 ex=no dd tmp s1 s2 s3 dmt
   dd=${dst%/*}
   if [ -e "$dst" ] || [ -L "$dst" ]; then
     if [ -d "$dst" ] && [ ! -L "$dst" ]; then j_fail "$rel" "a folder with that name is in the way"; return 0; fi
@@ -759,7 +759,7 @@ job_copy_move() {
   for ((i = 0; i < ${#SEL[@]}; i++)); do
     [ "$cancelled" = 0 ] || break
     name=${SEL[i]}; src=$srcdir/$name; dst=$dtdir/$name
-    current=$name; cur_i=$i
+    current=$name
     if [ "$op" = move ] && [ "$rename_ok" = yes ] && [ ! -e "$dst" ] && [ ! -L "$dst" ]; then
       if mv -T -- "$src" "$dst" 2>/dev/null; then
         files_done=$((files_done + ifiles[i])); bytes_done=$((bytes_done + ibytes[i])); idone[i]=${ibytes[i]}; idone_flag[i]=1

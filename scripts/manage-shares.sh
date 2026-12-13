@@ -33,12 +33,11 @@ refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on 
 usage() { say "usage: hs share <share> perm [--plain]"; exit 1; }
 
 dry=false
-plain=false
 args=()
 for a in "$@"; do
   case "$a" in
     --dry-run) dry=true ;;
-    --plain)   plain=true ;;
+    --plain)   ;;   # accepted, nothing to change (the output is plain already)
     *)         args+=("$a") ;;
   esac
 done

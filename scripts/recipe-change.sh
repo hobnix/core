@@ -35,14 +35,14 @@ case "$verb" in plan|start) ;; *) echo "usage: recipe-change.sh plan|start <reci
 [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || refuse_code name.invalid "invalid recipe name"
 [ "$action" = run ] || refuse_code action.unknown "unknown action (run)"
 shift 3 || true
-ct=""; interactive=false; by=""; role=""
+ct=""; interactive=false; by=""
 declare -A given=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) [ $# -ge 2 ] || refuse_code recipe.name-missing "--name needs a value"; ct=$2; shift 2 ;;
     --interactive) interactive=true; shift ;;
     --by)   [ $# -ge 2 ] && [[ "$2" =~ ^[A-Za-z0-9._@\\-]{1,64}$ ]] || refuse_code recipe.by-invalid "--by needs a user name"; by=$2; shift 2 ;;
-    --role) [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code recipe.role-invalid "--role needs a role"; role=$2; shift 2 ;;
+    --role) [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code recipe.role-invalid "--role needs a role"; shift 2 ;;
     --set)  [ $# -ge 2 ] || refuse_code recipe.set-invalid "--set needs KEY=value"
             [[ "$2" =~ ^([A-Z][A-Z0-9_]{0,30})=(.*)$ ]] || refuse_code recipe.set-invalid "--set needs KEY=value"
             given[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}; shift 2 ;;

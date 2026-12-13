@@ -14,7 +14,6 @@ here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/machine.sh"
 . "$here/lib/dc.sh"
-machine=$(machine_file)
 site_file=${HS_SITE_NAME_FILE:-/etc/hs/site-name}
 inc=${HS_INCUS:-incus}
 dc=$(dc_name)

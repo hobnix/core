@@ -15,7 +15,7 @@
 _hs_i18n_loaded=1
 
 . "${BASH_SOURCE[0]%/*}/setting.sh"   # setting_get: ui.sh and the scripts that source it rely on it being loaded
-hs_lang=en   # deprecated: always en (kept so a package that reads it still works)
+export hs_lang=en   # deprecated: always en (kept so a package that reads it still works)
 declare -gA _T=()   # deprecated: always empty
 
 _i18n_read() { :; }   # deprecated no-op: a package's i18n/<lang>.tsv is no longer read

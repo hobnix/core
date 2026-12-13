@@ -186,7 +186,7 @@ same "wait, then cancel" wait @ID@ --seq 5 --key K --label L --kind text
 same "cancel from waiting" cancel @ID@ --by bob --safe yes
 files_same "after cancel from waiting"
 same "wait on a cancelled job" wait @ID@ --seq 6 --key K --label L --kind text
-ORCH_ID_py=$ID_py; ORCH_ID_rs=$ID_rs
+ORCH_ID_py=$ID_py
 newboth "new sub-job" --slug orch-run --desc "step" --unit hs-job-orch-run-1 --parent "$ORCH_ID_py" --kind step
 same "wait on a queued job" wait @ID@ --seq 1 --key K --label L --kind text
 same "new with a bad kind" new --slug x --desc d --kind bogus

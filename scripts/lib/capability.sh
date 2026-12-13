@@ -25,7 +25,7 @@ _capability_tsvs() { local f; for f in "$(_capability_tsv)" "$(_capability_tsv_o
 _capability_overlay() { echo "${HS_STATE_DIR:-/var/lib/hs}/capabilities-$1"; }
 
 capability_on() {
-  local tsv s v tab=$'\t' tsvs
+  local s v tab=$'\t' tsvs
   mapfile -t tsvs < <(_capability_tsvs)
   if grep -qxF -- "$1" "$(_capability_overlay off)" 2>/dev/null; then return 1; fi
   grep -qxF -- "$1" "$(capability_file)" 2>/dev/null && return 0

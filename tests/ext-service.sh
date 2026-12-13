@@ -158,7 +158,7 @@ SR="python3 -I $SCRIPTS/lib/ext_service.py svc-run --name fixsvc --dir $PKG --st
 check "has-service sees the [service] table" python3 -I "$SCRIPTS/lib/ext_service.py" has-service "$PKG"
 check_eq "a folder without [service] has none" 1 "$(python3 -I "$SCRIPTS/lib/ext_service.py" has-service "$WORK" >/dev/null 2>&1; echo $?)"
 fake_systemd() {   # fake_systemd <start-time> <gap-seconds>: starts the unit until it is refused (5 starts per 10 minutes), like systemd
-  local t=$1 gap=$2 starts=0 first=$1
+  local t=$1 gap=$2 starts=0
   while [ "$starts" -lt 5 ]; do
     HS_NOW=$t $SR >/dev/null 2>&1 || true
     starts=$((starts + 1)); t=$((t + gap))

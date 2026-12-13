@@ -278,7 +278,7 @@ cmd_test() {
   local name=${1:-} err
   [ -n "$name" ] || usage
   chan_load "$name" || fail "$(t 'There is no channel called %s.' "$name")"
-  CHAN_CATEGORY=info
+  export CHAN_CATEGORY=info
   if err=$(chan_run "${CH[provider]}" send default "$(hostname 2>/dev/null || echo server): test message" "This is a test of the notification channel $name." 2>&1); then
     chan_result_set "$name" ok
     ok "$(t 'The test message was handed to channel %s' "$name")"
