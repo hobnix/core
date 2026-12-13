@@ -30,6 +30,7 @@
 # Stand-ins for tests: HS_INCUS, HS_SS (command for the host's ss), HS_HOST_ADDRS (space separated),
 # HS_ZORAXY (container name, default zoraxy), HS_STATE_DIR.
 set -euo pipefail
+shopt -s extglob   # the patterns of the admin ports list are matched as @(pattern)
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/dc.sh"
@@ -141,8 +142,7 @@ admin_of() {   # admin_of <where> <port>: prints "label<TAB>severity" when it is
   local w=$1 p=$2 n s l v
   while IFS=$'\t' read -r n s l v; do
     [ -n "$n" ] || continue
-    # shellcheck disable=SC2254
-    case "$w" in $n) ;; *) continue ;; esac
+    [[ $w == @($n) ]] || continue
     if [ "$s" = "*" ] || [ "$s" = "$p" ]; then printf '%s\t%s\n' "$l" "${v:-warn}"; return 0; fi
   done < <(admin_builtin; [ ! -r "$state/ports-admin" ] || sed -E 's/^([^ ]+) +([^ ]+) +(.*[^ ]) +(warn|info)$/\1\t\2\t\3\t\4/; t; s/^([^ ]+) +([^ ]+) +(.*)$/\1\t\2\t\3\twarn/' "$state/ports-admin")
   return 1
@@ -231,8 +231,8 @@ listen_rows=""   # where proto port bind process status note
 for where in host ${running[@]+"${running[@]}"}; do
   [ -z "$only" ] || [ "$only" = "$where" ] || continue
   if [ "$where" = host ]; then
-    # shellcheck disable=SC2086
-    out=$($ss_host -H -tulnp 2>/dev/null || true)
+    read -ra ss_cmd <<<"$ss_host"
+    out=$("${ss_cmd[@]}" -H -tulnp 2>/dev/null || true)
   else
     out=$("$incus" exec "$where" -- ss -H -tulnp 2>/dev/null) || { listen_rows+="$where"$'\t-\t-\t-\t-\tno-ss\t'"ss not available inside"$'\n'; continue; }
   fi
