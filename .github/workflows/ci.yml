@@ -238,12 +238,17 @@ jobs:
             all|"") echo scripts/*.sh scripts/lib/*.sh scripts/recipes/*.sh vps/*.sh tests/*.sh | xargs -n 25 -P 4 shellcheck -S error -x ;;
             *) echo $FILES | xargs -n 25 -P 4 shellcheck -S error -x ;;
           esac
-      - name: shellcheck at warning level on the changed files (ratchet, baseline tests/shellcheck-ratchet.tsv)
+      - name: shellcheck at warning level on the changed files (no finding and no disable comment, scripts/dev/shellcheck-gate.sh)
         if: github.event_name == 'pull_request' && needs.changes.outputs.shellcheck_files != 'none' && needs.changes.outputs.shellcheck_files != 'all'
         env:
           FILES: ${{ needs.changes.outputs.shellcheck_files }}
-        # a changed file may not have more findings than the baseline lists (a new file: none); fewer: lower the number (--update)
-        run: bash scripts/dev/shellcheck-ratchet.sh $FILES
+        # a changed file may have no finding at warning level (ADR 0035: no baseline file, no suppression)
+        run: |
+          read -ra files <<<"$FILES"
+          bash scripts/dev/shellcheck-gate.sh "${files[@]}"
+      - name: shellcheck at warning level on every file (no finding and no disable comment)
+        if: needs.changes.outputs.shellcheck_files == 'all'
+        run: echo scripts/*.sh scripts/lib/*.sh scripts/recipes/*.sh vps/*.sh tests/*.sh | xargs -n 25 -P 4 bash scripts/dev/shellcheck-gate.sh
       - name: shfmt layout of the changed files (-i 2 -ci; reports only until the flags are checked on a runner)
         if: github.event_name == 'pull_request' && needs.changes.outputs.shellcheck_files != 'none' && needs.changes.outputs.shellcheck_files != 'all'
         continue-on-error: true
