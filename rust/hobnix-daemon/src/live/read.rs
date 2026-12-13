@@ -18,9 +18,15 @@ const SLOW_STORE: Duration = Duration::from_millis(100);
 
 /// Whether the capability a topic needs is on; the answer of the shell function counts for a minute.
 async fn capability_on(shared: &Arc<Shared>, topic: &Topic) -> bool {
-    let Some(name) = topic.capability.clone() else {
-        return true;
-    };
+    match &topic.capability {
+        Some(name) => capability_named(shared, name).await,
+        None => true,
+    }
+}
+
+/// Whether the capability `name` is on; the answer of the shell function counts for a minute.
+pub(super) async fn capability_named(shared: &Arc<Shared>, name: &str) -> bool {
+    let name = name.to_string();
     if let Some((asked, on)) = shared.books().capabilities.get(&name).copied()
         && asked.elapsed() < CAPABILITY_TTL
     {

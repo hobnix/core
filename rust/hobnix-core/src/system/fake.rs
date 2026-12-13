@@ -245,6 +245,15 @@ impl FakeIncus {
         }
     }
 
+    /// An Incus whose event streams give these lines, each before its end.
+    pub fn following(lifecycle: Vec<String>, docker: Vec<String>) -> FakeIncus {
+        FakeIncus {
+            lifecycle,
+            docker,
+            ..FakeIncus::default()
+        }
+    }
+
     /// An Incus where every call fails as `kind`.
     pub fn failing(kind: SystemErrorKind) -> FakeIncus {
         FakeIncus {
