@@ -1,0 +1,40 @@
+# kind	class   (columns separated by a tab)
+# How long history.db keeps an event of a core kind (docs/PLAN-core-daemon.md 6.2, ADR 0042). Only the kinds that are NOT `normal` are listed:
+#   important  no age limit: security, destructive actions, failures (every kind of level error), disk and data health, system changes
+#   normal     1 year: every kind that is not listed here
+#   ephemeral  7 days: a status that is only interesting now
+# The class is stored on the row when it is written, so a later change of this file does not change old rows. A kind must be in event-kinds.tsv
+# (tests/event-classes.sh); a package names the retention of each of its own events in package.toml.
+storage.missing	important
+storage.worse	important
+storage.forgotten	important
+storage.smart-failing	important
+storage.pool-fault	important
+storage.incident-replace	important
+disk.removed	important
+job.failed	important
+job.interrupted	important
+audit.ok	important
+audit.failed	important
+ct.deleted	important
+backup.failed	important
+update.started	important
+update.finished	important
+update.failed	important
+update.rolled-back	important
+update.rollback-skipped	important
+update.rollback-failed	important
+unlock.needed	important
+unlock.done	important
+lock.done	important
+remote.code.made	important
+remote.claimed	important
+remote.claim.refused	important
+remote.codes.burned	important
+ups.lowbatt	important
+ups.shutdown	important
+testlab.failed	important
+ext.service-failed	important
+live.collector-failed	ephemeral
+live.collector-recovered	ephemeral
+notify.held	ephemeral

@@ -270,3 +270,24 @@ fn the_history_writer_gives_the_same_row_after_the_moved_ones_and_leaves_state_d
     assert_eq!(row.7, "normal");
     assert_eq!(log.subjects(), ["first"]);
 }
+
+#[test]
+fn the_class_of_a_core_kind_comes_from_the_list_and_every_other_kind_is_normal() {
+    let log = Log::new("events-class");
+    let lib = log.files.scripts.join("lib");
+    std::fs::create_dir_all(&lib).expect("lib");
+    std::fs::write(
+        lib.join("event-classes.tsv"),
+        "# kind\tclass\nstorage.missing\timportant\nlive.gone\tephemeral\n",
+    )
+    .expect("list");
+    let class = |name: &str| class_of(&EventName::parse(name).expect("kind"), &log.files);
+    assert_eq!(class("storage.missing"), EventClass::Important);
+    assert_eq!(class("live.gone"), EventClass::Ephemeral);
+    assert_eq!(class("storage.new"), EventClass::Normal);
+    // a package kind is not read from the list of the core
+    assert_eq!(class("pkg.app.x"), EventClass::Normal);
+    // no list at all: normal
+    std::fs::remove_file(lib.join("event-classes.tsv")).expect("remove");
+    assert_eq!(class("storage.missing"), EventClass::Normal);
+}

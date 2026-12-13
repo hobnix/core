@@ -47,7 +47,10 @@ without the job saying how it ended, the daemon marks the job interrupted (after
 `job.interrupted` event. Jobs tell it about each change through `/run/hobnixd/poke.sock`, and it checks every 30 seconds anyway. It also
 follows the units on the system bus, so that the web interface shows a unit that stops or fails at once (see the web interface guide,
 "Services that stop or crash"). It sends the push messages the event log asks for (docs/notify-rules.md) when it starts and then every
-30 seconds, so a push can come up to 30 seconds after its event; while it is stopped, the timer `hs-event-notify` does the same work, so alerts still arrive. Later releases move the other background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
+30 seconds, so a push can come up to 30 seconds after its event; while it is stopped, the timer `hs-event-notify` does the same work, so alerts still arrive. It also
+collects the live state of the web interface (the topics in `lib/live-topics.tsv`, as the unit `hs-live` did): while the daemon is stopped nothing collects
+and the pages read directly, so they are slower and show no live changes until it runs again; `hs sys live check` then says `live:down`. Set
+`daemonLiveCollect = false` in `machine.toml` and run `hs rebuild` to go back to the unit `hs-live` for this beta. Later releases move the other background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
 on, a stop or restart of the daemon never stops a job, and it corrects such jobs when it starts again. systemd restarts it when it
 stops answering for 60 seconds; when it fails five times in five minutes, systemd gives up and you get one push message. To see its
 state and its lines:
@@ -528,8 +531,7 @@ default afterwards. Boot time does not include `hs unlock`: with encrypted stora
 
 ## Measure the live state on the state database
 
-The live state (ADR 0026, docs/adr/0026-live-state-one-mode-one-store.md) is kept in the state database by the collector `hs-live`; there is no setting
-and no Redis. This measures on your server what it costs: how many writes per minute, how much the database grows and how long a change takes to reach
+The live state (ADR 0026, docs/adr/0026-live-state-one-mode-one-store.md) is kept in the state database by the collector (the daemon `hobnixd`; the unit `hs-live` only with `daemonLiveCollect = false`); there is no Redis. This measures on your server what it costs: how many writes per minute, how much the database grows and how long a change takes to reach
 the stream of the web interface. It needs `webUi = true` on a homeserver. A refresh request (a change from a terminal, `hs sys live refresh`) wakes the
 topic within about a second; all other topics are read at their intervals.
 

@@ -18,9 +18,15 @@ const SLOW_STORE: Duration = Duration::from_millis(100);
 
 /// Whether the capability a topic needs is on; the answer of the shell function counts for a minute.
 async fn capability_on(shared: &Arc<Shared>, topic: &Topic) -> bool {
-    let Some(name) = topic.capability.clone() else {
-        return true;
-    };
+    match &topic.capability {
+        Some(name) => capability_named(shared, name).await,
+        None => true,
+    }
+}
+
+/// Whether the capability `name` is on; the answer of the shell function counts for a minute.
+pub(super) async fn capability_named(shared: &Arc<Shared>, name: &str) -> bool {
+    let name = name.to_string();
     if let Some((asked, on)) = shared.books().capabilities.get(&name).copied()
         && asked.elapsed() < CAPABILITY_TTL
     {
@@ -101,8 +107,9 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// The numbers of one read, kept for the load and the heartbeat.
-fn account(books: &mut Books, topic: &Topic, window: Duration, took: Duration, now: i64) {
+/// The numbers of one read, kept for the load and the heartbeat. True when the topic is read much more often than its interval and that
+/// was not said yet (a loop?).
+fn account(books: &mut Books, topic: &Topic, window: Duration, took: Duration, now: i64) -> bool {
     books.took_ms.insert(topic.name.clone(), millis(took));
     books
         .last_read
@@ -115,6 +122,17 @@ fn account(books: &mut Books, topic: &Topic, window: Duration, took: Duration, n
     {
         books.busy.pop_front();
     }
+    let reads = books.reads_at.entry(topic.name.clone()).or_default();
+    reads.push_back(Instant::now());
+    while reads.front().is_some_and(|at| at.elapsed() > window) {
+        reads.pop_front();
+    }
+    let count = f64::from(u32::try_from(reads.len()).unwrap_or(u32::MAX));
+    let interval = f64::from(u32::try_from(topic.interval).unwrap_or(u32::MAX));
+    let often = window >= Duration::from_mins(1)
+        && interval > 0.0
+        && count > 4.0 * (window.as_secs_f64() / interval) + 4.0;
+    often && books.said.insert(topic.name.clone())
 }
 
 /// A document with a new generation.
@@ -177,7 +195,16 @@ fn store(
     let now = now_whole_seconds();
     let mut store = shared.store();
     let mut books = shared.books();
-    account(&mut books, topic, shared.settings().window, took, now);
+    let often = account(&mut books, topic, shared.settings().window, took, now);
+    if often {
+        let line = format!(
+            "topic {} is read much more often than its interval (a loop?)",
+            topic.name
+        );
+        shared
+            .journal()
+            .write(Level::Warn, "live_topic_often", &[("problem", &line)]);
+    }
     let verdict = rules::verdict(
         books.docs.get(&topic.name),
         i64::from(read.code),

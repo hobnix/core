@@ -168,6 +168,12 @@ Every declared event has a `retention` class (optional in `package.toml`, defaul
 | `audit` | something a person may need to look up (who did what) | the general limit | `HS_EVENT_KEEP`, `HS_EVENT_DAYS` |
 | `metric` | a tick that is counted, not read | 35 days: keep a monthly rollup instead | `HS_EVENT_METRIC_DAYS` |
 
+**Core kinds in `history.db`** (ADR 0042, only once the log is moved there with `hs history move`): the class of a core kind is stored on the row when it is
+written. `scripts/lib/event-classes.tsv` lists the kinds that are not `normal`: `important` (kept without an age limit: failures, every kind of level error,
+destructive actions, disk health, updates, the audit events, vault and pairing events) and `ephemeral` (7 days: a status that is only interesting now).
+Every other core kind is `normal` (1 year). A package kind keeps the class its package declared. The table above is what `state.db` does today; the age
+limits of `history.db` are applied by a later step. Not tested on hardware yet.
+
 Migration rule: a declaration without the column (the transition copies in `scripts/lib/pkg-events/`, a file that an older core installed) is
 still read, and its rows count as `audit`: they follow the general limit exactly as before, so nothing is pruned earlier than it was. An
 unknown class in an installed file drops that row, like any other bad column. Recipes should name the class; an event without one in `package.toml` is written as `audit`.

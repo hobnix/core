@@ -17,6 +17,7 @@
   webRustRoutes = "";
   daemonUnitWatch = true;
   daemonEventNotify = true;
+  daemonLiveCollect = true;
   webViewerGroup = "hn-viewers";
   webAppManagerGroup = "hn-app-managers";
   webAccent = "#9184d9";

@@ -250,6 +250,12 @@ impl Config {
         self.filled("HS_DAEMON_EVENT_NOTIFY") == Some("1")
     }
 
+    /// Whether `hobnixd` collects the live state (machine.toml `daemonLiveCollect`, #1341 step 5d): `HS_DAEMON_LIVE_COLLECT` is `1`. The unit
+    /// of `hobnixd` sets it; otherwise the old collector `hs-live` runs.
+    pub fn daemon_live_collect(&self) -> bool {
+        self.filled("HS_DAEMON_LIVE_COLLECT") == Some("1")
+    }
+
     /// Which unit marks which topics: `HS_UNIT_TOPICS`, else lib/unit-topics.tsv of the scripts folder; None without either.
     pub fn unit_topics_file(&self) -> Option<PathBuf> {
         self.filled("HS_UNIT_TOPICS")
@@ -508,5 +514,15 @@ mod tests {
         let text = format!("{:?}", config(&[("HS_TOKEN", "hunter2")]));
         assert!(text.contains("HS_TOKEN"));
         assert!(!text.contains("hunter2"));
+    }
+
+    #[test]
+    fn the_live_collector_is_the_daemons_only_when_the_unit_says_one() {
+        let on = |value| {
+            Config::from_variables([("HS_DAEMON_LIVE_COLLECT", value)]).daemon_live_collect()
+        };
+        assert!(on("1"));
+        assert!(!on("0") && !on("") && !on("true"));
+        assert!(!Config::from_variables([("PATH", "/bin")]).daemon_live_collect());
     }
 }

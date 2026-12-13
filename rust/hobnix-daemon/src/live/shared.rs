@@ -31,6 +31,10 @@ pub(super) struct Books {
     pub(super) failing: BTreeSet<String>,
     /// Topics whose pending wake came only from the group `any`.
     pub(super) soft: BTreeSet<String>,
+    /// When the reads of each topic started, in the last window.
+    pub(super) reads_at: BTreeMap<String, VecDeque<Instant>>,
+    /// Topics said to be read much more often than their interval (said once).
+    pub(super) said: BTreeSet<String>,
     /// The end and the length in seconds of every read of the last window.
     pub(super) busy: VecDeque<(Instant, f64)>,
     /// What the store did since the start, for the heartbeat.
@@ -57,6 +61,7 @@ pub struct Shared {
     needs: BTreeMap<String, Vec<String>>,
     needed: BTreeSet<String>,
     wave_wake: Arc<Notify>,
+    events: BTreeMap<String, Vec<String>>,
     host: Arc<Host>,
     journal: Journal,
     store: Mutex<LiveStore>,
@@ -65,6 +70,7 @@ pub struct Shared {
     busy: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
     reads: Arc<Semaphore>,
     started: i64,
+    cpu_at_start: f64,
 }
 
 pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -80,6 +86,7 @@ impl Shared {
         host: Arc<Host>,
         journal: Journal,
     ) -> Shared {
+        let cpu_at_start = host.kernel().process_cpu_seconds().unwrap_or(0.0);
         let graph = topics::graph(&table);
         let docs = store.load().unwrap_or_else(|error| {
             journal.write(Level::Warn, "live_load", &[("error", &error.to_string())]);
@@ -101,6 +108,7 @@ impl Shared {
             order: graph.order,
             needs: graph.needs,
             wave_wake: Arc::default(),
+            events: BTreeMap::new(),
             problems: graph.problems,
             host,
             journal,
@@ -112,7 +120,15 @@ impl Shared {
             wakes,
             busy,
             started: now_whole_seconds(),
+            cpu_at_start,
         }
+    }
+
+    /// The named events (`event-topics.tsv`): the topics or `@groups` each kind of event refreshes.
+    #[must_use]
+    pub fn with_events(mut self, events: BTreeMap<String, Vec<String>>) -> Shared {
+        self.events = events;
+        self
     }
 
     pub(super) fn topics(&self) -> &[Topic] {
@@ -145,6 +161,11 @@ impl Shared {
 
     pub(super) fn reads(&self) -> &Arc<Semaphore> {
         &self.reads
+    }
+
+    /// The CPU seconds that this process and its children had used when the collector began.
+    pub(super) fn cpu_at_start(&self) -> f64 {
+        self.cpu_at_start
     }
 
     pub(super) fn started(&self) -> i64 {
@@ -302,6 +323,26 @@ impl Shared {
             ],
         );
         names
+    }
+
+    /// Refreshes by a word as the counters and the watchers say it: `event:<kind>` is the topics (or groups) that event lists, `@group`
+    /// is a group, anything else a topic. A kind that lists nothing refreshes the group `@system`.
+    pub fn refresh_word(&self, word: &str, since: Option<i64>) -> Vec<String> {
+        let Some(kind) = word.strip_prefix("event:") else {
+            return self.refresh(&Request::parse(word), since);
+        };
+        let listed = self.events.get(kind).filter(|words| !words.is_empty());
+        let words = listed
+            .cloned()
+            .unwrap_or_else(|| vec!["@system".to_string()]);
+        if words.iter().any(|each| each.starts_with('@')) {
+            // a kind that lists groups: each word asks as it always did
+            return words
+                .iter()
+                .flat_map(|each| self.refresh(&Request::parse(each), since))
+                .collect();
+        }
+        self.refresh(&Request::Names(words.into_iter().collect()), since)
     }
 }
 

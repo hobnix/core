@@ -5,8 +5,9 @@
 
 {
   # The collector: runs `hs sys <topic>` on an interval and keeps the changed output in state.db (scripts/live-collect.py), plus one heartbeat row.
-  # Not tested on hardware yet.
-  systemd.services.hs-live = {
+  # With daemonLiveCollect (machine.toml, default true) the daemon hobnixd does this work and there is no unit: never both, they would write the
+  # same rows. Not tested on hardware yet.
+  systemd.services.hs-live = lib.mkIf (!hs.daemonLiveCollect) {
     description = "Live state collector (hs sys ... into the state database)";
     wantedBy = [ "multi-user.target" ];
     path = [ "/run/current-system/sw" pkgs.python3 ];
