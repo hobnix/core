@@ -1,0 +1,5 @@
+date  = "2026-12-13"
+type  = "feature"
+title = "hs history restore puts a saved database copy back after you type its name"
+docs  = "backup-and-recovery#what-is-backed-up"
+body  = """New: sudo hs history restore history.db|state.db [--from FOLDER]. The copy is checked first, the services that use the files must be stopped, and the file it replaces is kept as <name>.before-restore-<time>."""

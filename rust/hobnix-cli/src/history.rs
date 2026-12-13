@@ -12,11 +12,13 @@ use hobnix_core::db::history::housekeeping::Limits;
 use hobnix_core::db::history::job_import::JobImport;
 use hobnix_core::db::history::status::{EventLog, status};
 use hobnix_core::db::history_store::{EventStore, HistoryPaths};
+use hobnix_core::db::restore::{Kind, restore_database};
 use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error, Result};
 
 const EXIT_USAGE: u8 = 2;
-const USAGE: &str = "usage: history status|move|back|backup DIR|housekeeping";
+const USAGE: &str =
+    "usage: history status|move|back|backup DIR|restore state.db|history.db DIR|housekeeping";
 
 fn number(value: Option<i64>) -> String {
     value.map_or_else(|| "-".to_string(), |n| n.to_string())
@@ -126,10 +128,32 @@ fn housekeeping_in(paths: &HistoryPaths) -> Result<()> {
     ))
 }
 
+/// Puts `<dir>/<name>` (a copy `backup` made) back as the live `state.db` or `history.db`; the file it replaces is kept as
+/// `<name>.before-restore-<time>`. Prints `restored<TAB>name<TAB>bytes<TAB>kept file or ->`. Nobody may have the live file open: the command
+/// `hs history restore` stops the services first.
+fn restore_in(paths: &HistoryPaths, name: &str, dir: &str) -> Result<()> {
+    let (kind, live) = match name {
+        "state.db" => (Kind::State, &paths.state_db),
+        "history.db" => (Kind::History, &paths.history_db),
+        other => {
+            return Err(Error::refused(format!(
+                "restore state.db or history.db, not {other}"
+            )));
+        }
+    };
+    let now = hobnix_core::jobs::now_whole_seconds();
+    let done = restore_database(kind, &std::path::Path::new(dir).join(name), live, now)?;
+    let aside = done
+        .aside
+        .map_or_else(|| "-".to_string(), |path| path.display().to_string());
+    output::answer(&format!("restored\t{name}\t{}\t{aside}\n", done.bytes))
+}
+
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let paths = HistoryPaths::from_config(config);
     match args {
         [word, dir] if word == "backup" => backup_in(&paths, dir)?,
+        [word, name, dir] if word == "restore" => restore_in(&paths, name, dir)?,
         [word] if word == "status" => show(&paths)?,
         [word] if word == "move" => move_in(&paths)?,
         [word] if word == "back" => back_in(&paths)?,

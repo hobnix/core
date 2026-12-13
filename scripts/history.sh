@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
 # help: the event log and the job records: where they are kept, the move into history.db and the way back
 # help.de: das Ereignisprotokoll und die Auftragsdatensätze: wo sie liegen, der Umzug nach history.db und der Weg zurück
-# args: status | move [--yes] | back [--yes] | housekeeping [--yes]
+# args: status | move [--yes] | back [--yes] | housekeeping [--yes] | restore <history.db|state.db> [--from DIR]
 # history.db keeps events, job records and their daily totals for years (ADR 0042); state.db keeps the measurements. `move` copies the old
 # events and the finished job records into history.db (ids kept, nothing is removed from state.db or the job folder). `back` gives the events
 # written to history.db after the move back to state.db. Neither changes the setting historyStore: `hs config set historyStore history|state`.
-# `housekeeping` removes what is older than the age limits of history.db (settings historyDetailDays and historyMaxGB, plan 6.2); a daily timer
-# runs it (hs-history-housekeeping), and it does nothing while historyStore is state. The work is `hobnix history status|move|back|housekeeping`. Test knobs: HOBNIX_BIN, HS_STATE_DIR, HS_JOBS_DIR.
+# `restore` puts a saved copy (hs backup makes them, in /var/lib/hs/backup-db of a restored snapshot) back as the live database after a typed
+# confirmation; the services that use the files must be stopped first. `housekeeping` removes what is older than the age limits of history.db (settings historyDetailDays and historyMaxGB, plan 6.2); a daily timer
+# runs it (hs-history-housekeeping), and it does nothing while historyStore is state. The work is `hobnix history status|move|back|housekeeping`. Test knobs: HOBNIX_BIN, HS_STATE_DIR, HS_JOBS_DIR, HS_SYSTEMCTL, HS_HISTORY_NOROOT, HS_HISTORY_STDIN (the typed name may come from a pipe).
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
 bin=${HOBNIX_BIN:-hobnix}
 yes=0
+from=${HS_STATE_DIR:-/var/lib/hs}/backup-db
 word=${1:-status}
 shift || true
-for arg in "$@"; do
-  case "$arg" in
+what=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --yes|-y) yes=1 ;;
-    *) fail "$(t 'Unknown option: %s (hs history status | move [--yes] | back [--yes] | housekeeping [--yes])' "$arg")" ;;
+    --from) [ $# -gt 1 ] || fail "$(t '--from needs a folder')"; from=$2; shift ;;
+    history.db|state.db) [ "$word" = restore ] && [ -z "$what" ] && what=$1 || fail "$(t 'Unknown word: %s' "$1")" ;;
+    *) fail "$(t 'Unknown option: %s (hs history status | move [--yes] | back [--yes] | housekeeping [--yes] | restore <history.db|state.db> [--from DIR])' "$1")" ;;
   esac
+  shift
 done
 
 need_root() { [ "$(id -u)" = 0 ] || [ -n "${HS_HISTORY_NOROOT:-}" ] || fail "$(t 'This writes the history database: sudo hs history %s' "$word")"; }
@@ -80,6 +86,27 @@ case "$word" in
     result=$("$bin" history back) || fail "$(t 'Nothing was copied. Is historyStore set to state, and did the move run?')"
     report=$result
     ok "$(t '%s events given back' "$(field returned 2)")" ;;
+  restore)
+    need_root
+    [ -n "$what" ] || fail "$(t 'Which database? hs history restore history.db | state.db [--from DIR]')"
+    [ -f "$from/$what" ] || fail "$(t 'No copy at %s. Restore the host snapshot into a folder first (hs backup restore latest ... --to DIR), then --from DIR/var/lib/hs/backup-db' "$from/$what")"
+    systemctl=${HS_SYSTEMCTL:-systemctl}
+    busy=""
+    for unit in hobnixd hs-web hobnix-web; do
+      if "$systemctl" is-active --quiet "$unit.service" 2>/dev/null; then busy="$busy $unit"; fi
+    done
+    [ -z "$busy" ] || fail "$(t 'Stop these first, nothing else may use the files:%s (sudo systemctl stop ...; start them again afterwards)' "$busy")"
+    step "$(t 'Plan: put the saved copy back as the live %s' "$what")"
+    kv 'Copy' "$from/$what"
+    note "$(t 'The copy is checked first: whole, WAL mode, the right tables, a schema of this release.')"
+    note "$(t 'The file that is there now is not deleted: it is kept next to it as %s.before-restore-<time>.' "$what")"
+    [ -t 0 ] || [ -n "${HS_HISTORY_STDIN:-}" ] || fail "$(t 'This replaces a database: run it at a terminal.')"
+    confirm_name "$what" "the database" || fail "$(t 'Cancelled: nothing was changed.')"
+    result=$("$bin" history restore "$what" "$from") || fail "$(t 'The copy was not put back; the live file is as it was. The line above says why.')"
+    report=$result
+    ok "$(t '%s is back (%s bytes)' "$what" "$(field restored 3)")"
+    [ "$(field restored 4)" = "-" ] || note "$(t 'The file it replaced is kept: %s' "$(field restored 4)")"
+    note "$(t 'Start the services again: sudo systemctl start hobnixd hs-web hobnix-web') " ;;
   *)
-    fail "$(t 'Unknown word: %s (hs history status | move | back | housekeeping)' "$word")" ;;
+    fail "$(t 'Unknown word: %s (hs history status | move | back | housekeeping | restore)' "$word")" ;;
 esac

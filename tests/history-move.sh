@@ -100,4 +100,15 @@ printf 'many\n' > "$WORK/state/settings/historyMaxGB"
 check_eq "a limit that is no number is refused" "1" "$(H housekeeping >/dev/null 2>&1; echo $?)"
 rm -f "$WORK/state/settings/historyMaxGB"
 setting state
+
+echo "-- restore: the saved copy becomes the live database, the old file is kept"
+python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(\"INSERT INTO events (id, time, kind) VALUES (999, 1, 'after.backup')\"); c.commit()" "$(wp "$WORK/state/history.db")"
+out=$(H restore history.db "$bk")
+check_match "says what it did" "^restored	history.db	[0-9]+	.*history.db.before-restore-[0-9]+$" "$out"
+check_eq "the live file has the copy's ids" "1,2,3,4,5" "$(rows history.db)"
+aside=$(cut -f4 <<<"$out")
+check_eq "the file it replaced is kept with its newer row" "yes" "$(python3 -c "import sqlite3,sys; print('yes' if sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM events WHERE id = 999').fetchone()[0] == 1 else 'no')" "$aside")"
+check_eq "a database that is not a name of ours is refused" "1" "$(H restore other.db "$bk" >/dev/null 2>&1; echo $?)"
+check_eq "a folder without the copy is missing (exit 2)" "2" "$(H restore history.db "$WORK/none" >/dev/null 2>&1; echo $?)"
+check_eq "the restored file is a database the core opens" "$(printf 'store\tstate\nstate\t6\t6\nhistory\t5\t5\nmoved\t3\njobs\t2')" "$(H status)"
 finish
