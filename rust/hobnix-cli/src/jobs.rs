@@ -50,7 +50,7 @@ pub(crate) fn open_store() -> Result<Store> {
         .ok()
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| DEFAULT_DIR.to_string());
-    let mut store = Store::new(dir);
+    let mut store = Store::new(dir).mirrored_to_history(&Config::from_env());
     // job-record.py reads the knob before anything else, and a bad value ends every command
     let raw = std::env::var("HS_JOB_RATE").unwrap_or_else(|_| "1".to_string());
     // the line names the variable and shows its value, which is all there is to say about a text that is no number

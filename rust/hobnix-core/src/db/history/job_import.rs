@@ -60,9 +60,19 @@ fn insert_job(
         .map(|(start, end)| (end - start).max(0) * 1000);
     let operation = record.slug.clone().unwrap_or_else(|| "unknown".to_string());
     let error = record.error.as_ref();
-    let added = database_error(transaction.execute(
-        "INSERT OR IGNORE INTO jobs (id, key, operation, person, source, parent, state, queued, started, ended, duration_ms, exit, error_code, \
-         error_text, record, imported_from) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+    let known: bool = database_error(transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE id = ?1)",
+        [&record.id],
+        |row| row.get(0),
+    ))?;
+    // a record that ended is written again when the file is (a result added after the end): the row follows it, the totals count it once
+    database_error(transaction.execute(
+        "INSERT INTO jobs (id, key, operation, person, source, parent, state, queued, started, ended, duration_ms, exit, error_code, \
+         error_text, record, imported_from) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
+         ON CONFLICT (id) DO UPDATE SET key = excluded.key, operation = excluded.operation, person = excluded.person, \
+         source = excluded.source, parent = excluded.parent, state = excluded.state, queued = excluded.queued, started = excluded.started, \
+         ended = excluded.ended, duration_ms = excluded.duration_ms, exit = excluded.exit, error_code = excluded.error_code, \
+         error_text = excluded.error_text, record = excluded.record",
         params![
             record.id,
             record.key,
@@ -82,7 +92,7 @@ fn insert_job(
             file
         ],
     ))?;
-    if added == 0 {
+    if known {
         return Ok(false);
     }
     if let Some(day) = ended.or(started).or(queued).map(day_of) {
@@ -155,6 +165,24 @@ impl HistoryDb {
         }
         database_error(transaction.commit())?;
         Ok(report)
+    }
+
+    /// Writes the row of one record that has ended, with its day total when the row is new, in one transaction. A record that has not
+    /// ended is not written (false). Used by the final write of a job (ADR 0043, S1); `text` is the record as it is in its file.
+    ///
+    /// # Errors
+    /// `Failed` with the `SQLite` message when the row cannot be written.
+    pub fn record_job(&mut self, record: &Record, text: &str) -> Result<bool> {
+        let Some(id) = record.id.as_deref() else {
+            return Ok(false);
+        };
+        if !record.state.as_deref().is_some_and(is_finished) {
+            return Ok(false);
+        }
+        let transaction = database_error(self.connection.transaction())?;
+        let new = insert_job(&transaction, record, text, &format!("{id}.json"))?;
+        database_error(transaction.commit())?;
+        Ok(new)
     }
 
     /// The number of job rows.
@@ -312,5 +340,107 @@ mod tests {
         let mut history = history(&dir);
         let result = history.import_job_records(&dir.0.join("jobs"));
         assert!(matches!(result, Err(Error::Missing(_))));
+    }
+
+    fn side(dir: &TempDir) -> rusqlite::Connection {
+        rusqlite::Connection::open(dir.0.join("history.db")).unwrap()
+    }
+
+    fn count(connection: &rusqlite::Connection, sql: &str) -> i64 {
+        connection.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    /// A store of job records in the folder of the test, mirrored to `history.db` when `mirrored` (setting history and the file made).
+    fn store_in(dir: &TempDir, mirrored: bool) -> crate::jobs::Store {
+        let settings = dir.0.join("settings");
+        std::fs::create_dir_all(&settings).unwrap();
+        if mirrored {
+            std::fs::write(settings.join("historyStore"), "history\n").unwrap();
+            drop(history(dir));
+        }
+        let config = crate::system::Config::from_variables([
+            ("HS_STATE_DIR", dir.0.as_os_str().to_owned()),
+            ("HS_JOBS_DIR", dir.0.join("jobs").into_os_string()),
+        ]);
+        crate::jobs::Store::new(dir.0.join("jobs")).mirrored_to_history(&config)
+    }
+
+    fn new_job(store: &crate::jobs::Store) -> String {
+        store
+            .new_record(&crate::jobs::NewJob {
+                slug: "pool-sync",
+                description: "hs pool sync",
+                unit: "hs-job-pool-sync",
+                source: "cli",
+                initiator: "alice",
+                ..crate::jobs::NewJob::default()
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn the_final_write_of_a_job_also_writes_its_row_and_total_and_a_second_write_changes_no_total()
+    {
+        let dir = TempDir::new("jobs-sink");
+        let store = store_in(&dir, true);
+        let id = new_job(&store);
+        store.run(&id).unwrap();
+        let db = side(&dir);
+        assert_eq!(
+            count(&db, "SELECT COUNT(*) FROM jobs"),
+            0,
+            "a running job is not a row"
+        );
+        store.finish(&id, 1).unwrap();
+        assert_eq!(
+            count(&db, "SELECT COUNT(*) FROM jobs WHERE state = 'failed'"),
+            1
+        );
+        assert_eq!(
+            count(&db, "SELECT count FROM daily WHERE operation = 'pool-sync'"),
+            1
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT failures FROM daily WHERE operation = 'pool-sync'"
+            ),
+            1
+        );
+        // the ended record is written again (a key set after the end): the row follows, the total stays
+        store.set_key(&id, "pools sync").unwrap();
+        assert_eq!(
+            count(&db, "SELECT COUNT(*) FROM jobs WHERE key = 'pools sync'"),
+            1
+        );
+        assert_eq!(
+            count(&db, "SELECT count FROM daily WHERE operation = 'pool-sync'"),
+            1
+        );
+        assert!(
+            dir.0.join("jobs").join(format!("{id}.json")).is_file(),
+            "the file stays"
+        );
+    }
+
+    #[test]
+    fn without_the_setting_or_without_the_file_nothing_is_written_to_history_db() {
+        let dir = TempDir::new("jobs-nosink");
+        let store = store_in(&dir, false);
+        let id = new_job(&store);
+        store.finish(&id, 0).unwrap();
+        assert!(!dir.0.join("history.db").exists());
+    }
+
+    #[test]
+    fn a_row_that_cannot_be_written_does_not_fail_the_job_and_the_file_is_there() {
+        let dir = TempDir::new("jobs-broken-sink");
+        let store = store_in(&dir, true);
+        // the database goes away after the store was made
+        std::fs::remove_file(dir.0.join("history.db")).unwrap();
+        let id = new_job(&store);
+        assert!(store.finish(&id, 0).is_ok());
+        let record = store.load(&id).unwrap();
+        assert_eq!(record.state.as_deref(), Some("ok"));
     }
 }

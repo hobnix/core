@@ -111,4 +111,19 @@ check_eq "the file it replaced is kept with its newer row" "yes" "$(python3 -c "
 check_eq "a database that is not a name of ours is refused" "1" "$(H restore other.db "$bk" >/dev/null 2>&1; echo $?)"
 check_eq "a folder without the copy is missing (exit 2)" "2" "$(H restore history.db "$WORK/none" >/dev/null 2>&1; echo $?)"
 check_eq "the restored file is a database the core opens" "$(printf 'store\tstate\nstate\t6\t6\nhistory\t5\t5\nmoved\t3\njobs\t2')" "$(H status)"
+
+echo "-- a job that ends is also a row while the log is in history.db"
+hjob() { python3 -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone()[0])" "$(wp "$WORK/state/history.db")" "$1"; }
+setting history
+id=$("$bin" job-record new --slug mirror --desc "mirror test" --source cli)
+"$bin" job-record run "$id"
+check_eq "a job that runs is not a row" "0" "$(hjob "SELECT COUNT(*) FROM jobs WHERE id = '$id'")"
+"$bin" job-record finish "$id" 0
+check_eq "the ended job is a row" "ok" "$(hjob "SELECT state FROM jobs WHERE id = '$id'")"
+check_eq "and has a day total" "1" "$(hjob "SELECT count FROM daily WHERE operation = 'mirror'")"
+check_eq "the record file is still there" "yes" "$([ -f "$HS_JOBS_DIR/$id.json" ] && echo yes || echo no)"
+setting state
+id2=$("$bin" job-record new --slug mirror --desc "mirror again" --source cli)
+"$bin" job-record run "$id2"; "$bin" job-record finish "$id2" 0
+check_eq "with the setting state no row is written" "0" "$(hjob "SELECT COUNT(*) FROM jobs WHERE id = '$id2'")"
 finish
