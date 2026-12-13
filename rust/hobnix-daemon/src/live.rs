@@ -23,8 +23,9 @@ use hobnix_core::db::live_store::LiveStore;
 use hobnix_core::live::settings::Settings;
 use hobnix_core::live::topics;
 use hobnix_core::log::Level;
-use hobnix_core::system::{Config, Host};
+use hobnix_core::system::Host;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -53,20 +54,48 @@ pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 }
             }
             ended = tasks.join_next() => {
-                // a topic or the heartbeat that ends before the stop is a failure the supervisor must see
+                // a task that ends is a failure the supervisor must see, unless the shutdown is what ended it
                 if ended.is_some() {
-                    shared.journal().write(Level::Error, "live_task_ended", &[]);
+                    if !*shutdown.borrow() {
+                        shared.journal().write(Level::Error, "live_task_ended", &[]);
+                    }
                     break;
                 }
             }
         }
     }
+    // a failure ends the others too: `start` begins again. At the shutdown they end by themselves.
+    if !*shutdown.borrow() {
+        tasks.abort_all();
+    }
     while tasks.join_next().await.is_some() {}
 }
 
+/// How long the collector waits before it tries to start again: the state database may not be there yet, as `hs-live` restarted every
+/// few seconds until it was.
+const START_RETRY: Duration = Duration::from_secs(30);
+
+/// Runs the collector with `settings` until the shutdown: it starts as soon as the tables and the store can be opened, and starts again
+/// after a failure of one of its tasks.
+pub async fn start(
+    settings: Settings,
+    host: Arc<Host>,
+    journal: Journal,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    while !*shutdown.borrow() {
+        if let Some(shared) = prepare(&settings, Arc::clone(&host), journal) {
+            run(shared, shutdown.clone()).await;
+        }
+        if !topic::rest(START_RETRY, &mut shutdown).await {
+            return;
+        }
+    }
+}
+
 /// Opens the store and reads the tables; None, with the reason in the journal, when the collector cannot start.
-pub fn prepare(config: &Config, host: Arc<Host>, journal: Journal) -> Option<Arc<Shared>> {
-    let settings = Settings::from_config(config);
+fn prepare(settings: &Settings, host: Arc<Host>, journal: Journal) -> Option<Arc<Shared>> {
+    let settings = settings.clone();
     let loaded = topics::load(&settings.topics_file, &settings.collected_file);
     let table = match loaded {
         Ok(table) => table,

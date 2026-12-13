@@ -71,6 +71,12 @@ sshKeys = [
 # event-notify.py before 0.15.0. Default true. Needs a rebuild.
 # daemonEventNotify = true
 
+# Who collects the live state of the web interface (the topics of scripts/lib/live-topics.tsv in state.db): true = the daemon hobnixd
+# (ADR 0033; no unit hs-live then), false = the unit hs-live with the old scripts/live-collect.py, the way back for one beta. While
+# hobnixd is stopped nothing collects and the pages read directly, as with a stopped hs-live. Temporary: it goes with live-collect.py
+# before 0.15.0. Only with the web interface on a homeserver. Default true. Needs a rebuild.
+# daemonLiveCollect = true
+
 # HTTPS for the web interface through Tailscale (`tailscale serve`): the page then listens on this
 # server only and is reached at https://<host>.<your-tailnet>.ts.net from devices in your tailnet;
 # the home-network port is closed. Needs once: `sudo tailscale up` on the server and "HTTPS
