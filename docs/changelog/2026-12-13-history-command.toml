@@ -1,0 +1,5 @@
+date  = "2026-12-13"
+type  = "feature"
+title = "hs history shows and moves the event log and job records into history.db"
+docs  = "operations#keep-the-event-log-and-job-records-for-years"
+body  = """New: hs history status, move and back. The move copies the events and the finished job records into the new history file and removes nothing. The log is still written to the old file until the setting historyStore is changed; leave it on state for now."""
