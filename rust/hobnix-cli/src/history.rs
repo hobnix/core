@@ -6,6 +6,7 @@
 
 use crate::output;
 use hobnix_core::db::StateDb;
+use hobnix_core::db::backup::backup_database;
 use hobnix_core::db::history::HistoryDb;
 use hobnix_core::db::history::job_import::JobImport;
 use hobnix_core::db::history::status::{EventLog, status};
@@ -14,7 +15,7 @@ use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error, Result};
 
 const EXIT_USAGE: u8 = 2;
-const USAGE: &str = "usage: history status|move|back";
+const USAGE: &str = "usage: history status|move|back|backup DIR";
 
 fn number(value: Option<i64>) -> String {
     value.map_or_else(|| "-".to_string(), |n| n.to_string())
@@ -79,9 +80,31 @@ fn back_in(paths: &HistoryPaths) -> Result<()> {
     output::answer(&format!("returned\t{returned}\n"))
 }
 
+/// A consistent copy of `state.db` and `history.db` (the ones that are there) in `dir`, for the backup of the host files: the files are not
+/// copied while they are written (ADR 0042 item 5). One line `backup<TAB>name<TAB>bytes` for each.
+fn backup_in(paths: &HistoryPaths, dir: &str) -> Result<()> {
+    let dir = std::path::Path::new(dir);
+    if !dir.is_dir() {
+        return Err(Error::missing(format!("no folder {}", dir.display())));
+    }
+    let mut lines = Vec::new();
+    for (name, source) in [
+        ("state.db", &paths.state_db),
+        ("history.db", &paths.history_db),
+    ] {
+        if !source.is_file() {
+            continue;
+        }
+        let bytes = backup_database(source, &dir.join(name))?;
+        lines.push(format!("backup\t{name}\t{bytes}\n"));
+    }
+    output::answer(&lines.concat())
+}
+
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let paths = HistoryPaths::from_config(config);
     match args {
+        [word, dir] if word == "backup" => backup_in(&paths, dir)?,
         [word] if word == "status" => show(&paths)?,
         [word] if word == "move" => move_in(&paths)?,
         [word] if word == "back" => back_in(&paths)?,
