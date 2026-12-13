@@ -1,7 +1,7 @@
 //! The command list `scripts/lib/registry.tsv`, read as typed rows, and `hobnix registry`, which prints it as `hs sys registry` does.
 //!
-//! This reads the core file only. The `commands.tsv` of the enabled packages is merged in by `scripts/lib/registry-load.sh` for now, so the
-//! row `hs sys registry` still runs that script; this module is the reader the Rust front (help, completion, dispatch) is built on.
+//! The core file and the `commands.tsv` of the enabled packages (packages.rs), as `scripts/lib/registry-load.sh` merges them. The row
+//! `hs sys registry` still runs that script; this module is the reader the Rust front (help, completion, dispatch) is built on.
 
 use hobnix_core::system::Config;
 use hobnix_core::{Error, Result};
@@ -95,16 +95,20 @@ pub(crate) fn render(rows: &[Row]) -> String {
     out
 }
 
-/// The rows of the registry file.
+/// The rows of the registry file and of the enabled packages (the rows of `hs sys registry`).
 ///
 /// # Errors
 /// `Missing` when the file cannot be read, `Failed` for a malformed row.
 pub(crate) fn load(config: &Config) -> Result<Vec<Row>> {
     let path = file(config)?;
-    let text = std::fs::read_to_string(&path).map_err(|error| {
+    let core = std::fs::read_to_string(&path).map_err(|error| {
         Error::missing(format!("cannot read {}", path.display())).because(error)
     })?;
-    parse(&text)
+    let mut rows = parse(&core)?;
+    rows.extend(parse(
+        &crate::packages::rows(config, &path, &core).join("\n"),
+    )?);
+    Ok(rows)
 }
 
 /// The registry file: `HS_REGISTRY` (a test knob of registry-load.sh), else `lib/registry.tsv` of `HS_SCRIPTS`.
@@ -115,7 +119,7 @@ fn file(config: &Config) -> Result<PathBuf> {
         .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))
 }
 
-/// `hobnix registry`: the rows of the core registry as `hs sys registry` prints them (without the rows of packages).
+/// `hobnix registry`: the rows of the registry as `hs sys registry` prints them.
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if !args.is_empty() {
         return Err(Error::refused("usage: hobnix registry"));

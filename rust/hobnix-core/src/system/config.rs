@@ -128,6 +128,12 @@ impl Config {
             .map_or_else(|| PathBuf::from("/run/hs/complete"), PathBuf::from)
     }
 
+    /// The text of a setting that is set and not empty (the shell's `${NAME:-}` test), for the front ends that read the same knobs as
+    /// the scripts do.
+    pub fn setting(&self, name: &str) -> Option<&str> {
+        self.filled(name)
+    }
+
     pub(crate) fn scripts_folder(&self) -> Option<&str> {
         self.filled("HS_SCRIPTS")
     }
