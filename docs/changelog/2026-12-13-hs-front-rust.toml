@@ -1,0 +1,6 @@
+date  = "2026-12-13"
+type  = "feature"
+title = "hs can start through the Rust front (opt-in)"
+body  = """With HS_FRONT=rust set, `hs` asks the Rust program `hobnix` which command a typed line is and runs that plan, with the same output and exit code as before. Commands that are not ported go to the shell dispatcher as always, and the installer, first run, unlock, vault, update, rebuild, rollback and recovery commands (scripts/lib/front-stays-bash.txt) never go through Rust. Without the variable, or without the hobnix program, nothing changes. The front needs no daemon.
+
+Not tested on hardware yet."""

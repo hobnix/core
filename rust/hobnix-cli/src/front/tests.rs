@@ -1,5 +1,7 @@
 use super::*;
 
+const STAYS: &str = "# a comment\nupdate\n\ndisk * recover\nsystem rollback\n";
+
 fn rows() -> Vec<Row> {
     registry::parse(
         "user\tplain\tplain.sh\t-\t-\t-\treads\n\
@@ -20,7 +22,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 fn planned(text: &str) -> Plan {
-    plan(&rows(), &words(text), false)
+    plan(&rows(), &words(text), false, STAYS)
 }
 
 #[test]
@@ -58,10 +60,13 @@ fn a_system_row_runs_plain_when_a_caller_is_named() {
 
 #[test]
 fn a_system_row_at_a_terminal_goes_to_the_shell_dispatcher_which_asks() {
-    assert_eq!(plan(&rows(), &words("sys thing x"), true), Plan::Shell);
+    assert_eq!(
+        plan(&rows(), &words("sys thing x"), true, STAYS),
+        Plan::Shell
+    );
     // a user row is not asked about
     assert_eq!(
-        plan(&rows(), &words("plain"), true),
+        plan(&rows(), &words("plain"), true, STAYS),
         Plan::Run {
             script: "plain.sh".into(),
             args: Vec::new(),
@@ -101,4 +106,30 @@ fn the_option_a_template_names_is_taken() {
             plain: false
         }
     );
+}
+
+#[test]
+fn a_command_of_the_stays_bash_list_is_never_planned_for_rust() {
+    let rows = registry::parse(
+        "user\tupdate\tupdate.sh\t-\t-\t-\n\
+user\tdisk <disk> recover\tdisk.sh\trecover {1}\t-\t-\n\
+user\tdisk <disk> test\tdisk.sh\ttest {1}\t-\t-\n\
+user\tsystem rollback\tsystem.sh\trollback\t-\t-\n\
+user\tsystem gc\tsystem.sh\tgc\t-\t-\n",
+    )
+    .unwrap_or_default();
+    let plan_of = |text: &str, stays: &str| plan(&rows, &words(text), false, stays);
+    for typed in [
+        "update",
+        "update --preview",
+        "disk sda recover",
+        "system rollback",
+    ] {
+        assert_eq!(plan_of(typed, STAYS), Plan::Shell, "{typed}");
+    }
+    for typed in ["disk sda test", "system gc"] {
+        assert!(matches!(plan_of(typed, STAYS), Plan::Run { .. }), "{typed}");
+    }
+    // a list that cannot be read stands for everything
+    assert_eq!(plan_of("system gc", "*"), Plan::Shell);
 }
