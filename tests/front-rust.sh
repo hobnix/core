@@ -13,7 +13,7 @@ fi
 # shellcheck source=tests/lib.sh
 . "$root/tests/lib.sh"
 unset HOBNIX_LOG HS_CALLER HS_FORCE_TTY
-export HS_LANG=en HS_PLAIN= HS_REGISTRY=$WORK/registry.tsv HS_PACKAGES_DIR=$WORK/packages HS_STATE_DIR=$WORK/state HS_SCRIPTS=$root/scripts
+export HS_LANG=en HS_PLAIN='' HS_REGISTRY=$WORK/registry.tsv HS_PACKAGES_DIR=$WORK/packages HS_STATE_DIR=$WORK/state HS_SCRIPTS=$root/scripts
 mkdir -p "$WORK/packages" "$WORK/state"
 cat > "$WORK/show.sh" <<'F'
 #!/usr/bin/env bash
@@ -47,7 +47,9 @@ same plain flag --dry-run
 same plain flag --repo /r
 same plain fails
 same plain sys thing x
-HS_CALLER=test same plain sys thing x
+export HS_CALLER=test
+same plain sys thing x
+unset HS_CALLER
 same shell share media show --x
 same shell flag --force
 same shell slow
