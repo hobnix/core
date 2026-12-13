@@ -88,6 +88,7 @@ fi
 
 rows="" first=true
 for c in "${reads[@]}"; do
+  read -ra cw <<<"$c"   # the words of the read, as `hs sys` takes them
   $first || [ "$pause" -eq 0 ] || sleep "$pause"
   first=false
   worst=0 rc=0 cpu=- slowest=-1 parts=""
@@ -96,11 +97,9 @@ for c in "${reads[@]}"; do
     t0=$(now_ms)
     if $split; then
       TIMEFORMAT='%3U %3S'
-      # shellcheck disable=SC2086
-      { time HS_CALLER=ui perf_stoppable timeout -k 5 120 bash "$hsbin" sys $c >/dev/null 2>&1 </dev/null; } 2>"$tmp/clean" || r=$?
+      { time HS_CALLER=ui perf_stoppable timeout -k 5 120 bash "$hsbin" sys "${cw[@]}" >/dev/null 2>&1 </dev/null; } 2>"$tmp/clean" || r=$?
     else
-      # shellcheck disable=SC2086
-      HS_CALLER=ui perf_stoppable timeout -k 5 120 bash "$hsbin" sys $c >/dev/null 2>&1 </dev/null || r=$?
+      HS_CALLER=ui perf_stoppable timeout -k 5 120 bash "$hsbin" sys "${cw[@]}" >/dev/null 2>&1 </dev/null || r=$?
     fi
     t1=$(now_ms)
     if [ $((t1 - t0)) -ge "$worst" ]; then
@@ -109,8 +108,7 @@ for c in "${reads[@]}"; do
     fi
     [ "$r" -eq 0 ] || rc=$r
     if $split; then
-      # shellcheck disable=SC2086
-      HS_CALLER=ui perf_split_run "$timeout_bin" -k 5 120 "$BASH" "$hsbin" sys $c
+      HS_CALLER=ui perf_split_run "$timeout_bin" -k 5 120 "$BASH" "$hsbin" sys "${cw[@]}"
       total_ms=$(LC_ALL=C awk -v s="$ps_total_wall" 'BEGIN { printf "%d", s * 1000 }')
       if [ "$total_ms" -gt "$slowest" ]; then
         slowest=$total_ms
