@@ -98,7 +98,7 @@ echo "-- one use, wrong code, rate limit"
 out=$(printf '%s\n' "$code@$addr" | srv "$B" beta add --code --stdin 2>&1) && fail "a used code worked again" || pass "a used code is refused"
 echo "$out" | grep -q "does not know that code" && pass "one answer: unknown" || fail "text: $out"
 out=$(srv "$A" alpha offer media --code --peer beta --plain --yes) && code2=$(awk -F'\t' '$2 == "code" { print $3 }' <<<"$out")
-for i in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
+for _ in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
 out=$(printf '%s\n' "$code2@$addr" | srv "$B" beta add --code --stdin 2>&1) && fail "rate limit did not hold" || pass "6th try from one source is refused"
 echo "$out" | grep -q "Too many" && pass "the refusal is code.rate" || fail "rate text: $out"
 out=$(printf '%s\n' "$code2@$addr" | FAKE_SRC=10.0.0.77 srv "$B" beta add --code --stdin --reconnect alpha 2>&1) && pass "another source still works" || fail "other source: $out"
@@ -278,7 +278,7 @@ out=$(printf '%s\n' "$code@$addr" | srv "$B" beta add --code --stdin --reconnect
 rm -f "$A/mu-fail"
 out=$(printf '%s\n' "$code@$addr" | srv "$B" beta add --code --stdin --reconnect alpha 2>&1) && fail "the code of a failed claim worked again" || check_eq "the code of a failed claim is spent (one use)" code.unknown "$(answer_error)"
 export FAKE_SRC=10.0.0.62
-for i in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
+for _ in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
 printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1
 check_eq "the 6th try from one source answers code.rate" code.rate "$(answer_error)"
 
@@ -287,7 +287,7 @@ srv "$A" alpha codes --cancel >/dev/null 2>&1
 code=$(newcode "$A" alpha docs --peer beta)
 for n in 71 72 73 74; do
   export FAKE_SRC=10.0.0.$n
-  for i in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
+  for _ in 1 2 3 4 5; do printf 'AAAA-BBBB-CCCC-DDDD@%s\n' "$addr" | srv "$B" beta add --code --stdin >/dev/null 2>&1; done
 done
 [ "$(srv "$A" alpha codes | wc -l)" -eq 0 ] && pass "the open code ended with the 20th failure" || fail "the code is still open"
 export FAKE_SRC=10.0.0.75

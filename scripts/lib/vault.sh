@@ -24,7 +24,7 @@ vault_label=hs-vault
 vault_default_secrets="restic-password backup-offsite.env disk-key unifi grafana-admin vps-key zoraxy-admin"
 # the optional bind item that comes last: the Samba member secrets
 vault_samba_name=samba-private
-vault_samba_dir=${HS_SAMBA_PRIVATE:-/var/lib/samba/private}
+export vault_samba_dir=${HS_SAMBA_PRIVATE:-/var/lib/samba/private}
 vault_header_file=$crypt_state/vault-header
 
 vault_configured() { [ -s "$vault_uuid_file" ]; }

@@ -184,7 +184,7 @@ hs_job() {
     extra+=(-E "HS_JOB_KEY=$jkey")
     [ -z "$jid" ] || hs_job_record key "$jid" "$jkey" 2>/dev/null || true
   fi
-  HS_JOB_LAST_ID=$jid   # for a caller that runs hs_job in its own shell (the orchestrator follows its sub-job by it)
+  export HS_JOB_LAST_ID=$jid   # for a caller that runs hs_job in its own shell (the orchestrator follows its sub-job by it)
   [ -z "${HS_JOBS_DIR:-}" ] || extra+=(-E "HS_JOBS_DIR=$HS_JOBS_DIR")   # the unit writes to the same directory as hs_job
   [ -z "${HS_ASK_DIR:-}" ] || extra+=(-E "HS_ASK_DIR=$HS_ASK_DIR")   # the question folder of an orchestration (a path; ADR 0018)
   [ -z "${HS_RUN_DIR:-}" ] || extra+=(-E "HS_RUN_DIR=$HS_RUN_DIR")

@@ -161,7 +161,7 @@ run_sync() { SPIN_STREAM=1 SPIN_TAIL=3 spin "Updating the parity (the lines belo
 show_sync() { tail -n "${1:-14}" <<<"$spin_out" | trail; }
 ok_sync=false
 flags=()
-for attempt in 1 2 3; do
+for _ in 1 2 3; do
   if run_sync ${flags[@]+"${flags[@]}"} "${sync_args[@]+"${sync_args[@]}"}"; then ok_sync=true; break; fi
   if grep -q "Unexpected data modification of a file without parity" <<<"$spin_out" && [[ " ${flags[*]-} " != *" --force-nocopy "* ]]; then
     # SnapRAID guessed that a file is a copy of another one (same name, size, timestamp: files that were

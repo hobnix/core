@@ -35,7 +35,7 @@ repo_checkout() {
       && "${g[@]}" branch -q --set-upstream-to=origin/develop develop 2>/dev/null || true
   fi
   dirty=$("${g[@]}" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-  REPO_CHECKOUT_DIRTY=$dirty
+  export REPO_CHECKOUT_DIRTY=$dirty
   [ "$dirty" -eq 0 ] || return 3
   return 0
 }

@@ -19,7 +19,7 @@ step "Check the answers file"
 rc=0
 res=$(python3 -I "$here/lib/answers.py" check "$file") || rc=$?
 if [ "$rc" -eq 2 ]; then
-  while IFS=$'\t' read -r _ where text; do
+  while IFS=$'\t' read -r _ _ text; do
     warn "$text"
   done <<<"$res"
   [ -n "$res" ] || warn "the file cannot be read"

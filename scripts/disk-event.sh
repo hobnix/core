@@ -16,7 +16,6 @@ here=$(dirname "$0")
 state=${HS_STATE_DIR:-/var/lib/hs}
 seen=$state/disks-seen
 lsblk_=${HS_LSBLK:-lsblk}
-blkid_=${HS_BLKID:-blkid}
 
 human() { numfmt --to=si --round=nearest --suffix=B --format='%.1f' "$1" 2>/dev/null || echo "${1}B"; }
 

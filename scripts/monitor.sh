@@ -9,11 +9,10 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bulkpath.sh"
 
 mode=""
-plain=false
 fresh=false
 while [ $# -gt 0 ]; do
   case "$1" in
-    --plain) plain=true; shift ;;
+    --plain) shift ;;   # accepted, nothing to change (the output is plain already)
     --disks) mode=disks; shift ;;   # machine-readable, for the web interface (Disks)
     --fresh) fresh=true; shift ;;   # with --disks: ask every disk itself (smartctl) instead of reading the exporter's last scrape
     *) say "usage: hs monitor [--plain]"; exit 1 ;;

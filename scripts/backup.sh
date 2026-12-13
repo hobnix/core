@@ -1409,7 +1409,7 @@ cmd_drill_ct() {   # hs backup drill ct [<name>]
 # Priority "high" and category problem when something is overdue or failed, otherwise a quiet "info". --dry-run prints instead of sending.
 # HS_BACKUP_NOTIFY: another program for sending (tests); gets the same arguments as notify.sh.
 cmd_report() {
-  local scheduled=false now d lines="" problems=0 k v when limit title prio cat msg cname csnap cok cage cnew
+  local scheduled=false now d lines="" problems=0 k v when title prio cat msg cname csnap cok cage cnew
   [ "${1:-}" = --scheduled ] && scheduled=true
   if [ ! -f "$PASSFILE" ] && [ "$(pass_state)" != locked ]; then
     $scheduled && return 0

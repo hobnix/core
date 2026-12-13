@@ -33,7 +33,7 @@ done
 
 repo=${HS_REPO:-/etc/nixos}
 owner=$(stat -c %U "$repo" 2>/dev/null || echo root)
-if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then UC_OWNER=$owner; fi
+if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then export UC_OWNER=$owner; fi
 
 old=$(uc_channel)
 [ "$new" != "$old" ] || refuse_code release.unchanged "The server is on the channel $new already."

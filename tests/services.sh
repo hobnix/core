@@ -163,7 +163,7 @@ check_eq "a container that is not running has no tile" "0" "$(grep -c Sleeper <<
 check_eq "without a description or icon: group Apps, description -, icon mdi-application" "Apps${T}Plain${T}http://10.10.95.20:8080${T}-${T}mdi-application${T}plain" "$(grep Plain <<<"$tiles")"
 check_eq "no tile line has an empty field (bash read would shift the icon into the description)" "0" "$(awk -F"$T" '{ for (i = 1; i <= NF; i++) if ($i == "") bad++ } END { print bad + 0 }' <<<"$tiles")"
 # what a bash reader does with the line: the same read
-IFS="$T" read -r g ti hr de ic _ <<<"$(grep Plain <<<"$tiles")"
+IFS="$T" read -r _ _ _ _ ic _ <<<"$(grep Plain <<<"$tiles")"
 check_eq "read keeps the fields in place: the icon is the icon" "mdi-application" "$ic"
 check_eq "tiles --containers names the containers that have a say" "docker jellyfin stopped" "$($S tiles --containers | tr '\n' ' ' | sed 's/ $//')"
 check_out "hs services tiles (for people) shows a table" "Jellyfin.*https://media.example.org" $S tiles --table
@@ -622,7 +622,7 @@ printf 'name = "u"\ncontainer = "jellyfin"\nport = 80\n[[stats]]\nkind = "http-j
 check_out "an unknown key is refused" "unknown key run" $SP check --dir "$SD"
 rm -f "$SD/u.toml"
 printf 'name = "f"\ncontainer = "jellyfin"\nport = 80\n' > "$SD/f.toml"
-for i in 1 2 3 4; do printf '[[stats]]\nkind = "http-json"\nlabel = "X"\npath = "/a"\n' >> "$SD/f.toml"; done
+for _ in 1 2 3 4; do printf '[[stats]]\nkind = "http-json"\nlabel = "X"\npath = "/a"\n' >> "$SD/f.toml"; done
 check_out "four stats are refused" "at most 3" $SP check --dir "$SD"
 rm -f "$SD/f.toml"
 

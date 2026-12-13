@@ -14,7 +14,6 @@ repo=${HS_REPO:-$(dirname "$here")}
 . "$here/lib/ui.sh"
 state=${HS_STATE_DIR:-/var/lib/hs}
 out=${HS_DOCS_OUT:-$state/docs-site}
-registry=${HS_REGISTRY:-$here/lib/registry.tsv}
 . "$here/lib/registry-load.sh"
 all_rows=$(registry_rows)   # the core list plus the commands of the extensions that are on
 quiet=false

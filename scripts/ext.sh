@@ -316,7 +316,7 @@ help_of() {   # help_of <script> <help_en> <help_de>
 }
 
 cmd_show() {   # cmd_show <name> [<word that is no command>...]
-  local n=${1:-} d kind path script args hen hde flags a
+  local n=${1:-} d kind path script hen hde a
   shift || true
   case "$n" in ""|enable|disable|status|start|stop|svc-run) usage ;; esac
   need_package "$n"

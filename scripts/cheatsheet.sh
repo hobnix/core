@@ -21,7 +21,7 @@ header() { local f=$here/$1; case "$1" in /*) f=$1 ;; esac; { [ -f "$f" ] && sed
 md() { printf '%s' "$1" | sed -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/|/\\|/g'; }
 
 page() {
-  local g title kind path script args hen hde flags f grp h
+  local g title kind path script hen hde flags f grp h
   echo "# Spickzettel"
   echo
   echo "Die wichtigsten Befehle des Servers auf einer Seite. Alles Weitere: \`hs help\` (oder die Taste \`?\` in der Oberfläche \`hs\`). Werte in <spitzen Klammern> setzt du selbst ein."
