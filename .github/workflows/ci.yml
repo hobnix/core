@@ -252,8 +252,8 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shfmt
           shfmt --version
-          # shellcheck disable=SC2086
-          shfmt -d -i 2 -ci $FILES
+          read -ra files <<<"$FILES"
+          shfmt -d -i 2 -ci "${files[@]}"
       - name: shellcheck warnings in the pool scripts (informational, counts only)
         if: needs.changes.outputs.shellcheck_files == 'all'
         continue-on-error: true

@@ -49,6 +49,7 @@ export PATH=$BIN:$PATH
 H="bash $WORK/scripts/lib/hs.sh"
 # backup.sh itself, for the rows with an argument template: what the dispatcher does with extra words there is #1345 (tests/ct-dry-run.sh)
 S="bash $WORK/scripts/backup.sh"
+read -ra SA <<<"$S"
 
 setup() {
   rm -rf "$DATA"
@@ -164,12 +165,12 @@ refused "reset, misspelled"             $S ct web reset --dryrun
 refused "reset of a path, misspelled"   $S ct web reset /a --dryrun
 refused "apply with a typo after a change" $S ct web apply reset=all --dryrun
 for o in --yes --machine --foreground "--repo offsite"; do
-  # shellcheck disable=SC2086
-  refused "share off $o (it would be ignored)" $S docs off $o
+  read -ra oa <<<"$o"
+  refused "share off $o (it would be ignored)" "${SA[@]}" docs off "${oa[@]}"
 done
-# shellcheck disable=SC2086
 for c in "prune --yes" "prune --repo offsite" "prune --machine" "now --repo offsite" "offsite off --yes" "report --foreground" "browse --repo offsite"; do
-  refused "$c (it would be ignored)" $S $c
+  read -ra ca <<<"$c"
+  refused "$c (it would be ignored)" "${SA[@]}" "${ca[@]}"
 done
 refused "--repo twice"                  $S verify --repo offsite --repo local
 

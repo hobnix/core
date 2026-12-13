@@ -19,6 +19,7 @@
 # (the .py files are called by tests/matrix-hook.sh).
 # HS_TEST_BASH = the bash that runs each test (default `bash`; on Windows set it to Git's bash, the bare `bash` is WSL's).
 set -uo pipefail
+shopt -s extglob   # the names given on the command line are patterns, matched as @(pattern)
 
 here=$(cd "$(dirname "$0")" && pwd)
 bash_bin=${HS_TEST_BASH:-bash}
@@ -74,8 +75,7 @@ for f in "$here"/*.sh; do
   if [ ${#only[@]} -gt 0 ]; then
     m=false
     for g in "${only[@]}"; do
-      # shellcheck disable=SC2254
-      case $n in $g) m=true ;; esac
+      [[ $n == @($g) ]] && m=true
     done
     $m || continue
   fi

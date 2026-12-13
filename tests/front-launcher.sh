@@ -78,8 +78,8 @@ effects() {   # effects <HS_FRONT value> <words...>: the exit code, the live top
 }
 rm -f "$WORK/calls"
 for typed in "make x --password=secret" "break" "save"; do
-  # shellcheck disable=SC2086
-  old=$(effects "" $typed); new=$(effects rust $typed)
+  read -ra tw <<<"$typed"
+  old=$(effects "" "${tw[@]}"); new=$(effects rust "${tw[@]}")
   check_eq "traces of a change: $typed" "$old" "$new"
 done
 check_eq "the traces are there (the live topics and one audit row)" "3" "$(effects rust make x | wc -l | tr -d ' ')"
