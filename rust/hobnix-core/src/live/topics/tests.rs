@@ -112,3 +112,15 @@ fn the_files_are_read_and_a_missing_slow_list_is_no_error() {
     assert!(load(&dir.join("none.tsv"), &reads).is_err());
     std::fs::remove_dir_all(&dir).unwrap_or_default();
 }
+
+#[test]
+fn the_named_events_list_their_topics_and_groups() {
+    let events = parse_event_topics(
+        "# c\ndisk.added\tdisks,@system\nbare\nnone\t-\n\ncolon:kind\t ct-list , -\n",
+    );
+    assert_eq!(events["disk.added"], ["disks", "@system"]);
+    assert!(events["none"].is_empty());
+    assert_eq!(events["colon:kind"], ["ct-list"]);
+    assert!(!events.contains_key("bare") && !events.contains_key("# c"));
+    assert!(load_event_topics(Path::new("/no/such/events.tsv")).is_empty());
+}
