@@ -21,6 +21,13 @@ pub trait Kernel: fmt::Debug + Send + Sync {
     /// `NotFound` when the file cannot be read, `Unparsable` when it does not start with a number.
     fn uptime_seconds(&self) -> Result<f64, SystemError>;
 
+    /// Read. The CPU seconds this process and the children it has waited for have used (`utime`, `stime`, `cutime` and `cstime` of
+    /// `/proc/self/stat`), as `getrusage` of self and children gives them.
+    ///
+    /// # Errors
+    /// `NotFound` when the file cannot be read, `Unparsable` when it is not a stat line.
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError>;
+
     /// Read. Fills all of `buf` from the random source of the kernel.
     ///
     /// # Errors
@@ -35,12 +42,33 @@ pub trait Kernel: fmt::Debug + Send + Sync {
 #[derive(Debug)]
 pub(crate) struct ProcKernel {
     uptime_file: PathBuf,
+    stat_file: PathBuf,
+}
+
+/// The file of the process's own times.
+const SELF_STAT_FILE: &str = "/proc/self/stat";
+
+/// The clock ticks a second of the times in `stat`: `USER_HZ`, 100 on every Linux.
+const TICKS_PER_SECOND: f64 = 100.0;
+
+/// The CPU seconds of a line of `/proc/<pid>/stat`: the fields after the name in brackets, which may hold spaces and brackets itself,
+/// count from the state (field 3); user, system, children's user and children's system time are fields 14 to 17.
+fn cpu_seconds_of(stat: &str) -> Option<f64> {
+    let (_, after_name) = stat.rsplit_once(')')?;
+    let fields: Vec<&str> = after_name.split_whitespace().collect();
+    let ticks: u64 = fields
+        .get(11..15)?
+        .iter()
+        .map(|field| field.parse::<u64>().ok())
+        .sum::<Option<u64>>()?;
+    Some(f64::from(u32::try_from(ticks).unwrap_or(u32::MAX)) / TICKS_PER_SECOND)
 }
 
 impl ProcKernel {
     pub(crate) fn new(config: &Config) -> ProcKernel {
         ProcKernel {
             uptime_file: config.uptime_file(),
+            stat_file: PathBuf::from(SELF_STAT_FILE),
         }
     }
 
@@ -58,6 +86,21 @@ impl Kernel for ProcKernel {
             .next()
             .and_then(|word| word.parse().ok())
             .ok_or_else(|| self.uptime_error(SystemErrorKind::Unparsable))
+    }
+
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError> {
+        let file = self.stat_file.display().to_string();
+        let error = |kind| {
+            SystemError::new(
+                SystemName::Kernel,
+                "read the CPU time from",
+                file.clone(),
+                kind,
+            )
+        };
+        let text = fs::read_to_string(&self.stat_file)
+            .map_err(|source| error(SystemErrorKind::NotFound).because(source))?;
+        cpu_seconds_of(&text).ok_or_else(|| error(SystemErrorKind::Unparsable))
     }
 
     fn fill_random(&self, buf: &mut [u8]) -> Result<(), SystemError> {
@@ -140,5 +183,24 @@ mod tests {
         os_random(&mut first).expect("random");
         os_random(&mut second).expect("random");
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn the_cpu_time_adds_user_system_and_the_children() {
+        // the name may hold spaces and brackets; fields 14 to 17 are 150 + 50 + 30 + 20 ticks
+        let line = "123 (my (odd) name) S 1 2 3 4 5 6 7 8 9 10 150 50 30 20 21 22 23";
+        assert_eq!(cpu_seconds_of(line), Some(2.5));
+        assert_eq!(cpu_seconds_of("123 (x) S 1 2"), None);
+        assert_eq!(cpu_seconds_of("no brackets"), None);
+        assert_eq!(cpu_seconds_of("1 (x) S 1 2 3 4 5 6 7 8 9 10 a b c d"), None);
+    }
+
+    #[test]
+    fn this_process_has_used_some_cpu_time() {
+        let kernel = ProcKernel::new(&Config::from_variables([("PATH", "/bin")]));
+        let seconds = kernel
+            .process_cpu_seconds()
+            .expect("the stat file of this process");
+        assert!(seconds.is_finite() && seconds >= 0.0);
     }
 }
