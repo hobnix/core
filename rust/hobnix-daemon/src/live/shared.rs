@@ -11,7 +11,7 @@ use hobnix_core::log::Level;
 use hobnix_core::system::Host;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, Semaphore};
 use tokio::time::Instant;
 
@@ -39,6 +39,12 @@ pub(super) struct Books {
     pub(super) capabilities: BTreeMap<String, (Instant, bool)>,
     /// The leases of the web server: topic (`*` = every topic) to the second the lease runs out.
     pub(super) leases: BTreeMap<String, i64>,
+    /// The time in milliseconds of the first trigger that waits for its read: the start of the delay measure (#486).
+    pub(super) triggers: BTreeMap<String, i64>,
+    /// The generations of the change counters at the last look; None until the first look, which is only the baseline.
+    pub(super) seen: Option<BTreeMap<String, i64>>,
+    /// Changed topics that wait for the next wave.
+    pub(super) pending: BTreeSet<String>,
 }
 
 /// The collector's shared state.
@@ -47,6 +53,10 @@ pub struct Shared {
     settings: Settings,
     topics: Vec<Topic>,
     problems: Vec<String>,
+    order: Vec<String>,
+    needs: BTreeMap<String, Vec<String>>,
+    needed: BTreeSet<String>,
+    wave_wake: Arc<Notify>,
     host: Arc<Host>,
     journal: Journal,
     store: Mutex<LiveStore>,
@@ -87,6 +97,10 @@ impl Shared {
             reads: Arc::new(Semaphore::new(settings.parallel)),
             settings,
             topics: table,
+            needed: graph.needs.values().flatten().cloned().collect(),
+            order: graph.order,
+            needs: graph.needs,
+            wave_wake: Arc::default(),
             problems: graph.problems,
             host,
             journal,
@@ -177,13 +191,93 @@ impl Shared {
         sum / window.as_secs_f64()
     }
 
-    /// Wakes the topics `request` names, as `refresh` of the Python collector does; one journal line says which.
-    pub fn refresh(&self, request: &Request) -> Vec<String> {
-        let now = now_whole_seconds();
-        let idle_now = |topic: &Topic| {
-            topic.idle.is_some() && !Shared::leased(&self.books(), &topic.name, now)
+    /// The topics in dependency order, and what each needs.
+    pub(super) fn order(&self) -> &[String] {
+        &self.order
+    }
+
+    pub(super) fn needs_of(&self, name: &str) -> &[String] {
+        self.needs.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub(super) fn topic(&self, name: &str) -> Option<&Topic> {
+        self.topics.iter().find(|topic| topic.name == name)
+    }
+
+    pub(super) fn wave_wake(&self) -> &Arc<Notify> {
+        &self.wave_wake
+    }
+
+    /// A topic got a new generation: queue it when another topic needs it (the wave task takes the whole set at once).
+    pub(super) fn changed(&self, name: &str) {
+        if self.needed.contains(name) {
+            self.books().pending.insert(name.to_string());
+            self.wave_wake.notify_one();
+        }
+    }
+
+    /// The changed topics that wait for a wave, taken.
+    pub(super) fn take_pending(&self) -> BTreeSet<String> {
+        std::mem::take(&mut self.books().pending)
+    }
+
+    /// A demand topic that no open page wants now: a group wake and a wave pass it by.
+    pub(super) fn idle_now(&self, topic: &Topic) -> bool {
+        topic.idle.is_some() && !Shared::leased(&self.books(), &topic.name, now_whole_seconds())
+    }
+
+    /// Takes the new counters: the names whose generation moved since the last look and the second each moved. The first look only sets
+    /// the baseline. Counters of our own documents (`live:`) and of the old table `reads` are never a request.
+    pub(super) fn advance_counters(
+        &self,
+        counters: &BTreeMap<String, (i64, i64)>,
+    ) -> Vec<(String, i64)> {
+        let now: BTreeMap<String, i64> = counters
+            .iter()
+            .map(|(name, (generation, _))| (name.clone(), *generation))
+            .collect();
+        let Some(before) = self.books().seen.replace(now) else {
+            return Vec::new();
         };
-        let (woken, skipped) = rules::wake(request, &self.topics, idle_now);
+        counters
+            .iter()
+            .filter(|(name, (generation, _))| {
+                before.get(*name) != Some(generation)
+                    && !name.starts_with("live:")
+                    && !name.starts_with("reads:")
+            })
+            .map(|(name, (_, time))| (name.clone(), *time))
+            .collect()
+    }
+
+    /// Takes the leases of the web server; the demand topics that have one now and had none before. A lease is the reason to read such a
+    /// topic at once: a page was opened.
+    pub(super) fn replace_leases(&self, new: BTreeMap<String, i64>, now: i64) -> Vec<String> {
+        let mut books = self.books();
+        let was: BTreeSet<&str> = self
+            .topics
+            .iter()
+            .filter(|topic| Shared::leased(&books, &topic.name, now))
+            .map(|topic| topic.name.as_str())
+            .collect();
+        let was: BTreeSet<String> = was.into_iter().map(str::to_string).collect();
+        books.leases = new;
+        let mut wake: Vec<String> = self
+            .topics
+            .iter()
+            .filter(|topic| topic.idle.is_some() && !was.contains(&topic.name))
+            .filter(|topic| Shared::leased(&books, &topic.name, now))
+            .map(|topic| topic.name.clone())
+            .collect();
+        wake.sort();
+        wake
+    }
+
+    /// Wakes the topics `request` names, as `refresh` of the Python collector does; one journal line says which. `since` is the time in
+    /// milliseconds that the change was counted: the start of the delay measure (now when it is None).
+    pub fn refresh(&self, request: &Request, since: Option<i64>) -> Vec<String> {
+        let (woken, skipped) = rules::wake(request, &self.topics, |topic| self.idle_now(topic));
+        let trigger = since.unwrap_or_else(now_millis);
         let mut names = Vec::new();
         for Woken { name, hard } in woken {
             let mut books = self.books();
@@ -192,6 +286,7 @@ impl Shared {
             } else {
                 books.soft.insert(name.clone());
             }
+            books.triggers.entry(name.clone()).or_insert(trigger);
             drop(books);
             if let Some(wake) = self.wake_of(&name) {
                 wake.notify_one();
@@ -208,4 +303,13 @@ impl Shared {
         );
         names
     }
+}
+
+/// The clock in milliseconds of the epoch.
+pub(super) fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
 }

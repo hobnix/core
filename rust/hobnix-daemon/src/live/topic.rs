@@ -17,7 +17,7 @@ const RETRY: Duration = Duration::from_secs(5);
 const SETTLE_STEP: Duration = Duration::from_millis(250);
 
 /// Waits for `time`; false when the shutdown came first.
-async fn rest(time: Duration, shutdown: &mut watch::Receiver<bool>) -> bool {
+pub(super) async fn rest(time: Duration, shutdown: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {
         // cancel safe: `changed` loses nothing when the sleep wins
         changed = shutdown.changed() => changed.is_ok() && !*shutdown.borrow(),
@@ -58,16 +58,20 @@ pub(super) async fn run(shared: Arc<Shared>, topic: Topic, mut shutdown: watch::
         return;
     };
     loop {
-        if let Err(error) = collect(&shared, &topic).await {
-            shared.journal().write(
-                Level::Warn,
-                "live_store_down",
-                &[("topic", &topic.name), ("error", &error.to_string())],
-            );
-            if !rest(RETRY, &mut shutdown).await {
-                return;
+        match collect(&shared, &topic).await {
+            Ok(true) => shared.changed(&topic.name),
+            Ok(false) => {}
+            Err(error) => {
+                shared.journal().write(
+                    Level::Warn,
+                    "live_store_down",
+                    &[("topic", &topic.name), ("error", &error.to_string())],
+                );
+                if !rest(RETRY, &mut shutdown).await {
+                    return;
+                }
+                continue;
             }
-            continue;
         }
         let standing = shared.standing(&topic);
         let wait = shared.settings().pacing.wait_for(&topic, standing);
