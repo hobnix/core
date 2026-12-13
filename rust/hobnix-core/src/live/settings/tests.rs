@@ -29,6 +29,10 @@ fn the_scripts_folder_names_the_tables() {
         found.collected_file,
         PathBuf::from("/s/lib/collected-reads.tsv")
     );
+    assert_eq!(
+        found.event_topics_file,
+        PathBuf::from("/s/lib/event-topics.tsv")
+    );
     assert_eq!(found.database, PathBuf::from("/state/state.db"));
     let named = settings(&[("HS_LIVE_TOPICS", "/t.tsv"), ("HS_RUN_DIR", "/run/x")]);
     assert_eq!(named.topics_file, PathBuf::from("/t.tsv"));

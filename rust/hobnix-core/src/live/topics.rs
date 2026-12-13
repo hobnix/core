@@ -114,6 +114,26 @@ fn row(columns: &[&str], interval: u64) -> Topic {
     }
 }
 
+/// The named events of `event-topics.tsv` (`event_topics` of `live_state.py`): the kind of an event to the topics or `@groups` it refreshes.
+/// Lines that are empty, comments, or have no second column are skipped; a `-` in the list is no topic.
+pub fn parse_event_topics(text: &str) -> BTreeMap<String, Vec<String>> {
+    let mut out = BTreeMap::new();
+    for line in text.lines() {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let kind = column(&columns, 0);
+        if kind.is_empty() || kind.starts_with('#') || columns.len() < 2 {
+            continue;
+        }
+        out.insert(kind.to_string(), list(column(&columns, 1)).collect());
+    }
+    out
+}
+
+/// The named events of the file `path`; none when it cannot be read, as `event_topics` has it.
+pub fn load_event_topics(path: &Path) -> BTreeMap<String, Vec<String>> {
+    std::fs::read_to_string(path).map_or_else(|_| BTreeMap::new(), |text| parse_event_topics(&text))
+}
+
 /// The topics of the two files: `topics_file` parsed, then the intervals of `collected_file` applied (a missing `collected_file` changes nothing,
 /// as `reads_intervals` has it).
 ///
