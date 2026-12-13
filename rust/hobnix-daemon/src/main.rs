@@ -142,7 +142,7 @@ fn start_live_collector(
 /// (`HS_DAEMON_LIVE_COLLECT`), the web
 /// socket when the unit names one, and systemd's watchdog last, so that `READY=1` comes once the others were started.
 fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journal: Journal) {
-    let store = Arc::new(Store::new(config.jobs_folder()));
+    let store = Arc::new(Store::new(config.jobs_folder()).mirrored_to_history(config));
     let (sender, receiver) = mpsc::channel(POKE_QUEUE);
     let host = Arc::new(host);
     if config.daemon_unit_watch() {

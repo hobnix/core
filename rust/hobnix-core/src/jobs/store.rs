@@ -3,6 +3,10 @@
 use super::failure::{failed, strerror};
 use super::job_id::valid_id;
 use super::record::Record;
+use crate::db::history::HistoryDb;
+use crate::db::history_store::{EventStore, HistoryPaths, event_store};
+use crate::log;
+use crate::system::Config;
 use crate::{Error, Result};
 use std::fs::{self, TryLockError};
 use std::io::{ErrorKind, Write};
@@ -97,6 +101,9 @@ pub struct Store {
     pub dir: PathBuf,
     /// Seconds between two step (or progress) writes of one job (`HS_JOB_RATE`, default 1).
     pub rate: f64,
+    /// `history.db`, when the setting `historyStore` says history and the file is there: a job that has ended is also written there (ADR 0043,
+    /// S1). The file stays the truth; a row that cannot be written is a line on stderr and changes nothing else.
+    history: Option<PathBuf>,
 }
 
 impl Store {
@@ -105,6 +112,45 @@ impl Store {
         Store {
             dir: dir.into(),
             rate: 1.0,
+            history: None,
+        }
+    }
+
+    /// The same store, with the ended jobs also written to `history.db` when the setting `historyStore` says history and the file exists.
+    #[must_use]
+    pub fn mirrored_to_history(mut self, config: &Config) -> Self {
+        let paths = HistoryPaths::from_config(config);
+        let history = matches!(event_store(&paths.settings_dir), Ok(EventStore::History));
+        self.history = (history && paths.history_db.is_file()).then_some(paths.history_db);
+        self
+    }
+
+    /// The row of an ended record in `history.db`, as best effort: the record file is written already.
+    fn mirror(&self, record: &Record) {
+        let Some(path) = &self.history else {
+            return;
+        };
+        if !record
+            .state
+            .as_deref()
+            .is_some_and(|state| !matches!(state, "queued" | "running" | "waiting"))
+        {
+            return;
+        }
+        let Ok(text) = serde_json::to_string_pretty(record) else {
+            return;
+        };
+        let written =
+            HistoryDb::open_existing(path).and_then(|mut db| db.record_job(record, &text));
+        if let Err(error) = written {
+            let id = record.id.as_deref().unwrap_or("");
+            let line = log::format(
+                log::Level::Warn,
+                "history_job_not_written",
+                &[("job", id), ("error", &error.to_string())],
+            );
+            // best effort: a lost line changes nothing
+            writeln!(std::io::stderr(), "{line}").unwrap_or_default();
         }
     }
 
@@ -204,7 +250,9 @@ impl Store {
         replace_file(&path, &temporary, record).map_err(|error| {
             remove_leftover(&temporary);
             cannot_write(error)
-        })
+        })?;
+        self.mirror(record);
+        Ok(())
     }
 
     /// Write a record that must not exist yet, see `create_file`: also between processes, no record is ever replaced.
