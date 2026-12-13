@@ -33,7 +33,6 @@ scripts/monitor.sh	1
 scripts/notify-channel.sh	1
 scripts/pkg-bundle.sh	1
 scripts/pkg-change.sh	1
-scripts/pkg.sh	1
 scripts/recipe-change.sh	1
 scripts/release-change.sh	1
 scripts/release-channel.sh	1

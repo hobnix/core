@@ -65,6 +65,11 @@ pkg_restart() {   # pkg_restart <service package>...
     fi
   done
 }
+pkg_restart_of() {   # pkg_restart_of <package> [--providers]: restart the services pkg_services names, one per line
+  local s
+  mapfile -t s < <(pkg_services "$@")
+  pkg_restart ${s[@]+"${s[@]}"}
+}
 
 case "${1:-list}" in
   --list) py list --all ;;
@@ -94,7 +99,6 @@ case "${1:-list}" in
     if [ -n "${HS_INTEGRATIONS_STRICT:-}" ]; then on=$(integration_available_strict "${2:-}") || exit 1
     else on=$(integration_available); fi
     only=(); [ "$#" -lt 2 ] || only=(--only "$2")
-    # shellcheck disable=SC2086
     miss=$(mktemp); trap 'rm -f "$miss"' EXIT
     # {port} and {host} in an api_url are filled from the service record of the package ({host}: the address Incus reports for its instance);
     # what cannot be filled makes the field "-" and the human output says so
@@ -240,7 +244,7 @@ case "${1:-list}" in
     # the keys of its options become "retired" (hs config check says "unused", not "unknown"): written before the folder is gone
     PYTHONUTF8=1 "${HS_PYTHON:-python3}" "$here/schema-gen.py" overlay retire "$name" --packages "$st/packages/current" --out "$st/generated" >/dev/null \
       || warn "$(t 'The options of this package could not be remembered.')"
-    svcs=$(pkg_services "$name" --providers)
+    mapfile -t svcs < <(pkg_services "$name" --providers)
     py remove "$name"
     for o in on off; do
       f=$st/capabilities-$o
@@ -263,8 +267,8 @@ case "${1:-list}" in
     fi
     ok "$(t 'Package %s removed.' "$name")"
     # the package's own service is off already (it had to be off); the ones that used an integration it offered restart without it
-    # shellcheck disable=SC2086
-    pkg_restart $(printf '%s\n' $svcs | grep -vxF -- "$name" || true) ;;
+    keep=(); for s in ${svcs[@]+"${svcs[@]}"}; do [ "$s" = "$name" ] || keep+=("$s"); done
+    pkg_restart ${keep[@]+"${keep[@]}"} ;;
   install)
     cmd=$1; shift
     pkg_changed; pkg_refusal_file
@@ -272,16 +276,14 @@ case "${1:-list}" in
     if res=$(py "$cmd" "$@"); then
       rm -f "$HS_PKG_REFUSAL"
       if [ -z "$res" ]; then ok "$(t 'Done.')"; else while IFS= read -r l; do ok "$l"; done <<<"$res"; fi
-      # shellcheck disable=SC2046
-      [ "$stamp" = "$(pkg_stamp "${1:-}")" ] || pkg_restart $(pkg_services "${1:-}" --providers)
+      [ "$stamp" = "$(pkg_stamp "${1:-}")" ] || pkg_restart_of "${1:-}" --providers
     else pkg_refused; exit 1; fi ;;
   update)
     shift; pkg_changed; pkg_refusal_file
     stamp=$(pkg_stamp "${1:-}")
     if python3 -I "$here/pkg.py" update "$@"; then
       rm -f "$HS_PKG_REFUSAL"
-      # shellcheck disable=SC2046
-      [ "$stamp" = "$(pkg_stamp "${1:-}")" ] || pkg_restart $(pkg_services "${1:-}")
+      [ "$stamp" = "$(pkg_stamp "${1:-}")" ] || pkg_restart_of "${1:-}"
     else pkg_refused; exit 1; fi ;;
   rollback)
     # put the copy from before the last update back (plan first, the name to confirm); the rebuild is a separate step
@@ -293,8 +295,7 @@ case "${1:-list}" in
     pkg_changed
     py rollback "$name" >/dev/null || exit 1
     ok "$(t '%s is back at %s.' "$name" "$to")"
-    # shellcheck disable=SC2046
-    pkg_restart $(pkg_services "$name")
+    pkg_restart_of "$name"
     next_step "hs rebuild" ;;
   repo)
     shift
