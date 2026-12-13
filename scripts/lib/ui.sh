@@ -339,12 +339,12 @@ choose_multi() {   # choose_multi <header> <line>...: the chosen lines on stdout
 }
 
 menu() {   # menu <header> <key> <text> [<key> <text>...]: the chosen key
-  local header=$1 args lines=() w=0 i answer
+  local header=$1 args choices=() w=0 i answer
   shift
   args=("$@")
   for ((i = 0; i < ${#args[@]}; i += 2)); do [ ${#args[i]} -le "$w" ] || w=${#args[i]}; done
-  for ((i = 0; i < ${#args[@]}; i += 2)); do lines+=("$(printf '%-*s  %s' "$w" "${args[i]}" "${args[i + 1]}")"); done
-  answer=$(choose "$header" "${lines[@]}") || return 1
+  for ((i = 0; i < ${#args[@]}; i += 2)); do choices+=("$(printf '%-*s  %s' "$w" "${args[i]}" "${args[i + 1]}")"); done
+  answer=$(choose "$header" "${choices[@]}") || return 1
   echo "${answer%% *}"
 }
 
