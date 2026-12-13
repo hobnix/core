@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # the ps_ results are for the script that sources this file
+# Sets (for read-timing.sh and perf-baseline.sh, which source this file): the ps_ results of one measured read.
+export ps_rc="" ps_disp_wall="" ps_disp_cpu="" ps_tool_wall="" ps_tool_cpu="" ps_tool_calls="" ps_rest_wall="" ps_rest_cpu="" ps_total_wall=""
 # Where the time of one read goes (hs timing --split, issue #1333), and how a read can be stopped; sourced by read-timing.sh and perf-baseline.sh.
 # Nothing on the system changes: for the measured process
 # only, PATH gets two private folders of stand-ins that are removed afterwards.

@@ -15,7 +15,7 @@
 #   --skip <read>  leave one read out, as its words after `hs sys` (may be given again). `backup snapshots` mounts the backup disk and locks the
 #                  backup repository while it reads: hs perf baseline skips it.
 # Test knobs: HS_BIN (stand-in for the hs dispatcher), HS_PERF_TOOLS.
-# shellcheck disable=SC2154  # the ps_ results come from lib/perf-split.sh
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
@@ -75,6 +75,7 @@ done
 
 now_ms() { echo $(( $(date +%s%N) / 1000000 )); }
 
+# shellcheck source=lib/perf-split.sh
 . "$here/lib/perf-split.sh"
 perf_stop_traps
 
