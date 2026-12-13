@@ -24,7 +24,7 @@ usage() {
 plan_rows() {   # plan_rows <name>: kind<TAB>key<TAB>value<TAB>state (set|kept)
   local kind key val cur st
   while IFS=$'\t' read -r kind key val; do
-    st=set
+    st='set'
     if [ "$kind" = machine ]; then
       if machine_has "$key"; then st=kept; fi
     else

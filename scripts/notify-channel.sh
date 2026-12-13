@@ -108,7 +108,7 @@ cmd_show() {   # key<TAB>value
     "$n" "${CH[provider]}" "${CH[enabled]}" "${CH[minprio]}" "${CH[quiet]}" "$(chan_source "$n")" "$(outside_of)" "$(ready_of)" "$(dash "${CH[categories]}")"
   for k in "${!FTYPE[@]}"; do echo "$k"; done | sort | while read -r k; do
     v=${CH[$k]:-}
-    if [ "${FTYPE[$k]}" = secret ]; then if [ -n "$v" ]; then v=set; else v=; fi; fi
+    if [ "${FTYPE[$k]}" = secret ]; then if [ -n "$v" ]; then v='set'; else v=; fi; fi
     printf '%s\t%s\n' "$k" "$(dash "$v")"
   done
 }

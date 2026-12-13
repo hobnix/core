@@ -406,8 +406,8 @@ case "$1" in
 
   --rename)
     [ $# -ge 2 ] || usage
-    new=$2
-    rename_share "$share" "$new" ;;
+    newname=$2
+    rename_share "$share" "$newname" ;;
 
   *) usage ;;
 esac

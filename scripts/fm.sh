@@ -694,10 +694,10 @@ setup_chown() {
   if [ "$has_dst" = yes ]; then fm_arel_for "$D_REL" "$drel"; darel=$AREL; else darel=""; fi
   case "$darel" in
     sensitive|sensitive/*) chown_mode=ref ;;
-    shares|shares/*) chown_mode=admin ;;
-    *) case "${D_KIND:-}" in share|cache|pool) chown_mode=admin ;; *) chown_mode=ref ;; esac ;;
+    shares|shares/*) chown_mode='admin' ;;
+    *) case "${D_KIND:-}" in share|cache|pool) chown_mode='admin' ;; *) chown_mode=ref ;; esac ;;
   esac
-  if [ "${S_KIND:-}" = temp ]; then chown_mode=admin; fi
+  if [ "${S_KIND:-}" = temp ]; then chown_mode='admin'; fi
   if [ "$(id -u)" = 0 ] && [ "$fm_test" != 1 ]; then
     admin_ids="$(id -u "$adm" 2>/dev/null || echo 0):$(id -g "$adm" 2>/dev/null || echo 0)"
   fi
