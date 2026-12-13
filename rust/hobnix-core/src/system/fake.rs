@@ -1,8 +1,10 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod lookups;
 mod scripts;
 
+pub use lookups::FakeLookups;
 pub use scripts::FakeScripts;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};

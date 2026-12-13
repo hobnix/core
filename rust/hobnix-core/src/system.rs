@@ -24,6 +24,7 @@ mod follow;
 mod helper;
 mod incus;
 mod kernel;
+mod lookups;
 mod process;
 mod program;
 mod scripts;
@@ -40,6 +41,7 @@ pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
+pub use lookups::Lookups;
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
@@ -55,6 +57,7 @@ pub struct Host {
     kernel: Box<dyn Kernel>,
     scripts: Box<dyn Scripts>,
     incus: Box<dyn Incus>,
+    lookups: Box<dyn Lookups>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -66,6 +69,7 @@ impl Host {
             kernel: Box::new(kernel::ProcKernel::new(config)),
             scripts: Box::new(scripts::BashScripts::new(config)),
             incus: Box::new(incus::IncusTool::new(config)),
+            lookups: Box::new(lookups::LookupTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -98,6 +102,11 @@ impl Host {
         self.incus.as_ref()
     }
 
+    /// The lists of names behind the completion.
+    pub fn lookups(&self) -> &dyn Lookups {
+        self.lookups.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -110,6 +119,7 @@ impl Host {
             kernel,
             scripts,
             incus: Box::new(fake::FakeIncus::default()),
+            lookups: Box::new(fake::FakeLookups::default()),
             daemon_socket: None,
         }
     }
@@ -119,6 +129,13 @@ impl Host {
     #[must_use]
     pub fn with_incus(self, incus: Box<dyn Incus>) -> Host {
         Host { incus, ..self }
+    }
+
+    /// The same bundle with these lists of names.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
+        Host { lookups, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

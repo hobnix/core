@@ -107,6 +107,17 @@ fn is_on(config: &Config, index: &Index, name: &str, package: &Found) -> bool {
     }
 }
 
+/// The names of every package, as `ext_package_names` prints them (the values of `<package>`).
+pub(crate) fn names(config: &Config) -> Vec<String> {
+    let Some(registry_file) = config.registry_file() else {
+        return Vec::new();
+    };
+    index::scan(config, Path::new(&registry_file))
+        .names
+        .into_iter()
+        .collect()
+}
+
 /// The lines of the registry that the enabled packages add, in name order.
 pub(crate) fn rows(config: &Config, registry_file: &Path, core_text: &str) -> Vec<String> {
     let index = index::scan(config, registry_file);
