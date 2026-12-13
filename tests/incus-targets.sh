@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # scripts/lib/incus-targets.sh, which instances an `incus` command changes (#1339). Reads command lines only: no lock, no
 # root, no Incus. The locking is tests/ilock.sh.
-# shellcheck disable=SC2016  # the child scripts are text and must stay unexpanded here
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 if ! (( BASH_VERSINFO[0] >= 5 )); then skip "bash 5 is needed: incus-targets not run"; finish; exit $?; fi

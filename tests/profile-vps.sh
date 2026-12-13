@@ -40,8 +40,8 @@ printf 'hs backup status	backup status	0
 full=$(HS_SMOKE_TOOLS="" HS_SMOKE_PROBES=$WORK/probes-off bash $SCRIPTS/smoke.sh --list 2>&1 || true)
 check_out "a probe of a capability that is off is skipped" "probe	hs backup status	skip	capability backup is off" echo "$full"
 dirs=$(for c in tailscale edge-mail edge-ports edge-watcher edge-status; do echo "$ROOT/capabilities/$c"; done)
-# shellcheck disable=SC2086
-python3 "$SCRIPTS/lib/pkg_probes.py" probes $dirs > "$WORK/probes"
+mapfile -t dirv < <(printf '%s' "$dirs")
+python3 "$SCRIPTS/lib/pkg_probes.py" probes "${dirv[@]}" > "$WORK/probes"
 check_out "the packages that are on bring the edge probe" "hs edge health --dry-run" cat "$WORK/probes"
 out=$(HS_SMOKE_TOOLS="" HS_SMOKE_PROBES=$WORK/probes bash $SCRIPTS/smoke.sh --list 2>&1); rc=$?
 check_eq "smoke with the probes of the packages that are on passes" "0" "$rc"
