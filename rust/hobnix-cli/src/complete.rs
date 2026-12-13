@@ -1,31 +1,15 @@
 //! `hobnix complete <typed words...>`: the words that can come next, as `hs sys complete` prints them (shell completion).
 //!
-//! The candidates come from the registry rows (core rows only, like `hobnix registry`). A candidate that is a value (`<share>`, `<pool>`,
-//! ...) is replaced by the list of those values. That list is read from the 30 second cache of scripts/lib/hs.sh (`HS_COMPLETE_DIR`);
-//! asking the system for it (zpool, incus, wbinfo) is not ported yet, so a value list whose cache is missing or old is `Missing`
-//! (exit 2) and nothing is printed for it. The order is byte order, as `LC_ALL=C sort -u` gives.
+//! The candidates come from the registry rows (the core file and the enabled packages, like `hobnix registry`). A candidate that is a value
+//! (`<share>`, `<pool>`, ...) is replaced by the list of those values (values.rs, from the programs behind them, kept for 30 seconds in
+//! the files of the shell). The order is byte order, as `LC_ALL=C sort -u` gives.
+
+mod values;
 
 use crate::registry::{self, Row};
-use hobnix_core::system::Config;
-use hobnix_core::{EXIT_OK, Error, Result};
+use hobnix_core::system::{Config, Host};
+use hobnix_core::{EXIT_OK, Result};
 use std::collections::BTreeSet;
-use std::time::{Duration, SystemTime};
-
-/// How long a cached list of values is used (`cached` of scripts/lib/hs.sh).
-const CACHE_LIFE: Duration = Duration::from_secs(30);
-
-/// The cache file of a value placeholder, `None` for one that has no list (it prints nothing).
-fn cache_name(placeholder: &str) -> Option<&'static str> {
-    match placeholder {
-        "<share>" => Some("shares"),
-        "<pool>" => Some("pools"),
-        "<ct>" => Some("cts"),
-        "<user>" => Some("users"),
-        "<group>" => Some("groups"),
-        "<disk>" => Some("disks"),
-        _ => None,
-    }
-}
 
 /// The words (or `<values>`) that can follow `typed`, sorted and without repeats.
 pub(crate) fn candidates(rows: &[Row], typed: &[String]) -> BTreeSet<String> {
@@ -72,31 +56,14 @@ pub(crate) fn candidates(rows: &[Row], typed: &[String]) -> BTreeSet<String> {
     out
 }
 
-fn cached_values(config: &Config, placeholder: &str) -> Result<String> {
-    let Some(name) = cache_name(placeholder) else {
-        return Ok(String::new());
-    };
-    let path = config.complete_dir().join(name);
-    let fresh = std::fs::metadata(&path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|time| SystemTime::now().duration_since(time).ok())
-        .is_some_and(|age| age < CACHE_LIFE);
-    if !fresh {
-        return Err(Error::missing(format!(
-            "the list of {placeholder} is not cached and asking the system for it is not ported yet"
-        )));
-    }
-    std::fs::read_to_string(&path)
-        .map_err(|error| Error::missing(format!("cannot read {}", path.display())).because(error))
-}
-
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let rows = registry::load(config)?;
+    let host = Host::from_config(config);
+    let packages = crate::packages::names(config);
     let mut text = String::new();
     for candidate in candidates(&rows, args) {
         if candidate.starts_with('<') {
-            text.push_str(&cached_values(config, &candidate)?);
+            text.push_str(&values::of(config, host.lookups(), &packages, &candidate));
         } else {
             text.push_str(&candidate);
             text.push('\n');

@@ -37,6 +37,8 @@ pub enum SystemName {
     Volumes,
     /// A program the sign-in asks (`ntlm_auth`, `unix_chkpwd`, `chpasswd`, `wbinfo`).
     Helper,
+    /// The lists of names behind the completion (`zpool`, `incus`, `wbinfo`, `pdbedit`, `getent`, the disks).
+    Lookup,
 }
 
 impl fmt::Display for SystemName {
@@ -48,6 +50,7 @@ impl fmt::Display for SystemName {
             SystemName::Incus => "incus",
             SystemName::Volumes => "volumes",
             SystemName::Helper => "helper",
+            SystemName::Lookup => "lookup",
         })
     }
 }

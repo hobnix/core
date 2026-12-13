@@ -54,9 +54,8 @@ impl Config {
         Config::from_variables(std::env::vars_os())
     }
 
-    pub(crate) fn from_variables<Name, Value>(
-        variables: impl IntoIterator<Item = (Name, Value)>,
-    ) -> Config
+    /// The settings of these variables, as if the environment held them: for tests, which must not depend on the environment they run in.
+    pub fn from_variables<Name, Value>(variables: impl IntoIterator<Item = (Name, Value)>) -> Config
     where
         Name: Into<OsString>,
         Value: Into<OsString>,
