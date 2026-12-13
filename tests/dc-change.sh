@@ -63,7 +63,7 @@ has "^status${T}started" && pass "a job was started" || fail "$out"
 grep -qx "renew-job" "$WORK/jobcalls" && pass "the job is the renewal" || fail "$(cat "$WORK/jobcalls")"
 
 echo "-- the renewal itself (request, sign, install in one go)"
-rc=0; rout=$(timeout 120 bash "$SCRIPTS/dc-change.sh" start renew-job --dc dc2 2>&1 </dev/null) || rc=$?
+rc=0; timeout 120 bash "$SCRIPTS/dc-change.sh" start renew-job --dc dc2 >/dev/null 2>&1 </dev/null || rc=$?
 check_eq "the renewal runs through" 0 "$rc"
 check "key.pem is in place" test -s "$WORK/dc2/tls/key.pem"
 check "no temporary folder is left" test -z "$(ls -A "$WORK/run")"

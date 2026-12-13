@@ -194,7 +194,6 @@ check_eq "a package with a bad path is not started" "1 0" "$rc $(grep -c '^start
 
 echo "-- commands: the flag confine runs a row through systemd-run (step 11)"
 CF=$WORK/cf; mkdir -p "$CF/pk/fixconf" "$CF/pk/fixplain" "$CF/root/capabilities/fixconf" "$CF/root/capabilities/fixplain" "$CF/state"
-tab=$(printf '\t')
 for n in fixconf fixplain; do
   cp "$ROOT/tests/fixtures/ext-proto/ext.py" "$CF/pk/$n/ext.py"
   printf 'name = "%s"\ntitle = "t"\ntitle_de = "t"\nkind = "feature"\nrequires = []\nprovides = []\nneeds = []\nextension = true\n' "$n" > "$CF/pk/$n/capability.toml"

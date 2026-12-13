@@ -7,7 +7,6 @@
 # First run on hardware 2026-11-10 (#415): the read-only volume needs restic --no-lock.
 # Not part of tests/run.sh and not run by CI: it needs Incus with KVM and the internet. `scripts/dev/t vm` runs it.
 set -uo pipefail
-here=$(cd "$(dirname "$0")/.." && pwd)
 keep=false; [ "${1:-}" = --keep ] && keep=true
 pool=${HS_INCUS_POOL:-default}
 a=hs-rebuild-a-$$; b=hs-rebuild-b-$$; vol=hs-rebuild-backup-$$

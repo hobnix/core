@@ -8,7 +8,6 @@ have ssh-keygen || { skip "needs ssh-keygen"; finish; exit 0; }
 export HS_LANG=en HS_PLAIN=1 HS_STATE_DIR=$WORK/state
 mkdir -p "$HS_STATE_DIR"
 PKG="python3 -I $SCRIPTS/pkg.py"
-tab=$'\t'
 
 echo "-- validate"
 T=$WORK/tree/capabilities/permext

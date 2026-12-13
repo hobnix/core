@@ -85,7 +85,7 @@ check "second run changes nothing" "$before" "$(cat "$HS_JOBS_DIR"/*.json | md5s
 
 echo "{ not json" > "$HS_JOBS_DIR/20200101-000009-bad-zzzz.json"
 mk 20200101-000006-newg-gggg running hs-job-g 2020-01-01T00:00:01Z
-out3=$($W reconcile 2>"$T/err"); rc=$?
+$W reconcile >/dev/null 2>"$T/err"; rc=$?
 check "invalid JSON: exit 1" "1" "$rc"
 check "invalid JSON: one line on stderr" "1" "$(grep -c . "$T/err")"
 check "invalid JSON: the others are still done" "interrupted" "$(jf 20200101-000006-newg-gggg state)"
