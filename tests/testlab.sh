@@ -164,7 +164,7 @@ check_out "deleted the VM afterwards" "delete -f hs-testlab-" cat "$B/incus.log"
 check_eq "no push message for a pass" "" "$(nlog notify)"
 check_out "events: started and ok" "started ok" echo "$(events)"
 check_out "the log is kept" "Result" cat "$B/state/runs/$(lastrun)/run.log"
-check_eq "the throwaway password and key are not kept" "0" "$(ls "$B/state/runs/$(lastrun)/harness" | grep -cE '^(password|key)$')"
+check_eq "the throwaway password and key are not kept" "0" "$(find "$B/state/runs/$(lastrun)/harness" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -cE '^(password|key)$')"
 check_out "the stage file has the commit" '"commit": "0123456789abcdef' cat "$B/state/runs/$(lastrun)/stage-1.json"
 
 echo "-- stage 1 only"

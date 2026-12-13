@@ -66,7 +66,7 @@ check "a live unit is left alone" "running" "$(jf $C state)"
 check "ok untouched" "ok" "$(jf $D state)"
 check "failed untouched" "failed" "$(jf $E state)"
 check "cancelled untouched" "cancelled" "$(jf $F state)"
-check "stale stamps removed" "0" "$(ls "$HS_JOBS_DIR" | grep -c stamp)"
+check "stale stamps removed" "0" "$(find "$HS_JOBS_DIR" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c stamp)"
 check "file mode stays 0644" "644" "$(stat -c %a "$HS_JOBS_DIR/$A.json")"
 # a job that began after this boot may sit between its record and its unit: not touched even when the unit is not active yet
 G=20991231-000000-newg-gggg

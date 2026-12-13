@@ -72,7 +72,7 @@ check_eq "plan: the seven routes are unmanaged" "7" "$($S plan --plain | grep -c
 echo "-- import"
 out=$($S import --dry-run 2>&1)
 check_out "dry run lists what it would create" "create.*jellyfin" echo "$out"
-check_eq "and writes nothing" "no" "$(ls "$HS_SERVICES_DIR" 2>/dev/null | grep -q toml && echo yes || echo no)"
+check_eq "and writes nothing" "no" "$(find "$HS_SERVICES_DIR" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | grep -q toml && echo yes || echo no)"
 check_out "without a terminal it refuses without --yes" "or add --yes" $S import
 $S import --yes >/dev/null 2>&1
 list=$($S list --plain)
@@ -530,7 +530,7 @@ check_eq "the wildcard record itself is no name" "0" "$(grep -c "beats the wildc
 unset HS_DNS_SH
 printf 'gateway\n' > "$HS_CAPABILITIES_FILE"
 check_out "apply makes the routes" "4 done, 0 failed" $S apply --proxy local
-check_eq "files exist for each host" "4" "$(ls "$HS_GATEWAY_DIR/routes" | grep -c '^local-')"
+check_eq "files exist for each host" "4" "$(find "$HS_GATEWAY_DIR/routes" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^local-')"
 check_eq "the tmp folder is empty" "" "$(ls "$HS_GATEWAY_DIR/tmp")"
 lp=$($S plan --plain --proxy local)
 check_eq "afterwards everything is ok" "4" "$(grep -c "^ok" <<<"$lp")"

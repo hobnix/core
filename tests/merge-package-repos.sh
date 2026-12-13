@@ -75,7 +75,7 @@ check_out "git log -- recipes/x reaches the original commit" "recipes: x changes
 check_out "and the first one" "recipes: first" bash -c "git -C $OUT log --format=%s -- recipes/x"
 check_out "git log -- extensions/fixext reaches its source commit" "extensions: first" bash -c "git -C $OUT log --format=%s -- extensions/fixext"
 check_eq "the commits keep their sign-off" "Signed-off-by: t <t@t>" "$(git -C "$OUT" log -1 --format=%B "$r1" | grep Signed-off)"
-check_eq "the layout has the folders of the three" "capabilities/fixcap extensions/fixext recipes/x" "$(cd "$OUT" && ls -d recipes/* extensions/* capabilities/* | grep -v LICENSE | sort | paste -sd' ' -)"
+check_eq "the layout has the folders of the three" "capabilities/fixcap extensions/fixext recipes/x" "$(cd "$OUT" && printf '%s\n' recipes/* extensions/* capabilities/* | grep -v LICENSE | sort | paste -sd' ' -)"
 check "a not-moved package is absent" test ! -e "$OUT/recipes/docker"
 check_eq "and not in index.toml" "0" "$(grep -c docker "$OUT/index.toml")"
 check_eq "index.toml publishes an index" 'publish = "index"' "$(head -n1 "$OUT/index.toml")"

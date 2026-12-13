@@ -60,7 +60,7 @@ route_hold() {   # title message priority category
   return 0
 }
 
-route_held_count() { ls -1 "$(_route_dir)"/*.msg 2>/dev/null | grep -c . || true; }
+route_held_count() { find "$(_route_dir)" -mindepth 1 -maxdepth 1 -name '*.msg' 2>/dev/null | grep -c . || true; }
 
 route_flush_text() {
   local d f n=0 hm prio title first body=""

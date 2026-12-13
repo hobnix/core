@@ -74,7 +74,7 @@ wildcard_state() {
 webui_url() { if [ -n "$domain" ]; then printf 'http://%s/' "$domain"; else printf -- '-'; fi; }
 direct_url() { local ip port; ip=$(host_ip); port=$(machine_get webPort 2>/dev/null || true); port=${port:-8480}; if [ -n "$ip" ]; then printf 'http://%s:%s/' "$ip" "$port"; else printf -- '-'; fi; }
 
-pt_files() { ls "$routes_dir" 2>/dev/null | grep '^pt-.*\.yml$' || true; }
+pt_files() { find "$routes_dir" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | grep '^pt-.*\.yml$' || true; }
 
 # /etc/hs/gateway-public acme=: off | staging | production
 acme_mode() { local v; v=$(sed -n 's/^acme=//p' "$etc/gateway-public" 2>/dev/null | head -n 1 || true); case "$v" in staging|production) printf '%s' "$v" ;; *) printf 'off' ;; esac; }

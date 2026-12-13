@@ -54,7 +54,7 @@ for a in vzdump-lxc-100-2026_11_01.tar.gz vzdump-lxc-100.tar; do
   grep -q '99999' <<<"$out" && fail "$a: read the pending section" || pass "$a: pending section ignored"
   grep -q 'restore.*not built' <<<"$out" && pass "$a: says the restore is not built" || fail "$a: no restore note"
 done
-ls "$WORK" | grep -qE '^(etc|usr)$' && fail "files were unpacked" || pass "nothing unpacked"
+find "$WORK" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -qE '^(etc|usr)$' && fail "files were unpacked" || pass "nothing unpacked"
 
 echo "-- other input"
 out=$(runi $IMP "$WORK/vzdump-qemu-101.vma") && rc=0 || rc=$?
