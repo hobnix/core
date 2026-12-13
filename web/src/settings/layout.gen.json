@@ -27,6 +27,7 @@
   "webRustRoutes": "access",
   "daemonUnitWatch": "general",
   "daemonEventNotify": "general",
+  "daemonLiveCollect": "general",
   "webViewerGroup": "access",
   "webAppManagerGroup": "access",
   "webAccent": "general",

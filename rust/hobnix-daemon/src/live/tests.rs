@@ -21,6 +21,27 @@ fn database(path: &std::path::Path) {
     .expect("schema");
 }
 
+/// The settings of a collector whose files are in `dir`, and which reads again without a gap.
+fn settings_in(dir: &std::path::Path) -> Settings {
+    Settings {
+        database: dir.join("state.db"),
+        locked_marker: dir.join("locked"),
+        topics_file: dir.join("topics.tsv"),
+        collected_file: dir.join("reads.tsv"),
+        event_topics_file: dir.join("events.tsv"),
+        web_socket: dir.join("live.sock"),
+        parallel: 4,
+        beat_every: Duration::from_secs(1),
+        watch_every: Duration::from_secs(1),
+        window: Duration::from_mins(1),
+        pacing: Pacing {
+            min_gap: 0.0,
+            any_gap: 0.0,
+            ..Pacing::default()
+        },
+    }
+}
+
 struct Bench {
     dir: PathBuf,
     shared: Arc<Shared>,
@@ -53,23 +74,7 @@ impl Bench {
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         std::fs::create_dir_all(&dir).expect("dir");
         database(&dir.join("state.db"));
-        let settings = Settings {
-            database: dir.join("state.db"),
-            locked_marker: dir.join("locked"),
-            topics_file: dir.join("topics.tsv"),
-            collected_file: dir.join("reads.tsv"),
-            event_topics_file: dir.join("events.tsv"),
-            web_socket: dir.join("live.sock"),
-            parallel: 4,
-            beat_every: Duration::from_secs(1),
-            watch_every: Duration::from_secs(1),
-            window: Duration::from_mins(1),
-            pacing: Pacing {
-                min_gap: 0.0,
-                any_gap: 0.0,
-                ..Pacing::default()
-            },
-        };
+        let settings = settings_in(&dir);
         let store = LiveStore::open(&settings.database, None).expect("store");
         let changes = scripts.changes.clone();
         let host = Arc::new(

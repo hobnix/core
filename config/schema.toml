@@ -311,6 +311,22 @@ daemonEventNotify = true'''
 
 [[item]]
 kind = "option"
+key = "daemonLiveCollect"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who collects the live state of the web interface (the topics of scripts/lib/live-topics.tsv in state.db): true = the daemon hobnixd
+# (ADR 0033; no unit hs-live then), false = the unit hs-live with the old scripts/live-collect.py, the way back for one beta. While
+# hobnixd is stopped nothing collects and the pages read directly, as with a stopped hs-live. Temporary: it goes with live-collect.py
+# before 0.15.0. Only with the web interface on a homeserver. Default true. Needs a rebuild.'''
+value = '''
+daemonLiveCollect = true'''
+
+[[item]]
+kind = "option"
 key = "webViewerGroup"
 page = "access"
 type = "string"
