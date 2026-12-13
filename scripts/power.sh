@@ -12,6 +12,7 @@
 # The push messages ("rebooting", "shutting down") come from hs-shutdown-notice and stay as they are.
 # HS_POWER_SELF is the unit that runs this script (the web interface's delayed reboot): it is not a job that blocks.
 # Test knobs: HS_SYSTEMCTL, HS_BOOTCTL, HS_LOCK, HS_LOCK_ADMIN (lib/bulklock.sh), HS_EFI_DIR (default /sys/firmware/efi).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"

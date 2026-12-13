@@ -105,7 +105,8 @@ What is true today, checked in the code of the branch `0.14` on 2026-11-26 (path
     **Confirmed by the owner on 2026-11-28** with ADR 0037 (#1266).
 19. **P-f. The Rust CLI starts early (9, step P5 after P2).** Ported commands call the core, all others go to the existing scripts. This reverses the
     order of ADR 0032 decision 6 (bash launcher in front of Rust) for the commands it covers. The plan text has no "Decided" mark on this paragraph,
-    although section 16 lists the change to ADR 0032; the owner confirms it.
+    although section 16 lists the change to ADR 0032; the owner confirms it. Until then P5 builds on it as a working decision (2026-12-12,
+    orchestrator session, owner away; #1428): the CLI starts as `hs`, not `hn` (plan section 17, item 5, #1381).
 20. **P-g. When live values move to memory (8).** Only after `hobnix-web` serves the page (P6); until then the daemon keeps writing the SQLite table that
     `web-serve.py` reads. After a restart the map is empty and fills from new reads.
 21. **P-h. One writer of the database (6.1).** The core is the only code that reads or writes the database. While Python still writes, one side owns the

@@ -239,7 +239,7 @@ def import_disk_events(c):
     (source disk, kind plugged | removed | other). The file is renamed to disk-events.imported, not deleted. Rows that exist already are
     skipped, so a crash between the commit and the rename imports nothing twice."""
     src = os.path.join(STATE_DIR, "disk-events")
-    if not os.path.isfile(src):
+    if not os.path.isfile(src) or events_target() != "state":      # the old file waits until the log is in state.db again
         return
     try:
         with open(src, encoding="utf-8", errors="replace") as f:
@@ -392,12 +392,81 @@ def pool_of(role):
     return role
 
 
+def _event_store():
+    """The module that says where the event log is (scripts/lib/event_store.py, ADR 0042)."""
+    global _EVENT_STORE
+    if _EVENT_STORE is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("event_store", os.path.join(HERE, "lib", "event_store.py"))
+        _EVENT_STORE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_EVENT_STORE)
+    return _EVENT_STORE
+
+
+_EVENT_STORE = None
+
+
+def events_target():
+    """`state`, `history`, or `invalid` for a setting historyStore that is neither (a line on stderr): the events must not go to a file by a
+    guess, and a collector run goes on without them. The readers fall back to state.db and say nothing."""
+    try:
+        return _event_store().history_store()
+    except ValueError as e:
+        print("hs: %s: events are not written" % e, file=sys.stderr)
+        return "invalid"
+
+
+def event_class(source, kind):
+    """The class stored with a row in history.db: what a package declared (`ephemeral`, `metric`), else `normal`."""
+    if source != "pkg":
+        return "normal"
+    try:
+        by = _pkg_events().kinds_by_retention()
+    except Exception:
+        return "normal"
+    full = "pkg." + kind
+    for cls in ("ephemeral", "metric"):
+        if full in by.get(cls, []):
+            return cls
+    return "normal"
+
+
 def event(c, t, kind, subject, text, source="storage", level=None, payload=None):
-    """The one INSERT into the event log. payload: a JSON text (an object) or None."""
+    """The one INSERT into the event log. payload: a JSON text (an object) or None. With historyStore = history the row goes to history.db
+    (its own transaction, not that of `c`); True when it was written, False after a line on stderr (an event is best effort)."""
     if level is None:
         level = "warn" if kind in WARN_KINDS else "info"
+    target = events_target()
+    if target == "invalid":
+        return False
+    if target == "history":
+        store = _event_store()
+        try:
+            store.write_event(t, kind, subject, text, source, level, payload, event_class(source, kind))
+            return True
+        except store.HistoryError as e:
+            print("hs: event %s.%s not written: %s" % (source, kind, e), file=sys.stderr)
+            return False
     c.execute("INSERT INTO events (time, kind, subject, text, source, level, payload) VALUES (?,?,?,?,?,?,?)",
               (t, kind, subject, text, source, level, payload))
+    return True
+
+
+def open_events_ro():
+    """Read-only connection to the file that holds the event log; None when there is none yet (the readers then answer with nothing)."""
+    store = _event_store()
+    path = store.read_path()
+    if path == DB:
+        return open_ro()
+    if not os.path.exists(path):
+        return None
+    try:
+        c = sqlite3.connect("file:%s?mode=ro" % path.replace("\\", "/"), uri=True, timeout=10)
+        c.execute("PRAGMA query_only=1")
+        c.execute("SELECT 1 FROM events LIMIT 1")
+        return c
+    except sqlite3.Error:
+        return None
 
 
 def kind_level(source, kind):
@@ -780,7 +849,7 @@ def cmd_disks():
 
 
 def cmd_events(args):
-    c = open_ro()
+    c = open_events_ro()
     if c is None:
         return 0
     n = int(args[0]) if args and args[0].isdigit() else 30
@@ -827,13 +896,13 @@ def cmd_emit(args):
     c = open_rw()
     t = now()
     with c:
-        event(c, t, kind, subject, text, source, level or kind_level(source, kind), payload)
+        written = event(c, t, kind, subject, text, source, level or kind_level(source, kind), payload)
         trim_events(c, t)
-    return 0
+    return 0 if written else 1
 
 
 def cmd_event_list(args):
-    c = open_ro()
+    c = open_events_ro()
     if c is None:
         return 0
     n, source, after, before = 50, None, 0, 0
@@ -863,7 +932,7 @@ def cmd_event_list(args):
 def cmd_audit_list(args):
     """audit-list [N]: id TAB time TAB actor TAB result (ok|failed) TAB exit TAB command, from the audit.* events, newest last."""
     n = int(args[0]) if args and args[0].isdigit() else 50
-    c = open_ro()
+    c = open_events_ro()
     if c is None:
         return 0
     try:
@@ -885,7 +954,7 @@ def cmd_audit_list(args):
 def cmd_disk_events(args):
     """disk-events [N]: local time TAB label (plugged in | taken out) TAB text, newest last; the Disk events panel and hs disk events."""
     n = int(args[0]) if args and args[0].isdigit() else 30
-    c = open_ro()
+    c = open_events_ro()
     if c is None:
         return 0
     try:
@@ -1005,7 +1074,7 @@ def cmd_disks_json():
 
 
 def cmd_events_json(args):
-    c = open_ro()
+    c = open_events_ro()
     n = int(args[0]) if args and args[0].isdigit() else 50
     rows = [] if c is None else c.execute("SELECT time, kind, subject, text FROM events WHERE source='storage' ORDER BY id DESC LIMIT ?", (n,)).fetchall()
     print(json.dumps({"schema": 1, "events": [

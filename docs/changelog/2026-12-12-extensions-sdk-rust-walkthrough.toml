@@ -1,0 +1,6 @@
+date  = "2026-12-12"
+type  = "change"
+title = "Guide: a Rust extension from the template, start to finish"
+body  = """docs/extensions-sdk.md has a new section, "A Rust extension, start to finish": `hs pkg new --protocol rust`, the files you get, running the tests, changing a command and its `commands.tsv` rows, trying the program by hand with one request line, the checks before a push, and how the release builds the program. It needs nothing from the core's source tree.
+
+Not tested on hardware yet."""

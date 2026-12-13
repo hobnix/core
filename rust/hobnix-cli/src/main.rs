@@ -10,10 +10,12 @@ mod backup_volumes;
 mod ct;
 mod event_notify;
 mod events;
+mod history;
 mod job;
 mod jobs;
 mod output;
 mod pair;
+mod registry;
 mod secrets;
 mod token_store;
 
@@ -28,12 +30,14 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
+        Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("token-store") => token_store::run(rest, config),

@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod events;
 pub mod jobs;
+pub mod live;
 pub mod locks;
 pub mod log;
 pub mod ops;

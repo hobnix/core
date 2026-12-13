@@ -8,6 +8,7 @@
 
 pub mod auth;
 pub mod changes;
+pub mod events;
 mod facts;
 mod listen;
 pub mod live;

@@ -9,6 +9,7 @@
 # plan: exit 0 = allowed, 1 = refused. Output: status ok|refused, reason<TAB><text>, heading|step|note|command<TAB><line>, long<TAB>no.
 # start: the same checks, then status<TAB>done.
 # Test knobs: HS_HEALTH_CHECK, HS_HEALTH_ACK (stand-in for health-ack.sh), HS_BULK_PAUSE.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/bulklock.sh"

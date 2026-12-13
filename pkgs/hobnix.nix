@@ -31,6 +31,8 @@ rustPlatform.buildRustPackage {
   # - the job.* rows of tests/fixtures/job-events.tsv, which the shell test tests/job-events-shape.sh reads too (#1565);
   # - the unit rules scripts/lib/unit-topics.tsv and the cases tests/fixtures/unit-watch.tsv, which tests/unit-watch.sh reads too, and
   #   scripts/unit-watch.py, whose bus match the Rust watcher must equal (#1341);
+  # - scripts/state-db.py, which the tests of the live store or the live topics read (#1341);
+  # - scripts/lib/live-topics.tsv, which the tests of the live store or the live topics read (#1341);
   # - the sign-in vectors and the shared session file of tests/fixtures/web-signin, which the Python tests read too (#1430).
   preCheck = ''
     install -D -m644 ${../scripts/lib/sys-roles.tsv} ../scripts/lib/sys-roles.tsv
@@ -51,6 +53,8 @@ rustPlatform.buildRustPackage {
     install -D -m644 ${../tests/fixtures/web-signin/vectors.json} ../tests/fixtures/web-signin/vectors.json
     install -D -m644 ${../tests/fixtures/web-signin/sessions.json} ../tests/fixtures/web-signin/sessions.json
     install -D -m644 ${../tests/fixtures/web-features/cases.json} ../tests/fixtures/web-features/cases.json
+    install -D -m644 ${../scripts/state-db.py} ../scripts/state-db.py
+    install -D -m644 ${../scripts/lib/live-topics.tsv} ../scripts/lib/live-topics.tsv
   '';
   meta.mainProgram = "hobnix";
 }

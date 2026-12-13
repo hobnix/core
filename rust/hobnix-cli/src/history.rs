@@ -1,0 +1,94 @@
+//! `hobnix history status|move|back` (hobnix/core#1340, ADR 0042): the event log in `state.db` and `history.db`. `move` copies the events
+//! into `history.db` with their ids (it makes the file, the first time) and leaves `state.db` as it is; `back` gives the events written
+//! after the move to `state.db`. Neither changes the setting `historyStore`; that is a separate, visible step.
+//! `status` prints tab separated lines, `-` for what is not there: `store`, `state`, `history` (count, newest id) and `moved` (boundary).
+
+use crate::output;
+use hobnix_core::db::StateDb;
+use hobnix_core::db::history::HistoryDb;
+use hobnix_core::db::history::status::{EventLog, status};
+use hobnix_core::db::history_store::{EventStore, HistoryPaths};
+use hobnix_core::system::Config;
+use hobnix_core::{EXIT_OK, Error, Result};
+
+const EXIT_USAGE: u8 = 2;
+const USAGE: &str = "usage: history status|move|back";
+
+fn number(value: Option<i64>) -> String {
+    value.map_or_else(|| "-".to_string(), |n| n.to_string())
+}
+
+fn log_line(name: &str, log: Option<EventLog>) -> String {
+    log.map_or_else(
+        || format!("{name}\t-\t-\n"),
+        |log| format!("{name}\t{}\t{}\n", log.count, number(log.newest)),
+    )
+}
+
+fn show(paths: &HistoryPaths) -> Result<()> {
+    let found = status(paths)?;
+    let store = match found.store {
+        EventStore::State => "state",
+        EventStore::History => "history",
+    };
+    let text = format!(
+        "store\t{store}\n{}{}moved\t{}\n",
+        log_line("state", found.state),
+        log_line("history", found.history),
+        number(found.moved_up_to)
+    );
+    output::answer(&text)
+}
+
+fn move_in(paths: &HistoryPaths) -> Result<()> {
+    let mut history = HistoryDb::open_or_create(&paths.history_db)?;
+    let copied = history.move_events_from(&paths.state_db)?;
+    output::answer(&format!("moved\t{copied}\n"))
+}
+
+/// Refused while the setting still sends new events to `history.db`: rows could arrive while they are given back.
+fn back_in(paths: &HistoryPaths) -> Result<()> {
+    if status(paths)?.store == EventStore::History {
+        return Err(Error::refused(
+            "historyStore is history: set it to state first, then give the events back",
+        ));
+    }
+    let history = HistoryDb::open_existing(&paths.history_db)?;
+    let mut state = StateDb::open_rw(&paths.state_db)?;
+    let returned = history.move_events_back_to(&mut state)?;
+    output::answer(&format!("returned\t{returned}\n"))
+}
+
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
+    let paths = HistoryPaths::from_config(config);
+    match args {
+        [word] if word == "status" => show(&paths)?,
+        [word] if word == "move" => move_in(&paths)?,
+        [word] if word == "back" => back_in(&paths)?,
+        _ => {
+            let written = output::error_line(format_args!("hobnix: {USAGE}"));
+            return Ok(output::exit_with(written, EXIT_USAGE));
+        }
+    }
+    Ok(EXIT_OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_file_is_dashes_and_a_file_has_its_numbers() {
+        assert_eq!(log_line("state", None), "state\t-\t-\n");
+        let log = EventLog {
+            count: 3,
+            newest: Some(9),
+        };
+        assert_eq!(log_line("history", Some(log)), "history\t3\t9\n");
+        let empty = EventLog {
+            count: 0,
+            newest: None,
+        };
+        assert_eq!(log_line("state", Some(empty)), "state\t0\t-\n");
+    }
+}

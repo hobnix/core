@@ -21,6 +21,7 @@
 # The job is `iso-change.sh apply-add ...`: it reports steps and progress to its job record and stops cleanly when the record says cancelled
 # (the partial file is removed then, also on `hs job stop`).
 # Test knobs: HS_ISO_DIR, HS_CURL (stand-in for curl), HS_INCUS, HS_ISO_POLL (seconds between two progress checks).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/iso.sh"

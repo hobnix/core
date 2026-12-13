@@ -100,6 +100,14 @@ def state_root():
     return os.environ.get("HS_STATE_DIR") or LIB_DIR
 
 
+def event_log_path():
+    """The file that holds the event log: state.db, or history.db when the setting historyStore says so (event_store.py, ADR 0042)."""
+    spec = importlib.util.spec_from_file_location("event_store", os.path.join(os.path.dirname(os.path.abspath(__file__)), "event_store.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read_path()
+
+
 def cursor_path(name):
     return os.path.join(state_root(), CURSOR_SUB, name)
 
@@ -391,7 +399,7 @@ def record_failure(state_dir, name, code, reason):
 def db_events():
     """The real event log: fetch(after, limit) -> rows with id > after, oldest first (read only; nothing when there is no database yet)."""
     import sqlite3
-    path = os.environ.get("HS_STATE_DB") or os.path.join(state_root(), "state.db")
+    path = event_log_path()
 
     def fetch(after, limit):
         if not os.path.exists(path):
@@ -419,7 +427,7 @@ def db_events():
 
 def db_latest():
     """The newest event id, 0 without a database: a service that starts for the first time gets what happens from now on, not the whole log."""
-    path = os.environ.get("HS_STATE_DB") or os.path.join(state_root(), "state.db")
+    path = event_log_path()
     if not os.path.exists(path):
         return 0
     import sqlite3
