@@ -612,7 +612,7 @@ declare_service() {
     [ -z "$sline" ] || stat_args+=(--stat "$sline")
   done <<<"${SERVICE_STATS:-}"
   # what the helpers collected, as declare options
-  local px=() x
+  local px=() dopts=() x
   for x in ${s_public[@]+"${s_public[@]}"}; do px+=(--public-path "$x"); done
   for x in ${s_blocked[@]+"${s_blocked[@]}"}; do px+=(--blocked-path "$x"); done
   for x in ${s_open[@]+"${s_open[@]}"}; do px+=(--auth-skip "$x"); done
@@ -620,9 +620,11 @@ declare_service() {
   for x in ${s_resh[@]+"${s_resh[@]}"}; do px+=(--response-header "$x"); done
   [ -z "$s_auth" ] || px+=(--auth "$s_auth")
   [ "$exposure" != never-public ] || px+=(--admin)
-  # shellcheck disable=SC2086
+  [ -z "${desc:-}" ] || dopts+=(--description "$desc")
+  [ -z "${want:-}" ] || dopts+=(--want "${want%,}")
+  [ -z "${pub:-}" ] || dopts+=(--public-name "$pub")
   if out=$(bash "$scripts/services.sh" declare "$name" --container "$ct" --port "$port" --title "$title" --icon "$icon" --exposure "$exposure" \
-        --group "$group" ${desc:+--description "$desc"} ${want:+--want "${want%,}"} ${pub:+--public-name "$pub"} \
+        --group "$group" ${dopts[@]+"${dopts[@]}"} \
         ${px[@]+"${px[@]}"} ${stat_args[@]+"${stat_args[@]}"} 2>&1); then
     ok "$(t "Service '%s' is %s (hs services list)" "$name" "$out")"
     [ "$out" != created ] || created service "$name"

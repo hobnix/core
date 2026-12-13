@@ -73,8 +73,8 @@ ask_q() {
   if interactive; then
     case "$kind" in
       secret) ask_secret "$label" ;;
-      choice) local IFS=,; # shellcheck disable=SC2086
-              choose "$label" $choices ;;
+      choice) local -a choice_list; IFS=, read -ra choice_list <<<"$choices"
+              choose "$label" "${choice_list[@]}" ;;
       *) ask "$label" "$default" ;;
     esac
     return

@@ -84,8 +84,8 @@ package_lines() {   # package_lines probes|tools: what the packages that are on 
     done <<<"$dirs"
     return 0
   fi
-  # shellcheck disable=SC2046,SC2086
-  python3 "$here/lib/pkg_probes.py" "$1" $(printf '%s\n' "$dirs" | tr '\n' ' ') 2>/dev/null || true
+  local -a dirv; mapfile -t dirv < <(printf '%s' "$dirs")
+  python3 "$here/lib/pkg_probes.py" "$1" ${dirv[@]+"${dirv[@]}"} 2>/dev/null || true
 }
 
 # May the probe of a package run? Only when the row hs would run for these words (the longest match) is a row of that same package and
