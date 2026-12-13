@@ -27,6 +27,12 @@ encrypted with its own password. It runs every night at 04:00.
 The pool disks are mounted under `/var/lib/hs`, which the host backup includes; `hs backup` excludes them explicitly, so the whole array
 never ends up in the host snapshot.
 
+The databases `state.db` (the measurements) and `history.db` (events, job records and their daily totals, once you moved them with
+`hs history move`) are written while the backup runs, and a copy of their files can be a file that is no database. So `hs backup now` makes a
+whole copy of each with SQLite's own copy and puts the copies in the host snapshot under `/var/lib/hs/backup-db`, and leaves the live files out
+of it. If a copy cannot be made, the run says so and the live file goes in as before. Putting a copy back as the live database is not built yet; the
+copies are in the snapshot. Not tested on hardware yet.
+
 A new share starts **out** of the backup so large replaceable data (films, downloads) does not fill the disk. Set `backupNewShares =
 true` in `machine.toml` to change that default. A container that an app recipe sets up is put into the backup by default; `hs config set backupNewInstances false` turns that off (then use `hs backup ct <name> on`). Retention is 7 daily, 4 weekly and 6 monthly snapshots.
 

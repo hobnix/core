@@ -8,7 +8,6 @@
 # language). The docs site is English only, so it has no page for it. HS_REGISTRY: tests.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-registry=${HS_REGISTRY:-$here/lib/registry.tsv}
 . "$here/lib/registry-load.sh"
 out=""
 while [ $# -gt 0 ]; do
@@ -30,7 +29,7 @@ page() {
     grp=${g%%:*}; title=${g#*:}
     echo; echo "## $title"; echo
     echo "| Befehl | Was er tut |"; echo "| --- | --- |"
-    while IFS=$'\t' read -r kind path script args hen hde flags; do
+    while IFS=$'\t' read -r kind path script _ hen hde flags; do
       [ "$kind" = user ] || continue
       case ",${flags:-}," in *,cheat:"$grp",*) ;; *) continue ;; esac
       h=$hde

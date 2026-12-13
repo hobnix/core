@@ -334,8 +334,8 @@ ct_addr() {   # the eth0 address of the container, one try; nothing when it has 
   inc list "$CT" -f csv -c 4 2>/dev/null </dev/null | grep -oE '[0-9]+(\.[0-9]+){3} \(eth0\)' | head -1 | cut -d' ' -f1 || true
 }
 ct_ip() {   # the address of the container, up to 10 tries; nothing when it has none
-  local i ip
-  for i in 1 2 3 4 5 6 7 8 9 10; do
+  local ip
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
     ip=$(ct_addr)
     if [ -n "$ip" ]; then printf '%s\n' "$ip"; return 0; fi
     sleep 1
@@ -693,7 +693,7 @@ cmd_disable() {
 remote_mounted() {   # remote_mounted <peer>: the peer is set up (hs remote add) and one of its shares is mounted now, as hs remote attach needs
   local p h sh rest mp=${HS_MOUNTPOINT:-mountpoint}
   [ -f "${HS_STATE_DIR:-/var/lib/hs}/remote-mounts" ] || return 1
-  while IFS=$'	' read -r p h sh rest; do
+  while IFS=$'	' read -r p _ sh rest; do
     [ "$p" = "$1" ] || continue
     if timeout 10 $mp -q "${HS_REMOTE_ROOT:-/mnt/remote}/$p/$sh" 2>/dev/null; then return 0; fi
   done < <(grep -v '^[[:space:]]*#' "${HS_STATE_DIR:-/var/lib/hs}/remote-mounts" || true)

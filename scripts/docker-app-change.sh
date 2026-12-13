@@ -26,9 +26,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 CT=docker
 APP_RE='^[a-z0-9][a-z0-9_-]{0,40}$'
-REV_RE='^[0-9a-f]{16}$'
 ACTION_RE='^(start|stop|restart|pull|app-save|app-write|rebuild|recreate|delete)$'
-WRITE_RE='^(app-save|app-write|rebuild|delete)$'
 NAME_RE='^[A-Za-z_][A-Za-z0-9_]*$'
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
@@ -506,7 +504,7 @@ cmd_start_save() {
     if [ -n "$err" ]; then refuse_code app.compose-invalid "The compose file is not valid. $err"; else refuse_code app.compose-invalid "The compose file is not valid."; fi
   fi
   policy=$(run_check "$app" "$tmp" "$dir" 2>/dev/null) || { remove_tmp "$tmp"; refuse_code app.compose-invalid "The compose file is not valid."; }
-  while IFS=$'\t' read -r k v p; do
+  while IFS=$'\t' read -r k v _; do
     case "$k" in
       port)
         local owner
