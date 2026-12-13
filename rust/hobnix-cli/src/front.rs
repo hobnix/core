@@ -1,20 +1,20 @@
-//! `hobnix front <words...>`: the front of the `hs` commands (#1428, step P5). It takes the plain path itself and hands every other
-//! command to the shell dispatcher, so what is not ported behaves as before (ADR 0033 P-f).
+//! `hobnix front <words...>`: what the front of the `hs` commands does with the typed words (#1428, step P5). It does not start
+//! anything itself: only `hobnix_core::system` starts programs (ADR 0036 SA1), and a process that replaces itself with the script is
+//! not among its primitives yet (an open question for the owner). So it prints the **plan**, and the launcher runs it.
 //!
-//! The plain path is a row of the core registry, found as `find_row` of scripts/lib/hs.sh finds it, that is a script run with the
-//! arguments `build_args` makes: no `long`, `changes`, `legacy:` or `proto` flag, no `rust:` script, no package row (`ext ...`), no
-//! refusal by `extra_guard`, and no question to a person at a terminal (`sys_guard`). Everything else, and every command word that
-//! is not a row, goes to `bash lib/hs.sh <words>` unchanged, which prints the refusals and asks the questions. Neither path starts
-//! a daemon: the front works with `hobnixd` stopped.
+//! The plan is NUL separated words: `plain` or `shell`; `1` when the command is a system command and runs with `HS_PLAIN=1`, else `0`;
+//! then the program and its arguments (`bash <script> <args...>`). `plain` is a row of the core registry, found as `find_row` of
+//! scripts/lib/hs.sh finds it, that is a script run with the arguments `build_args` makes: no `long`, `changes`, `legacy:` or `proto`
+//! flag, no `rust:` script, no package row (`ext ...`), no refusal by `extra_guard`, and no question to a person at a terminal
+//! (`sys_guard`). Everything else, and every command word that is not a row, is `shell`: `bash lib/hs.sh <words>` unchanged, which
+//! prints the refusals and asks the questions. Neither plan needs a daemon: the front works with `hobnixd` stopped.
 
 use crate::registry::{self, Row};
 use crate::resolve;
 use hobnix_core::log::{self, Level};
 use hobnix_core::system::Config;
-use hobnix_core::{Error, Result};
+use hobnix_core::{EXIT_OK, Error, Result};
 use std::io::IsTerminal;
-use std::os::unix::process::CommandExt;
-use std::process::Command;
 
 /// The program name people type; the one place that names it (the rename to `hn` is its own milestone, #1381).
 const PROGRAM: &str = "hs";
@@ -83,13 +83,13 @@ fn debug(config: &Config, what: &str) {
     }
 }
 
-/// Replaces this program with `program`; only an error returns.
-fn exec(mut command: Command) -> Error {
-    Error::failed(format!(
-        "cannot start {}",
-        command.get_program().to_string_lossy()
-    ))
-    .because(command.exec())
+/// The plan as the launcher reads it.
+fn render(mode: &str, plain: bool, program: &[String]) -> String {
+    let mut words = vec![mode.to_string(), if plain { "1" } else { "0" }.to_string()];
+    words.extend(program.iter().cloned());
+    let mut text = words.join("\0");
+    text.push('\0');
+    text
 }
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
@@ -98,12 +98,12 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         .script_path("lib/hs.sh")
         .ok_or_else(|| Error::missing(format!("the scripts folder of {PROGRAM} is not set")))?;
     let rows = registry::load(config)?;
-    match plan(&rows, args) {
+    let text = match plan(&rows, args) {
         Plan::Shell => {
             debug(config, "shell");
-            let mut command = Command::new("bash");
-            command.arg(shell).args(args);
-            Err(exec(command))
+            let mut program = vec!["bash".to_string(), shell.to_string_lossy().into_owned()];
+            program.extend(args.iter().cloned());
+            render("shell", false, &program)
         }
         Plan::Run {
             script,
@@ -114,14 +114,13 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             let file = config
                 .script_path(&script)
                 .ok_or_else(|| Error::missing("the scripts folder is not set"))?;
-            let mut command = Command::new("bash");
-            command.arg(file).args(args);
-            if plain {
-                command.env("HS_PLAIN", "1");
-            }
-            Err(exec(command))
+            let mut program = vec!["bash".to_string(), file.to_string_lossy().into_owned()];
+            program.extend(args);
+            render("plain", plain, &program)
         }
-    }
+    };
+    crate::output::answer(&text)?;
+    Ok(EXIT_OK)
 }
 
 #[cfg(test)]
