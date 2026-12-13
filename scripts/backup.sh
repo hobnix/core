@@ -473,6 +473,31 @@ host_files() {
 # this the "host files" snapshot would copy the whole array (all shares, backup on or off) and fill the backup disk. The shares have their own rule.
 host_excludes() {
   printf '%s\n' --exclude "$(disks_root)" --exclude "$STATE/disks"
+  db_excludes
+}
+
+# state.db and history.db are written while a backup runs, and a copy of their files can be no database (WAL). Whole copies are made with SQLite's
+# own copy (hobnix history backup, ADR 0042) into $STATE/backup-db, which goes into the host snapshot with the rest of $STATE, and the live files
+# stay out of it. A database without a copy (no binary, a failed copy) stays in as a file, as before, and the run says so.
+DB_STAGE=$STATE/backup-db
+DB_NAMES=(state.db history.db)
+stage_databases() {
+  rm -rf "$DB_STAGE"; mkdir -p "$DB_STAGE"; chmod 700 "$DB_STAGE"
+  "${HOBNIX_BIN:-hobnix}" history backup "$DB_STAGE" >/dev/null 2>&1 || return 1
+}
+db_excludes() {   # --exclude arguments for the live files that have a staged copy
+  local n s
+  for n in "${DB_NAMES[@]}"; do
+    [ -s "$DB_STAGE/$n" ] || continue
+    for s in "" -wal -shm; do printf '%s\n' --exclude "$STATE/$n$s"; done
+  done
+}
+db_unsaved() {    # the live databases that have no whole copy
+  local n
+  for n in "${DB_NAMES[@]}"; do
+    [ -e "$STATE/$n" ] && [ ! -s "$DB_STAGE/$n" ] && echo "$n"
+  done
+  return 0
 }
 
 note_state() {  # note_state key=value ...
@@ -698,6 +723,10 @@ cmd_now() {
   local hfail=0
   dc_backup || hfail=1
   inventory
+  stage_databases || true
+  local unsaved
+  unsaved=$(db_unsaved | tr '\n' ' ')
+  [ -z "$unsaved" ] || warn "$(t 'No whole copy of %s: the files go into the backup as they are, which may not open after a restore.' "${unsaved% }")"
   mapfile -t hf < <(host_files)
   if [ ${#hf[@]} -gt 0 ]; then
     mapfile -t hx < <(host_excludes)
