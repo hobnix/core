@@ -218,9 +218,17 @@ pub fn emit(
     database_error(transaction.commit())
 }
 
-/// The class a package kind declared (`ephemeral`, `metric`), else `normal`. The classes of core kinds and `important` come with the
-/// retention step (ADR 0042).
-fn class_of(name: &EventName, short_lived: &ShortLived) -> EventClass {
+/// The class stored with a row: for a core kind the one in `lib/event-classes.tsv` (`important`, `ephemeral`), for a package kind what
+/// its package declared (`ephemeral`, `metric`), else `normal`.
+fn class_of(name: &EventName, files: &KindFiles) -> EventClass {
+    if name.source != "pkg" {
+        return match files.core_class(name).as_deref() {
+            Some("important") => EventClass::Important,
+            Some("ephemeral") => EventClass::Ephemeral,
+            _ => EventClass::Normal,
+        };
+    }
+    let short_lived = files.short_lived();
     let full = name.to_string();
     if short_lived.ephemeral.contains(&full) {
         EventClass::Ephemeral
@@ -254,7 +262,7 @@ pub fn emit_history(
         text: &text,
         level: level.as_str(),
         payload: payload.as_deref(),
-        class: class_of(&request.name, &files.short_lived()),
+        class: class_of(&request.name, files),
     })
     .map(drop)
 }
