@@ -300,7 +300,7 @@ read_selection() {
 }
 
 fm_scan() {   # fm_scan <timeout> <path>...: sets S_FILES S_DIRS S_BYTES S_LINKS S_OTHER S_PARTIAL
-  local to=$1 out; shift
+  local to=$1 out st; shift
   S_FILES=0; S_DIRS=0; S_BYTES=0; S_LINKS=0; S_OTHER=0; S_PARTIAL=no
   out=$( { timeout "$to" find -P "$@" -xdev -printf '%y\t%s\n' 2>/dev/null; echo "RC:$?"; } | awk -F'\t' '
     /^RC:/ { rc = substr($0, 4); next }
@@ -309,10 +309,9 @@ fm_scan() {   # fm_scan <timeout> <path>...: sets S_FILES S_DIRS S_BYTES S_LINKS
     $1 == "l" { l++; next }
     { o++ }
     END { printf "%.0f %.0f %.0f %.0f %.0f %.0f\n", f, d, b, l, o, rc }') || true
-  # shellcheck disable=SC2086
-  set -- $out
-  S_FILES=${1:-0}; S_DIRS=${2:-0}; S_BYTES=${3:-0}; S_LINKS=${4:-0}; S_OTHER=${5:-0}
-  [ "${6:-0}" != 124 ] || S_PARTIAL=yes
+  read -ra st <<<"$out"
+  S_FILES=${st[0]:-0}; S_DIRS=${st[1]:-0}; S_BYTES=${st[2]:-0}; S_LINKS=${st[3]:-0}; S_OTHER=${st[4]:-0}
+  [ "${st[5]:-0}" != 124 ] || S_PARTIAL=yes
 }
 
 lock_holder() {

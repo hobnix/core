@@ -46,8 +46,7 @@ trap cleanup EXIT
 nap() { sleep "$poll" & wait $! 2>/dev/null; }   # a signal ends the wait at once, the trap runs
 
 phases=$(sed -n 's/^# phases: //p' "$file" | head -n1 || true)
-# shellcheck disable=SC2206
-phase_list=(${phases:-run})
+read -ra phase_list <<<"${phases:-run}"
 total=${#phase_list[@]}
 
 # what the sub-jobs inherit: the answers up front (RECIPE_*), never a secret (those come through the protocol)

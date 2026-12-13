@@ -285,8 +285,7 @@ PY
         note "$(t 'Step %s: done before.' "$s")"
         if [ "$s" = run ] && recipe_file=$(. "$here/lib/recipe-path.sh"; recipe_script "$name" 2>/dev/null); then   # its phases still count in the record
           ph=$(sed -n 's/^# phases: //p' "$recipe_file" | head -n1 || true); [ -n "$ph" ] || ph=run
-          # shellcheck disable=SC2206
-          pl=($ph); total=$((total - 1 + ${#pl[@]})); n=$((n + ${#pl[@]} - 1))
+          read -ra pl <<<"$ph"; total=$((total - 1 + ${#pl[@]})); n=$((n + ${#pl[@]} - 1))
         fi
         continue
       fi
@@ -316,8 +315,7 @@ PY
       run)
         recipe_file=$(. "$here/lib/recipe-path.sh"; recipe_script "$name") || fail "$(t "There is no recipe called '%s'." "$name")"
         ph=$(sed -n 's/^# phases: //p' "$recipe_file" | head -n1 || true); [ -n "$ph" ] || ph=run
-        # shellcheck disable=SC2206
-        pl=($ph); nphase=${#pl[@]}
+        read -ra pl <<<"$ph"; nphase=${#pl[@]}
         total=$((total - 1 + nphase))   # the record counts the phases of the recipe as steps
         HS_STEP_BASE=$((n - 1)) HS_STEP_TOTAL=$total HS_STEP_PREFIX='run:' \
           bash "${HS_ORCHESTRATE:-$here/recipe-orchestrate.sh}" "$name" ${ct:+--name "$ct"} ${from_phase:+--from-phase "$from_phase"} || exit $?
