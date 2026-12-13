@@ -2,4 +2,5 @@
 //! text of the tables it is given; the scheduler that runs the reads is in `hobnix-daemon`.
 
 pub mod rules;
+pub mod settings;
 pub mod topics;
