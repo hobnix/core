@@ -28,6 +28,8 @@ pub struct Status {
     pub history: Option<EventLog>,
     /// The highest `state.db` id that was copied; none when no move ran.
     pub moved_up_to: Option<i64>,
+    /// How many job rows `history.db` has; none when there is no file.
+    pub jobs: Option<i64>,
 }
 
 fn event_log(connection: &Connection) -> Result<EventLog> {
@@ -58,7 +60,7 @@ pub fn status(paths: &HistoryPaths) -> Result<Status> {
     } else {
         None
     };
-    let (history, moved_up_to) = if paths.history_db.is_file() {
+    let (history, moved_up_to, jobs) = if paths.history_db.is_file() {
         let connection = history_read_only(&paths.history_db)?;
         let moved: Option<String> = database_error(
             connection
@@ -76,15 +78,20 @@ pub fn status(paths: &HistoryPaths) -> Result<Status> {
                 })
             })
             .transpose()?;
-        (Some(event_log(&connection)?), moved)
+        let jobs: i64 =
+            database_error(
+                connection.query_row("SELECT COUNT(*) FROM jobs", [], |row| row.get(0)),
+            )?;
+        (Some(event_log(&connection)?), moved, Some(jobs))
     } else {
-        (None, None)
+        (None, None, None)
     };
     Ok(Status {
         store,
         state,
         history,
         moved_up_to,
+        jobs,
     })
 }
 
@@ -100,6 +107,7 @@ mod tests {
             settings_dir: dir.0.join("settings"),
             state_db: dir.0.join("state.db"),
             history_db: dir.0.join("history.db"),
+            jobs_dir: dir.0.join("jobs"),
         }
     }
 
@@ -113,7 +121,8 @@ mod tests {
                 store: EventStore::State,
                 state: None,
                 history: None,
-                moved_up_to: None
+                moved_up_to: None,
+                jobs: None
             }
         );
         assert!(!dir.0.join("history.db").exists());
@@ -138,6 +147,7 @@ mod tests {
         assert_eq!(answer.state, Some(both));
         assert_eq!(answer.history, Some(both));
         assert_eq!(answer.moved_up_to, Some(9));
+        assert_eq!(answer.jobs, Some(0));
     }
 
     #[test]

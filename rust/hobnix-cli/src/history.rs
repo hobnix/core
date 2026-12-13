@@ -1,11 +1,13 @@
 //! `hobnix history status|move|back` (hobnix/core#1340, ADR 0042): the event log in `state.db` and `history.db`. `move` copies the events
 //! into `history.db` with their ids (it makes the file, the first time) and leaves `state.db` as it is; `back` gives the events written
 //! after the move to `state.db`. Neither changes the setting `historyStore`; that is a separate, visible step.
-//! `status` prints tab separated lines, `-` for what is not there: `store`, `state`, `history` (count, newest id) and `moved` (boundary).
+//! `status` prints tab separated lines, `-` for what is not there: `store`, `state`, `history` (count, newest id), `moved` (boundary) and `jobs`
+//! (rows in `history.db`). `move` also copies the finished job records (`jobs`: new, known, unfinished, unreadable); the files stay.
 
 use crate::output;
 use hobnix_core::db::StateDb;
 use hobnix_core::db::history::HistoryDb;
+use hobnix_core::db::history::job_import::JobImport;
 use hobnix_core::db::history::status::{EventLog, status};
 use hobnix_core::db::history_store::{EventStore, HistoryPaths};
 use hobnix_core::system::Config;
@@ -32,10 +34,11 @@ fn show(paths: &HistoryPaths) -> Result<()> {
         EventStore::History => "history",
     };
     let text = format!(
-        "store\t{store}\n{}{}moved\t{}\n",
+        "store\t{store}\n{}{}moved\t{}\njobs\t{}\n",
         log_line("state", found.state),
         log_line("history", found.history),
-        number(found.moved_up_to)
+        number(found.moved_up_to),
+        number(found.jobs)
     );
     output::answer(&text)
 }
@@ -43,7 +46,24 @@ fn show(paths: &HistoryPaths) -> Result<()> {
 fn move_in(paths: &HistoryPaths) -> Result<()> {
     let mut history = HistoryDb::open_or_create(&paths.history_db)?;
     let copied = history.move_events_from(&paths.state_db)?;
-    output::answer(&format!("moved\t{copied}\n"))
+    // no folder of records yet is no job to move
+    let jobs = match history.import_job_records(&paths.jobs_dir) {
+        Ok(report) => report,
+        Err(Error::Missing(_)) => JobImport::default(),
+        Err(error) => return Err(error),
+    };
+    for file in &jobs.unreadable {
+        // a lost warning does not change the move
+        output::error_line(format_args!("hs-history: not a job record: {file}"))
+            .unwrap_or_default();
+    }
+    output::answer(&format!(
+        "moved\t{copied}\njobs\t{}\t{}\t{}\t{}\n",
+        jobs.imported,
+        jobs.known,
+        jobs.unfinished,
+        jobs.unreadable.len()
+    ))
 }
 
 /// Refused while the setting still sends new events to `history.db`: rows could arrive while they are given back.
