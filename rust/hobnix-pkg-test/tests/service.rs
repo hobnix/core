@@ -22,7 +22,7 @@ impl Service for Counter {
     fn tick(&mut self, ctx: &dyn Ctx) -> Health {
         match ctx.snapshot("count", json!({ "seen": self.seen })) {
             Ok(()) => Health::ok(),
-            Err(e) => Health::degraded(e.to_string()),
+            Err(error) => Health::degraded(error.to_string()),
         }
     }
 }
