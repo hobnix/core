@@ -125,6 +125,11 @@ impl Store {
         self
     }
 
+    /// `history.db` when this store mirrors to it (the setting says history and the file is there).
+    pub(super) fn history_path(&self) -> Option<&PathBuf> {
+        self.history.as_ref()
+    }
+
     /// The row of an ended record in `history.db`, as best effort: the record file is written already.
     fn mirror(&self, record: &Record) {
         let Some(path) = &self.history else {

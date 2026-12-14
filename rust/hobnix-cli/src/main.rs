@@ -42,6 +42,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
+        Some("job-records") => jobs::records(rest),
         Some("secrets") => secrets::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),

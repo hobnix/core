@@ -10,6 +10,7 @@ mod create;
 mod details;
 mod failure;
 mod job_id;
+mod list;
 mod query;
 mod question;
 mod reconcile;
@@ -31,6 +32,7 @@ pub use details::{
     AfterInterruptNote, DETAILS_BYTES, DETAILS_VERSION, DetailTarget, Details, DetailsFault,
 };
 pub use job_id::valid_id;
+pub use list::ListRequest;
 pub use question::{ASK_KINDS, Question};
 pub use reconcile::{ActiveJob, DeadEnd, Ended, Reconciled};
 pub use record::{Cancel, ErrorInfo, Progress, Record, Step, Waiting};
