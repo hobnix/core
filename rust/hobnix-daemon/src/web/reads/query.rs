@@ -8,25 +8,23 @@ fn decode(text: &str) -> String {
     unquote(&text.replace('+', " "))
 }
 
+/// `parse_qs` without `keep_blank_values`: the pairs in the order sent, a pair without `=` or with an empty value dropped.
+pub(in crate::web) fn parse_qs(query: &str) -> Vec<(String, String)> {
+    query
+        .split('&')
+        .filter_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            (!value.is_empty()).then(|| (decode(name), decode(value)))
+        })
+        .collect()
+}
+
 /// The pairs in the order sent without `fresh`, and whether `fresh` was there with a value (`?fresh=0` counts, as `bool(["0"])`).
 pub(super) fn parse(query: &str) -> (Vec<(String, String)>, bool) {
-    let mut fresh = false;
-    let mut pairs = Vec::new();
-    for pair in query.split('&') {
-        let Some((name, value)) = pair.split_once('=') else {
-            continue;
-        };
-        if value.is_empty() {
-            continue;
-        }
-        let name = decode(name);
-        if name == "fresh" {
-            fresh = true;
-        } else {
-            pairs.push((name, decode(value)));
-        }
-    }
-    (pairs, fresh)
+    let (fresh, pairs) = parse_qs(query)
+        .into_iter()
+        .partition::<Vec<_>, _>(|(name, _)| name == "fresh");
+    (pairs, !fresh.is_empty())
 }
 
 /// `parse_qs(query, keep_blank_values=True)`: every pair with a name, a pair without `=` or with an empty value too, in the order sent.
