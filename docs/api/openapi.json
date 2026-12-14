@@ -8256,7 +8256,7 @@
       "logs",
       "show"
      ],
-     "script": "logs.sh",
+     "script": "rust:logs",
      "args": "show {rest}",
      "class": "read",
      "rest": true
@@ -8301,7 +8301,7 @@
       "logs",
       "units"
      ],
-     "script": "logs.sh",
+     "script": "rust:logs",
      "args": "units",
      "class": "read",
      "rest": false

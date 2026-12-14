@@ -16,6 +16,7 @@ mod help;
 mod history;
 mod job;
 mod jobs;
+mod logs;
 mod output;
 mod packages;
 mod pair;
@@ -44,6 +45,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("job-records") => jobs::records(rest),
+        Some("logs") => logs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
         Some("ssh-key") => ssh_key::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),

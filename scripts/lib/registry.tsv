@@ -286,8 +286,8 @@ sys	sys config list	config-read.sh	list	every option of machine.toml.example: se
 sys	sys config check	config-read.sh	check	the result of hs config check as plain text	-
 sys	sys config plan <action>	config-change.sh	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys config start <action>	config-change.sh	start {1} {rest}	do it (hs sys config start set <key> <value>); the file is checked and put back when the check fails	-
-sys	sys logs units	logs.sh	units	what the journal can be filtered by (key and label)	-
-sys	sys logs show	logs.sh	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-
+sys	sys logs units	rust:logs	units	what the journal can be filtered by (key and label)	-	fallback:logs.sh
+sys	sys logs show	rust:logs	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-	fallback:logs.sh
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-
 sys	sys jobs tail <unit>	jobs.sh	tail {1} {rest}	state and new journal lines of a job since line N (state, exit, line, next)	-
 sys	sys jobs stop <unit>	jobs.sh	stop {1} {rest}	stop a running background job (hs sys jobs stop <unit> [--confirm stop]; a job that changes disks needs --confirm stop)	-

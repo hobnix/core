@@ -202,6 +202,11 @@ impl Config {
         self.filled("HS_INCUS").unwrap_or("incus")
     }
 
+    /// The journal reader: `HS_JOURNALCTL` if set and not empty, else `journalctl`. A name or a path, without arguments.
+    pub(crate) fn journalctl_name(&self) -> &str {
+        self.filled("HS_JOURNALCTL").unwrap_or("journalctl")
+    }
+
     /// Where the passwords of a job unit are staged until systemd has copied them (ADR 0038 JR16): `HS_CREDENTIAL_DIR`, else a
     /// folder under `/run`, so that a restart ends them.
     pub(crate) fn credential_folder(&self) -> &str {

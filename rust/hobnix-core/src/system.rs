@@ -10,6 +10,7 @@
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
+//! - [`Journal`]: `journalctl`, which answers with the lines of the journal.
 //! - [`run_with_stdin`]: the programs the sign-in asks, which read a password on their input and answer with a line or an exit code.
 //! - [`socket`]: the datagrams to the web server, to `hobnixd` and to systemd's notify socket, and the poke socket of `hobnixd`.
 //!
@@ -25,6 +26,7 @@ mod follow;
 mod handoff;
 mod helper;
 mod incus;
+mod journal;
 mod kernel;
 mod lookups;
 mod machine;
@@ -43,6 +45,7 @@ pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use handoff::hand_off;
 pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
+pub use journal::Journal;
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
@@ -64,6 +67,7 @@ pub struct Host {
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
+    journal: Box<dyn Journal>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -77,6 +81,7 @@ impl Host {
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
+            journal: Box::new(journal::JournalTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -119,6 +124,11 @@ impl Host {
         self.machine.as_ref()
     }
 
+    /// The journal.
+    pub fn journal(&self) -> &dyn Journal {
+        self.journal.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -133,6 +143,7 @@ impl Host {
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
+            journal: Box::new(fake::FakeJournal::default()),
             daemon_socket: None,
         }
     }
@@ -156,6 +167,13 @@ impl Host {
     #[must_use]
     pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
         Host { machine, ..self }
+    }
+
+    /// The same bundle with this journal.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_journal(self, journal: Box<dyn Journal>) -> Host {
+        Host { journal, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.
