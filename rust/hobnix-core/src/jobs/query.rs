@@ -58,7 +58,7 @@ impl Store {
 
 impl Store {
     /// The stored record of a job that has a row and no file; none when the file is there, the job has no row or `history.db` is not used.
-    fn row_text_of_missing_file(&self, id: &str) -> Option<String> {
+    pub(super) fn row_text_of_missing_file(&self, id: &str) -> Option<String> {
         let path = self.path_of(id).ok()?;
         if path.exists() {
             return None;

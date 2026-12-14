@@ -147,6 +147,9 @@ impl Store {
         };
         let written =
             HistoryDb::open_existing(path).and_then(|mut db| db.record_job(record, &text));
+        if written.is_ok() {
+            self.retire_file(record.id.as_deref().unwrap_or(""));
+        }
         if let Err(error) = written {
             let id = record.id.as_deref().unwrap_or("");
             let line = log::format(
@@ -234,9 +237,21 @@ impl Store {
     /// has a field of the wrong type.
     pub fn load(&self, id: &str) -> Result<Record> {
         let path = self.path_of(id)?;
-        let bytes = fs::read(&path).map_err(|error| {
-            failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
-        })?;
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            // a job whose file was renamed away (ADR 0043, S3) is read from its row
+            Err(error) if error.kind() == ErrorKind::NotFound => self
+                .row_text_of_missing_file(id)
+                .map(String::into_bytes)
+                .ok_or_else(|| {
+                    failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
+                })?,
+            Err(error) => {
+                return Err(
+                    failed(format!("cannot read record {id}: {}", strerror(&error))).because(error),
+                );
+            }
+        };
         let not_json = || failed(format!("record {id} is not valid JSON"));
         let value: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|error| not_json().because(error))?;

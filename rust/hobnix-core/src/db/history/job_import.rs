@@ -417,10 +417,10 @@ mod tests {
             count(&db, "SELECT count FROM daily WHERE operation = 'pool-sync'"),
             1
         );
-        assert!(
-            dir.0.join("jobs").join(format!("{id}.json")).is_file(),
-            "the file stays"
-        );
+        // ADR 0043, S3: the row is there, so the file is renamed, also after the second write
+        let jobs = dir.0.join("jobs");
+        assert!(!jobs.join(format!("{id}.json")).exists());
+        assert!(jobs.join(format!("{id}.json.moved")).is_file());
     }
 
     #[test]

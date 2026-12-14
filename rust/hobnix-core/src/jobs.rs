@@ -11,6 +11,7 @@ mod details;
 mod failure;
 mod job_id;
 mod list;
+mod moved;
 mod query;
 mod question;
 mod reconcile;

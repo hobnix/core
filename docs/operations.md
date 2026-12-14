@@ -89,10 +89,11 @@ sudo hs history move
 The event log and the job records can live in one file, `/var/lib/hs/history.db`, with daily totals, so history lasts years and the
 measurements stay in `state.db` (ADR 0042). `hs history status` shows which file the log is written to (the setting `historyStore`), how
 many events each file has and how many job rows `history.db` has. `sudo hs history move` shows its plan, then copies the events (their ids stay
-the same) and the finished job records into `history.db`. It removes nothing from `state.db` or the job folder, and a second run copies only
-what is new. Nothing writes to `history.db` until you set `sudo hs config set historyStore history`; set it back with
+the same) and the finished job records into `history.db`. It removes nothing from `state.db`, and a second run copies only
+what is new. While the setting is `history`, the file of an ended job that has its row is renamed to `<id>.json.moved` (it is not removed);
+`hs sys jobs records` reads the row. Nothing writes to `history.db` until you set `sudo hs config set historyStore history`; set it back with
 `sudo hs config set historyStore state` and give the events written meanwhile back with `sudo hs history back`. Leave the setting on `state`
-for now: the job records are still read from their files. A saved copy is put back with `sudo hs history restore` ([Backup and recovery](backup-and-recovery.md#what-is-backed-up)). Not tested on hardware yet.
+for now: until `hs history back` writes the job files again (a later step), a switch back leaves the renamed jobs only in `history.db`. A saved copy is put back with `sudo hs history restore` ([Backup and recovery](backup-and-recovery.md#what-is-backed-up)). Not tested on hardware yet.
 
 Once the log is in `history.db`, `hs history housekeeping` runs once a day (the timer `hs-history-housekeeping`, which does nothing while the
 setting is `state`) and removes old history by the age limits. `important` events (failures, security, disk health, updates) and the daily totals
