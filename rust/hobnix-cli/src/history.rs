@@ -92,7 +92,12 @@ fn back_in(paths: &HistoryPaths) -> Result<()> {
     let history = HistoryDb::open_existing(&paths.history_db)?;
     let mut state = StateDb::open_rw(&paths.state_db)?;
     let returned = history.move_events_back_to(&mut state)?;
-    output::answer(&format!("returned\t{returned}\n"))
+    // ADR 0043, S4: the job files of a server on `state` are there again
+    let files = Store::new(&paths.jobs_dir).give_back_files(&history)?;
+    output::answer(&format!(
+        "returned\t{returned}\njobs\t{}\t{}\n",
+        files.renamed, files.written
+    ))
 }
 
 /// A consistent copy of `state.db` and `history.db` (the ones that are there) in `dir`, for the backup of the host files: the files are not

@@ -1,0 +1,5 @@
+date  = "2026-12-14"
+type  = "feature"
+title = "hs history back also gives the job records back as files"
+docs  = "operations#keep-the-event-log-and-job-records-for-years"
+body  = """After historyStore is set back to state, sudo hs history back renames the .json.moved job files to .json and writes the files of jobs that only history.db has (the newest 200 and those of the last 30 days). The rows stay in history.db. Existing files are never replaced."""

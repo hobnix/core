@@ -6,6 +6,7 @@
 //! A core job's new details (ADR 0038 JR4) are in `<id>.details`, mode 0600; the record keeps its layout.
 
 mod actor_request;
+mod back;
 mod create;
 mod details;
 mod failure;
@@ -28,6 +29,7 @@ mod timestamp;
 mod transitions;
 mod unit;
 
+pub use back::JobsBack;
 pub use create::{KINDS, NewJob, SOURCES};
 pub use details::{
     AfterInterruptNote, DETAILS_BYTES, DETAILS_VERSION, DetailTarget, Details, DetailsFault,

@@ -64,9 +64,9 @@ check_eq "state.db got none" "1,2,3" "$(rows state.db)"
 echo "-- the way back"
 check_eq "back is refused while the setting says history" "1" "$(H back >/dev/null 2>&1; echo $?)"
 setting state
-check_eq "back gives the new rows" "$(printf 'returned\t2')" "$(H back)"
+check_eq "back gives the new rows" "$(printf 'returned\t2')" "$(H back | head -n 1)"
 check_eq "state.db has every id" "1,2,3,4,5" "$(rows state.db)"
-check_eq "a second back gives nothing" "$(printf 'returned\t0')" "$(H back)"
+check_eq "a second back gives nothing" "$(printf 'returned\t0')" "$(H back | head -n 1)"
 python3 "$SD" emit storage.six s t >/dev/null
 check_eq "the next id goes on" "1,2,3,4,5,6" "$(rows state.db)"
 
@@ -127,4 +127,17 @@ id2=$("$bin" job-record new --slug mirror --desc "mirror again" --source cli)
 "$bin" job-record run "$id2"; "$bin" job-record finish "$id2" 0
 check_eq "with the setting state no row is written" "0" "$(hjob "SELECT COUNT(*) FROM jobs WHERE id = '$id2'")"
 check_eq "and the file stays" "yes" "$([ -f "$HS_JOBS_DIR/$id2.json" ] && echo yes || echo no)"
+
+echo "-- the way back for the job files (ADR 0043, S4)"
+check_eq "before back the ended job has only its moved file" "no yes" "$([ -f "$HS_JOBS_DIR/$id.json" ] && echo yes || echo no) $([ -f "$HS_JOBS_DIR/$id.json.moved" ] && echo yes || echo no)"
+lost=$("$bin" job-record new --slug lost --desc "row only" --source cli)
+setting history
+"$bin" job-record run "$lost"; "$bin" job-record finish "$lost" 0
+setting state
+rm -f "$HS_JOBS_DIR/$lost.json.moved"
+check_eq "back renames the moved file and writes the one that only has a row" "$(printf 'jobs\t1\t1')" "$(H back | sed -n 2p)"
+check_eq "the moved job has its file again, the .moved file is gone" "yes no" "$([ -f "$HS_JOBS_DIR/$id.json" ] && echo yes || echo no) $([ -f "$HS_JOBS_DIR/$id.json.moved" ] && echo yes || echo no)"
+check_eq "the job that had only a row has its file again" "ok" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$HS_JOBS_DIR/$lost.json")"
+check_eq "a second back changes no file" "$(printf 'jobs\t0\t0')" "$(H back | sed -n 2p)"
+check_eq "job-record.py reads the job again with the setting state" "ok" "$(python3 "$SCRIPTS/job-record.py" get "$lost" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')"
 finish

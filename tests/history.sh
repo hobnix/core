@@ -11,7 +11,7 @@ echo "$*" >> "$FAKE_LOG"
 case "$2" in
   status) printf 'store\tstate\nstate\t3\t3\nhistory\t-\t-\nmoved\t-\njobs\t-\n' ;;
   move)   [ -z "${FAKE_FAIL:-}" ] || exit 1; printf 'moved\t3\njobs\t2\t0\t1\t1\n' ;;
-  back)   [ -z "${FAKE_FAIL:-}" ] || exit 2; printf 'returned\t2\n' ;;
+  back)   [ -z "${FAKE_FAIL:-}" ] || exit 2; printf 'returned\t2\njobs\t1\t3\n' ;;
   restore) [ -z "${FAKE_FAIL:-}" ] || exit 1; printf 'restored\t%s\t4096\t/var/lib/hs/%s.before-restore-1\n' "$3" "$3" ;;
   housekeeping) [ -z "${FAKE_FAIL:-}" ] || exit 1
           if [ -n "${FAKE_SKIP:-}" ]; then printf 'skipped\tthe setting historyStore is state\n'; else printf 'housekeeping\t1\t2\t3\t4\t5\t12345\n'; fi ;;
@@ -43,6 +43,7 @@ check_eq "a failed move is a failure" "1" "$(FAKE_FAIL=1 bash "$SCRIPTS/history.
 echo "-- back"
 out=$(H back --yes)
 check_match "events given back" "2 events given back" "$out"
+check_match "and the job files" "1 job files renamed back, 3 written from history.db" "$out"
 check_eq "a failed back is a failure" "1" "$(FAKE_FAIL=1 bash "$SCRIPTS/history.sh" back --yes >/dev/null 2>&1 </dev/null; echo $?)"
 check_match "and says what to check" "historyStore set to state" "$(FAKE_FAIL=1 H back --yes || true)"
 
