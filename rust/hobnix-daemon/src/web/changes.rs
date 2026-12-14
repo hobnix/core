@@ -155,17 +155,17 @@ where
     asked.run(verb, credential, fields, request_id).await
 }
 
-struct Asked<'a> {
-    changes: &'a Changes,
-    journal: Journal,
-    id: u64,
-    client: &'a Client,
+pub(super) struct Asked<'a> {
+    pub(super) changes: &'a Changes,
+    pub(super) journal: Journal,
+    pub(super) id: u64,
+    pub(super) client: &'a Client,
 }
 
 impl Asked<'_> {
     /// A request whose body is wrong still gets the 401 or 403 of the gate first: the daemon is asked for a session operation that
     /// changes nothing (an end of no session); what it answers past the gate is `text` as a 400.
-    async fn after_gate(&self, credential: Credential, text: &str) -> Response<Body> {
+    pub(super) async fn after_gate(&self, credential: Credential, text: &str) -> Response<Body> {
         let Credential::Cookie { token, csrf } = credential else {
             return respond(400, &json!({ "error": text }), &[], self.client);
         };
@@ -189,6 +189,19 @@ impl Asked<'_> {
         let body = value.get("body").cloned().unwrap_or(Value::Null);
         let status = u16::try_from(status).unwrap_or(500);
         respond(status, &body, &[], self.client)
+    }
+
+    /// The answer of the daemon to `request`, as an HTTP answer.
+    pub(super) async fn outcome(&self, request: DaemonRequest) -> Response<Body> {
+        let outcome = self
+            .ask(request)
+            .await
+            .and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
+        match outcome {
+            Ok(ChangeOutcome::Answer { code, body }) => respond(code, &body, &[], self.client),
+            Ok(ChangeOutcome::Refused { refusal }) => refusal_response(refusal, self.client),
+            Err(error) => self.failed(&error),
+        }
     }
 
     async fn run(
@@ -223,13 +236,13 @@ impl Asked<'_> {
         }
     }
 
-    async fn ask(&self, request: DaemonRequest) -> Result<Value, DaemonError> {
+    pub(super) async fn ask(&self, request: DaemonRequest) -> Result<Value, DaemonError> {
         let socket = self.changes.daemon_socket.clone();
         daemon::ask_within(socket, request, WAIT).await
     }
 
     /// The answer when the daemon gave none; a line over the limit is the 413 of that code.
-    fn failed(&self, error: &DaemonError) -> Response<Body> {
+    pub(super) fn failed(&self, error: &DaemonError) -> Response<Body> {
         self.journal.write(
             Level::Warn,
             "daemon_away",

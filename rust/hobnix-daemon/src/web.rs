@@ -12,11 +12,13 @@ mod config;
 mod csp;
 pub mod daemon;
 mod dumps;
+mod events;
 mod forward;
 mod groups;
 mod hello;
 mod host;
 mod listen;
+mod live;
 mod reads;
 mod reply;
 mod signin;
@@ -33,6 +35,7 @@ use crate::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
 use changes::Changes;
 use client::Proxies;
 use config::{Config, Start};
+use events::Events;
 use groups::Group;
 use hobnix_core::log::Level;
 use host::HostNames;
@@ -164,6 +167,13 @@ fn with_groups(
 ) -> Context {
     let context = if groups.contains(Group::Signin) {
         context.with_signin(Signin {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Events) {
+        context.with_events(Events {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {

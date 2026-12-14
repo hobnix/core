@@ -36,7 +36,7 @@ fn once<T>(slot: &mut Option<T>, value: T, span: Span, key: &str) -> Result<()> 
 }
 
 fn parse_options(attr: TokenStream) -> Result<Options> {
-    let mut o = Options::default();
+    let mut options = Options::default();
     let parser = syn::meta::parser(|meta| {
         let span = meta.path.span();
         let key = meta
@@ -45,47 +45,50 @@ fn parse_options(attr: TokenStream) -> Result<Options> {
             .map(ToString::to_string)
             .unwrap_or_default();
         match key.as_str() {
-            "name" => once(&mut o.name, text::words(&meta.value()?.parse::<LitStr>()?)?, span, "name"),
-            "reads" | "changes" => once(&mut o.changes, key == "changes", span, "reads or changes"),
-            "help" => once(&mut o.help, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "help"),
-            "help_de" => once(&mut o.help_de, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "help_de"),
-            "topic" => once(&mut o.topic, text::word(&meta.value()?.parse::<LitStr>()?, "topic")?, span, "topic"),
-            "sys" => once(&mut o.sys, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "sys"),
+            "name" => once(&mut options.name, text::words(&meta.value()?.parse::<LitStr>()?)?, span, "name"),
+            "reads" | "changes" => once(&mut options.changes, key == "changes", span, "reads or changes"),
+            "help" => once(&mut options.help, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "help"),
+            "help_de" => once(&mut options.help_de, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "help_de"),
+            "topic" => once(&mut options.topic, text::word(&meta.value()?.parse::<LitStr>()?, "topic")?, span, "topic"),
+            "sys" => once(&mut options.sys, text::help(&meta.value()?.parse::<LitStr>()?)?, span, "sys"),
             "timeout" => {
                 let lit: LitInt = meta.value()?.parse()?;
                 let secs: u32 = lit.base10_parse()?;
                 if !(1..=3600).contains(&secs) {
                     return Err(Error::new(lit.span(), "timeout is a number of seconds from 1 to 3600"));
                 }
-                once(&mut o.timeout, secs, span, "timeout")
+                once(&mut options.timeout, secs, span, "timeout")
             }
             _ => Err(meta.error("unknown key; the keys are name, reads, changes, help, help_de, topic, timeout and sys")),
         }
     });
     parser.parse2(attr)?;
-    Ok(o)
+    Ok(options)
 }
 
 /// The `Row` constructors of the command's rows.
-fn rows(o: &Options) -> Result<Vec<TokenStream>> {
+fn rows(options: &Options) -> Result<Vec<TokenStream>> {
     let missing = |what: &str| Error::new(Span::call_site(), format!("#[command] needs {what}"));
-    let changes = o.changes.ok_or_else(|| missing("reads or changes"))?;
-    let help = o.help.as_deref().ok_or_else(|| missing("help = \"...\""))?;
+    let changes = options.changes.ok_or_else(|| missing("reads or changes"))?;
+    let help = options
+        .help
+        .as_deref()
+        .ok_or_else(|| missing("help = \"...\""))?;
     let access = if changes { "changes" } else { "reads" };
-    let timeout = o
+    let timeout = options
         .timeout
-        .map(|t| format!(",timeout:{t}"))
+        .map(|secs| format!(",timeout:{secs}"))
         .unwrap_or_default();
-    let topic = o
+    let topic = options
         .topic
         .as_ref()
-        .map(|t| format!("topic:{t},"))
+        .map(|topic_name| format!("topic:{topic_name},"))
         .unwrap_or_default();
     let user_flags = format!("{topic}{access}{timeout},proto");
-    let help_de = o.help_de.as_deref().unwrap_or("-");
+    let help_de = options.help_de.as_deref().unwrap_or("-");
     let mut out =
         vec![quote!(::hobnix_pkg_command::__private::Row::user(#help, #help_de, #user_flags))];
-    if let Some(sys) = &o.sys {
+    if let Some(sys) = &options.sys {
         let sys_flags = format!("{access}{timeout},proto");
         out.push(quote!(::hobnix_pkg_command::__private::Row::sys(#sys, #sys_flags)));
     }
@@ -93,10 +96,10 @@ fn rows(o: &Options) -> Result<Vec<TokenStream>> {
 }
 
 /// The type of the arguments (the second parameter, `()` without one), after checking the signature.
-fn args_type(f: &ItemFn) -> Result<Type> {
-    let sig = &f.sig;
-    if let Some(a) = &sig.asyncness {
-        return Err(Error::new_spanned(a, "a command is not async"));
+fn args_type(function: &ItemFn) -> Result<Type> {
+    let sig = &function.sig;
+    if let Some(asyncness) = &sig.asyncness {
+        return Err(Error::new_spanned(asyncness, "a command is not async"));
     }
     if !sig.generics.params.is_empty() || sig.generics.where_clause.is_some() {
         return Err(Error::new_spanned(
@@ -113,10 +116,10 @@ fn args_type(f: &ItemFn) -> Result<Type> {
     let typed: Vec<&syn::PatType> = sig
         .inputs
         .iter()
-        .map(|a| match a {
-            FnArg::Typed(t) => Ok(t),
-            FnArg::Receiver(r) => Err(Error::new_spanned(
-                r,
+        .map(|input| match input {
+            FnArg::Typed(pat) => Ok(pat),
+            FnArg::Receiver(receiver) => Err(Error::new_spanned(
+                receiver,
                 "a command is a function, not a method",
             )),
         })
@@ -131,29 +134,29 @@ fn args_type(f: &ItemFn) -> Result<Type> {
     }
 }
 
-fn expand_checked(attr: TokenStream, f: &ItemFn) -> Result<TokenStream> {
-    let o = parse_options(attr)?;
-    let words = o
+fn expand_checked(attr: TokenStream, function: &ItemFn) -> Result<TokenStream> {
+    let options = parse_options(attr)?;
+    let words = options
         .name
         .clone()
         .ok_or_else(|| Error::new(Span::call_site(), "#[command] needs name = \"...\""))?;
-    let rows = rows(&o)?;
-    let args_ty = args_type(f)?;
-    let ident = &f.sig.ident;
-    let call = match f.sig.inputs.len() {
+    let rows = rows(&options)?;
+    let args_ty = args_type(function)?;
+    let ident = &function.sig.ident;
+    let call = match function.sig.inputs.len() {
         1 => quote!(#ident(ctx)),
         2 => quote!(#ident(ctx, args)),
         _ => quote!(#ident(ctx, args, req)),
     };
-    let vis = &f.vis;
+    let vis = &function.vis;
     let name = const_name(ident);
-    let p = quote!(::hobnix_pkg_command::__private);
+    let private = quote!(::hobnix_pkg_command::__private);
     Ok(quote! {
-        #f
+        #function
         #[doc(hidden)]
-        #vis const #name: #p::Command = #p::Command::new(#words, &[#(#rows),*], <#args_ty as #p::Args>::SPEC, {
-            fn call(req: &#p::Request, ctx: &dyn #p::Ctx) -> ::core::result::Result<#p::Success, #p::Failure> {
-                let args: #args_ty = #p::parse_for(&req.argv, #words)?;
+        #vis const #name: #private::Command = #private::Command::new(#words, &[#(#rows),*], <#args_ty as #private::Args>::SPEC, {
+            fn call(req: &#private::Request, ctx: &dyn #private::Ctx) -> ::core::result::Result<#private::Success, #private::Failure> {
+                let args: #args_ty = #private::parse_for(&req.argv, #words)?;
                 let _ = &args;
                 ::core::result::Result::map_err(#call, ::core::convert::Into::into)
             }
@@ -164,18 +167,18 @@ fn expand_checked(attr: TokenStream, f: &ItemFn) -> Result<TokenStream> {
 
 /// The function and its constant, or the function and the error (so the function's own errors still show).
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
-    let f: ItemFn = match syn::parse2(item.clone()) {
-        Ok(f) => f,
-        Err(e) => {
-            let e = Error::new(e.span(), "#[command] goes on a function");
-            return item.into_iter().chain(e.into_compile_error()).collect();
+    let function: ItemFn = match syn::parse2(item.clone()) {
+        Ok(function) => function,
+        Err(error) => {
+            let error = Error::new(error.span(), "#[command] goes on a function");
+            return item.into_iter().chain(error.into_compile_error()).collect();
         }
     };
-    match expand_checked(attr, &f) {
-        Ok(t) => t,
-        Err(e) => {
-            let err = e.into_compile_error();
-            quote!(#f #err)
+    match expand_checked(attr, &function) {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            let err = error.into_compile_error();
+            quote!(#function #err)
         }
     }
 }
@@ -234,8 +237,8 @@ mod tests {
 
     #[test]
     fn a_refused_key_is_a_compile_error_not_a_panic() {
-        let f = quote!(
-            fn f(ctx: &dyn Ctx) -> Result<Success, Failure> {
+        let item_fn = quote!(
+            fn item_fn(ctx: &dyn Ctx) -> Result<Success, Failure> {
                 x
             }
         );
@@ -260,7 +263,7 @@ mod tests {
                 "unknown key",
             ),
         ] {
-            let out = expanded(attr, f.clone());
+            let out = expanded(attr, item_fn.clone());
             assert!(
                 out.contains("compile_error") && out.contains(want),
                 "{want}: {out}"
@@ -273,7 +276,7 @@ mod tests {
         for (item, want) in [
             (
                 quote!(
-                    async fn f(ctx: &dyn Ctx) -> Result<Success, Failure> {
+                    async fn item_fn(ctx: &dyn Ctx) -> Result<Success, Failure> {
                         x
                     }
                 ),
@@ -281,7 +284,7 @@ mod tests {
             ),
             (
                 quote!(
-                    fn f<T>(ctx: &dyn Ctx) -> Result<Success, Failure> {
+                    fn item_fn<T>(ctx: &dyn Ctx) -> Result<Success, Failure> {
                         x
                     }
                 ),

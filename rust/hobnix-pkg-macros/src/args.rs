@@ -13,12 +13,13 @@ enum Kind {
 
 /// The kind of a field by its type, and the type a value is read as (`Option<u32>` and `Vec<u32>` are read as `u32`).
 fn kind_of(ty: &Type) -> (Kind, String) {
-    let tokens = |t: &dyn quote::ToTokens| quote!(#t).to_string().replace(' ', "");
-    if let Type::Path(p) = ty
-        && p.qself.is_none()
-        && let Some(last) = p.path.segments.last()
-        && let syn::PathArguments::AngleBracketed(a) = &last.arguments
-        && let [syn::GenericArgument::Type(inner)] = a.args.iter().collect::<Vec<_>>().as_slice()
+    let tokens = |value: &dyn quote::ToTokens| quote!(#value).to_string().replace(' ', "");
+    if let Type::Path(path) = ty
+        && path.qself.is_none()
+        && let Some(last) = path.path.segments.last()
+        && let syn::PathArguments::AngleBracketed(angle) = &last.arguments
+        && let [syn::GenericArgument::Type(inner)] =
+            angle.args.iter().collect::<Vec<_>>().as_slice()
     {
         if last.ident == "Option" {
             return (Kind::Optional, tokens(inner));
@@ -30,7 +31,7 @@ fn kind_of(ty: &Type) -> (Kind, String) {
     (Kind::Required, tokens(ty))
 }
 
-/// The text of one line of a doc comment (`#[doc = "..."]`); `None` for every other attribute.
+/// The text of one line of angle doc comment (`#[doc = "..."]`); `None` for every other attribute.
 fn doc_line(attribute: &syn::Attribute) -> Option<String> {
     let Meta::NameValue(pair) = &attribute.meta else {
         return None;
@@ -58,11 +59,11 @@ fn help_of(attrs: &[syn::Attribute]) -> String {
 }
 
 /// The schema entry and the read of field number `i`, and its kind; `before` is the kind of the field before it.
-fn field(f: &syn::Field, i: usize, before: Kind) -> Result<(TokenStream, TokenStream, Kind)> {
-    let Some(ident) = &f.ident else {
-        return Err(Error::new_spanned(f, "Args needs named fields"));
+fn field(member: &syn::Field, i: usize, before: Kind) -> Result<(TokenStream, TokenStream, Kind)> {
+    let Some(ident) = &member.ident else {
+        return Err(Error::new_spanned(member, "Args needs named fields"));
     };
-    let (kind, type_name) = kind_of(&f.ty);
+    let (kind, type_name) = kind_of(&member.ty);
     if before == Kind::Rest {
         return Err(Error::new_spanned(
             ident,
@@ -77,60 +78,60 @@ fn field(f: &syn::Field, i: usize, before: Kind) -> Result<(TokenStream, TokenSt
     }
     let raw = ident.to_string();
     let name = raw.strip_prefix("r#").unwrap_or(&raw).replace('_', "-");
-    let help = help_of(&f.attrs);
+    let help = help_of(&member.attrs);
     let (variant, read) = match kind {
         Kind::Required => (quote!(Required), quote!(required)),
         Kind::Optional => (quote!(Optional), quote!(optional)),
         Kind::Rest => (quote!(Rest), quote!(rest)),
     };
-    let p = quote!(::hobnix_pkg_command::__private);
+    let private = quote!(::hobnix_pkg_command::__private);
     Ok((
-        quote!(#p::arg(#name, #p::ArgKind::#variant, #type_name, #help)),
-        quote!(#ident: #p::#read(argv, #i, #name)?),
+        quote!(#private::arg(#name, #private::ArgKind::#variant, #type_name, #help)),
+        quote!(#ident: #private::#read(argv, #i, #name)?),
         kind,
     ))
 }
 
 fn expand_checked(input: TokenStream) -> Result<TokenStream> {
-    let d: DeriveInput = syn::parse2(input)?;
-    if !d.generics.params.is_empty() {
+    let derive: DeriveInput = syn::parse2(input)?;
+    if !derive.generics.params.is_empty() {
         return Err(Error::new_spanned(
-            &d.generics,
+            &derive.generics,
             "Args has no generic parameters",
         ));
     }
-    let Data::Struct(data) = &d.data else {
-        return Err(Error::new_spanned(&d.ident, "Args goes on a struct"));
+    let Data::Struct(data) = &derive.data else {
+        return Err(Error::new_spanned(&derive.ident, "Args goes on a struct"));
     };
     let fields = match &data.fields {
-        Fields::Named(n) => n.named.iter().collect::<Vec<_>>(),
+        Fields::Named(named) => named.named.iter().collect::<Vec<_>>(),
         Fields::Unit => Vec::new(),
-        Fields::Unnamed(u) => {
+        Fields::Unnamed(unnamed) => {
             return Err(Error::new_spanned(
-                u,
+                unnamed,
                 "Args needs named fields: the names are the argument names",
             ));
         }
     };
-    let p = quote!(::hobnix_pkg_command::__private);
+    let private = quote!(::hobnix_pkg_command::__private);
     let (mut specs, mut reads, mut last) = (Vec::new(), Vec::new(), Kind::Required);
-    for (i, f) in fields.iter().enumerate() {
-        let (spec, read, kind) = field(f, i, last)?;
+    for (i, member) in fields.iter().enumerate() {
+        let (spec, read, kind) = field(member, i, last)?;
         last = kind;
         specs.push(spec);
         reads.push(read);
     }
-    let ident = &d.ident;
+    let ident = &derive.ident;
     let body = if matches!(data.fields, Fields::Unit) {
         quote!(Self)
     } else {
         quote!(Self { #(#reads),* })
     };
     Ok(quote! {
-        impl #p::Args for #ident {
-            const SPEC: &'static [#p::ArgSpec] = &[#(#specs),*];
-            fn parse(argv: &[::std::string::String]) -> ::core::result::Result<Self, #p::Failure> {
-                #p::check_count(argv, Self::SPEC)?;
+        impl #private::Args for #ident {
+            const SPEC: &'static [#private::ArgSpec] = &[#(#specs),*];
+            fn parse(argv: &[::std::string::String]) -> ::core::result::Result<Self, #private::Failure> {
+                #private::check_count(argv, Self::SPEC)?;
                 ::core::result::Result::Ok(#body)
             }
         }

@@ -48,7 +48,7 @@ impl CommandRun {
     /// The arguments after the command words.
     #[must_use]
     pub fn argv(mut self, argv: &[&str]) -> Self {
-        self.argv = argv.iter().map(|a| (*a).to_owned()).collect();
+        self.argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
         self
     }
 
@@ -123,7 +123,7 @@ impl Buffer {
         let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let lines = String::from_utf8_lossy(&bytes)
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap_or(Value::Null))
+            .map(|line| serde_json::from_str(line).unwrap_or(Value::Null))
             .collect();
         Report { code, lines }
     }
@@ -150,7 +150,7 @@ impl Report {
     fn of_type<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Value> {
         self.lines
             .iter()
-            .filter(move |l| l.get("type").and_then(Value::as_str) == Some(kind))
+            .filter(move |line| line.get("type").and_then(Value::as_str) == Some(kind))
     }
 
     /// The `result` line; `Null` when the program wrote none.
