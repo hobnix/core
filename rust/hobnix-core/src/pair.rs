@@ -36,7 +36,7 @@ impl Clock for SystemClock {
     fn now(&self) -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs())
+            .map_or(0, |duration| duration.as_secs())
     }
 }
 
@@ -82,9 +82,9 @@ mod tests {
     struct Counter(u8);
     impl Random for Counter {
         fn fill(&mut self, buf: &mut [u8]) -> Result<()> {
-            for b in buf.iter_mut() {
+            for slot in buf.iter_mut() {
                 self.0 = self.0.wrapping_mul(31).wrapping_add(7);
-                *b = self.0;
+                *slot = self.0;
             }
             Ok(())
         }
@@ -104,7 +104,11 @@ mod tests {
             }
         }
         fn kinds(&self) -> Vec<String> {
-            self.events.borrow().iter().map(|e| e.0.clone()).collect()
+            self.events
+                .borrow()
+                .iter()
+                .map(|event| event.0.clone())
+                .collect()
         }
     }
     impl Host for FakeHost {
@@ -140,8 +144,8 @@ mod tests {
             }
         }
         fn event(&self, kind: &str, subject: &str, _level: &str, payload: &Value) {
-            let t = payload.to_string();
-            assert!(!t.contains("pw-secret"), "no secret in an event");
+            let text = payload.to_string();
+            assert!(!text.contains("pw-secret"), "no secret in an event");
             self.events.borrow_mut().push((kind.into(), subject.into()));
         }
     }
@@ -150,17 +154,17 @@ mod tests {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("hobnix-pair-{}-{name}", std::process::id()));
-        remove_directory(&d);
-        d.join("codes.json")
+        let dir = std::env::temp_dir().join(format!("hobnix-pair-{}-{name}", std::process::id()));
+        remove_directory(&dir);
+        dir.join("codes.json")
     }
 
     #[test]
     fn code_alphabet_and_shape() {
-        let c = new_code(&mut Counter(1)).unwrap();
-        assert_eq!(c.len(), 19);
-        assert!(normalize(&c).is_some());
-        assert_eq!(format_code(&normalize(&c).unwrap()), c);
+        let code = new_code(&mut Counter(1)).unwrap();
+        assert_eq!(code.len(), 19);
+        assert!(normalize(&code).is_some());
+        assert_eq!(format_code(&normalize(&code).unwrap()), code);
         assert_eq!(
             normalize("abcd efgh-jklm npqr"),
             Some("ABCDEFGHJKLMNPQR".into())
@@ -172,21 +176,21 @@ mod tests {
 
     #[test]
     fn derive_is_stable_and_apart() {
-        let a = derive("ABCDEFGHJKLMNPQR").unwrap();
-        let b = derive("ABCDEFGHJKLMNPQR").unwrap();
-        assert_eq!(a.id, b.id);
-        assert_eq!(a.id.len(), 64);
-        assert_ne!(hex(&a.key), a.id);
-        assert_ne!(derive("ABCDEFGHJKLMNPQS").unwrap().id, a.id);
+        let first = derive("ABCDEFGHJKLMNPQR").unwrap();
+        let second = derive("ABCDEFGHJKLMNPQR").unwrap();
+        assert_eq!(first.id, second.id);
+        assert_eq!(first.id.len(), 64);
+        assert_ne!(hex(&first.key), first.id);
+        assert_ne!(derive("ABCDEFGHJKLMNPQS").unwrap().id, first.id);
     }
 
     #[test]
     fn hkdf_known_answer() {
         // RFC 5869 test case 3 (no salt, no info) pins the HKDF-SHA256 construction used here
         let ikm = [0x0bu8; 22];
-        let h = Hkdf::<Sha256>::new(None, &ikm);
+        let hkdf = Hkdf::<Sha256>::new(None, &ikm);
         let mut okm = [0u8; 42];
-        h.expand(b"", &mut okm).unwrap();
+        hkdf.expand(b"", &mut okm).unwrap();
         assert_eq!(
             hex(&okm),
             "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
@@ -196,8 +200,8 @@ mod tests {
     #[test]
     fn base64_roundtrip_and_fingerprint() {
         for n in 0..9u8 {
-            let v: Vec<u8> = (0..n).map(|x| x.wrapping_mul(37)).collect();
-            assert_eq!(unb64(&b64(&v)).unwrap(), v);
+            let bytes: Vec<u8> = (0..n).map(|x| x.wrapping_mul(37)).collect();
+            assert_eq!(unb64(&b64(&bytes)).unwrap(), bytes);
         }
         assert_eq!(b64(b"foobar"), "Zm9vYmFy");
         assert_eq!(b64(b"fooba"), "Zm9vYmE=");
@@ -208,10 +212,10 @@ mod tests {
 
     #[test]
     fn box_opens_only_with_key_and_same_aad() {
-        let k = derive("ABCDEFGHJKLMNPQR").unwrap();
-        let ans = seal_answer(&k, &mut Counter(3), b"request", b"{\"a\":1}").unwrap();
-        assert_eq!(open_answer(&k, b"request", &ans).unwrap(), b"{\"a\":1}");
-        assert!(open_answer(&k, b"other", &ans).is_none());
+        let keys = derive("ABCDEFGHJKLMNPQR").unwrap();
+        let ans = seal_answer(&keys, &mut Counter(3), b"request", b"{\"a\":1}").unwrap();
+        assert_eq!(open_answer(&keys, b"request", &ans).unwrap(), b"{\"a\":1}");
+        assert!(open_answer(&keys, b"other", &ans).is_none());
         assert!(open_answer(&derive("ABCDEFGHJKLMNPQS").unwrap(), b"request", &ans).is_none());
         assert!(!ans.to_string().contains("\"a\":1"));
     }
@@ -220,10 +224,10 @@ mod tests {
     fn debug_does_not_show_the_derived_key() {
         let clock = FakeClock(Cell::new(1000));
         let st = Store::new(tmp("debug"), &clock);
-        let m = st
+        let made = st
             .make(Kind::Offer, "media", "-", 10, &mut Counter(1))
             .unwrap();
-        let keys = derive(&normalize(m.code.expose()).unwrap()).unwrap();
+        let keys = derive(&normalize(made.code.expose()).unwrap()).unwrap();
         let key = hex(&keys.key);
         let taken = st.take(Kind::Offer, &keys.id, "10.0.0.2").unwrap();
         let Taken::Found(entry) = &taken else {
@@ -245,19 +249,20 @@ mod tests {
     fn expiry_one_use_and_list() {
         let clock = FakeClock(Cell::new(1000));
         let st = Store::new(tmp("expiry"), &clock);
-        let m = st
+        let made = st
             .make(Kind::Offer, "media", "-", 10, &mut Counter(1))
             .unwrap();
-        let id = derive(&normalize(m.code.expose()).unwrap()).unwrap().id;
-        let l = st.list().unwrap();
+        let id = derive(&normalize(made.code.expose()).unwrap()).unwrap().id;
+        let listed = st.list().unwrap();
         assert_eq!(
-            (l.len(), l[0].expires_in, l[0].share.as_str()),
+            (listed.len(), listed[0].expires_in, listed[0].share.as_str()),
             (1, 600, "media")
         );
         // the file holds only derived values
         let text = std::fs::read_to_string(&st.path).unwrap();
         assert!(
-            !text.contains(m.code.expose()) && !text.contains(&normalize(m.code.expose()).unwrap())
+            !text.contains(made.code.expose())
+                && !text.contains(&normalize(made.code.expose()).unwrap())
         );
         assert!(matches!(
             st.take(Kind::Offer, &id, "10.0.0.2").unwrap(),
@@ -286,8 +291,8 @@ mod tests {
         let clock = FakeClock(Cell::new(0));
         let st = Store::new(tmp("kind"), &clock);
         let mut rng = Counter(5);
-        let m = st.make(Kind::Receive, "-", "-", 5, &mut rng).unwrap();
-        let id = derive(&normalize(m.code.expose()).unwrap()).unwrap().id;
+        let made = st.make(Kind::Receive, "-", "-", 5, &mut rng).unwrap();
+        let id = derive(&normalize(made.code.expose()).unwrap()).unwrap().id;
         assert!(matches!(
             st.take(Kind::Offer, &id, "a").unwrap(),
             Taken::Unknown { .. }
@@ -358,27 +363,27 @@ mod tests {
     fn offer_flow(name: &str, host: &FakeHost, bound: &str) -> (Reply, String, Vec<u8>) {
         let clock = FakeClock(Cell::new(10));
         let st = Store::new(tmp(name), &clock);
-        let m = st
+        let made = st
             .make(Kind::Offer, "media", bound, 10, &mut Counter(4))
             .unwrap();
-        let norm = normalize(m.code.expose()).unwrap();
+        let norm = normalize(made.code.expose()).unwrap();
         let req = claim_request(&norm, "beta", KEY).unwrap();
-        let r = claim(&st, host, &mut Counter(8), req.as_bytes(), "10.0.0.5");
-        (r, norm, req.into_bytes())
+        let reply = claim(&st, host, &mut Counter(8), req.as_bytes(), "10.0.0.5");
+        (reply, norm, req.into_bytes())
     }
 
     #[test]
     fn claim_end_to_end() {
         let host = FakeHost::new();
-        let (r, norm, req) = offer_flow("f1", &host, "-");
-        assert!(r.error.is_none());
-        let inner = open_claim(&norm, &req, &r.body).unwrap().unwrap();
+        let (reply, norm, req) = offer_flow("f1", &host, "-");
+        assert!(reply.error.is_none());
+        let inner = open_claim(&norm, &req, &reply.body).unwrap().unwrap();
         assert_eq!(inner["login"], "remote-beta");
         assert_eq!(inner["password"], "pw-secret-123");
-        assert!(!r.body.to_string().contains("pw-secret"));
+        assert!(!reply.body.to_string().contains("pw-secret"));
         assert_eq!(host.kinds(), vec!["remote.claimed"]);
         // a different request body does not open the box (the body is associated data)
-        assert!(open_claim(&norm, b"{}", &r.body).unwrap().is_none());
+        assert!(open_claim(&norm, b"{}", &reply.body).unwrap().is_none());
     }
 
     #[test]
@@ -387,8 +392,8 @@ mod tests {
         let st = Store::new(tmp("refuse"), &clock);
         let host = FakeHost::new();
         let bad = claim_request("ABCDEFGHJKLMNPQR", "beta", KEY).unwrap();
-        let r = claim(&st, &host, &mut Counter(1), bad.as_bytes(), "10.0.0.5");
-        assert_eq!(r.body, json!({"v": 1, "error": "code.unknown"}));
+        let reply = claim(&st, &host, &mut Counter(1), bad.as_bytes(), "10.0.0.5");
+        assert_eq!(reply.body, json!({"v": 1, "error": "code.unknown"}));
         let garbled = claim(&st, &host, &mut Counter(1), b"not json", "10.0.0.5");
         assert_eq!(garbled.body, json!({"v": 1, "error": "code.unknown"}));
         let taken = FakeHost {
@@ -413,10 +418,10 @@ mod tests {
     fn claim_is_one_use_even_when_the_account_step_fails() {
         let clock = FakeClock(Cell::new(10));
         let st = Store::new(tmp("once"), &clock);
-        let m = st
+        let made = st
             .make(Kind::Offer, "media", "-", 10, &mut Counter(4))
             .unwrap();
-        let norm = normalize(m.code.expose()).unwrap();
+        let norm = normalize(made.code.expose()).unwrap();
         let req = claim_request(&norm, "beta", KEY).unwrap();
         let down = FakeHost {
             down: true,
@@ -450,17 +455,21 @@ mod tests {
             ));
         }
         assert_eq!(last.unwrap().error, Some(Refusal::Rate));
-        assert!(host.kinds().iter().all(|k| k == "remote.claim.refused"));
+        assert!(
+            host.kinds()
+                .iter()
+                .all(|kind| kind == "remote.claim.refused")
+        );
     }
 
     #[test]
     fn push_end_to_end_and_wrong_code() {
         let clock = FakeClock(Cell::new(10));
         let st = Store::new(tmp("push"), &clock);
-        let m = st
+        let made = st
             .make(Kind::Receive, "-", "-", 10, &mut Counter(6))
             .unwrap();
-        let norm = normalize(m.code.expose()).unwrap();
+        let norm = normalize(made.code.expose()).unwrap();
         let inner = Inner {
             server: "alpha".into(),
             host: "alpha.local".into(),
@@ -479,8 +488,8 @@ mod tests {
             accept(&st, &host, other.as_bytes(), "10.0.0.7").error,
             Some(Refusal::Unknown)
         );
-        let r = accept(&st, &host, body.as_bytes(), "10.0.0.7");
-        assert!(r.error.is_none());
+        let reply = accept(&st, &host, body.as_bytes(), "10.0.0.7");
+        assert!(reply.error.is_none());
         assert_eq!(
             accept(&st, &host, body.as_bytes(), "10.0.0.7").error,
             Some(Refusal::Unknown)
@@ -511,8 +520,8 @@ mod tests {
     struct EveryByte(u8);
     impl Random for EveryByte {
         fn fill(&mut self, buf: &mut [u8]) -> Result<()> {
-            for b in buf.iter_mut() {
-                *b = self.0;
+            for slot in buf.iter_mut() {
+                *slot = self.0;
                 self.0 = self.0.wrapping_add(1);
             }
             Ok(())

@@ -76,7 +76,7 @@ fn text(value: &Value, key: &str) -> String {
 fn strings(value: &Value) -> Vec<&str> {
     value
         .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default()
 }
 
@@ -87,7 +87,7 @@ fn named<'a>(url: &'a str, prefix: &str) -> Option<&'a str> {
     let in_default = query
         .split('&')
         .filter_map(|kv| kv.strip_prefix("project="))
-        .all(|p| p == "default");
+        .all(|project| project == "default");
     let name = path.split('/').next().unwrap_or_default();
     (in_default && !name.is_empty()).then_some(name)
 }
@@ -107,8 +107,8 @@ fn pool_of(host: &dyn VolumeHost, name: &str) -> Result<Pool> {
     let config = info.get("config").cloned().unwrap_or(Value::Null);
     let dataset = ["zfs.pool_name", "source"]
         .iter()
-        .map(|k| text(&config, k))
-        .find(|v| !v.is_empty());
+        .map(|key| text(&config, key))
+        .find(|dataset| !dataset.is_empty());
     Ok(Pool {
         name: name.to_string(),
         driver: text(&info, "driver"),
@@ -159,12 +159,12 @@ pub(super) fn read(host: &dyn VolumeHost) -> Result<Inventory> {
         let list = host.incus_query(&format!(
             "/1.0/storage-pools/{name}/volumes/custom?recursion=1"
         ))?;
-        for v in list.as_array().map(Vec::as_slice).unwrap_or_default() {
-            let used_by = v.get("used_by").cloned().unwrap_or(Value::Null);
+        for volume in list.as_array().map(Vec::as_slice).unwrap_or_default() {
+            let used_by = volume.get("used_by").cloned().unwrap_or(Value::Null);
             inventory.volumes.push(Volume {
                 pool: name.to_string(),
-                name: text(v, "name"),
-                content: Content::parse(&text(v, "content_type")),
+                name: text(volume, "name"),
+                content: Content::parse(&text(volume, "content_type")),
                 instances: attached(host, &used_by, &mut profiles)?,
             });
         }
@@ -194,8 +194,8 @@ mod tests {
 
     #[test]
     fn reads_pools_volumes_and_profiles() {
-        let f = Fake::default();
-        f.pool(
+        let fake = Fake::default();
+        fake.pool(
             "fast",
             "zfs",
             &[("zfs.pool_name", "fast/incus"), ("source", "/dev/x")],
@@ -210,17 +210,17 @@ mod tests {
                 ],
             )],
         );
-        f.pool(
+        fake.pool(
             "slow",
             "dir",
             &[("source", "/srv/slow")],
             &[("iso1", "iso", &[])],
         );
-        f.answers.borrow_mut().insert(
+        fake.answers.borrow_mut().insert(
             "/1.0/profiles/web".into(),
             json!({"used_by": ["/1.0/instances/ct3", "/1.0/instances/ct4?project=lab"]}),
         );
-        let inv = read(&f).unwrap();
+        let inv = read(&fake).unwrap();
         assert_eq!(inv.pools.len(), 2);
         assert_eq!(
             inv.pools.first().unwrap().dataset.as_deref(),
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn an_incus_error_is_an_error() {
-        let f = Fake::default();
-        assert!(read(&f).is_err());
+        let fake = Fake::default();
+        assert!(read(&fake).is_err());
     }
 }

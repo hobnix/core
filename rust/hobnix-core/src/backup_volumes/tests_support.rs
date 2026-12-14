@@ -73,22 +73,22 @@ impl Fake {
         config: &[(&str, &str)],
         volumes: &[(&str, &str, &[&str])],
     ) {
-        let mut a = self.answers.borrow_mut();
-        let urls = a
+        let mut answers = self.answers.borrow_mut();
+        let urls = answers
             .entry("/1.0/storage-pools".to_string())
             .or_insert_with(|| json!([]));
         if let Some(list) = urls.as_array_mut() {
             list.push(json!(format!("/1.0/storage-pools/{name}")));
         }
-        a.insert(
+        answers.insert(
             format!("/1.0/storage-pools/{name}"),
-            json!({"driver": driver, "config": config.iter().map(|(k, v)| ((*k).to_string(), json!(v))).collect::<serde_json::Map<String, Value>>()}),
+            json!({"driver": driver, "config": config.iter().map(|(key, value)| ((*key).to_string(), json!(value))).collect::<serde_json::Map<String, Value>>()}),
         );
         let objects: Vec<Value> = volumes
             .iter()
-            .map(|(n, c, used)| json!({"name": n, "content_type": c, "used_by": used}))
+            .map(|(volume_name, content, used)| json!({"name": volume_name, "content_type": content, "used_by": used}))
             .collect();
-        a.insert(
+        answers.insert(
             format!("/1.0/storage-pools/{name}/volumes/custom?recursion=1"),
             json!(objects),
         );
@@ -96,8 +96,8 @@ impl Fake {
 
     /// A zfs pool `fast` (dataset `fast/incus`) with a file volume `data` and a block volume `blk`, both on ct1.
     pub(super) fn standard() -> Fake {
-        let f = Fake::default();
-        f.pool(
+        let fake = Fake::default();
+        fake.pool(
             "fast",
             "zfs",
             &[("zfs.pool_name", "fast/incus")],
@@ -106,7 +106,7 @@ impl Fake {
                 ("blk", "block", &["/1.0/instances/ct1"]),
             ],
         );
-        f
+        fake
     }
 
     pub(super) fn fail_on(&self, text: &str) {
@@ -123,7 +123,7 @@ impl Fake {
             .fails
             .borrow()
             .iter()
-            .any(|f| call.contains(f.as_str()))
+            .any(|pattern| call.contains(pattern.as_str()))
         {
             return Err(Error::failed(format!("fake: {call} failed")));
         }
@@ -134,8 +134,8 @@ impl Fake {
 impl VolumeHost for Fake {
     fn incus_query(&self, path: &str) -> Result<Value> {
         self.check(&format!("query {path}"))?;
-        if let Some(v) = self.answers.borrow().get(path) {
-            return Ok(v.clone());
+        if let Some(answer) = self.answers.borrow().get(path) {
+            return Ok(answer.clone());
         }
         if path.ends_with("/snapshots") {
             return Ok(json!([]));
@@ -153,8 +153,8 @@ impl VolumeHost for Fake {
 
     fn mount_read_only(&self, source: &MountSource, dir: &Path) -> Result<()> {
         let src = match source {
-            MountSource::ZfsSnapshot(n) => format!("zfs {n}"),
-            MountSource::BindDir(p) => format!("bind {}", p.display()),
+            MountSource::ZfsSnapshot(dataset) => format!("zfs {dataset}"),
+            MountSource::BindDir(path) => format!("bind {}", path.display()),
         };
         self.check(&format!("mount {src} -> {}", dir.display()))?;
         self.mounted.borrow_mut().insert(dir.to_path_buf());

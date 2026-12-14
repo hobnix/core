@@ -205,17 +205,17 @@ pub struct Summary {
     pub failed: usize,
 }
 
-fn unreadable(e: &Error) -> Error {
-    Error::failed(format!("cannot read the Incus storage volumes: {e}"))
+fn unreadable(error: &Error) -> Error {
+    Error::failed(format!("cannot read the Incus storage volumes: {error}"))
 }
 
 /// Every custom volume with its state, sorted by id.
 ///
 /// # Errors
 /// `Failed` when the Incus volumes or the lists cannot be read.
-pub fn list(host: &dyn VolumeHost, s: &Settings) -> Result<Vec<Entry>> {
-    let lists = files::read_lists(s)?;
-    let inventory = inventory::read(host).map_err(|e| unreadable(&e))?;
+pub fn list(host: &dyn VolumeHost, settings: &Settings) -> Result<Vec<Entry>> {
+    let lists = files::read_lists(settings)?;
+    let inventory = inventory::read(host).map_err(|error| unreadable(&error))?;
     Ok(classify::classify(&inventory, &lists))
 }
 
@@ -229,17 +229,17 @@ fn nothing_to_do(lists: &files::Lists) -> bool {
 /// `Failed` when the Incus volumes or the lists cannot be read; a volume that fails is reported as an event and counted in the summary.
 pub fn run(
     host: &dyn VolumeHost,
-    s: &Settings,
+    settings: &Settings,
     restic: &ResticTarget,
     now: i64,
     emit: &mut dyn FnMut(&Event),
 ) -> Result<Summary> {
-    let lists = files::read_lists(s)?;
+    let lists = files::read_lists(settings)?;
     if nothing_to_do(&lists) {
         emit(&Event::None);
         return Ok(Summary::default());
     }
-    let inventory = inventory::read(host).map_err(|e| unreadable(&e))?;
+    let inventory = inventory::read(host).map_err(|error| unreadable(&error))?;
     let mut summary = Summary::default();
     let mut results = Vec::new();
     for entry in classify::classify(&inventory, &lists) {
@@ -247,13 +247,16 @@ pub fn run(
         let outcome = match (entry.state, entry.reason) {
             (State::In, _) => {
                 emit(&Event::Start(id.clone()));
-                let pool = id
-                    .split_once('/')
-                    .and_then(|(p, _)| inventory.pools.iter().find(|x| x.name == p));
-                let done = snapshot::back_up(host, s, restic, pool, &id, emit);
+                let pool = id.split_once('/').and_then(|(pool_name, _)| {
+                    inventory
+                        .pools
+                        .iter()
+                        .find(|candidate| candidate.name == pool_name)
+                });
+                let done = snapshot::back_up(host, settings, restic, pool, &id, emit);
                 emit(&match done {
                     Ok(()) => Event::Ok(id.clone()),
-                    Err(p) => Event::Failed(id.clone(), p),
+                    Err(problem) => Event::Failed(id.clone(), problem),
                 });
                 Some(done.is_ok())
             }
@@ -283,7 +286,7 @@ pub fn run(
             results.push((entry, ok));
         }
     }
-    if rewrite_known(s, &results, now).is_err() {
+    if rewrite_known(settings, &results, now).is_err() {
         emit(&Event::Failed("-".to_string(), Problem::ListUnwritable));
         summary.failed += 1;
     }
@@ -291,10 +294,12 @@ pub fn run(
 }
 
 /// Re-read both lists first: a `set` made while the run was going wins.
-fn rewrite_known(s: &Settings, results: &[(Entry, bool)], now: i64) -> Result<()> {
-    let mut known = files::read_known(s)?;
+fn rewrite_known(settings: &Settings, results: &[(Entry, bool)], now: i64) -> Result<()> {
+    let mut known = files::read_known(settings)?;
     for (entry, ok) in results {
-        let old = known.get(&entry.id).and_then(|k| k.last_ok);
+        let old = known
+            .get(&entry.id)
+            .and_then(|known_entry| known_entry.last_ok);
         known.insert(
             entry.id.clone(),
             files::Known {
@@ -308,39 +313,39 @@ fn rewrite_known(s: &Settings, results: &[(Entry, bool)], now: i64) -> Result<()
             },
         );
     }
-    let off = files::read_off(s)?;
+    let off = files::read_off(settings)?;
     known.retain(|id, _| !off.contains(id));
-    files::write_known(s, &known)
+    files::write_known(settings, &known)
 }
 
 /// Put a volume into the backup (`on`) or leave it out on purpose (`off`). True when something changed.
 ///
 /// # Errors
 /// `Refused` for a bad id or a block or ISO volume, `Missing` when the volume does not exist, `Failed` when a list cannot be written.
-pub fn set(host: &dyn VolumeHost, s: &Settings, id: &str, on: bool) -> Result<bool> {
+pub fn set(host: &dyn VolumeHost, settings: &Settings, id: &str, on: bool) -> Result<bool> {
     if snapshot::split_id(id).is_none() {
         return Err(Error::refused(format!(
             "{id}: a volume is written <pool>/<volume> (letters, digits, . _ -)"
         )));
     }
-    let mut off = files::read_off(s)?;
-    let mut known = files::read_known(s)?;
+    let mut off = files::read_off(settings)?;
+    let mut known = files::read_known(settings)?;
     if !on {
         let changed = off.insert(id.to_string());
         let dropped = known.remove(id).is_some();
         if changed {
-            files::write_off(s, &off)?;
+            files::write_off(settings, &off)?;
         }
         if dropped {
-            files::write_known(s, &known)?;
+            files::write_known(settings, &known)?;
         }
         return Ok(changed || dropped);
     }
-    let inventory = inventory::read(host).map_err(|e| unreadable(&e))?;
+    let inventory = inventory::read(host).map_err(|error| unreadable(&error))?;
     let volume = inventory
         .volumes
         .iter()
-        .find(|v| v.id() == id)
+        .find(|candidate| candidate.id() == id)
         .ok_or_else(|| Error::missing(format!("no volume called {id}")))?;
     if volume.content != Content::Filesystem {
         return Err(Error::refused(format!(
@@ -352,10 +357,10 @@ pub fn set(host: &dyn VolumeHost, s: &Settings, id: &str, on: bool) -> Result<bo
     let added = !known.contains_key(id);
     known.entry(id.to_string()).or_default();
     if was_off {
-        files::write_off(s, &off)?;
+        files::write_off(settings, &off)?;
     }
     if added {
-        files::write_known(s, &known)?;
+        files::write_known(settings, &known)?;
     }
     Ok(was_off || added)
 }
@@ -366,12 +371,12 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn run_all(f: &Fake, tmp: &Tmp) -> (Result<Summary>, Vec<Event>) {
+    fn run_all(fake: &Fake, tmp: &Tmp) -> (Result<Summary>, Vec<Event>) {
         let mut events = Vec::new();
-        let r = run(f, &tmp.settings(), &target(), 1000, &mut |e| {
-            events.push(e.clone());
+        let result = run(fake, &tmp.settings(), &target(), 1000, &mut |event| {
+            events.push(event.clone());
         });
-        (r, events)
+        (result, events)
     }
 
     fn with_ct1(tmp: &Tmp) {
@@ -380,25 +385,28 @@ mod tests {
 
     fn pos(log: &[String], needle: &str) -> usize {
         log.iter()
-            .position(|c| c.contains(needle))
+            .position(|call| call.contains(needle))
             .unwrap_or_else(|| panic!("no {needle} in {log:?}"))
     }
 
     #[test]
     fn zfs_call_order() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        let (r, events) = run_all(&f, &tmp);
+        let (result, events) = run_all(&fake, &tmp);
         assert_eq!(
-            r.unwrap(),
+            result.unwrap(),
             Summary {
                 included: 1,
                 ok: 1,
                 failed: 0
             }
         );
-        let log = f.log();
-        let calls: Vec<&String> = log.iter().filter(|c| !c.starts_with("query")).collect();
+        let log = fake.log();
+        let calls: Vec<&String> = log
+            .iter()
+            .filter(|call| !call.starts_with("query"))
+            .collect();
         let mnt = tmp.0.join("mnt/fast/data");
         assert_eq!(
             calls,
@@ -424,10 +432,10 @@ mod tests {
 
     #[test]
     fn restic_tags_never_start_with_ct() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        run_all(&f, &tmp).0.unwrap();
-        let log = f.log();
+        run_all(&fake, &tmp).0.unwrap();
+        let log = fake.log();
         let call = &log[pos(&log, "restic ")];
         assert!(
             call.starts_with("restic volume,volume:fast:data "),
@@ -438,16 +446,16 @@ mod tests {
 
     #[test]
     fn dir_pool_binds_the_snapshot_folder() {
-        let (tmp, f) = (Tmp::new(), Fake::default());
-        f.pool(
+        let (tmp, fake) = (Tmp::new(), Fake::default());
+        fake.pool(
             "d",
             "dir",
             &[],
             &[("v", "filesystem", &["/1.0/instances/ct1"])],
         );
         with_ct1(&tmp);
-        run_all(&f, &tmp).0.unwrap();
-        let log = f.log();
+        run_all(&fake, &tmp).0.unwrap();
+        let log = fake.log();
         assert!(
             log[pos(&log, "mount ")]
                 .starts_with("mount bind /pools/d/custom-snapshots/default_v/hs-backup -> ")
@@ -456,15 +464,17 @@ mod tests {
 
     #[test]
     fn leftovers_are_removed_first() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        f.mounted.borrow_mut().insert(tmp.0.join("mnt/fast/data"));
-        f.answers.borrow_mut().insert(
+        fake.mounted
+            .borrow_mut()
+            .insert(tmp.0.join("mnt/fast/data"));
+        fake.answers.borrow_mut().insert(
             "/1.0/storage-pools/fast/volumes/custom/data/snapshots".into(),
             json!(["/1.0/storage-pools/fast/volumes/custom/data/snapshots/hs-backup"]),
         );
-        run_all(&f, &tmp).0.unwrap();
-        let log = f.log();
+        run_all(&fake, &tmp).0.unwrap();
+        let log = fake.log();
         assert!(pos(&log, "umount") < pos(&log, "snapshot delete"));
         assert!(pos(&log, "snapshot delete") < pos(&log, "snapshot create"));
         assert!(pos(&log, "snapshot create") < pos(&log, "mount zfs"));
@@ -472,32 +482,32 @@ mod tests {
 
     #[test]
     fn snapshot_failure_means_no_mount() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        f.fail_on("snapshot create");
-        let (r, events) = run_all(&f, &tmp);
-        assert_eq!(r.unwrap().failed, 1);
+        fake.fail_on("snapshot create");
+        let (result, events) = run_all(&fake, &tmp);
+        assert_eq!(result.unwrap().failed, 1);
         assert!(events.contains(&Event::Failed("fast/data".into(), Problem::SnapshotFailed)));
-        assert!(!f.log().iter().any(|c| c.starts_with("mount")));
+        assert!(!fake.log().iter().any(|call| call.starts_with("mount")));
     }
 
     #[test]
     fn mount_failure_deletes_the_snapshot() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        f.fail_on("mount ");
-        let (r, events) = run_all(&f, &tmp);
-        assert_eq!(r.unwrap().failed, 1);
+        fake.fail_on("mount ");
+        let (result, events) = run_all(&fake, &tmp);
+        assert_eq!(result.unwrap().failed, 1);
         assert!(events.contains(&Event::Failed("fast/data".into(), Problem::MountFailed)));
-        let log = f.log();
+        let log = fake.log();
         assert!(pos(&log, "snapshot delete") > pos(&log, "mount "));
-        assert!(!log.iter().any(|c| c.starts_with("restic")));
+        assert!(!log.iter().any(|call| call.starts_with("restic")));
     }
 
     #[test]
     fn restic_failure_cleans_up_and_the_next_volume_goes_on() {
-        let (tmp, f) = (Tmp::new(), Fake::default());
-        f.pool(
+        let (tmp, fake) = (Tmp::new(), Fake::default());
+        fake.pool(
             "fast",
             "zfs",
             &[("zfs.pool_name", "fast/incus")],
@@ -507,10 +517,10 @@ mod tests {
             ],
         );
         with_ct1(&tmp);
-        f.fail_on("restic volume,volume:fast:a ");
-        let (r, events) = run_all(&f, &tmp);
+        fake.fail_on("restic volume,volume:fast:a ");
+        let (result, events) = run_all(&fake, &tmp);
         assert_eq!(
-            r.unwrap(),
+            result.unwrap(),
             Summary {
                 included: 2,
                 ok: 1,
@@ -519,11 +529,11 @@ mod tests {
         );
         assert!(events.contains(&Event::Failed("fast/a".into(), Problem::ResticFailed)));
         assert!(events.contains(&Event::Ok("fast/b".into())));
-        assert!(f.mounted.borrow().is_empty());
-        let deletes = f
+        assert!(fake.mounted.borrow().is_empty());
+        let deletes = fake
             .log()
             .iter()
-            .filter(|c| c.contains("snapshot delete"))
+            .filter(|call| call.contains("snapshot delete"))
             .count();
         assert_eq!(deletes, 2);
         assert!(
@@ -535,12 +545,12 @@ mod tests {
 
     #[test]
     fn cleanup_trouble_is_a_warning() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        f.fail_on("umount");
-        f.fail_on("snapshot delete");
-        let (r, events) = run_all(&f, &tmp);
-        assert_eq!(r.unwrap().failed, 0);
+        fake.fail_on("umount");
+        fake.fail_on("snapshot delete");
+        let (result, events) = run_all(&fake, &tmp);
+        assert_eq!(result.unwrap().failed, 0);
         assert!(events.contains(&Event::Leftover(
             "fast/data".into(),
             Leftover::UnmountFailed
@@ -553,12 +563,12 @@ mod tests {
 
     #[test]
     fn known_volume_that_is_gone_fails() {
-        let (tmp, f) = (Tmp::new(), Fake::default());
-        f.pool("fast", "zfs", &[("zfs.pool_name", "fast/incus")], &[]);
+        let (tmp, fake) = (Tmp::new(), Fake::default());
+        fake.pool("fast", "zfs", &[("zfs.pool_name", "fast/incus")], &[]);
         tmp.write("backup-volumes", "fast/old\t-\t5\tok\n");
-        let (r, events) = run_all(&f, &tmp);
+        let (result, events) = run_all(&fake, &tmp);
         assert_eq!(
-            r.unwrap(),
+            result.unwrap(),
             Summary {
                 included: 1,
                 ok: 0,
@@ -571,122 +581,122 @@ mod tests {
 
     #[test]
     fn other_drivers_and_bad_names_are_named() {
-        let (tmp, f) = (Tmp::new(), Fake::default());
-        f.pool(
+        let (tmp, fake) = (Tmp::new(), Fake::default());
+        fake.pool(
             "b",
             "btrfs",
             &[],
             &[("v", "filesystem", &["/1.0/instances/ct1"])],
         );
-        f.pool(
+        fake.pool(
             "z",
             "zfs",
             &[],
             &[("bad name", "filesystem", &["/1.0/instances/ct1"])],
         );
         with_ct1(&tmp);
-        let (r, events) = run_all(&f, &tmp);
-        assert_eq!(r.unwrap().failed, 2);
+        let (result, events) = run_all(&fake, &tmp);
+        assert_eq!(result.unwrap().failed, 2);
         assert!(events.contains(&Event::Failed("b/v".into(), Problem::DriverNotSupported)));
         assert!(events.contains(&Event::Failed(
             "z/bad name".into(),
             Problem::NameNotSupported
         )));
-        assert!(!f.log().iter().any(|c| c.starts_with("incus ")));
+        assert!(!fake.log().iter().any(|call| call.starts_with("incus ")));
     }
 
     #[test]
     fn zfs_without_a_dataset_is_unreadable() {
-        let (tmp, f) = (Tmp::new(), Fake::default());
-        f.pool(
+        let (tmp, fake) = (Tmp::new(), Fake::default());
+        fake.pool(
             "z",
             "zfs",
             &[],
             &[("v", "filesystem", &["/1.0/instances/ct1"])],
         );
         with_ct1(&tmp);
-        let (_, events) = run_all(&f, &tmp);
+        let (_, events) = run_all(&fake, &tmp);
         assert!(events.contains(&Event::Failed("z/v".into(), Problem::PoolUnreadable)));
     }
 
     #[test]
     fn nothing_in_means_no_incus_call() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         tmp.write("backup-volumes", "fast/data\t-\t-\tok\n");
         tmp.write("backup-volumes-off", "fast/data\n");
-        let (r, events) = run_all(&f, &tmp);
-        assert_eq!(r.unwrap(), Summary::default());
+        let (result, events) = run_all(&fake, &tmp);
+        assert_eq!(result.unwrap(), Summary::default());
         assert_eq!(events, [Event::None]);
-        assert!(f.log().is_empty());
+        assert!(fake.log().is_empty());
     }
 
     #[test]
     fn an_incus_error_fails_the_run() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        f.fail_on("query /1.0/storage-pools");
-        assert!(matches!(run_all(&f, &tmp).0, Err(Error::Failed(_))));
+        fake.fail_on("query /1.0/storage-pools");
+        assert!(matches!(run_all(&fake, &tmp).0, Err(Error::Failed(_))));
     }
 
     #[test]
     fn a_switch_off_during_the_run_wins() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
         let dir = tmp.0.join("state");
-        *f.on_restic.borrow_mut() = Some(Box::new(move || {
+        *fake.on_restic.borrow_mut() = Some(Box::new(move || {
             std::fs::write(dir.join("backup-volumes-off"), "fast/data\n").unwrap();
         }));
-        run_all(&f, &tmp).0.unwrap();
+        run_all(&fake, &tmp).0.unwrap();
         assert_eq!(tmp.read("backup-volumes"), "");
     }
 
     #[test]
     fn set_off_on_and_unchanged() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
-        let s = tmp.settings();
-        assert!(set(&f, &s, "fast/data", true).unwrap());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
+        let settings = tmp.settings();
+        assert!(set(&fake, &settings, "fast/data", true).unwrap());
         assert_eq!(tmp.read("backup-volumes"), "fast/data\t-\t-\t-\n");
-        assert!(!set(&f, &s, "fast/data", true).unwrap());
-        assert!(set(&f, &s, "fast/data", false).unwrap());
+        assert!(!set(&fake, &settings, "fast/data", true).unwrap());
+        assert!(set(&fake, &settings, "fast/data", false).unwrap());
         assert_eq!(tmp.read("backup-volumes-off"), "fast/data\n");
         assert_eq!(tmp.read("backup-volumes"), "");
-        assert!(!set(&f, &s, "fast/data", false).unwrap());
-        assert!(set(&f, &s, "fast/data", true).unwrap());
+        assert!(!set(&fake, &settings, "fast/data", false).unwrap());
+        assert!(set(&fake, &settings, "fast/data", true).unwrap());
         assert_eq!(tmp.read("backup-volumes-off"), "");
     }
 
     #[test]
     fn set_refuses_bad_ids_and_odd_volumes() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
-        let s = tmp.settings();
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
+        let settings = tmp.settings();
         let long = format!("p/{}", "a".repeat(300));
         for bad in ["", "a", "a/b/c", "../x", "-x/y", "a/b c", long.as_str()] {
             for on in [true, false] {
                 assert!(
-                    matches!(set(&f, &s, bad, on), Err(Error::Refused(_))),
+                    matches!(set(&fake, &settings, bad, on), Err(Error::Refused(_))),
                     "{bad}"
                 );
             }
         }
         assert!(matches!(
-            set(&f, &s, "fast/nope", true),
+            set(&fake, &settings, "fast/nope", true),
             Err(Error::Missing(_))
         ));
         assert!(matches!(
-            set(&f, &s, "fast/blk", true),
+            set(&fake, &settings, "fast/blk", true),
             Err(Error::Refused(_))
         ));
-        assert!(set(&f, &s, "fast/gone", false).unwrap());
+        assert!(set(&fake, &settings, "fast/gone", false).unwrap());
     }
 
     #[test]
     fn list_is_sorted_and_classified() {
-        let (tmp, f) = (Tmp::new(), Fake::standard());
+        let (tmp, fake) = (Tmp::new(), Fake::standard());
         with_ct1(&tmp);
-        let entries = list(&f, &tmp.settings()).unwrap();
+        let entries = list(&fake, &tmp.settings()).unwrap();
         let words: Vec<_> = entries
             .iter()
-            .map(|e| (e.id.as_str(), e.state.word(), e.reason.word()))
+            .map(|entry| (entry.id.as_str(), entry.state.word(), entry.reason.word()))
             .collect();
         assert_eq!(
             words,

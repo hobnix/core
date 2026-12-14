@@ -69,10 +69,10 @@ pub fn derive(norm: &str) -> Result<Keys> {
 
 impl Keys {
     pub(super) fn from_stored(id: &str, key_hex: &str) -> Option<Keys> {
-        let k = unhex(key_hex)?;
+        let key_bytes = unhex(key_hex)?;
         Some(Keys {
             id: id.to_string(),
-            key: k.try_into().ok()?,
+            key: key_bytes.try_into().ok()?,
         })
     }
 }

@@ -49,19 +49,22 @@ pub(super) fn classify(inventory: &Inventory, lists: &Lists) -> Vec<Entry> {
     ids.extend(lists.known.keys().cloned());
     ids.into_iter()
         .map(|id| {
-            let volume = inventory.volumes.iter().find(|v| v.id() == id);
-            let found = volume.map(|v| (v.content, v.instances.as_slice()));
+            let volume = inventory
+                .volumes
+                .iter()
+                .find(|candidate| candidate.id() == id);
+            let found = volume.map(|attached| (attached.content, attached.instances.as_slice()));
             let (state, reason) = decide(&id, found, lists);
-            let mut e = entry(&id, state, reason);
-            if let Some(v) = volume {
-                e.instances.clone_from(&v.instances);
-                e.content = Some(v.content);
+            let mut row = entry(&id, state, reason);
+            if let Some(attached) = volume {
+                row.instances.clone_from(&attached.instances);
+                row.content = Some(attached.content);
             }
-            if let Some(k) = lists.known.get(&id) {
-                e.last_ok = k.last_ok;
-                e.result = k.result;
+            if let Some(known) = lists.known.get(&id) {
+                row.last_ok = known.last_ok;
+                row.result = known.result;
             }
-            e
+            row
         })
         .collect()
 }
@@ -77,86 +80,110 @@ mod tests {
             pool: pool.into(),
             name: name.into(),
             content,
-            instances: instances.iter().map(|s| (*s).to_string()).collect(),
+            instances: instances
+                .iter()
+                .map(|instance| (*instance).to_string())
+                .collect(),
         }
     }
 
     fn lists(in_backup: &[&str], off: &[&str], known: &[&str]) -> Lists {
         Lists {
-            in_backup: in_backup.iter().map(|s| (*s).to_string()).collect(),
-            off: off.iter().map(|s| (*s).to_string()).collect(),
+            in_backup: in_backup.iter().map(|name| (*name).to_string()).collect(),
+            off: off.iter().map(|name| (*name).to_string()).collect(),
             known: known
                 .iter()
-                .map(|s| ((*s).to_string(), Known::default()))
+                .map(|name| ((*name).to_string(), Known::default()))
                 .collect(),
         }
     }
 
-    fn one(volumes: Vec<Volume>, l: &Lists, id: &str) -> (State, Reason) {
+    fn one(volumes: Vec<Volume>, volume_lists: &Lists, id: &str) -> (State, Reason) {
         let inv = Inventory {
             pools: Vec::new(),
             volumes,
         };
-        let e = classify(&inv, l).into_iter().find(|e| e.id == id).unwrap();
-        (e.state, e.reason)
+        let found = classify(&inv, volume_lists)
+            .into_iter()
+            .find(|entry| entry.id == id)
+            .unwrap();
+        (found.state, found.reason)
     }
 
     #[test]
     fn switched_off_wins_also_when_gone() {
-        let l = lists(&["ct1"], &["p/v", "p/gone"], &["p/gone"]);
-        let v = vec![vol("p", "v", Content::Filesystem, &["ct1"])];
+        let volume_lists = lists(&["ct1"], &["p/v", "p/gone"], &["p/gone"]);
+        let volumes = vec![vol("p", "v", Content::Filesystem, &["ct1"])];
         assert_eq!(
-            one(v.clone(), &l, "p/v"),
+            one(volumes.clone(), &volume_lists, "p/v"),
             (State::LeftOut, Reason::SwitchedOff)
         );
-        assert_eq!(one(v, &l, "p/gone"), (State::LeftOut, Reason::SwitchedOff));
+        assert_eq!(
+            one(volumes, &volume_lists, "p/gone"),
+            (State::LeftOut, Reason::SwitchedOff)
+        );
     }
 
     #[test]
     fn known_and_gone_is_missing() {
-        let l = lists(&[], &[], &["p/v"]);
-        assert_eq!(one(Vec::new(), &l, "p/v"), (State::Missing, Reason::Gone));
+        let volume_lists = lists(&[], &[], &["p/v"]);
+        assert_eq!(
+            one(Vec::new(), &volume_lists, "p/v"),
+            (State::Missing, Reason::Gone)
+        );
     }
 
     #[test]
     fn block_and_iso_are_not_covered_even_when_attached_and_known() {
-        let l = lists(&["ct1"], &[], &["p/b"]);
-        let v = vec![
+        let volume_lists = lists(&["ct1"], &[], &["p/b"]);
+        let volumes = vec![
             vol("p", "b", Content::Block, &["ct1"]),
             vol("p", "i", Content::Iso, &[]),
         ];
         assert_eq!(
-            one(v.clone(), &l, "p/b"),
+            one(volumes.clone(), &volume_lists, "p/b"),
             (State::NotCovered, Reason::Block)
         );
-        assert_eq!(one(v, &l, "p/i"), (State::NotCovered, Reason::Iso));
+        assert_eq!(
+            one(volumes, &volume_lists, "p/i"),
+            (State::NotCovered, Reason::Iso)
+        );
     }
 
     #[test]
     fn attached_to_an_instance_in_the_backup_is_in() {
-        let l = lists(&["ct2"], &[], &[]);
-        let v = vec![vol("p", "v", Content::Filesystem, &["ct1", "ct2"])];
-        assert_eq!(one(v, &l, "p/v"), (State::In, Reason::Attached));
+        let volume_lists = lists(&["ct2"], &[], &[]);
+        let volumes = vec![vol("p", "v", Content::Filesystem, &["ct1", "ct2"])];
+        assert_eq!(
+            one(volumes, &volume_lists, "p/v"),
+            (State::In, Reason::Attached)
+        );
     }
 
     #[test]
     fn known_and_detached_stays_in() {
-        let l = lists(&[], &[], &["p/v"]);
-        let v = vec![vol("p", "v", Content::Filesystem, &[])];
-        assert_eq!(one(v, &l, "p/v"), (State::In, Reason::Listed));
+        let volume_lists = lists(&[], &[], &["p/v"]);
+        let volumes = vec![vol("p", "v", Content::Filesystem, &[])];
+        assert_eq!(
+            one(volumes, &volume_lists, "p/v"),
+            (State::In, Reason::Listed)
+        );
     }
 
     #[test]
     fn the_rest_is_left_out() {
-        let l = lists(&["ct9"], &[], &[]);
-        let v = vec![
+        let volume_lists = lists(&["ct9"], &[], &[]);
+        let volumes = vec![
             vol("p", "a", Content::Filesystem, &["ct1"]),
             vol("p", "b", Content::Filesystem, &[]),
         ];
         assert_eq!(
-            one(v.clone(), &l, "p/a"),
+            one(volumes.clone(), &volume_lists, "p/a"),
             (State::LeftOut, Reason::InstanceNotInBackup)
         );
-        assert_eq!(one(v, &l, "p/b"), (State::LeftOut, Reason::NotAttached));
+        assert_eq!(
+            one(volumes, &volume_lists, "p/b"),
+            (State::LeftOut, Reason::NotAttached)
+        );
     }
 }

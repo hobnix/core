@@ -61,10 +61,10 @@ pub struct Reply {
     pub body: Value,
 }
 
-fn refuse(r: Refusal) -> Reply {
+fn refuse(refusal: Refusal) -> Reply {
     Reply {
-        error: Some(r),
-        body: r.body(),
+        error: Some(refusal),
+        body: refusal.body(),
     }
 }
 
@@ -76,7 +76,7 @@ fn take_or_refuse(
     source: &str,
 ) -> Result<Entry, Reply> {
     match store.take(kind, id, source) {
-        Ok(Taken::Found(e)) => Ok(e),
+        Ok(Taken::Found(entry)) => Ok(entry),
         Ok(Taken::RateLimited) => {
             host.event(
                 "remote.claim.refused",
@@ -102,10 +102,11 @@ fn take_or_refuse(
     }
 }
 
-fn is_id(s: &str) -> bool {
-    s.len() == 64
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+fn is_id(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// The giving side (D5): `body` is the request exactly as it came (it is the associated data of the box), `source` the caller's address.
@@ -117,7 +118,7 @@ pub fn claim(
     source: &str,
 ) -> Reply {
     let req: Value = match serde_json::from_slice(body) {
-        Ok(v) => v,
+        Ok(request) => request,
         Err(_) => return refuse(Refusal::Unknown),
     };
     let id = req.get("id").and_then(Value::as_str).unwrap_or("");
@@ -128,8 +129,8 @@ pub fn claim(
     }
     // the rate limit and the lookup come before the other fields are judged: a bad name must not be a way to probe codes
     let entry = match take_or_refuse(store, host, Kind::Offer, id, source) {
-        Ok(e) => e,
-        Err(r) => return r,
+        Ok(entry) => entry,
+        Err(reply) => return reply,
     };
     let bound = entry.server != "-";
     let server = if bound { entry.server.as_str() } else { name };
@@ -146,21 +147,21 @@ pub fn claim(
     let fp = fp.unwrap_or_default();
     let inner = match host.grant(server, &entry.share, &fp, bound) {
         Ok(i) => i,
-        Err(r) => {
+        Err(refusal) => {
             host.event(
                 "remote.claim.refused",
                 server,
                 "warn",
-                &json!({"why": r.name()}),
+                &json!({"why": refusal.name()}),
             );
-            return refuse(r);
+            return refuse(refusal);
         }
     };
     let Some(keys) = Keys::from_stored(&entry.id, &entry.key) else {
         return refuse(Refusal::Unavailable);
     };
     match seal_answer(&keys, rng, body, inner.to_json().to_string().as_bytes()) {
-        Ok(b) => {
+        Ok(sealed) => {
             host.event(
                 "remote.claimed",
                 server,
@@ -169,7 +170,7 @@ pub fn claim(
             );
             Reply {
                 error: None,
-                body: b,
+                body: sealed,
             }
         }
         Err(_) => refuse(Refusal::Unavailable),
@@ -179,7 +180,7 @@ pub fn claim(
 /// The receiving side of the reverse direction: another server pushes `{"v":1,"id","nonce","box"}` for a receive code made here.
 pub fn accept(store: &Store<'_>, host: &dyn Host, body: &[u8], source: &str) -> Reply {
     let req: Value = match serde_json::from_slice(body) {
-        Ok(v) => v,
+        Ok(request) => request,
         Err(_) => return refuse(Refusal::Unknown),
     };
     let id = req.get("id").and_then(Value::as_str).unwrap_or("");
@@ -187,13 +188,13 @@ pub fn accept(store: &Store<'_>, host: &dyn Host, body: &[u8], source: &str) -> 
         return refuse(Refusal::Unknown);
     }
     let entry = match take_or_refuse(store, host, Kind::Receive, id, source) {
-        Ok(e) => e,
-        Err(r) => return r,
+        Ok(entry) => entry,
+        Err(reply) => return reply,
     };
     let inner = Keys::from_stored(&entry.id, &entry.key)
-        .and_then(|k| open_answer(&k, id.as_bytes(), &req))
-        .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
-        .and_then(|v| Inner::from_json(&v));
+        .and_then(|keys| open_answer(&keys, id.as_bytes(), &req))
+        .and_then(|plain| serde_json::from_slice::<Value>(&plain).ok())
+        .and_then(|json| Inner::from_json(&json));
     let Some(inner) = inner else {
         host.event(
             "remote.claim.refused",
@@ -216,14 +217,14 @@ pub fn accept(store: &Store<'_>, host: &dyn Host, body: &[u8], source: &str) -> 
                 body: json!({"v": 1, "ok": true}),
             }
         }
-        Err(r) => {
+        Err(refusal) => {
             host.event(
                 "remote.claim.refused",
                 &inner.server,
                 "warn",
-                &json!({"why": r.name()}),
+                &json!({"why": refusal.name()}),
             );
-            refuse(r)
+            refuse(refusal)
         }
     }
 }

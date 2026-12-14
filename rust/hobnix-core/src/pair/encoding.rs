@@ -13,14 +13,14 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     text
 }
 
-pub(super) fn unhex(s: &str) -> Option<Vec<u8>> {
-    if s.len() & 1 == 1 || !s.is_ascii() {
+pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
+    if text.len() & 1 == 1 || !text.is_ascii() {
         return None;
     }
-    (0..s.len())
+    (0..text.len())
         .step_by(2)
         .map(|i| {
-            s.get(i..i + 2)
+            text.get(i..i + 2)
                 .and_then(|pair| u8::from_str_radix(pair, 16).ok())
         })
         .collect()
@@ -55,18 +55,18 @@ pub(super) fn b64_with(bytes: &[u8], pad: bool) -> String {
 }
 
 /// Standard base64 (`+` and `/`), padded with `=`.
-pub fn b64(b: &[u8]) -> String {
-    b64_with(b, true)
+pub fn b64(bytes: &[u8]) -> String {
+    b64_with(bytes, true)
 }
 
 /// The bytes of standard base64 text, lenient about its end: any padding or none, and left-over bits are dropped. None for any other
 /// character, white space included.
-pub fn unb64(s: &str) -> Option<Vec<u8>> {
-    let s = s.trim_end_matches('=');
-    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+pub fn unb64(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim_end_matches('=');
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let (mut acc, mut bits) = (0u32, 0);
-    for c in s.bytes() {
-        let (value, _) = (0u32..).zip(B64).find(|&(_, &letter)| letter == c)?;
+    for symbol in text.bytes() {
+        let (value, _) = (0u32..).zip(B64).find(|&(_, &letter)| letter == symbol)?;
         acc = (acc << 6) | value;
         bits += 6;
         if bits >= 8 {

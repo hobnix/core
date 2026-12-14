@@ -89,7 +89,7 @@ impl VolumeHost for RealHost {
     }
 
     fn mount_read_only(&self, source: &MountSource, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|e| Error::failed(format!("mount point: {e}")))?;
+        fs::create_dir_all(dir).map_err(|error| Error::failed(format!("mount point: {error}")))?;
         let mounted: std::result::Result<(), SystemError> = match source {
             MountSource::ZfsSnapshot(name) => self.tools.mount_zfs_snapshot(name, dir),
             MountSource::BindDir(src) => self.tools.mount_bind_read_only(src, dir),

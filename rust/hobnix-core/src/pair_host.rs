@@ -7,9 +7,12 @@ use serde_json::Value;
 
 /// `tag<TAB>value` lines of `remote.sh grant`.
 fn parse_grant(out: &str, server: &str, share: &str) -> Option<Inner> {
-    let get = |k: &str| {
+    let get = |tag: &str| {
         out.lines()
-            .find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix('\t')))
+            .find_map(|line| {
+                line.strip_prefix(tag)
+                    .and_then(|rest| rest.strip_prefix('\t'))
+            })
             .map(str::to_string)
     };
     Some(Inner {
@@ -32,8 +35,8 @@ impl Host for system::Host {
         fingerprint: &str,
         bound: bool,
     ) -> Result<Inner, Refusal> {
-        let b = if bound { "bound" } else { "free" };
-        let args = ["grant", server, share, fingerprint, b];
+        let state = if bound { "bound" } else { "free" };
+        let args = ["grant", server, share, fingerprint, state];
         match self.scripts().remote(&args, None) {
             Some((0, out)) => parse_grant(&out, server, share).ok_or(Refusal::Unavailable),
             Some((1, _)) => Err(Refusal::Unknown),
