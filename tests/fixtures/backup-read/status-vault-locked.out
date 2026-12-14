@@ -1,0 +1,16 @@
+  Backup: vault closed (hs unlock) !
+
+── Shares ──
+Share   Backup
+docs    in the backup
+media   left out
+immich  in the backup
+
+── Containers (opt in with: hs backup ct <name> on) ──
+  web
+  jellyfin
+  Always: domain controller dc1, host files
+
+── Volumes (leave one out: hs backup volume <pool>/<volume> off) ──
+  (none)
+The vault is closed: run hs unlock

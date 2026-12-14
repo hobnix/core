@@ -1,0 +1,5 @@
+share	docs	on
+share	media	on
+share	immich	on
+always	domain controller dc1	on
+always	host files	on
