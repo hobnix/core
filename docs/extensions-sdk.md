@@ -175,7 +175,7 @@ The SDK is three crates in `rust/` (0.14; docs/PLAN-package-sdk.md):
 | `hobnix-pkg` | `Ctx`, `Event`, `LogLevel`, `Secret`, `Error`, the wire messages of both protocols (`wire`), `integrations`, `credentials`, `http`, `testing::FakeCtx` |
 | `hobnix-pkg-command` | the command runner (`run`, `Request`, `Success`, `Failure`); with the feature `macros` also `#[command]`, `commands!` and `#[derive(Args)]` (from the crate `hobnix-pkg-macros`) |
 | `hobnix-pkg-service` | the service runner (`Service`, `run`, `Init`, `EventRow`, `Health`) |
-| `hobnix-pkg-test` | a fake core for tests (dev dependency): `CommandRun` runs a handler or the `commands!` table and returns a `Report` (result, events, logs, progress) |
+| `hobnix-pkg-test` | a fake core for tests (dev dependency): `CommandRun` runs a handler or the `commands!` table and returns a `Report` (result, events, logs, progress); `ServiceRun` runs a `Service` against `init`, events and `shutdown` and returns a `ServiceReport` (ready, acks, health, emits, logs, snapshots, rollups) |
 
 A command extension depends on `hobnix-pkg` and `hobnix-pkg-command`, a service on `hobnix-pkg` and `hobnix-pkg-service`, each by the same core tag
 (ADR 0031): `hobnix-pkg = { git = "https://github.com/hobnix/core", tag = "vX.Y.Z" }`. The examples are `rust/hobnix-pkg-command/examples/hello.rs`

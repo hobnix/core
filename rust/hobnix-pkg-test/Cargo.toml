@@ -13,4 +13,5 @@ workspace = true
 [dependencies]
 hobnix-pkg = { workspace = true }
 hobnix-pkg-command = { workspace = true, features = ["macros"] }
+hobnix-pkg-service = { workspace = true }
 serde_json = { workspace = true }

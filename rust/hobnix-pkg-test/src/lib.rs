@@ -1,4 +1,4 @@
-//! A fake core for the tests of a command (a dev dependency of a package).
+//! A fake core for the tests of a command or a service (a dev dependency of a package). [`CommandRun`] runs a command, [`ServiceRun`] a service.
 //!
 //! Give [`CommandRun`] a request and the answers of the host (credentials, integrations), run a handler or the [`Commands`] of the
 //! program, and read the [`Report`]: the exit code and every line the program wrote, as the core would read them.
@@ -15,6 +15,8 @@
 //! assert_eq!(report.text(), Some("hello Ada"));
 //! assert_eq!(report.progress().len(), 1);
 //! ```
+mod service;
+
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -22,6 +24,8 @@ use hobnix_pkg::testing::FakeCtx;
 use hobnix_pkg::{Ctx, VERSION};
 use hobnix_pkg_command::{Commands, Failure, Request, Success, run_answered};
 use serde_json::{Value, json};
+
+pub use service::{ServiceReport, ServiceRun};
 
 /// A request to a command and the answers the fake host gives while it runs.
 #[derive(Debug, Clone)]
@@ -103,7 +107,7 @@ impl CommandRun {
 }
 
 #[derive(Clone, Default)]
-struct Buffer(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Buffer(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Buffer {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -119,13 +123,20 @@ impl Write for Buffer {
 }
 
 impl Buffer {
-    fn report(&self, code: u8) -> Report {
+    /// The lines written so far, each decoded (`Null` for a line that is not JSON).
+    pub(crate) fn lines(&self) -> Vec<Value> {
         let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let lines = String::from_utf8_lossy(&bytes)
+        String::from_utf8_lossy(&bytes)
             .lines()
             .map(|line| serde_json::from_str(line).unwrap_or(Value::Null))
-            .collect();
-        Report { code, lines }
+            .collect()
+    }
+
+    fn report(&self, code: u8) -> Report {
+        Report {
+            code,
+            lines: self.lines(),
+        }
     }
 }
 
