@@ -194,7 +194,7 @@ out=$(echo data-new | hsb volume default/data restore --as data-new 2>&1) && pas
 check_match "the plan names the new volume" "default/data-new" "$out"
 check_match "the plan names the newest snapshot, not the ct: one" "cccc3333" "$out"
 check_match "the owners note" "File owners are kept as numbers" "$out"
-check_match "it says how to attach" "storage add fast data-new" "$out"
+check_match "it says how to attach" "storage add" "$out"
 check_eq "the file is in the new volume" "old data" "$(cat "$newdir/hello.txt" 2>/dev/null || true)"
 check_match "restic got snapshot:folder and a target" "restic restore cccc3333dddd4444:$WORK/vmnt/default/data --target $newdir" "$(cat "$FAKE_LOG")"
 check_eq "the original volume is untouched" "" "$(ls -A "$WORK/pools/default/custom/default_data" 2>/dev/null || true)"

@@ -129,7 +129,7 @@ cmd_restore() {
   rc=${PIPESTATUS[0]}
   set -e
   [ "$rc" = 0 ] || exit "$rc"
-  note "$(t 'Attach it to an instance with: hs ct <instance> storage add fast %s <path> -s %s' "$new" "$pool")"
+  note "$(t 'Attach %s of pool %s to an instance with: hs ct <instance> storage add (hs help ct)' "$new" "$pool")"
 }
 
 cmd_membership() {   # <pool>/<volume>: say whether the volume is in the backup; says nothing when that cannot be found out
