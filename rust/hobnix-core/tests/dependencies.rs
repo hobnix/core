@@ -41,6 +41,10 @@ mod tests {
             "subtle",
             "constant-time compares of CSRF tokens and token hashes in the sign-in (#1430)",
         ),
+        (
+            "toml",
+            "reads machine.toml, the file scripts/machine-toml.py reads with tomllib (#1437)",
+        ),
     ];
 
     fn listed() -> Vec<&'static str> {

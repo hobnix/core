@@ -1,0 +1,30 @@
+//! A fake of the machine file and the login of this session: what a test puts in is what it gets.
+
+use crate::system::error::SystemError;
+use crate::system::machine::Machine;
+use std::collections::BTreeMap;
+
+/// The fake [`Machine`].
+#[derive(Debug, Clone, Default)]
+pub struct FakeMachine {
+    /// The `sshKeys` list; None is a file without one.
+    pub ssh_keys: Option<Vec<String>>,
+    /// The fingerprint of each key line; a line that is not in it has none (as `ssh-keygen` refuses it).
+    pub fingerprints: BTreeMap<String, String>,
+    /// The fingerprint of the key this session logged in with.
+    pub session: Option<String>,
+}
+
+impl Machine for FakeMachine {
+    fn ssh_keys(&self) -> Result<Option<Vec<String>>, SystemError> {
+        Ok(self.ssh_keys.clone())
+    }
+
+    fn fingerprint(&self, key_line: &str) -> Result<Option<String>, SystemError> {
+        Ok(self.fingerprints.get(key_line).cloned())
+    }
+
+    fn session_fingerprint(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.session.clone())
+    }
+}

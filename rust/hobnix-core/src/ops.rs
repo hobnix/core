@@ -11,6 +11,7 @@ mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
 mod requester;
+pub(crate) mod ssh_key;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
@@ -267,6 +268,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+        Operation::read::<ssh_key::SshKeyList>(),
         Operation::read::<logs::LogsUnits>(),
         Operation::read::<logs::LogsShow>(),
     ]

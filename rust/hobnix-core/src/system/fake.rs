@@ -3,10 +3,12 @@
 
 mod journal;
 mod lookups;
+mod machine;
 mod scripts;
 
 pub use journal::FakeJournal;
 pub use lookups::FakeLookups;
+pub use machine::FakeMachine;
 pub use scripts::FakeScripts;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
