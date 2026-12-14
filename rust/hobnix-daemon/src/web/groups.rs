@@ -47,11 +47,11 @@ impl Group {
         }
     }
 
-    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6), sign-in (#1430 step 5), the reads (#1431 step 4) and the changes (#1431 step 5).
+    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6), sign-in (#1430 step 5), the reads (#1431 step 4), the changes (#1431 step 5) and the events with the live posts (#1431 step 6c).
     fn is_built(self) -> bool {
         matches!(
             self,
-            Group::Skeleton | Group::Signin | Group::Reads | Group::Changes
+            Group::Skeleton | Group::Signin | Group::Reads | Group::Changes | Group::Events
         )
     }
 }
@@ -175,12 +175,14 @@ mod tests {
     fn a_group_that_is_not_built_is_refused() {
         assert_eq!(parsed(&["reads"]), Err(GroupError::NeedsSignin("reads")));
         assert_eq!(
-            parsed(&["skeleton", "signin", "reads", "changes", "events"]),
-            Err(GroupError::NotBuilt("events"))
+            parsed(&[
+                "skeleton", "signin", "reads", "changes", "events", "streams"
+            ]),
+            Err(GroupError::NotBuilt("streams"))
         );
         assert_eq!(
-            parsed(&["signin", "events"]),
-            Err(GroupError::NotBuilt("events"))
+            parsed(&["signin", "rest"]),
+            Err(GroupError::NotBuilt("rest"))
         );
     }
 

@@ -3,8 +3,10 @@
 
 use super::changes::{self, Changes};
 use super::client::{Client, Proxies};
+use super::events::{self, Events};
 use super::forward::{Task, Upstream};
 use super::host::HostNames;
+use super::live;
 use super::reads::{self, Reads};
 use super::reply::{self, Body};
 use super::signin::{self, Signin};
@@ -67,6 +69,8 @@ pub(crate) struct Context {
     reads: Option<Reads>,
     /// The changes group when Rust serves it; None forwards it.
     changes: Option<Changes>,
+    /// The event stream and the live posts when Rust serves them; None forwards them.
+    events: Option<Events>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -88,7 +92,16 @@ impl Context {
             signin: None,
             reads: None,
             changes: None,
+            events: None,
             next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The context with the events group served by Rust.
+    pub(crate) fn with_events(self, events: Events) -> Context {
+        Context {
+            events: Some(events),
+            ..self
         }
     }
 
@@ -272,6 +285,17 @@ async fn handle(
         && reads::is_read(&request)
     {
         return reads::serve(&request, &client, reads, context.journal, id).await;
+    }
+    if let Some(group) = &context.events {
+        if events::is_stream(&request) {
+            return events::serve(&request, &client, group, context.journal, id).await;
+        }
+        if let Some(verb) = live::verb(&request) {
+            let changes = Changes {
+                daemon_socket: group.daemon_socket.clone(),
+            };
+            return live::serve(verb, request, &client, &changes, context.journal, id).await;
+        }
     }
     if let Some(changes) = &context.changes
         && let Some(verb) = changes::verb(&request)

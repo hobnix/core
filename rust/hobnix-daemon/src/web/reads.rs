@@ -3,7 +3,7 @@
 //! daemon's (ADR 0037 rule 9). The job stream (`/api/sys/jobs/stream/...`) and a request with `Authorization: Bearer` stay with
 //! web-serve.py until the groups that tokens may use are in Rust.
 
-mod query;
+pub(super) mod query;
 
 use super::client::Client;
 use super::daemon::{self, DaemonError};

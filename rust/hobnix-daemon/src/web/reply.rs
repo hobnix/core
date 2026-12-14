@@ -44,6 +44,63 @@ pub(crate) fn json(status: StatusCode, json: &'static str, is_https: bool) -> Re
     )
 }
 
+/// The body of a stream: what a task puts on the channel goes to the browser, and the end of the channel ends the answer.
+pub(crate) struct ChannelBody {
+    rx: tokio::sync::mpsc::Receiver<Bytes>,
+}
+
+impl hyper::body::Body for ChannelBody {
+    type Data = Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, Self::Error>>> {
+        self.rx
+            .poll_recv(cx)
+            .map(|chunk| chunk.map(|bytes| Ok(hyper::body::Frame::data(bytes))))
+    }
+}
+
+/// A server-sent event answer: the headers of `_events` in web-serve.py (`no-cache` after `no-store`, `Connection: close`, no buffering by a
+/// proxy), the body is what arrives on `rx`.
+pub(crate) fn event_stream(
+    rx: tokio::sync::mpsc::Receiver<Bytes>,
+    is_https: bool,
+) -> Response<Body> {
+    let mut response = Response::new(ChannelBody { rx }.map_err(|never| match never {}).boxed());
+    let headers = response.headers_mut();
+    headers.insert(header::SERVER, HeaderValue::from_static(SERVER));
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.append(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    headers.insert(header::CONNECTION, HeaderValue::from_static("close"));
+    headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP),
+    );
+    if is_https {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
+    response
+}
+
 /// An answer with the headers of `_headers` in their order: type, length, `no-store`, `nosniff`, `no-referrer`, the policy `csp`, HSTS over
 /// HTTPS only. A second `Cache-Control` is appended by the caller, as `_headers` sends its `extra` after these.
 pub(crate) fn answer(

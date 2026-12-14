@@ -12,10 +12,11 @@ unit=${1:-}
 
 # prints "quiet" or "push"; every doubt is "push"
 verdict() {
-  python3 -I - "$unit" <<'PY'
-import json, os, sys, time
+  python3 -I - "$unit" "$dir/jobs.sh" <<'PY'
+import json, os, subprocess, sys, time
 
 unit = sys.argv[1]
+jobs_sh = sys.argv[2]
 jobs = os.environ.get("HS_JOBS_DIR") or "/var/lib/hs/jobs"
 sessions = os.environ.get("HS_WEB_SESSION_FILE") or "/run/hs-web/sessions.json"
 WINDOW = 60.0
@@ -34,7 +35,11 @@ try:
     details = load(os.path.join(jobs, job + ".details"))
     if details.get("long") or details.get("destructive"):
         raise ValueError("long or destructive")
-    record = load(os.path.join(jobs, job + ".json"))
+    # the record comes from jobs.sh (the file, or with historyStore history the row of history.db), not from the job folder
+    answer = subprocess.run(["bash", jobs_sh, "--record", job], capture_output=True, text=True, timeout=20)
+    if answer.returncode != 0:
+        raise ValueError("no record")
+    record = json.loads(answer.stdout)
     if record.get("source") != "web" and record.get("source") != "cli":
         raise ValueError("not started by a person")
     login = record.get("initiator") or ""
