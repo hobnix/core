@@ -1,0 +1,6 @@
+date  = "2026-12-14"
+type  = "feature"
+title = "hs pkg new: a template for a service written in Rust"
+body  = """`hs pkg new <name> --template extension --protocol rust-service` writes an extension whose program is a service (ADR 0011): a Cargo crate with a `Service` that counts the events it gets and publishes the count as a snapshot, tests that use `ServiceRun` of `hobnix-pkg-test`, `[service]` and an unbuilt `[[binary]]` in `package.toml`, and the same CI caller as `--protocol rust`. The SDK pin follows the same rule: the tag of a released core, the commit of a checkout between tags.
+
+Not tested on hardware yet."""
