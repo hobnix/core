@@ -19,8 +19,14 @@ pub fn pct(text: &str) -> String {
             out.push(char::from(byte));
         } else {
             out.push('%');
-            out.extend(char::from_digit(u32::from(byte >> 4), 16).map(|c| c.to_ascii_uppercase()));
-            out.extend(char::from_digit(u32::from(byte & 15), 16).map(|c| c.to_ascii_uppercase()));
+            out.extend(
+                char::from_digit(u32::from(byte >> 4), 16)
+                    .map(|character| character.to_ascii_uppercase()),
+            );
+            out.extend(
+                char::from_digit(u32::from(byte & 15), 16)
+                    .map(|character| character.to_ascii_uppercase()),
+            );
         }
     }
     out

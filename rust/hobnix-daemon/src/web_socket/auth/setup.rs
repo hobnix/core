@@ -28,12 +28,12 @@ pub fn private_client(ip: &str) -> bool {
     let ip = ip.split('%').next().unwrap_or(ip);
     match ip.parse::<IpAddr>() {
         Ok(IpAddr::V4(v4)) => {
-            let [a, b, ..] = v4.octets();
-            a == 10
-                || a == 127
-                || (a == 172 && (16..32).contains(&b))
-                || (a == 192 && b == 168)
-                || (a == 100 && (64..128).contains(&b))
+            let [first, second, ..] = v4.octets();
+            first == 10
+                || first == 127
+                || (first == 172 && (16..32).contains(&second))
+                || (first == 192 && second == 168)
+                || (first == 100 && (64..128).contains(&second))
         }
         Ok(IpAddr::V6(v6)) => {
             let [first, ..] = v6.segments();

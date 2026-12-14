@@ -39,7 +39,7 @@ pub fn in_group(config: &Config, settings: &AuthSettings, user: &str, group: &st
     };
     let parts: Vec<&str> = info.trim().split(':').collect();
     let Some(gid) = parts.get(2).filter(|gid| {
-        parts.len() >= 3 && !gid.is_empty() && gid.bytes().all(|b| b.is_ascii_digit())
+        parts.len() >= 3 && !gid.is_empty() && gid.bytes().all(|byte| byte.is_ascii_digit())
     }) else {
         return false;
     };

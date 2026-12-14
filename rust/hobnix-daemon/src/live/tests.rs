@@ -10,10 +10,11 @@ use std::time::Duration;
 
 /// A state database as `state-db.py` leaves it, as far as the writer looks at it.
 fn database(path: &std::path::Path) {
-    let c = Connection::open(path).expect("open");
-    c.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+    let connection = Connection::open(path).expect("open");
+    connection
+        .query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
         .expect("wal");
-    c.execute_batch(
+    connection.execute_batch(
         "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
          CREATE TABLE topics (topic TEXT PRIMARY KEY, gen INTEGER NOT NULL DEFAULT 0, time INTEGER NOT NULL DEFAULT 0);
          PRAGMA user_version=2; INSERT INTO meta VALUES ('oldest_writer', '2');",
@@ -102,7 +103,7 @@ impl Bench {
         self.shared
             .topics()
             .iter()
-            .find(|t| t.name == name)
+            .find(|table| table.name == name)
             .cloned()
             .expect("topic")
     }
@@ -243,12 +244,12 @@ async fn the_collector_reads_every_topic_beats_and_stops_on_the_shutdown() {
         .await
         .expect("ended")
         .expect("joined");
-    let c = Connection::open(bench.dir.join("state.db")).expect("open");
-    let beats: i64 = c
+    let connection = Connection::open(bench.dir.join("state.db")).expect("open");
+    let beats: i64 = connection
         .query_row(
             "SELECT beats FROM heartbeat WHERE name = 'hs-live'",
             [],
-            |r| r.get(0),
+            |row| row.get(0),
         )
         .expect("beat");
     assert!(beats >= 1);

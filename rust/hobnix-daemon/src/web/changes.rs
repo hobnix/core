@@ -101,10 +101,12 @@ fn fields(body: &Map<String, Value>) -> Result<Fields, WrongType> {
     Ok(Fields {
         area: area.to_owned(),
         args,
-        confirm: optional(body, "confirm", |v| v.as_str().map(str::to_owned))?,
-        stdin: optional(body, "stdin", |v| v.as_str().and_then(Presented::new))?,
+        confirm: optional(body, "confirm", |value| value.as_str().map(str::to_owned))?,
+        stdin: optional(body, "stdin", |value| {
+            value.as_str().and_then(Presented::new)
+        })?,
         selection: optional(body, "selection", strings)?,
-        document: optional(body, "document", |v| Some(v.clone()))?,
+        document: optional(body, "document", |value| Some(value.clone()))?,
     })
 }
 

@@ -20,7 +20,12 @@ fn chain_reads() -> FakeScripts {
 
 fn reads_of(bench: &Bench, words: &str) -> usize {
     let call = format!("live_read {words}");
-    bench.changes.calls().iter().filter(|c| **c == call).count()
+    bench
+        .changes
+        .calls()
+        .iter()
+        .filter(|recorded| **recorded == call)
+        .count()
 }
 
 #[tokio::test]
@@ -49,11 +54,12 @@ async fn a_new_generation_wakes_a_wave_that_reads_the_dependents_in_order() {
 #[tokio::test]
 async fn the_counters_wake_a_known_topic_after_the_baseline() {
     let bench = Bench::with_table("counters", chain_reads(), CHAIN);
-    let c = Connection::open(bench.dir.join("state.db")).expect("open");
-    c.execute("INSERT INTO topics VALUES ('status', 1, 100)", [])
+    let connection = Connection::open(bench.dir.join("state.db")).expect("open");
+    connection
+        .execute("INSERT INTO topics VALUES ('status', 1, 100)", [])
         .expect("insert");
     assert!(counters::look(&bench.shared).await.is_empty());
-    c.execute_batch(
+    connection.execute_batch(
         "UPDATE topics SET gen = 2, time = 200 WHERE topic = 'status';
          INSERT INTO topics VALUES ('live:status', 1, 200), ('ghost', 1, 200), ('reads:x', 1, 200);",
     )
@@ -78,8 +84,9 @@ async fn a_lease_wakes_a_demand_topic_once_and_idle_topics_are_passed_by_a_group
             .is_err()
     );
     let until = hobnix_core::jobs::now_whole_seconds() + 30;
-    let c = Connection::open(bench.dir.join("state.db")).expect("open");
-    c.execute("INSERT INTO demand VALUES ('demand', ?1)", [until])
+    let connection = Connection::open(bench.dir.join("state.db")).expect("open");
+    connection
+        .execute("INSERT INTO demand VALUES ('demand', ?1)", [until])
         .expect("lease");
     counters::lease_round(&bench.shared).await;
     assert!(
@@ -103,12 +110,12 @@ async fn the_delay_from_the_trigger_to_the_new_generation_is_recorded() {
         .shared
         .refresh(&Request::Topic("status".to_string()), Some(since));
     assert!(bench.collect("status").await);
-    let c = Connection::open(bench.dir.join("state.db")).expect("open");
-    let (count, last): (i64, i64) = c
+    let connection = Connection::open(bench.dir.join("state.db")).expect("open");
+    let (count, last): (i64, i64) = connection
         .query_row(
             "SELECT ms_n, ms_last FROM live_delay WHERE topic = 'status'",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .expect("delay");
     assert_eq!(count, 1);

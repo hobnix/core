@@ -29,7 +29,10 @@ pub fn load(path: &Path) -> HashMap<String, SessionRecord> {
 
 /// True for the sha256 hex of a token.
 fn is_key(key: &str) -> bool {
-    key.len() == 64 && key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    key.len() == 64
+        && key
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Writes the rows that still live at `now` (not idle, not too old); never fails loudly: a failed write leaves the old file. Writes

@@ -16,8 +16,8 @@ const PROTOCOL_TEXT: &str =
 /// A JSON string as `json.dumps` writes it: every character past ASCII as `\uXXXX` (two for one outside the basic plane).
 pub(super) fn string(out: &mut String, text: &str) {
     out.push('"');
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
@@ -25,10 +25,10 @@ pub(super) fn string(out: &mut String, text: &str) {
             '\t' => out.push_str("\\t"),
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
+            ' '..='~' => out.push(character),
             _ => {
                 let mut units = [0_u16; 2];
-                for unit in c.encode_utf16(&mut units) {
+                for unit in character.encode_utf16(&mut units) {
                     // writing to a String cannot fail
                     let _written = write!(out, "\\u{unit:04x}");
                 }
@@ -111,14 +111,14 @@ pub(crate) fn refusal(is_protocol: bool) -> String {
 /// `html.escape(text, quote=True)`.
 fn html_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#x27;"),
-            _ => out.push(c),
+            _ => out.push(character),
         }
     }
     out

@@ -54,11 +54,13 @@ async fn with_the_tables_the_collector_reads_and_beats_until_the_shutdown() {
         .await
         .expect("ended")
         .expect("joined");
-    let c = Connection::open(dir.join("state.db")).expect("open");
-    let payload: String = c
-        .query_row("SELECT payload FROM live WHERE topic = 'status'", [], |r| {
-            r.get(0)
-        })
+    let connection = Connection::open(dir.join("state.db")).expect("open");
+    let payload: String = connection
+        .query_row(
+            "SELECT payload FROM live WHERE topic = 'status'",
+            [],
+            |row| row.get(0),
+        )
         .expect("document");
     assert_eq!(payload, "ok\n");
     std::fs::remove_dir_all(&dir).unwrap_or_default();

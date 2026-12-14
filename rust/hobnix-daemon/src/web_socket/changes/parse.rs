@@ -1,4 +1,4 @@
-//! `parse_change` of scripts/web-serve.py: the `key<TAB>value` lines of a plan or start (scripts/*-change.sh) as one object.
+//! `parse_change` of scripts/web-serve.py: the `key<TAB>value` lines of a plan or start (scripts/*-doc.sh) as one object.
 
 use hobnix_core::jobs::valid_id;
 use serde_json::{Map, Value, json};
@@ -56,40 +56,49 @@ pub(super) fn parse_change(out: &str, rc: i32) -> Value {
     let start = json!({"exit": rc, "status": "", "reason": "", "heading": "", "command": "", "confirm_name": "", "long": false,
         "unit": "", "needs": [], "options": [], "steps": [], "fixes": []});
     // the literal above is an object
-    let Value::Object(mut d) = start else {
+    let Value::Object(mut doc) = start else {
         return Value::Null;
     };
     for line in out.lines() {
-        let (key, v) = line.split_once('\t').unwrap_or((line, ""));
-        one_line(&mut d, key, v);
+        let (key, rest) = line.split_once('\t').unwrap_or((line, ""));
+        one_line(&mut doc, key, rest);
     }
-    let no_status = text(&d, "status").is_empty();
+    let no_status = text(&doc, "status").is_empty();
     if no_status {
         let status = if rc == 0 { "ok" } else { "refused" };
-        d.insert("status".to_owned(), json!(status));
+        doc.insert("status".to_owned(), json!(status));
     }
-    if text(&d, "status") == "refused" && text(&d, "reason").is_empty() {
-        d.insert("reason".to_owned(), json!(no_status_reason(rc)));
+    if text(&doc, "status") == "refused" && text(&doc, "reason").is_empty() {
+        doc.insert("reason".to_owned(), json!(no_status_reason(rc)));
     }
     if no_status && rc != 0 {
-        d.entry("code").or_insert_with(|| json!(no_status_code(rc)));
+        doc.entry("code")
+            .or_insert_with(|| json!(no_status_code(rc)));
     }
-    Value::Object(d)
+    Value::Object(doc)
 }
 
-fn one_line(d: &mut Map<String, Value>, key: &str, v: &str) {
-    let cells = || v.split('\t').collect::<Vec<_>>();
+fn finding(doc: &mut Map<String, Value>, rest: &str) {
+    push(
+        doc,
+        "findings",
+        json!(rest.splitn(3, '\t').collect::<Vec<_>>()),
+    );
+}
+
+fn one_line(doc: &mut Map<String, Value>, key: &str, rest: &str) {
+    let cells = || rest.split('\t').collect::<Vec<_>>();
     let set = |object: &mut Map<String, Value>, value: Value| {
         object.insert(key.to_owned(), value);
     };
     match key {
         "step" | "note" | "warn" | "danger" | "section" | "text" => {
-            push(d, "steps", json!([key, v]));
+            push(doc, "steps", json!([key, rest]));
         }
         // name, repo, version, tag: the start sends the tag of the plan that was shown
         "blueprint" => {
             if let [_, _, _, tag] = cells().as_slice() {
-                d.insert("tag".to_owned(), json!(tag));
+                doc.insert("tag".to_owned(), json!(tag));
             }
         }
         // n, part, name, state, text: what the job does is a step, what it leaves alone a note
@@ -100,52 +109,52 @@ fn one_line(d: &mut Map<String, Value>, key: &str, v: &str) {
                 } else {
                     "note"
                 };
-                push(d, "steps", json!([kind, words]));
+                push(doc, "steps", json!([kind, words]));
             }
         }
-        "finding" => push(d, "findings", json!(v.splitn(3, '\t').collect::<Vec<_>>())),
-        "fix" => push(d, "fixes", json!(v)),
-        "needs" => push(d, "needs", json!(v)),
+        "finding" => finding(doc, rest),
+        "fix" => push(doc, "fixes", json!(rest)),
+        "needs" => push(doc, "needs", json!(rest)),
         "package" | "kind" | "repo" | "version" | "tag" | "seen" | "commit" | "title"
         | "description" | "id" | "status" | "reason" | "heading" | "command" | "unit" | "file"
-        | "color" | "seed" | "size" => set(d, json!(v)),
-        "creates" => push(d, "creates", json!(v)),
-        "need" => push(d, "needl", columns(v, 4, "")),
-        "ask" => push(d, "asks", columns(v, 7, "-")),
+        | "color" | "seed" | "size" => set(doc, json!(rest)),
+        "creates" => push(doc, "creates", json!(rest)),
+        "need" => push(doc, "needl", columns(rest, 4, "")),
+        "ask" => push(doc, "asks", columns(rest, 7, "-")),
         "jobstep" => {
-            let (name, words) = v.split_once('\t').unwrap_or((v, ""));
-            push(d, "jobsteps", json!([name, words]));
+            let (name, words) = rest.split_once('\t').unwrap_or((rest, ""));
+            push(doc, "jobsteps", json!([name, words]));
         }
-        "option" => push(d, "options", json!(v)),
-        "long" | "parity" => set(d, json!(v == "yes")),
+        "option" => push(doc, "options", json!(rest)),
+        "long" | "parity" => set(doc, json!(rest == "yes")),
         "files" | "folders" | "bytes" | "free_after" | "conflicts" => {
-            if v.bytes().all(|b| b.is_ascii_digit())
-                && let Ok(number) = v.parse::<u64>()
+            if rest.bytes().all(|byte| byte.is_ascii_digit())
+                && let Ok(number) = rest.parse::<u64>()
             {
-                set(d, json!(number));
+                set(doc, json!(number));
             }
         }
-        "conflict" => push(d, "conflict_rows", json!(cells())),
+        "conflict" => push(doc, "conflict_rows", json!(cells())),
         "confirm_name" => {
             // several names to type (a blueprint plan); only then the list exists
-            let first = text(d, key).to_owned();
-            if !first.is_empty() && v != first {
-                d.entry("confirm_names").or_insert_with(|| json!([first]));
-                push(d, "confirm_names", json!(v));
+            let first = text(doc, key).to_owned();
+            if !first.is_empty() && rest != first {
+                doc.entry("confirm_names").or_insert_with(|| json!([first]));
+                push(doc, "confirm_names", json!(rest));
             }
-            set(d, json!(v));
+            set(doc, json!(rest));
         }
-        "code" if !v.is_empty() => set(d, json!(v)),
+        "code" if !rest.is_empty() => set(doc, json!(rest)),
         // the job record of an interactive recipe run (ADR 0018): the page follows it
-        "job" if valid_id(v) => set(d, json!(v)),
-        "secret" => secret(d, v),
+        "job" if valid_id(rest) => set(doc, json!(rest)),
+        "secret" => secret(doc, rest),
         _ => {}
     }
 }
 
-/// What the other side types (peer-change.sh): only the names the page knows.
-fn secret(d: &mut Map<String, Value>, v: &str) {
-    let (name, value) = v.split_once('\t').unwrap_or((v, ""));
+/// What the other side types (peer-doc.sh): only the names the page knows.
+fn secret(doc: &mut Map<String, Value>, rest: &str) {
+    let (name, value) = rest.split_once('\t').unwrap_or((rest, ""));
     let known = [
         "login",
         "domain",
@@ -157,7 +166,7 @@ fn secret(d: &mut Map<String, Value>, v: &str) {
         "expires_in",
     ];
     if known.contains(&name)
-        && let Value::Object(secrets) = d.entry("secret").or_insert_with(|| json!({}))
+        && let Value::Object(secrets) = doc.entry("secret").or_insert_with(|| json!({}))
     {
         secrets.insert(name.to_owned(), json!(value));
     }

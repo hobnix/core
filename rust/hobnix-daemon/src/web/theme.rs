@@ -33,22 +33,22 @@ pub(crate) fn valid_accent(value: &str) -> bool {
     value.len() == 7
         && value
             .strip_prefix('#')
-            .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_hexdigit()))
+            .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
-fn lin(c: f64) -> f64 {
-    if c <= 0.04045 {
-        c / 12.92
+fn lin(value: f64) -> f64 {
+    if value <= 0.04045 {
+        value / 12.92
     } else {
-        ((c + 0.055) / 1.055).powf(2.4)
+        ((value + 0.055) / 1.055).powf(2.4)
     }
 }
 
-fn gam(c: f64) -> f64 {
-    if c <= 0.003_130_8 {
-        12.92 * c
+fn gam(value: f64) -> f64 {
+    if value <= 0.003_130_8 {
+        12.92 * value
     } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
+        1.055 * value.powf(1.0 / 2.4) - 0.055
     }
 }
 
@@ -70,37 +70,37 @@ fn python_mod(x: f64, divisor: f64) -> f64 {
 
 /// `hex_to_oklch`: lightness, chroma and hue in degrees.
 fn hex_to_oklch(hex: &str) -> (f64, f64, f64) {
-    let (r, g, b) = (
+    let (red, green, blue) = (
         lin(channel(hex, 1) / 255.0),
         lin(channel(hex, 3) / 255.0),
         lin(channel(hex, 5) / 255.0),
     );
-    let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
-    let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
-    let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
-    let lightness = 0.210_454_255_3 * l + 0.793_617_785_0 * m - 0.004_072_046_8 * s;
-    let a = 1.977_998_495_1 * l - 2.428_592_205_0 * m + 0.450_593_709_9 * s;
-    let bb = 0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766_0 * s;
+    let long = (0.412_221_470_8 * red + 0.536_332_536_3 * green + 0.051_445_992_9 * blue).cbrt();
+    let medium = (0.211_903_498_2 * red + 0.680_699_545_1 * green + 0.107_396_956_6 * blue).cbrt();
+    let short = (0.088_302_461_9 * red + 0.281_718_837_6 * green + 0.629_978_700_5 * blue).cbrt();
+    let lightness = 0.210_454_255_3 * long + 0.793_617_785_0 * medium - 0.004_072_046_8 * short;
+    let axis_a = 1.977_998_495_1 * long - 2.428_592_205_0 * medium + 0.450_593_709_9 * short;
+    let axis_b = 0.025_904_037_1 * long + 0.782_771_766_2 * medium - 0.808_675_766_0 * short;
     (
         lightness,
-        a.hypot(bb),
-        python_mod(bb.atan2(a).to_degrees(), 360.0),
+        axis_a.hypot(axis_b),
+        python_mod(axis_b.atan2(axis_a).to_degrees(), 360.0),
     )
 }
 
 /// `oklch_to_rgb`: linear sRGB, possibly outside 0..1.
 fn oklch_to_rgb(lightness: f64, chroma: f64, hue: f64) -> [f64; 3] {
-    let (a, b) = (
+    let (axis_a, axis_b) = (
         chroma * hue.to_radians().cos(),
         chroma * hue.to_radians().sin(),
     );
-    let l = (lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powf(3.0);
-    let m = (lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powf(3.0);
-    let s = (lightness - 0.089_484_177_5 * a - 1.291_485_548_0 * b).powf(3.0);
+    let long = (lightness + 0.396_337_777_4 * axis_a + 0.215_803_757_3 * axis_b).powf(3.0);
+    let medium = (lightness - 0.105_561_345_8 * axis_a - 0.063_854_172_8 * axis_b).powf(3.0);
+    let short = (lightness - 0.089_484_177_5 * axis_a - 1.291_485_548_0 * axis_b).powf(3.0);
     [
-        4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s,
-        -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
-        -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701_0 * s,
+        4.076_741_662_1 * long - 3.307_711_591_3 * medium + 0.230_969_929_2 * short,
+        -1.268_438_004_6 * long + 2.609_757_401_1 * medium - 0.341_319_396_5 * short,
+        -0.004_196_086_3 * long - 0.703_418_614_7 * medium + 1.707_614_701_0 * short,
     ]
 }
 
@@ -112,7 +112,11 @@ fn oklch_to_hex(lightness: f64, chroma: f64, hue: f64) -> String {
     let rgb = loop {
         let rgb = oklch_to_rgb(lightness, chroma, hue);
         tries += 1;
-        if tries == 40 || rgb.iter().all(|v| (-0.0005..=1.0005).contains(v)) {
+        if tries == 40
+            || rgb
+                .iter()
+                .all(|channel| (-0.0005..=1.0005).contains(channel))
+        {
             break rgb;
         }
         chroma *= 0.95;
@@ -146,7 +150,7 @@ fn theme_tokens(accent: &str) -> Vec<(String, String)> {
     let accent = accent.to_ascii_lowercase();
     let (_, c_ref, h_ref) = hex_to_oklch(DEFAULT_ACCENT);
     let (_, c_user, h_user) = hex_to_oklch(&accent);
-    let k = if c_ref.abs() > 0.0 {
+    let scale = if c_ref.abs() > 0.0 {
         c_user / c_ref
     } else {
         1.0
@@ -155,7 +159,7 @@ fn theme_tokens(accent: &str) -> Vec<(String, String)> {
         let (lightness, chroma, hue) = hex_to_oklch(hex);
         oklch_to_hex(
             lightness,
-            chroma * k,
+            chroma * scale,
             python_mod(hue - h_ref + h_user, 360.0),
         )
     };

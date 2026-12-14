@@ -109,7 +109,7 @@ pub(super) fn facts_of(rc: i64, out: &str, locked: bool) -> Vec<Fact> {
     let backup = row("backup");
     match backup.as_slice() {
         ["ok", seconds, ..]
-            if !seconds.is_empty() && seconds.bytes().all(|b| b.is_ascii_digit()) =>
+            if !seconds.is_empty() && seconds.bytes().all(|byte| byte.is_ascii_digit()) =>
         {
             facts.push(fact("ok", format!("Last backup {}", backup_age(seconds))));
         }

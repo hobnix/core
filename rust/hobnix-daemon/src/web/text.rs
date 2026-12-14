@@ -13,11 +13,11 @@ pub(crate) fn header_text(headers: &HeaderMap, name: impl AsHeaderName) -> Strin
 }
 
 /// True for the characters that Python's `str.isspace` takes, as far as Latin-1 reaches (a header holds no other).
-fn is_python_space(c: char) -> bool {
+fn is_python_space(character: char) -> bool {
     matches!(
-        c,
+        character,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{1c}'..='\u{1f}' | ' ' | '\u{85}' | '\u{a0}'
-    ) || (!c.is_ascii() && c.is_whitespace())
+    ) || (!character.is_ascii() && character.is_whitespace())
 }
 
 /// True when the request carries `Authorization: Bearer ...`: the first seven characters, in any case, as web-serve.py compares them.

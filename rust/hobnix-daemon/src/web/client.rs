@@ -41,7 +41,7 @@ fn is_address_like(text: &str) -> bool {
     (3..=45).contains(&text.chars().count())
         && text
             .chars()
-            .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
+            .all(|character| character.is_ascii_hexdigit() || character == ':' || character == '.')
 }
 
 impl Client {

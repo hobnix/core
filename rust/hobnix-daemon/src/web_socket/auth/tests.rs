@@ -138,7 +138,10 @@ fn the_local_admin_signs_in_and_out() {
         json!({"op": "logout", "cookie": token, "csrf": csrf}),
     ));
     assert_eq!(out.status, 200);
-    assert_eq!(out.cookie.as_ref().map(|c| c.max_age), Some(0));
+    assert_eq!(
+        out.cookie.as_ref().map(|character| character.max_age),
+        Some(0)
+    );
     let gone = world
         .signin
         .answer(request(json!({"op": "session", "cookie": token})));

@@ -85,7 +85,10 @@ fn scripts() -> FakeScripts {
 }
 
 fn read(token: &str, words: &[&str], query: &[(&str, &str)]) -> ReadRequest {
-    let query: Vec<Value> = query.iter().map(|(n, v)| json!([n, v])).collect();
+    let query: Vec<Value> = query
+        .iter()
+        .map(|(name, value)| json!([name, value]))
+        .collect();
     serde_json::from_value(json!({"credential": {"kind": "cookie", "token": token},
         "client": "192.168.1.5", "words": words, "query": query, "fresh": false}))
     .expect("request")

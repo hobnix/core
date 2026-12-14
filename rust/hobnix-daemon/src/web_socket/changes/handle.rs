@@ -52,9 +52,9 @@ fn not_allowed() -> ChangeOutcome {
 
 /// The name as `--by` gets it: the characters of the audit log.
 fn by(user: &str) -> String {
-    let kept = |c: char| c.is_ascii_alphanumeric() || "._@-".contains(c);
+    let kept = |character: char| character.is_ascii_alphanumeric() || "._@-".contains(character);
     user.chars()
-        .map(|c| if kept(c) { c } else { '_' })
+        .map(|character| if kept(character) { character } else { '_' })
         .collect()
 }
 
@@ -65,13 +65,17 @@ fn command(principal: &Principal, verb: &str, change: &PlanRequest) -> Vec<Strin
     words.push(verb.to_owned());
     words.extend(change.args.iter().cloned());
     let start = verb == "start";
-    if let Some(confirm) = change.confirm.as_ref().filter(|c| start && !c.is_empty()) {
+    if let Some(confirm) = change
+        .confirm
+        .as_ref()
+        .filter(|text| start && !text.is_empty())
+    {
         words.extend(["--confirm".to_owned(), confirm.clone()]);
     }
     let role = principal.role.word().to_owned();
     // ADR 0018 rule 11: who answers or started the run, and with which role (ADR 0012)
-    let answers = area == "jobs" && change.args.first().is_some_and(|a| a == "answer");
-    let interactive = area == "recipes" && change.args.iter().any(|a| a == "--interactive");
+    let answers = area == "jobs" && change.args.first().is_some_and(|arg| arg == "answer");
+    let interactive = area == "recipes" && change.args.iter().any(|arg| arg == "--interactive");
     if answers || interactive || (area == "apps" && start) {
         words.extend([
             "--by".to_owned(),
