@@ -11,16 +11,16 @@ use std::io::Read;
 const LIMIT: u64 = 16 * 1024;
 
 fn stdin_bytes() -> Result<Vec<u8>> {
-    let mut b = Vec::new();
+    let mut bytes = Vec::new();
     std::io::stdin()
         .lock()
         .take(LIMIT + 1)
-        .read_to_end(&mut b)
+        .read_to_end(&mut bytes)
         .map_err(|error| Error::failed("cannot read standard input").because(error))?;
-    if b.len() as u64 > LIMIT {
+    if bytes.len() as u64 > LIMIT {
         return Err(Error::refused("the input is too long"));
     }
-    Ok(b)
+    Ok(bytes)
 }
 
 /// Standard input as `key<TAB>value` lines (a code or a password never travels in an argument).
@@ -29,20 +29,22 @@ fn stdin_fields() -> Result<Value> {
     let text = String::from_utf8(stdin_bytes()?).map_err(|error| {
         Error::refused("standard input is not text").because(error.utf8_error())
     })?;
-    let mut m = serde_json::Map::new();
-    for line in text.lines().filter(|l| !l.is_empty()) {
-        let (k, v) = line
+    let mut fields = serde_json::Map::new();
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        let (key, value) = line
             .split_once('\t')
             .ok_or_else(|| Error::refused("need key<TAB>value lines on standard input"))?;
-        m.insert(k.to_string(), Value::String(v.to_string()));
+        fields.insert(key.to_string(), Value::String(value.to_string()));
     }
-    Ok(Value::Object(m))
+    Ok(Value::Object(fields))
 }
 
 fn source(args: &[String]) -> Result<String> {
     match args {
         [] => Ok("-".into()),
-        [f, v] if f == "--source" && !v.is_empty() && v.len() <= 64 => Ok(v.clone()),
+        [flag, value] if flag == "--source" && !value.is_empty() && value.len() <= 64 => {
+            Ok(value.clone())
+        }
         _ => Err(Error::refused("usage: --source <address>")),
     }
 }
@@ -60,7 +62,7 @@ pub(crate) fn codes(args: &[String], config: &Config) -> Result<u8> {
     let lines: Vec<String> = store(config, &clock)
         .list()?
         .iter()
-        .map(|c| format!("{}\t{}\t{}\n", c.share, c.server, c.expires_in))
+        .map(|code| format!("{}\t{}\t{}\n", code.share, code.server, code.expires_in))
         .collect();
     output::answer(&lines.concat())?;
     Ok(EXIT_OK)
@@ -100,15 +102,16 @@ fn not_a_code() -> Error {
     Error::refused("that is not a code (16 letters and digits)")
 }
 
-fn norm_from(v: &Value) -> Result<String> {
-    v.get("code")
+fn norm_from(value: &Value) -> Result<String> {
+    value
+        .get("code")
         .and_then(Value::as_str)
         .and_then(pair::normalize)
         .ok_or_else(not_a_code)
 }
 
-fn text<'a>(v: &'a Value, k: &str) -> &'a str {
-    v.get(k).and_then(Value::as_str).unwrap_or("")
+fn text<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
 /// `hobnix pair <word>`: make | cancel | check | request | open | push (internal, called by remote.sh).

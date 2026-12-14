@@ -56,9 +56,13 @@ pub(super) struct Index {
 /// A name a package may have: `^[a-z][a-z0-9-]{0,30}$`.
 pub(super) fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+    chars
+        .next()
+        .is_some_and(|character| character.is_ascii_lowercase())
         && name.len() <= 31
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && chars.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
 }
 
 fn state_dir(config: &Config) -> PathBuf {
@@ -139,10 +143,15 @@ fn quoted_words(line: &str) -> Vec<String> {
             let body: String = chars
                 .iter()
                 .skip(at.saturating_add(1))
-                .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || **c == '-')
+                .take_while(|letter| {
+                    letter.is_ascii_lowercase() || letter.is_ascii_digit() || **letter == '-'
+                })
                 .collect();
             let closing = at.saturating_add(1).saturating_add(body.chars().count());
-            let starts_with_letter = body.chars().next().is_some_and(|c| c.is_ascii_lowercase());
+            let starts_with_letter = body
+                .chars()
+                .next()
+                .is_some_and(|first| first.is_ascii_lowercase());
             if starts_with_letter && chars.get(closing) == Some(&'"') {
                 if body != "ext" && body != "sys" {
                     words.push(body);
@@ -197,10 +206,10 @@ fn add_package(index: &mut Index, dir: PathBuf) {
         return;
     }
     let from_capability_toml = read(&dir.join("capability.toml"))
-        .map(|t| facts(&t))
+        .map(|text| facts(&text))
         .unwrap_or_default();
     let from_package_toml = read(&dir.join("package.toml"))
-        .map(|t| facts(&t))
+        .map(|text| facts(&text))
         .unwrap_or_default();
     if !(has_capability_file || from_package_toml.recipe() || from_package_toml.capability()) {
         return;
@@ -233,7 +242,7 @@ fn read_installed(index: &mut Index, file: &Path) {
     let mut section: Option<String> = None;
     for line in text.lines() {
         if line.starts_with('[') {
-            section = Some(line.to_string()).filter(|s| !s.contains('\t'));
+            section = Some(line.to_string()).filter(|name| !name.contains('\t'));
             if let Some(name) = &section {
                 index.sections.insert(name.clone());
             }

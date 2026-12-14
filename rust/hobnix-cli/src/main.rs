@@ -82,17 +82,18 @@ fn main() -> ExitCode {
     }
     let args: hobnix_core::Result<Vec<String>> = std::env::args_os()
         .skip(1)
-        .map(|a| {
-            a.to_str()
+        .map(|argument| {
+            argument
+                .to_str()
                 .map(str::to_string)
                 .ok_or_else(|| Error::refused("argument is not valid UTF-8"))
         })
         .collect();
-    match args.and_then(|a| run(&a, &config)) {
+    match args.and_then(|arguments| run(&arguments, &config)) {
         Ok(code) => ExitCode::from(code),
-        Err(e) => {
-            let written = output::error_line(format_args!("hobnix: {e}"));
-            ExitCode::from(output::exit_with(written, e.exit_code()))
+        Err(error) => {
+            let written = output::error_line(format_args!("hobnix: {error}"));
+            ExitCode::from(output::exit_with(written, error.exit_code()))
         }
     }
 }

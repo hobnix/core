@@ -17,7 +17,9 @@ pub(super) fn whole_number(text: &str) -> Result<i64> {
         && !digits.starts_with('_')
         && !digits.ends_with('_')
         && !digits.contains("__")
-        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+        && digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'_');
     if !is_well_formed {
         return Err(bad());
     }
@@ -33,7 +35,7 @@ fn is_negative_number(word: &str) -> bool {
     let Some(number) = word.strip_prefix('-') else {
         return false;
     };
-    let is_digits = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+    let is_digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
     let is_filled = |text: &str| !text.is_empty() && is_digits(text);
     match number.split_once('.') {
         Some((whole, fraction)) => is_digits(whole) && is_filled(fraction),
@@ -166,11 +168,11 @@ mod tests {
                 arguments
                     .options
                     .into_iter()
-                    .map(|(n, v)| (n.to_string(), v))
+                    .map(|(name, value)| (name.to_string(), value))
                     .collect(),
             )),
-            Err(e) => {
-                assert_bad_arguments(&e, &format!("{words:?}"));
+            Err(error) => {
+                assert_bad_arguments(&error, &format!("{words:?}"));
                 None
             }
         }
@@ -181,7 +183,7 @@ mod tests {
             owned(positionals),
             options
                 .iter()
-                .map(|(n, v)| ((*n).to_string(), (*v).to_string()))
+                .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
                 .collect(),
         )
     }

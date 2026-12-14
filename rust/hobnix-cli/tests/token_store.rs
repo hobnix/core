@@ -99,9 +99,9 @@ fn wrong_words_are_a_usage_line_and_exit_2() -> io::Result<()> {
         &["frob"],
         &[],
     ] {
-        let o = store(&file, words)?;
-        assert_eq!(o.status.code(), Some(2), "{words:?}");
-        assert!(text(&o.stderr).starts_with("usage: hobnix token-store"));
+        let output = store(&file, words)?;
+        assert_eq!(output.status.code(), Some(2), "{words:?}");
+        assert!(text(&output.stderr).starts_with("usage: hobnix token-store"));
     }
     assert!(!file.exists());
     Ok(())

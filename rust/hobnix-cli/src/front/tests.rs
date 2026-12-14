@@ -155,7 +155,7 @@ fn a_row_that_is_long_and_changes_is_both() {
     let Plan::Run { after, .. } = planned("save") else {
         panic!("a plan to run");
     };
-    assert_eq!(after.map(|a| a.typed), Some("save".to_string()));
+    assert_eq!(after.map(|plan| plan.typed), Some("save".to_string()));
 }
 
 #[test]

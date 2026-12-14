@@ -29,7 +29,7 @@ impl Row {
         let fallback = self
             .flags
             .split(',')
-            .find_map(|f| f.strip_prefix("fallback:"));
+            .find_map(|flag| flag.strip_prefix("fallback:"));
         match fallback {
             Some(script) if self.script.starts_with("rust:") => script,
             _ => &self.script,
@@ -40,11 +40,11 @@ impl Row {
     pub(crate) fn capability(&self) -> Option<&str> {
         self.flags
             .split(',')
-            .find_map(|f| f.strip_prefix("capability:"))
+            .find_map(|flag| flag.strip_prefix("capability:"))
     }
 
     pub(crate) fn has_flag(&self, flag: &str) -> bool {
-        self.flags.split(',').any(|f| f == flag)
+        self.flags.split(',').any(|candidate| candidate == flag)
     }
 }
 
@@ -136,20 +136,20 @@ mod tests {
     fn comments_and_empty_lines_are_left_out() -> Result<()> {
         let rows = parse("# kind\tpath\n\nuser\tbackup\tbackup.sh\t-\thelp\n")?;
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows.first().map(|r| r.path.as_str()), Some("backup"));
+        assert_eq!(rows.first().map(|row| row.path.as_str()), Some("backup"));
         Ok(())
     }
 
     #[test]
     fn a_carriage_return_is_dropped() -> Result<()> {
         let rows = parse("user\ta\ta.sh\t-\r\n")?;
-        assert_eq!(rows.first().map(|r| r.args.as_str()), Some("-"));
+        assert_eq!(rows.first().map(|row| row.args.as_str()), Some("-"));
         Ok(())
     }
 
     #[test]
     fn a_short_row_names_its_line() {
-        let error = parse("# c\nuser\ta\n").err().map(|e| e.to_string());
+        let error = parse("# c\nuser\ta\n").err().map(|error| error.to_string());
         assert!(error.is_some_and(|text| text.contains("line 2")));
     }
 

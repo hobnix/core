@@ -43,7 +43,9 @@ impl<'a> Words<'a> {
         }
         let mut options = BTreeMap::new();
         while let [option, value, more @ ..] = rest {
-            let key = option.strip_prefix("--").filter(|k| allowed.contains(k))?;
+            let key = option
+                .strip_prefix("--")
+                .filter(|key| allowed.contains(key))?;
             options
                 .insert(key, value.as_str())
                 .is_none()
@@ -73,7 +75,7 @@ fn days(text: Option<&str>) -> Option<i64> {
     };
     text.parse().ok().or_else(|| {
         let digits = text.strip_prefix('-').unwrap_or(text);
-        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(i64::MAX)
+        (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(i64::MAX)
     })
 }
 

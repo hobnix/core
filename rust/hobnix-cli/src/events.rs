@@ -61,7 +61,9 @@ struct Environment<F>(F);
 impl<F: Fn(&str) -> Option<OsString>> Environment<F> {
     /// A variable that is set and not empty.
     fn filled(&self, name: &str) -> Option<PathBuf> {
-        (self.0)(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+        (self.0)(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
     }
 
     fn state_dir(&self) -> PathBuf {
@@ -244,7 +246,7 @@ mod tests {
             unset.kind_files().installed,
             PathBuf::from("/var/lib/hs/pkg-events")
         );
-        assert!(matches!(unset.retention(), Ok(r) if r == Retention::default()));
+        assert!(matches!(unset.retention(), Ok(retention) if retention == Retention::default()));
     }
 
     #[test]

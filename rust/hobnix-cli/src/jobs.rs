@@ -42,13 +42,13 @@ const CANCEL_OPTIONS: &[&str] = &["--by", "--safe"];
 fn write_out(bytes: &[u8]) -> Result<()> {
     std::io::stdout()
         .write_all(bytes)
-        .map_err(|e| Error::failed(e.to_string()).because(e))
+        .map_err(|error| Error::failed(error.to_string()).because(error))
 }
 
 pub(crate) fn open_store() -> Result<Store> {
     let dir = std::env::var("HS_JOBS_DIR")
         .ok()
-        .filter(|d| !d.is_empty())
+        .filter(|dir| !dir.is_empty())
         .unwrap_or_else(|| DEFAULT_DIR.to_string());
     let mut store = Store::new(dir).mirrored_to_history(&Config::from_env());
     // job-record.py reads the knob before anything else, and a bad value ends every command
@@ -73,7 +73,7 @@ pub(crate) fn records(args: &[String]) -> Result<u8> {
         match word.as_str() {
             "--state" => request.state.clone_from(words.next().ok_or_else(bad)?),
             "--parent" => request.parent = Some(words.next().ok_or_else(bad)?.clone()),
-            number if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) => {
+            number if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
                 request.limit = Some(number.parse().unwrap_or(usize::MAX));
             }
             _ => return Err(bad()),

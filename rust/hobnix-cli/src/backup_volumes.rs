@@ -21,7 +21,7 @@ fn refused() -> Error {
 fn env_or(name: &str, default: &str) -> String {
     std::env::var(name)
         .ok()
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or_else(|| default.to_string())
 }
 
@@ -47,23 +47,25 @@ fn emit_line(fields: &[&str]) {
     }
 }
 
-fn entry_line(e: &Entry) -> String {
-    let instances = if e.instances.is_empty() {
+fn entry_line(entry: &Entry) -> String {
+    let instances = if entry.instances.is_empty() {
         "-".to_string()
     } else {
-        e.instances.join(",")
+        entry.instances.join(",")
     };
-    let last_ok = e.last_ok.map_or("-".to_string(), |v| v.to_string());
-    let result = match e.result {
+    let last_ok = entry
+        .last_ok
+        .map_or("-".to_string(), |seconds| seconds.to_string());
+    let result = match entry.result {
         Some(true) => "ok",
         Some(false) => "failed",
         None => "-",
     };
-    let content = e.content.map_or("-", |c| c.word());
+    let content = entry.content.map_or("-", |content| content.word());
     [
-        e.id.as_str(),
-        e.state.word(),
-        e.reason.word(),
+        entry.id.as_str(),
+        entry.state.word(),
+        entry.reason.word(),
         &instances,
         content,
         &last_ok,
@@ -76,8 +78,8 @@ fn list(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
     if !rest.is_empty() {
         return Err(refused());
     }
-    for e in backup_volumes::list(host, &settings())? {
-        emit_line(&[&entry_line(&e)]);
+    for entry in backup_volumes::list(host, &settings())? {
+        emit_line(&[&entry_line(&entry)]);
     }
     Ok(EXIT_OK)
 }
@@ -85,11 +87,13 @@ fn list(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
 fn event_line(event: &Event) {
     match event {
         Event::None => emit_line(&["none"]),
-        Event::Start(v) => emit_line(&["start", v]),
-        Event::Ok(v) => emit_line(&["ok", v]),
-        Event::Failed(v, p) => emit_line(&["failed", v, p.word()]),
-        Event::Leftover(v, l) => emit_line(&["leftover", v, l.word()]),
-        Event::Skipped(v, s, r) => emit_line(&["skipped", v, s.word(), r.word()]),
+        Event::Start(volume) => emit_line(&["start", volume]),
+        Event::Ok(volume) => emit_line(&["ok", volume]),
+        Event::Failed(volume, problem) => emit_line(&["failed", volume, problem.word()]),
+        Event::Leftover(volume, leftover) => emit_line(&["leftover", volume, leftover.word()]),
+        Event::Skipped(volume, step, why) => {
+            emit_line(&["skipped", volume, step.word(), why.word()]);
+        }
     }
 }
 
@@ -118,12 +122,12 @@ fn parse_run(rest: &[String]) -> Result<RunArgs> {
     })
 }
 
-fn summary_line(s: &Summary) {
+fn summary_line(summary: &Summary) {
     emit_line(&[
         "summary",
-        &s.included.to_string(),
-        &s.ok.to_string(),
-        &s.failed.to_string(),
+        &summary.included.to_string(),
+        &summary.ok.to_string(),
+        &summary.failed.to_string(),
     ]);
 }
 
@@ -136,8 +140,10 @@ fn run(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
     };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-    match backup_volumes::run(host, &settings(), &target, now, &mut |e| event_line(e)) {
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0));
+    match backup_volumes::run(host, &settings(), &target, now, &mut |progress| {
+        event_line(progress);
+    }) {
         Ok(summary) => {
             summary_line(&summary);
             Ok(if summary.failed == 0 {
@@ -146,14 +152,14 @@ fn run(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
                 EXIT_REFUSED
             })
         }
-        Err(e) => {
+        Err(error) => {
             emit_line(&["failed", "-", "incus-unreadable"]);
             summary_line(&Summary {
                 included: 0,
                 ok: 0,
                 failed: 1,
             });
-            if output::error_line(format_args!("hobnix: {e}")).is_err() {
+            if output::error_line(format_args!("hobnix: {error}")).is_err() {
                 OUTPUT_LOST.store(true, Ordering::SeqCst);
             }
             Ok(EXIT_REFUSED)
