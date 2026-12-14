@@ -6,7 +6,7 @@ logs an error, or the page stays empty.
 UNVERIFIED: written without Incus, a browser or the playwright package. Not tested on hardware yet.
 
   testlab-browser.py run --url http://<vm>:8480 --nav <nav.js> --out <result-browser.json> [--user adminuser] [--timeout 120]
-            [--axe-js <axe.min.js> --axe-baseline <axe-baseline.tsv>]   #487: also run axe-core on every page; fails on NEW findings only
+            [--axe-js <axe.min.js>]   #487: also run axe-core on every page; any finding fails
   testlab-browser.py pages <nav.js>          the paths it would open (no browser needed)
   testlab-browser.py live --url ... --scenarios <testlab-live.tsv> --out <result-live.json> [--limit SECONDS] [--ssh adminuser@vm]
                                              #485: open a page, start a change from a second channel (ssh), the OPEN page must show the new state
@@ -37,30 +37,14 @@ def pages(nav_js):
     return out
 
 
-def axe_key(path, v, node):
-    """One finding as a baseline row: page path, axe rule id, the first CSS selector of the node (tab separated)."""
-    target = node.get("target") or ["-"]
-    return "\t".join((path, v["id"], target[0] if isinstance(target[0], str) else "-"))
-
-def load_axe_baseline(path):
-    """The accepted findings (rows of scripts/dev/axe-baseline.tsv). A missing file or one with only comments means none are accepted."""
-    rows = set()
-    if path and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip() and not line.startswith("#"):
-                    rows.add(line.rstrip("\r\n"))
-    return rows
-
-
-def axe_new(path, violations, baseline):
-    """The findings of one page that are not in the baseline: list of (key, rule id, impact, selector). Fails the stage when not empty."""
+def axe_findings(path, violations):
+    """The findings of one page: list of (key, rule id, impact, selector). Fails the stage when not empty; there is no list of accepted findings."""
     out = []
     for v in violations:
         for node in v.get("nodes", []):
-            k = axe_key(path, v, node)
-            if k not in baseline:
-                out.append((k, v["id"], v.get("impact") or "-", k.split("\t")[2]))
+            target = node.get("target") or ["-"]
+            sel = target[0] if isinstance(target[0], str) else "-"
+            out.append(("\t".join((path, v["id"], sel)), v["id"], v.get("impact") or "-", sel))
     return out
 
 
@@ -96,7 +80,7 @@ def run(a):
         print("the web interface at %s did not answer within %ss" % (a.url, a.timeout), file=sys.stderr)
         return 4
     results = []
-    axe_src, baseline = None, load_axe_baseline(a.axe_baseline)
+    axe_src = None
     if a.axe_js and os.path.exists(a.axe_js):
         with open(a.axe_js, encoding="utf-8") as f:
             axe_src = f.read()
@@ -129,9 +113,9 @@ def run(a):
                     if "/login" in page.url and p != "/login":
                         errors.append("sent back to the sign-in page")
                     if axe_src and not errors:
-                        new = axe_new(p, axe_run(page, axe_src), baseline)
+                        new = axe_findings(p, axe_run(page, axe_src))
                         if new:
-                            errors.append("axe: %d new finding(s): %s" % (len(new), ", ".join("%s %s" % (n[1], n[3]) for n in new[:3])))
+                            errors.append("axe: %d finding(s): %s" % (len(new), ", ".join("%s %s" % (n[1], n[3]) for n in new[:3])))
                 except Exception as e:
                     errors.append(str(e)[:200])
                 rec["ok"] = not errors
@@ -242,7 +226,6 @@ def main(argv):
     p.add_argument("--user", default="adminuser")
     p.add_argument("--timeout", type=int, default=120)
     p.add_argument("--axe-js", default=None)
-    p.add_argument("--axe-baseline", default=None)
     p = sub.add_parser("live")
     p.add_argument("--url", required=True)
     p.add_argument("--scenarios", required=True)
