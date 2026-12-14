@@ -19,46 +19,46 @@ fn hobnix(args: &[&str]) -> io::Result<Output> {
 
 #[test]
 fn no_args_prints_version() -> io::Result<()> {
-    let o = hobnix(&[])?;
-    assert_eq!(o.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&o.stdout).starts_with("hobnix "));
+    let output = hobnix(&[])?;
+    assert_eq!(output.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&output.stdout).starts_with("hobnix "));
     Ok(())
 }
 
 #[test]
 fn unknown_subcommand_is_refused() -> io::Result<()> {
-    let o = hobnix(&["frobnicate"])?;
-    assert_eq!(o.status.code(), Some(1));
-    let err = String::from_utf8_lossy(&o.stderr);
+    let output = hobnix(&["frobnicate"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&output.stderr);
     assert!(err.starts_with("hobnix: "));
     assert!(err.contains("unknown subcommand: frobnicate"));
-    assert!(o.stdout.is_empty());
+    assert!(output.stdout.is_empty());
     Ok(())
 }
 
 #[test]
 fn an_argument_that_is_not_utf_8_is_refused() -> io::Result<()> {
-    let o = command(&["--version"])
+    let output = command(&["--version"])
         .arg(OsStr::from_bytes(b"\xff"))
         .output()?;
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1));
     assert_eq!(
-        String::from_utf8_lossy(&o.stderr),
+        String::from_utf8_lossy(&output.stderr),
         "hobnix: argument is not valid UTF-8\n"
     );
-    assert!(o.stdout.is_empty());
+    assert!(output.stdout.is_empty());
     Ok(())
 }
 
 fn hobnix_env(args: &[&str], env: &[(&str, &str)], unset: &[&str]) -> io::Result<Output> {
-    let mut c = command(args);
-    for (k, v) in env {
-        c.env(k, v);
+    let mut process = command(args);
+    for (key, value) in env {
+        process.env(key, value);
     }
-    for k in unset {
-        c.env_remove(k);
+    for key in unset {
+        process.env_remove(key);
     }
-    c.output()
+    process.output()
 }
 
 fn refused_text(reason: &str, code: &str) -> String {
@@ -67,11 +67,11 @@ fn refused_text(reason: &str, code: &str) -> String {
 
 #[test]
 fn secrets_without_verb_prints_usage() -> io::Result<()> {
-    let o = hobnix(&["secrets"])?;
-    assert_eq!(o.status.code(), Some(1));
-    assert!(o.stdout.is_empty());
+    let output = hobnix(&["secrets"])?;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
     assert_eq!(
-        String::from_utf8_lossy(&o.stderr),
+        String::from_utf8_lossy(&output.stderr),
         "usage: vault-change.sh plan|start header-backup|move [<name>...]|close|secrets-fix\n"
     );
     Ok(())
@@ -97,10 +97,10 @@ fn secrets_refusals_are_lines_on_stdout() -> io::Result<()> {
         ),
     ];
     for (args, reason, code) in cases {
-        let o = hobnix(&args)?;
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        let output = hobnix(&args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert_eq!(
-            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&output.stdout),
             refused_text(reason, code)
         );
     }
@@ -109,14 +109,14 @@ fn secrets_refusals_are_lines_on_stdout() -> io::Result<()> {
 
 #[test]
 fn secrets_fix_plan() -> io::Result<()> {
-    let o = hobnix_env(
+    let output = hobnix_env(
         &["secrets", "plan", "secrets-fix"],
         &[("HS_SCRIPTS", "/nonexistent")],
         &[],
     )?;
-    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&output.stdout),
         "status\tok\nheading\tset root-only permissions on the secrets\nstep\tmake the files that hold secrets readable by root only (the content of the vault is not touched)\ncommand\ths secrets fix\nlong\tno\n"
     );
     Ok(())
@@ -124,10 +124,10 @@ fn secrets_fix_plan() -> io::Result<()> {
 
 #[test]
 fn secrets_without_hs_scripts_is_exit_2() -> io::Result<()> {
-    let o = hobnix_env(&["secrets", "plan", "secrets-fix"], &[], &["HS_SCRIPTS"])?;
-    assert_eq!(o.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&o.stderr).starts_with("hobnix: "));
-    assert!(o.stdout.is_empty());
+    let output = hobnix_env(&["secrets", "plan", "secrets-fix"], &[], &["HS_SCRIPTS"])?;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).starts_with("hobnix: "));
+    assert!(output.stdout.is_empty());
     Ok(())
 }
 
@@ -141,9 +141,9 @@ fn remove_job_dir(dir: &Path) -> io::Result<()> {
 
 /// The job folder of one test, not there yet.
 fn job_dir(name: &str) -> io::Result<PathBuf> {
-    let d = std::env::temp_dir().join(format!("hobnix-cli-jobs-{}-{name}", std::process::id()));
-    remove_job_dir(&d)?;
-    Ok(d)
+    let dir = std::env::temp_dir().join(format!("hobnix-cli-jobs-{}-{name}", std::process::id()));
+    remove_job_dir(&dir)?;
+    Ok(dir)
 }
 
 fn job(dir: &Path, args: &[&str]) -> io::Result<Output> {
@@ -153,8 +153,8 @@ fn job(dir: &Path, args: &[&str]) -> io::Result<Output> {
         .output()
 }
 
-fn text(b: &[u8]) -> String {
-    String::from_utf8_lossy(b).into_owned()
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[test]
@@ -224,10 +224,10 @@ fn job_record_failures_are_one_line_and_exit_1() -> io::Result<()> {
             "hobnix: no running job record for none\n",
         ),
     ] {
-        let o = job(&dir, &args)?;
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
-        assert_eq!(text(&o.stderr), line, "{args:?}");
-        assert!(o.stdout.is_empty(), "{args:?}");
+        let output = job(&dir, &args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(text(&output.stderr), line, "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
     }
     remove_job_dir(&dir)?;
     Ok(())
@@ -235,10 +235,10 @@ fn job_record_failures_are_one_line_and_exit_1() -> io::Result<()> {
 
 #[test]
 fn job_record_probe_answers_its_name() -> io::Result<()> {
-    let o = hobnix(&["job-record", "--probe"])?;
-    assert_eq!(o.status.code(), Some(0));
-    assert_eq!(text(&o.stdout), "job-record\n");
-    assert!(o.stderr.is_empty());
+    let output = hobnix(&["job-record", "--probe"])?;
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(text(&output.stdout), "job-record\n");
+    assert!(output.stderr.is_empty());
     Ok(())
 }
 
@@ -307,10 +307,10 @@ const BAD_JOB_RECORD_WORDS: &[&[&str]] = &[
 fn job_record_refuses_wrong_words_for_every_command() -> io::Result<()> {
     let dir = job_dir("words")?;
     for args in BAD_JOB_RECORD_WORDS {
-        let o = job(&dir, args)?;
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
-        assert_eq!(text(&o.stderr), "hobnix: bad arguments\n", "{args:?}");
-        assert!(o.stdout.is_empty(), "{args:?}");
+        let output = job(&dir, args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(text(&output.stderr), "hobnix: bad arguments\n", "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
     }
     remove_job_dir(&dir)?;
     Ok(())
@@ -318,9 +318,9 @@ fn job_record_refuses_wrong_words_for_every_command() -> io::Result<()> {
 
 #[test]
 fn job_record_reads_the_rate_before_the_command() -> io::Result<()> {
-    let o = hobnix_env(&["job-record"], &[("HS_JOB_RATE", "often")], &[])?;
-    assert_eq!(o.status.code(), Some(1));
-    assert_eq!(text(&o.stderr), "hobnix: invalid HS_JOB_RATE: often\n");
+    let output = hobnix_env(&["job-record"], &[("HS_JOB_RATE", "often")], &[])?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(text(&output.stderr), "hobnix: invalid HS_JOB_RATE: often\n");
     Ok(())
 }
 
@@ -371,10 +371,10 @@ fn pair_refuses_wrong_words() -> io::Result<()> {
         ),
     ];
     for (args, line) in table {
-        let o = hobnix(args)?;
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
-        assert_eq!(text(&o.stderr), *line, "{args:?}");
-        assert!(o.stdout.is_empty(), "{args:?}");
+        let output = hobnix(args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(text(&output.stderr), *line, "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
     }
     Ok(())
 }
@@ -400,9 +400,9 @@ fn pair_check_prints_the_code_in_groups_and_the_part_after_the_at() -> io::Resul
         ("ABCDEFGHJKLMNPQR@host\n", "ABCD-EFGH-JKLM-NPQR\thost\n"),
         ("ABCDEFGHJKLMNPQR@\n", "ABCD-EFGH-JKLM-NPQR\t-\n"),
     ] {
-        let o = hobnix_stdin(&["pair", "check"], typed)?;
-        assert_eq!(o.status.code(), Some(0), "{typed:?}");
-        assert_eq!(text(&o.stdout), line, "{typed:?}");
+        let output = hobnix_stdin(&["pair", "check"], typed)?;
+        assert_eq!(output.status.code(), Some(0), "{typed:?}");
+        assert_eq!(text(&output.stdout), line, "{typed:?}");
     }
     Ok(())
 }
@@ -429,10 +429,10 @@ fn pair_refuses_what_it_reads_from_standard_input() -> io::Result<()> {
             "hobnix: the inner document is not valid\n",
         ),
     ] {
-        let o = hobnix_stdin(&["pair", word], typed)?;
-        assert_eq!(o.status.code(), Some(1), "{word} {typed:?}");
-        assert_eq!(text(&o.stderr), line, "{word} {typed:?}");
-        assert!(o.stdout.is_empty(), "{word} {typed:?}");
+        let output = hobnix_stdin(&["pair", word], typed)?;
+        assert_eq!(output.status.code(), Some(1), "{word} {typed:?}");
+        assert_eq!(text(&output.stderr), line, "{word} {typed:?}");
+        assert!(output.stdout.is_empty(), "{word} {typed:?}");
     }
     Ok(())
 }
@@ -447,9 +447,9 @@ fn closed_pipe() -> io::Result<Stdio> {
 #[test]
 fn a_lost_standard_output_ends_with_the_exit_code_of_println() -> io::Result<()> {
     for args in [&["--version"][..], &["job-record", "--probe"]] {
-        let o = command(args).stdout(closed_pipe()?).output()?;
-        assert_eq!(o.status.code(), Some(101), "{args:?}");
-        let said = text(&o.stderr);
+        let output = command(args).stdout(closed_pipe()?).output()?;
+        assert_eq!(output.status.code(), Some(101), "{args:?}");
+        let said = text(&output.stderr);
         assert!(
             said.contains("failed printing to stdout: Broken pipe"),
             "{args:?}: {said}"
@@ -467,12 +467,12 @@ fn a_lost_standard_error_ends_with_the_exit_code_of_eprintln() -> io::Result<()>
         // the debug line comes first: the command does not run
         (&["--version"], "debug"),
     ] {
-        let o = command(args)
+        let output = command(args)
             .env("HOBNIX_LOG", level)
             .stderr(closed_pipe()?)
             .output()?;
-        assert_eq!(o.status.code(), Some(101), "{args:?} {level}");
-        assert!(o.stdout.is_empty(), "{args:?} {level}");
+        assert_eq!(output.status.code(), Some(101), "{args:?} {level}");
+        assert!(output.stdout.is_empty(), "{args:?} {level}");
     }
     Ok(())
 }
@@ -487,13 +487,13 @@ fn backup_volumes_bad_words_are_refused() -> io::Result<()> {
         vec!["backup-volumes", "set", "bad", "on"],
         vec!["backup-volumes", "set", "a/b", "maybe"],
     ] {
-        let o = hobnix(&args)?;
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        let output = hobnix(&args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert!(
-            String::from_utf8_lossy(&o.stderr).starts_with("hobnix: "),
+            String::from_utf8_lossy(&output.stderr).starts_with("hobnix: "),
             "{args:?}"
         );
-        assert!(o.stdout.is_empty(), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
     }
     Ok(())
 }

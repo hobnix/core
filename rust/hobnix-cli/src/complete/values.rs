@@ -80,7 +80,7 @@ pub(super) fn of(
             // `sort -u` is outside the cache
             let mut names: Vec<String> = raw
                 .lines()
-                .filter(|l| !l.is_empty())
+                .filter(|line| !line.is_empty())
                 .map(str::to_string)
                 .collect();
             names.sort();

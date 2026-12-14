@@ -36,18 +36,28 @@ fn code_of(reason: &str) -> (&'static str, Option<&'static str>) {
 
 fn refused(reason: &str) -> String {
     let (code, fix) = code_of(reason);
-    let fix = fix.map_or(String::new(), |f| format!("fix\t{f}\n"));
+    let fix = fix.map_or(String::new(), |fix| format!("fix\t{fix}\n"));
     format!("status\trefused\nreason\t{reason}\n{fix}code\t{code}\n")
 }
 
-fn plan_lines(p: &Plan) -> String {
-    let mut lines = vec!["status\tok".to_string(), format!("heading\t{}", p.heading)];
-    lines.extend(p.steps.iter().map(|step| format!("step\t{step}")));
-    lines.extend(p.dangers.iter().map(|danger| format!("danger\t{danger}")));
-    lines.extend(p.note.map(|note| format!("note\t{note}")));
-    lines.push(format!("command\t{}", p.command));
-    lines.extend(p.confirm_name.map(|name| format!("confirm_name\t{name}")));
-    lines.push(format!("long\t{}", if p.long { "yes" } else { "no" }));
+fn plan_lines(plan: &Plan) -> String {
+    let mut lines = vec![
+        "status\tok".to_string(),
+        format!("heading\t{}", plan.heading),
+    ];
+    lines.extend(plan.steps.iter().map(|step| format!("step\t{step}")));
+    lines.extend(
+        plan.dangers
+            .iter()
+            .map(|danger| format!("danger\t{danger}")),
+    );
+    lines.extend(plan.note.map(|note| format!("note\t{note}")));
+    lines.push(format!("command\t{}", plan.command));
+    lines.extend(
+        plan.confirm_name
+            .map(|name| format!("confirm_name\t{name}")),
+    );
+    lines.push(format!("long\t{}", if plan.long { "yes" } else { "no" }));
     lines.into_iter().map(|line| line + "\n").collect()
 }
 
@@ -58,22 +68,22 @@ fn parse(args: &[String]) -> std::result::Result<(Action, Option<String>), Strin
     let mut names: Vec<SecretName> = Vec::new();
     let mut confirm = None;
     let mut i = 2;
-    while let Some(a) = args.get(i) {
-        if a == "--confirm" {
-            let v = args
+    while let Some(argument) = args.get(i) {
+        if argument == "--confirm" {
+            let value = args
                 .get(i + 1)
                 .ok_or_else(|| "--confirm needs a value".to_string())?;
-            confirm = Some(v.clone());
+            confirm = Some(value.clone());
             i += 2;
-        } else if a.starts_with('-') {
-            return Err(format!("unknown option {a}"));
+        } else if argument.starts_with('-') {
+            return Err(format!("unknown option {argument}"));
         } else {
             if !matches!(action, Action::Move(_)) {
                 return Err("unexpected extra arguments".into());
             }
-            let n =
-                SecretName::parse(a).ok_or_else(|| format!("'{a}' is not a name of a secret"))?;
-            names.push(n);
+            let name = SecretName::parse(argument)
+                .ok_or_else(|| format!("'{argument}' is not a name of a secret"))?;
+            names.push(name);
             i += 1;
         }
     }
@@ -90,7 +100,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         return Ok(output::exit_with(output::error_line(USAGE), EXIT_REFUSED));
     }
     let (action, confirm) = match parse(args) {
-        Ok(v) => v,
+        Ok(parsed) => parsed,
         Err(reason) => {
             output::answer(&refused(&reason))?;
             return Ok(EXIT_REFUSED);
@@ -99,7 +109,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let paths = Paths::from_config(config)?;
     let host = Host::from_config(config);
     let answer = if verb == "plan" {
-        secrets::plan(&action, &paths, &host).map(|p| plan_lines(&p))
+        secrets::plan(&action, &paths, &host).map(|plan| plan_lines(&plan))
     } else {
         secrets::start(&action, confirm.as_deref(), &paths, &host)
             .map(|unit| format!("status\tstarted\nunit\t{unit}\n"))
@@ -109,11 +119,11 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             output::answer(&text)?;
             Ok(EXIT_OK)
         }
-        Err(Error::Refused(m) | Error::Failed(m)) => {
-            output::answer(&refused(m.message()))?;
+        Err(Error::Refused(message) | Error::Failed(message)) => {
+            output::answer(&refused(message.message()))?;
             Ok(EXIT_REFUSED)
         }
-        Err(e) => Err(e),
+        Err(error) => Err(error),
     }
 }
 

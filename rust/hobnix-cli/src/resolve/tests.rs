@@ -27,15 +27,18 @@ fn the_longest_path_wins_and_a_value_matches_any_word() {
     let rows = rows();
     let found = resolved(&rows, "share media rename x");
     assert_eq!(
-        found.as_ref().map(|f| f.row.path.as_str()),
+        found.as_ref().map(|hit| hit.row.path.as_str()),
         Some("share <share> rename")
     );
     assert_eq!(
-        found.map(|f| (f.consumed, f.values)),
+        found.map(|hit| (hit.consumed, hit.values)),
         Some((3, words("media")))
     );
     let shorter = resolved(&rows, "share media");
-    assert_eq!(shorter.map(|f| f.row.path.as_str()), Some("share <share>"));
+    assert_eq!(
+        shorter.map(|hit| hit.row.path.as_str()),
+        Some("share <share>")
+    );
 }
 
 #[test]
@@ -43,7 +46,7 @@ fn a_literal_row_wins_a_tie_only_when_it_comes_first() {
     let rows = rows();
     // `share add` has the same length as `share <share>` and comes first
     assert_eq!(
-        resolved(&rows, "share add").map(|f| f.row.path.as_str()),
+        resolved(&rows, "share add").map(|hit| hit.row.path.as_str()),
         Some("share add")
     );
 }
@@ -59,15 +62,15 @@ fn nothing_matches_a_short_or_unknown_command() {
 #[test]
 fn without_a_template_the_values_the_fixed_words_and_the_rest_follow_in_that_order() {
     let rows = rows();
-    let share = resolved(&rows, "share media extra").map(|f| (f.row, f.values));
+    let share = resolved(&rows, "share media extra").map(|hit| (hit.row, hit.values));
     let (row, values) = share.unwrap_or_else(|| (&rows[0], Vec::new()));
     assert_eq!(
         build_args(row, &values, &words("extra")),
         words("media show extra")
     );
-    let plain = resolved(&rows, "plain a b").map(|f| f.row);
+    let plain = resolved(&rows, "plain a b").map(|hit| hit.row);
     assert_eq!(
-        plain.map(|r| build_args(r, &[], &words("a b"))),
+        plain.map(|found| build_args(found, &[], &words("a b"))),
         Some(words("a b"))
     );
 }
@@ -75,7 +78,7 @@ fn without_a_template_the_values_the_fixed_words_and_the_rest_follow_in_that_ord
 #[test]
 fn a_template_places_the_values_and_the_rest() {
     let rows = rows();
-    let disk = resolved(&rows, "disk sda test short").map(|f| (f.row, f.values));
+    let disk = resolved(&rows, "disk sda test short").map(|hit| (hit.row, hit.values));
     let (row, values) = disk.unwrap_or_else(|| (&rows[0], Vec::new()));
     assert_eq!(
         build_args(row, &values, &words("short")),
@@ -86,7 +89,7 @@ fn a_template_places_the_values_and_the_rest() {
 #[test]
 fn a_template_takes_the_options_it_names_only_when_they_were_typed() {
     let rows = rows();
-    let stop = resolved(&rows, "ct web stop").map(|f| (f.row, f.values));
+    let stop = resolved(&rows, "ct web stop").map(|hit| (hit.row, hit.values));
     let (row, values) = stop.unwrap_or_else(|| (&rows[0], Vec::new()));
     assert_eq!(build_args(row, &values, &[]), words("stop web"));
     assert_eq!(
@@ -112,7 +115,7 @@ fn a_template_takes_the_options_it_names_only_when_they_were_typed() {
 #[test]
 fn a_token_with_a_value_inside_is_one_word() {
     let rows = rows();
-    let set = resolved(&rows, "ip web set 10.0.0.5 more").map(|f| (f.row, f.values));
+    let set = resolved(&rows, "ip web set 10.0.0.5 more").map(|hit| (hit.row, hit.values));
     let (row, values) = set.unwrap_or_else(|| (&rows[0], Vec::new()));
     assert_eq!(
         build_args(row, &values, &words("10.0.0.5 more")),
@@ -123,7 +126,7 @@ fn a_token_with_a_value_inside_is_one_word() {
 #[test]
 fn a_template_without_rest_refuses_what_it_has_no_place_for() {
     let rows = rows();
-    let stop = resolved(&rows, "ct web stop").map(|f| f.row);
+    let stop = resolved(&rows, "ct web stop").map(|hit| hit.row);
     let row = stop.unwrap_or(&rows[0]);
     assert_eq!(extra_guard(row, &[]), Ok(()));
     assert_eq!(extra_guard(row, &words("--dry-run")), Ok(()));
@@ -141,8 +144,8 @@ fn a_template_without_rest_refuses_what_it_has_no_place_for() {
 fn a_row_with_rest_or_without_a_template_takes_anything() {
     let rows = rows();
     let any = words("--anything goes");
-    let plain = resolved(&rows, "plain").map_or(&rows[0], |f| f.row);
+    let plain = resolved(&rows, "plain").map_or(&rows[0], |hit| hit.row);
     assert_eq!(extra_guard(plain, &any), Ok(()));
-    let disk = resolved(&rows, "disk sda test").map_or(&rows[0], |f| f.row);
+    let disk = resolved(&rows, "disk sda test").map_or(&rows[0], |hit| hit.row);
     assert_eq!(extra_guard(disk, &any), Ok(()));
 }

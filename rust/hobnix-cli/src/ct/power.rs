@@ -43,9 +43,9 @@ pub(super) fn parse(args: &[String]) -> std::result::Result<Request<'_>, Refusal
     let word = |index: usize| args.get(index).map_or("", String::as_str);
     let instance = word(1);
     let valid_name = instance.starts_with(|first: char| first.is_ascii_lowercase())
-        && instance
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        && instance.chars().all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        });
     if !valid_name {
         return Err(refusal("name.invalid", "invalid instance name"));
     }

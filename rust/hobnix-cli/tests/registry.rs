@@ -24,30 +24,30 @@ fn it_prints_the_header_and_the_first_four_columns_of_every_row() -> io::Result<
         &file,
         "# kind\tpath\tscript\targs\thelp\n\nuser\tbackup\tbackup.sh\t-\t-\t-\treads\r\nsys\tsys ct list\trust:ct\t--list\tx\t-\n",
     )?;
-    let o = hobnix(&["registry"], file.to_str());
+    let output = hobnix(&["registry"], file.to_str());
     std::fs::remove_file(&file)?;
-    let o = o?;
-    assert_eq!(o.status.code(), Some(0));
+    let output = output?;
+    assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&output.stdout),
         "kind\tpath\tscript\targs\nuser\tbackup\tbackup.sh\t-\nsys\tsys ct list\trust:ct\t--list\n"
     );
-    assert!(o.stderr.is_empty());
+    assert!(output.stderr.is_empty());
     Ok(())
 }
 
 #[test]
 fn an_argument_is_refused() -> io::Result<()> {
-    let o = hobnix(&["registry", "extra"], None)?;
-    assert_eq!(o.status.code(), Some(1));
-    assert!(o.stdout.is_empty());
+    let output = hobnix(&["registry", "extra"], None)?;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
     Ok(())
 }
 
 #[test]
 fn a_missing_file_is_missing() -> io::Result<()> {
-    let o = hobnix(&["registry"], Some("/nonexistent/registry.tsv"))?;
-    assert_eq!(o.status.code(), Some(2));
-    assert!(o.stdout.is_empty());
+    let output = hobnix(&["registry"], Some("/nonexistent/registry.tsv"))?;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
     Ok(())
 }

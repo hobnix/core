@@ -182,7 +182,7 @@ fn finished(package: &Package<'_>, fields: &[&str]) -> String {
     let mut changed = false;
     if let Some(script) = columns
         .get(2)
-        .and_then(|s| s.strip_prefix("@/"))
+        .and_then(|rest| rest.strip_prefix("@/"))
         .map(str::to_string)
         && let Some(slot) = columns.get_mut(2)
     {
