@@ -74,7 +74,7 @@ mod tests {
         (
             code,
             text.lines()
-                .map(|l| serde_json::from_str(l).unwrap())
+                .map(|row| serde_json::from_str(row).unwrap())
                 .collect(),
         )
     }

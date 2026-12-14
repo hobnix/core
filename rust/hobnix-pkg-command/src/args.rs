@@ -55,10 +55,10 @@ impl Args for () {
 pub(crate) fn usage(words: &str, spec: &[ArgSpec]) -> String {
     let arguments: String = spec
         .iter()
-        .map(|a| match a.kind {
-            ArgKind::Required => format!(" <{}>", a.name),
-            ArgKind::Optional => format!(" [{}]", a.name),
-            ArgKind::Rest => format!(" [{}...]", a.name),
+        .map(|argument| match argument.kind {
+            ArgKind::Required => format!(" <{}>", argument.name),
+            ArgKind::Optional => format!(" [{}]", argument.name),
+            ArgKind::Rest => format!(" [{}...]", argument.name),
         })
         .collect();
     format!("usage: {words}{arguments}")
@@ -66,11 +66,11 @@ pub(crate) fn usage(words: &str, spec: &[ArgSpec]) -> String {
 
 /// At most 60 characters of a value in a message.
 fn shown(value: &str) -> String {
-    let mut s: String = value.chars().take(60).collect();
-    if s.len() < value.len() {
-        s.push_str("...");
+    let mut text: String = value.chars().take(60).collect();
+    if text.len() < value.len() {
+        text.push_str("...");
     }
-    s
+    text
 }
 
 fn read<T: FromStr>(value: &str, name: &str) -> Result<T, Failure> {
@@ -89,7 +89,7 @@ fn read<T: FromStr>(value: &str, name: &str) -> Result<T, Failure> {
 /// Not more arguments than `spec` takes.
 #[doc(hidden)]
 pub fn check_count(argv: &[String], spec: &[ArgSpec]) -> Result<(), Failure> {
-    let has_rest = spec.iter().any(|a| a.kind == ArgKind::Rest);
+    let has_rest = spec.iter().any(|argument| argument.kind == ArgKind::Rest);
     if !has_rest && argv.len() > spec.len() {
         return Err(Failure::bad_request("too many arguments"));
     }
@@ -100,7 +100,7 @@ pub fn check_count(argv: &[String], spec: &[ArgSpec]) -> Result<(), Failure> {
 #[doc(hidden)]
 pub fn required<T: FromStr>(argv: &[String], index: usize, name: &str) -> Result<T, Failure> {
     match argv.get(index) {
-        Some(v) => read(v, name),
+        Some(value) => read(value, name),
         None => Err(Failure::bad_request(format!("missing argument {name}"))),
     }
 }
@@ -112,7 +112,7 @@ pub fn optional<T: FromStr>(
     index: usize,
     name: &str,
 ) -> Result<Option<T>, Failure> {
-    argv.get(index).map(|v| read(v, name)).transpose()
+    argv.get(index).map(|value| read(value, name)).transpose()
 }
 
 /// The arguments from `index` on.
@@ -121,17 +121,17 @@ pub fn rest<T: FromStr>(argv: &[String], index: usize, name: &str) -> Result<Vec
     argv.get(index..)
         .unwrap_or_default()
         .iter()
-        .map(|v| read(v, name))
+        .map(|value| read(value, name))
         .collect()
 }
 
 /// The arguments of the request, or `bad_request` with the usage line of the command appended.
 #[doc(hidden)]
 pub fn parse_for<A: Args>(argv: &[String], words: &str) -> Result<A, Failure> {
-    A::parse(argv).map_err(|mut f| {
-        f.message.push_str("; ");
-        f.message.push_str(&usage(words, A::SPEC));
-        f
+    A::parse(argv).map_err(|mut failure| {
+        failure.message.push_str("; ");
+        failure.message.push_str(&usage(words, A::SPEC));
+        failure
     })
 }
 
@@ -139,8 +139,8 @@ pub fn parse_for<A: Args>(argv: &[String], words: &str) -> Result<A, Failure> {
 mod tests {
     use super::*;
 
-    fn argv(a: &[&str]) -> Vec<String> {
-        a.iter().map(ToString::to_string).collect()
+    fn argv(arguments: &[&str]) -> Vec<String> {
+        arguments.iter().map(ToString::to_string).collect()
     }
 
     const SPEC: &[ArgSpec] = &[
@@ -182,8 +182,8 @@ mod tests {
             required::<u32>(&argv(&[]), 0, "n").unwrap_err().message,
             "missing argument n"
         );
-        let e = required::<u32>(&argv(&["x"]), 0, "n").unwrap_err();
-        assert_eq!(e.message, "argument n: cannot read 'x' as u32");
+        let error = required::<u32>(&argv(&["x"]), 0, "n").unwrap_err();
+        assert_eq!(error.message, "argument n: cannot read 'x' as u32");
         let long = "y".repeat(100);
         assert!(
             required::<u8>(&argv(&[&long]), 0, "n")
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn unit_takes_no_arguments_and_the_error_carries_the_usage() {
         assert!(parse_for::<()>(&argv(&[]), "list").is_ok());
-        let e = parse_for::<()>(&argv(&["x"]), "list").unwrap_err();
-        assert_eq!(e.message, "too many arguments; usage: list");
+        let error = parse_for::<()>(&argv(&["x"]), "list").unwrap_err();
+        assert_eq!(error.message, "too many arguments; usage: list");
     }
 }

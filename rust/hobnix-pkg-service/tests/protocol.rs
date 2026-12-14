@@ -23,9 +23,9 @@ mod tests {
     }
     impl Buf {
         fn lines(&self) -> Vec<Value> {
-            let s = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
-            s.lines()
-                .map(|l| serde_json::from_str(l).unwrap())
+            let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+            text.lines()
+                .map(|line| serde_json::from_str(line).unwrap())
                 .collect()
         }
     }
@@ -55,12 +55,12 @@ mod tests {
     }
 
     fn svc_input(lines: &[Value]) -> Cursor<Vec<u8>> {
-        let mut s = String::new();
-        for l in lines {
-            s.push_str(&l.to_string());
-            s.push('\n');
+        let mut text = String::new();
+        for line in lines {
+            text.push_str(&line.to_string());
+            text.push('\n');
         }
-        Cursor::new(s.into_bytes())
+        Cursor::new(text.into_bytes())
     }
 
     fn init() -> Value {
@@ -85,25 +85,28 @@ mod tests {
         assert_eq!(code, 0);
         let out = buf.lines();
         assert_eq!(out[0], json!({"v":1,"type":"ready"}));
-        assert!(out.iter().all(|m| m["v"] == 1));
+        assert!(out.iter().all(|message| message["v"] == 1));
         let acks: Vec<u64> = out
             .iter()
-            .filter(|m| m["type"] == "ack")
-            .map(|m| m["id"].as_u64().unwrap())
+            .filter(|message| message["type"] == "ack")
+            .map(|message| message["id"].as_u64().unwrap())
             .collect();
         assert_eq!(acks, [1, 3]);
         assert!(
             out.iter()
-                .any(|m| m["type"] == "log" && m["level"] == "error")
+                .any(|message| message["type"] == "log" && message["level"] == "error")
         );
         assert!(
             out.iter()
-                .any(|m| m["type"] == "emit" && m["kind"] == "pkg.demo.seen")
+                .any(|message| message["type"] == "emit" && message["kind"] == "pkg.demo.seen")
         );
-        assert!(out.iter().any(|m| m["type"] == "health" && m["ok"] == true));
         assert!(
             out.iter()
-                .any(|m| m["type"] == "snapshot" && m["topic"] == "t")
+                .any(|message| message["type"] == "health" && message["ok"] == true)
+        );
+        assert!(
+            out.iter()
+                .any(|message| message["type"] == "snapshot" && message["topic"] == "t")
         );
     }
 
@@ -149,13 +152,13 @@ mod tests {
         }
         let buf = Buf::default();
         service::run_with(svc_input(&[init()]), buf.clone(), Sick);
-        let h = buf
+        let health = buf
             .lines()
             .into_iter()
-            .find(|m| m["type"] == "health")
+            .find(|message| message["type"] == "health")
             .unwrap();
         assert_eq!(
-            h,
+            health,
             json!({"v":1,"type":"health","ok":false,"text":"device gone"})
         );
     }
@@ -174,15 +177,15 @@ mod tests {
         let buf = Buf::default();
         service::run_with(svc_input(&[init()]), buf.clone(), Roll);
         let lines = buf.lines();
-        let m = lines
+        let message = lines
             .iter()
-            .find(|m| m["type"] == "rollup")
+            .find(|message| message["type"] == "rollup")
             .expect("a rollup line");
-        assert_eq!(m["kind"], "pkg.t.watch");
-        assert_eq!(m["user"], "anna");
-        assert_eq!(m["n"], 2.0);
-        assert_eq!(m["sum"], 90.5);
-        assert_eq!(m["v"], 1);
+        assert_eq!(message["kind"], "pkg.t.watch");
+        assert_eq!(message["user"], "anna");
+        assert_eq!(message["n"], 2.0);
+        assert_eq!(message["sum"], 90.5);
+        assert_eq!(message["v"], 1);
         assert!(credential_for("Bad Name", "jellyfin").is_none());
         assert!(credential_for("media", "../x").is_none());
         assert!(credential_for("media", "").is_none());

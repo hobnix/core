@@ -23,9 +23,9 @@ mod tests {
     }
     impl Buf {
         fn lines(&self) -> Vec<Value> {
-            let s = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
-            s.lines()
-                .map(|l| serde_json::from_str(l).unwrap())
+            let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+            text.lines()
+                .map(|line| serde_json::from_str(line).unwrap())
                 .collect()
         }
     }
@@ -37,12 +37,16 @@ mod tests {
         )
     }
 
-    fn call<F>(input: &str, h: F) -> (u8, Vec<Value>)
+    fn call<F>(input: &str, handler: F) -> (u8, Vec<Value>)
     where
         F: FnOnce(&command::Request, &dyn Ctx) -> Result<Success, Failure>,
     {
         let buf = Buf::default();
-        let code = command::run_with(&mut Cursor::new(input.as_bytes().to_vec()), buf.clone(), h);
+        let code = command::run_with(
+            &mut Cursor::new(input.as_bytes().to_vec()),
+            buf.clone(),
+            handler,
+        );
         (code, buf.lines())
     }
 
@@ -58,9 +62,12 @@ mod tests {
             Ok(Success::data(json!({"n": 1})).with_text("done"))
         });
         assert_eq!(code, 0);
-        let types: Vec<_> = out.iter().map(|m| m["type"].as_str().unwrap()).collect();
+        let types: Vec<_> = out
+            .iter()
+            .map(|message| message["type"].as_str().unwrap())
+            .collect();
         assert_eq!(types, ["progress", "log", "event", "result"]);
-        assert!(out.iter().all(|m| m["v"] == 1));
+        assert!(out.iter().all(|message| message["v"] == 1));
         assert_eq!(out[0]["fraction"], 1.0);
         assert_eq!(
             out[3],
@@ -146,7 +153,7 @@ mod tests {
     // ---- Ctx as a trait ----
 
     fn greet(req: &command::Request, ctx: &dyn Ctx) -> Result<Success, Failure> {
-        let failed = |e: std::io::Error| Failure::failed(e.to_string());
+        let failed = |error: std::io::Error| Failure::failed(error.to_string());
         ctx.progress(Some(0.5), "half").map_err(failed)?;
         ctx.emit(&Event::new("pkg.demo.greeted", req.argv.first().unwrap()))
             .map_err(failed)?;
@@ -168,7 +175,10 @@ mod tests {
         );
         let (code, out) = call(&request(&["greet"], &["Ada"]), greet);
         assert_eq!(code, 0);
-        let types: Vec<_> = out.iter().map(|m| m["type"].as_str().unwrap()).collect();
+        let types: Vec<_> = out
+            .iter()
+            .map(|message| message["type"].as_str().unwrap())
+            .collect();
         assert_eq!(types, ["progress", "event", "result"]);
     }
 }

@@ -143,7 +143,7 @@ impl Commands {
     pub fn check(&self, commands_tsv: &str) -> Result<(), Drift> {
         let found: Vec<&str> = commands_tsv
             .lines()
-            .filter(|l| !l.starts_with('#') && l.split('\t').nth(2) == Some(self.script))
+            .filter(|row| !row.starts_with('#') && row.split('\t').nth(2) == Some(self.script))
             .collect();
         let want: Vec<&str> = self.tsv().lines().collect();
         if found == want {
@@ -183,8 +183,8 @@ impl Commands {
 
     fn dispatch(&self, req: &Request, ctx: &dyn Ctx) -> Result<Success, Failure> {
         let words = req.command.join(" ");
-        match self.list.iter().find(|c| c.words == words) {
-            Some(c) => (c.handler)(req, ctx),
+        match self.list.iter().find(|command| command.words == words) {
+            Some(command) => (command.handler)(req, ctx),
             None => Err(Failure::not_found(format!("no such command: {words}"))),
         }
     }
@@ -248,11 +248,11 @@ const fn pieces(
     ]
 }
 
-const fn same(a: &str, b: &str) -> bool {
-    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+const fn same(left: &str, right: &str) -> bool {
+    let (mut left, mut right) = (left.as_bytes(), right.as_bytes());
     loop {
-        match (a, b) {
-            ([x, more_a @ ..], [y, more_b @ ..]) if *x == *y => (a, b) = (more_a, more_b),
+        match (left, right) {
+            ([x, more_a @ ..], [y, more_b @ ..]) if *x == *y => (left, right) = (more_a, more_b),
             ([], []) => return true,
             _ => return false,
         }
@@ -358,17 +358,22 @@ mod tests {
 
     #[test]
     fn check_ignores_comments_and_other_programs_and_sees_a_changed_row() {
-        let c = Commands::new(LIST, &TABLE, "@/bin/demo");
+        let commands = Commands::new(LIST, &TABLE, "@/bin/demo");
         let file =
             format!("# kind\tpath\nuser\text demo other\t@/other.sh\t-\tx\t-\treads\n{WANT}");
-        assert_eq!(c.check(&file), Ok(()));
+        assert_eq!(commands.check(&file), Ok(()));
         let changed = file.replace("show it", "show that");
-        let e = c.check(&changed).unwrap_err();
-        assert_eq!(e.want(), WANT);
+        let error = commands.check(&changed).unwrap_err();
+        assert_eq!(error.want(), WANT);
         assert!(
-            e.to_string()
+            error
+                .to_string()
                 .starts_with("the rows of commands.tsv for @/bin/demo differ")
         );
-        assert!(c.check(&file.replace("sync now", "sync later")).is_err());
+        assert!(
+            commands
+                .check(&file.replace("sync now", "sync later"))
+                .is_err()
+        );
     }
 }

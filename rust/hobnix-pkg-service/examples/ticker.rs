@@ -39,7 +39,7 @@ impl Service for Ticker {
             json!({ "ticks": self.ticks, "events_seen": self.seen }),
         ) {
             Ok(()) => Health::ok(),
-            Err(e) => Health::degraded(format!("cannot publish: {e}")),
+            Err(error) => Health::degraded(format!("cannot publish: {error}")),
         }
     }
 }

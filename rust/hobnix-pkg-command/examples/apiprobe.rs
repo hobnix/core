@@ -26,22 +26,22 @@ fn handle(req: &Request, _ctx: &dyn Ctx) -> Result<Success, Failure> {
         return Err(usage());
     }
     let text = std::fs::read_to_string(file)
-        .map_err(|e| Failure::bad_request(format!("cannot read {file}: {e}")))?;
+        .map_err(|error| Failure::bad_request(format!("cannot read {file}: {error}")))?;
     let row = integrations::parse(&text)
         .into_iter()
-        .find(|r| r.integration == *name)
+        .find(|row| row.integration == *name)
         .ok_or_else(|| Failure::bad_request(format!("no integration {name} in the listing")))?;
     let key = row.credential();
     let base = row
         .api_url
         .ok_or_else(|| Failure::bad_request("the integration has no api_url"))?;
     let mut client = Client::new().timeout(Duration::from_secs(5));
-    if let (Some(h), Some(key)) = (row.key_header, key) {
-        client = client.header(h, key);
+    if let (Some(header), Some(key)) = (row.key_header, key) {
+        client = client.header(header, key);
     }
     let data = client
         .get_json(&format!("{}{path}", base.trim_end_matches('/')))
-        .map_err(|e| Failure::bad_request(e.to_string()))?;
+        .map_err(|error| Failure::bad_request(error.to_string()))?;
     Ok(Success::data(data))
 }
 
