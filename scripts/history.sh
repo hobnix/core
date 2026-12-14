@@ -79,13 +79,14 @@ case "$word" in
     fi ;;
   back)
     need_root
-    step "$(t 'Plan: give the events written to history.db back to state.db')"
-    note "$(t 'Copies the events that were written to history.db after the move, with their ids. history.db is not changed.')"
+    step "$(t 'Plan: give the events and the job records written to history.db back')"
+    note "$(t 'Copies the events that were written to history.db after the move, with their ids, into state.db; renames <id>.json.moved back and writes the job files that only history.db has. history.db is not changed.')"
     note "$(t 'Needs historyStore set to state first: hs config set historyStore state')"
     approve "$(t 'Copy now?')"
     result=$("$bin" history back) || fail "$(t 'Nothing was copied. Is historyStore set to state, and did the move run?')"
     report=$result
-    ok "$(t '%s events given back' "$(field returned 2)")" ;;
+    ok "$(t '%s events given back' "$(field returned 2)")"
+    ok "$(t '%s job files renamed back, %s written from history.db' "$(field jobs 2)" "$(field jobs 3)")" ;;
   restore)
     need_root
     [ -n "$what" ] || fail "$(t 'Which database? hs history restore history.db | state.db [--from DIR]')"

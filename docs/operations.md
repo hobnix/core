@@ -93,7 +93,7 @@ the same) and the finished job records into `history.db`. It removes nothing fro
 what is new. While the setting is `history`, the file of an ended job that has its row is renamed to `<id>.json.moved` (it is not removed);
 `hs sys jobs records` reads the row. Nothing writes to `history.db` until you set `sudo hs config set historyStore history`; set it back with
 `sudo hs config set historyStore state` and give the events written meanwhile back with `sudo hs history back`. Leave the setting on `state`
-for now: until `hs history back` writes the job files again (a later step), a switch back leaves the renamed jobs only in `history.db`. A saved copy is put back with `sudo hs history restore` ([Backup and recovery](backup-and-recovery.md#what-is-backed-up)). Not tested on hardware yet.
+for now. `sudo hs history back` also renames the `.json.moved` files back and writes the job files that only `history.db` has (the newest 200 and the ones of the last 30 days), so a server on `state` reads its jobs again. A saved copy is put back with `sudo hs history restore` ([Backup and recovery](backup-and-recovery.md#what-is-backed-up)). Not tested on hardware yet.
 
 Once the log is in `history.db`, `hs history housekeeping` runs once a day (the timer `hs-history-housekeeping`, which does nothing while the
 setting is `state`) and removes old history by the age limits. `important` events (failures, security, disk health, updates) and the daily totals
