@@ -25,7 +25,7 @@ pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest}
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
 };
-pub use streams::{JobLine, JobStreamRequest, StreamOpened};
+pub use streams::{JobLine, JobStreamRequest, LogLine, LogStreamRequest, StreamOpened};
 
 /// The first line of both sides. It does not refuse unknown fields: a peer of another version still learns that the protocols differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +93,9 @@ pub enum Request {
     /// Follow a job ([`JobStreamRequest`]; hobnixd answers a [`StreamOpened`], then [`JobLine`]s).
     #[serde(rename = "job-stream")]
     JobStream(JobStreamRequest),
+    /// Follow a log ([`LogStreamRequest`]; hobnixd answers a [`StreamOpened`], then [`LogLine`]s).
+    #[serde(rename = "log-stream")]
+    LogStream(LogStreamRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -113,6 +116,7 @@ impl Request {
             Request::LiveSample(_) => "live-sample",
             Request::Events(_) => "events",
             Request::JobStream(_) => "job-stream",
+            Request::LogStream(_) => "log-stream",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -173,6 +177,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "live-sample" => typed(fields, Request::LiveSample),
             "events" => typed(fields, Request::Events),
             "job-stream" => typed(fields, Request::JobStream),
+            "log-stream" => typed(fields, Request::LogStream),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {

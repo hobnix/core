@@ -1,7 +1,7 @@
 //! `hs sys <words>` as a follower: the lines it prints, and the end of everything it started when the handle is dropped.
 
 use super::*;
-use crate::system::follow::{Followed, LineFollower};
+use crate::system::follow::Followed;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
