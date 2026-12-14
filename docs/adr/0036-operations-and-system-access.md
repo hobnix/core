@@ -152,6 +152,11 @@ confirms none of those items as a whole.
     limit applies to it. **Known gap:** the web server (`scripts/web-serve.py`, `_pair_door`, `timeout=40`) stops waiting after 40 s and kills
     only the `hobnix` program (`hs` hands over to it with `exec`), so for a pairing request through the web the 10 minutes are never reached
     and `remote.sh` runs on without a limit. It is left for the move to hobnix-web (ADR 0037).
+
+    *Note (2026-12-13, #1428, approved by the owner): the runner has a sibling, the hand-off (`hobnix_core::system::hand_off`).* The CLI front
+    ends by becoming the script the person asked for, so its terminal, streams, environment and exit code are the script's. The hand-off replaces
+    this program (`exec`) and starts nothing beside it. It differs from the runner on purpose: it does not clear the environment and has no time
+    or output limit. It is only for the front of `hs`; an operation of the core and the web never uses it. SA1 stays as written.
 22. **SA7. Followers.** A watched stream (`incus monitor`, `journalctl -f`, `busctl monitor`, `udevadm monitor`) is a handle that yields lines up to
     a maximum length; dropping it kills the program and waits for it. Reconnecting is the daemon's job, and after a reconnect it reads again
     (ADR 0033 P-d, still Planned). (Test.)

@@ -131,7 +131,7 @@ unraid_keyfile_luks() {
   dm_works || { UNRAID_WHY="device-mapper (dm-crypt) is not usable here"; return 1; }
   head -c 64 /dev/urandom > "$UNRAID_KEYFILE"
   unraid_disk "$1" "$UNRAID_SIZE" || return 1; dev=$UNRAID_DEV
-  _unraid_luks "${dev}p1" "hs-unraid-$1" "$UNRAID_KEYFILE" || { UNRAID_WHY="cryptsetup failed"; return 1; }
+  _unraid_luks "${dev}p1" "hs-unraid-$1" "$UNRAID_KEYFILE" || { export UNRAID_WHY="cryptsetup failed"; return 1; }
   _unraid_mkfs "/dev/mapper/hs-unraid-$1" xfs
   cryptsetup close "hs-unraid-$1"
   UNRAID_DEV=$dev

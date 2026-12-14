@@ -184,7 +184,7 @@ case "$action" in
     printf 'note\tThis job runs the rebuild.%s\n' "$(rebuild_took)"
     printf 'note\tThe rebuild builds the new system first; a build that fails changes nothing. Services whose files changed restart.\n' ;;
   rollback)
-    gens=$(ls -1 "$profiles" 2>/dev/null | grep -E '^system-[0-9]+-link$' | sort -t- -k2 -n -r | head -n 3 | paste -sd, - | sed 's/,/, /g' || true)
+    gens=$(find "$profiles" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | grep -E '^system-[0-9]+-link$' | sort -t- -k2 -n -r | head -n 3 | paste -sd, - | sed 's/,/, /g' || true)
     printf 'heading\troll the system back\nstep\tswitch the running system to the previous generation\n'
     [ -z "$gens" ] || printf 'note\tThe newest generations: %s\n' "$gens"
     printf 'note\tThe newer generation is not deleted: hs rebuild brings it back.\n' ;;

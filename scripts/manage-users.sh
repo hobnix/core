@@ -38,14 +38,13 @@ usage() {
 }
 
 dry=false
-plain=false
 yes=false
 stdin_pw=false
 args=()
 for a in "$@"; do
   case "$a" in
     --dry-run) dry=true ;;
-    --plain)   plain=true ;;
+    --plain)   ;;   # accepted, nothing to change (the output is plain already)
     --yes)     yes=true ;;
     --stdin)   stdin_pw=true ;;
     *)         args+=("$a") ;;

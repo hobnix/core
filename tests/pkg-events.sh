@@ -8,7 +8,6 @@ export HS_PLAIN=1 HS_LANG=en HS_CALLER=test HS_EVENT_NOROOT=1
 mkdir -p "$WORK/state" "$WORK/pe" "$WORK/rules.d"
 export HS_STATE_DIR=$WORK/state HS_PKG_EVENTS_DIR=$WORK/pe HS_STATE_DB=$WORK/state/state.db HS_NOTIFY_RULES_DIR=$WORK/rules.d
 tab=$'\t'
-PKG="python3 -I $SCRIPTS/pkg.py"
 SD=$SCRIPTS/state-db.py
 EN=$SCRIPTS/event-notify.py
 

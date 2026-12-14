@@ -29,6 +29,7 @@
 # Tested with folders standing in for the locations (HS_FM_TEST=1, tests/fm.sh); NOT yet on real mergerfs / ZFS (docs/PLAN-storage-nas.md).
 # Test knobs: HS_FM_TEST, HS_FM_DIR, HS_FM_SYNC=1 (start runs the job in the foreground), HS_FM_NO_RENAME=1 (folders on one filesystem stand in for disks: copy+verify, no rename), HS_FM_MARGIN (bytes), HS_FM_PARITY_CMD, HS_FM_POOL_ROOT, HS_FM_CACHE_ROOT,
 # HS_FM_FAST_ROOT, HS_FM_TEMP_ROOT, HS_FM_ZFS_ROOT, HS_BULK_TYPE_FILE, HS_MACHINE_FILE, HS_POOLS_ROOT, HS_STATE_DIR, HS_DISKS_ROOT, HS_DETACHED_ROOT, HS_LOCK, HS_LOCK_ADMIN, HS_CAPABILITIES_FILE.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)   # absolute: the background job runs from another folder
 . "$here/lib/fm.sh"
@@ -299,7 +300,7 @@ read_selection() {
 }
 
 fm_scan() {   # fm_scan <timeout> <path>...: sets S_FILES S_DIRS S_BYTES S_LINKS S_OTHER S_PARTIAL
-  local to=$1 out; shift
+  local to=$1 out st; shift
   S_FILES=0; S_DIRS=0; S_BYTES=0; S_LINKS=0; S_OTHER=0; S_PARTIAL=no
   out=$( { timeout "$to" find -P "$@" -xdev -printf '%y\t%s\n' 2>/dev/null; echo "RC:$?"; } | awk -F'\t' '
     /^RC:/ { rc = substr($0, 4); next }
@@ -308,10 +309,9 @@ fm_scan() {   # fm_scan <timeout> <path>...: sets S_FILES S_DIRS S_BYTES S_LINKS
     $1 == "l" { l++; next }
     { o++ }
     END { printf "%.0f %.0f %.0f %.0f %.0f %.0f\n", f, d, b, l, o, rc }') || true
-  # shellcheck disable=SC2086
-  set -- $out
-  S_FILES=${1:-0}; S_DIRS=${2:-0}; S_BYTES=${3:-0}; S_LINKS=${4:-0}; S_OTHER=${5:-0}
-  [ "${6:-0}" != 124 ] || S_PARTIAL=yes
+  read -ra st <<<"$out"
+  S_FILES=${st[0]:-0}; S_DIRS=${st[1]:-0}; S_BYTES=${st[2]:-0}; S_LINKS=${st[3]:-0}; S_OTHER=${st[4]:-0}
+  [ "${st[5]:-0}" != 124 ] || S_PARTIAL=yes
 }
 
 lock_holder() {
@@ -556,7 +556,7 @@ plan_lines_restore() {
 }
 
 plan_lines() {
-  local what hb hs_
+  local what hb
   hb=$(fm_human "$bytes")
   local src_txt="${S_LABEL}:/${srel}"
   local dst_txt=""; if [ "$has_dst" = yes ]; then dst_txt="${D_LABEL}:/${drel}"; fi
@@ -693,10 +693,10 @@ setup_chown() {
   if [ "$has_dst" = yes ]; then fm_arel_for "$D_REL" "$drel"; darel=$AREL; else darel=""; fi
   case "$darel" in
     sensitive|sensitive/*) chown_mode=ref ;;
-    shares|shares/*) chown_mode=admin ;;
-    *) case "${D_KIND:-}" in share|cache|pool) chown_mode=admin ;; *) chown_mode=ref ;; esac ;;
+    shares|shares/*) chown_mode='admin' ;;
+    *) case "${D_KIND:-}" in share|cache|pool) chown_mode='admin' ;; *) chown_mode=ref ;; esac ;;
   esac
-  if [ "${S_KIND:-}" = temp ]; then chown_mode=admin; fi
+  if [ "${S_KIND:-}" = temp ]; then chown_mode='admin'; fi
   if [ "$(id -u)" = 0 ] && [ "$fm_test" != 1 ]; then
     admin_ids="$(id -u "$adm" 2>/dev/null || echo 0):$(id -g "$adm" 2>/dev/null || echo 0)"
   fi
@@ -710,7 +710,7 @@ fm_chown() {   # fm_chown <new> <like>
 
 # copy (or move) one regular file
 do_file() {   # do_file <src> <dst> <rel> <size> <mtime>
-  local src=$1 dst=$2 rel=$3 size=$4 mt=$5 ex=no dd tmp s1 s2 s3 dmt
+  local src=$1 dst=$2 rel=$3 mt=$5 ex=no dd tmp s1 s2 s3 dmt
   dd=${dst%/*}
   if [ -e "$dst" ] || [ -L "$dst" ]; then
     if [ -d "$dst" ] && [ ! -L "$dst" ]; then j_fail "$rel" "a folder with that name is in the way"; return 0; fi
@@ -759,7 +759,7 @@ job_copy_move() {
   for ((i = 0; i < ${#SEL[@]}; i++)); do
     [ "$cancelled" = 0 ] || break
     name=${SEL[i]}; src=$srcdir/$name; dst=$dtdir/$name
-    current=$name; cur_i=$i
+    current=$name
     if [ "$op" = move ] && [ "$rename_ok" = yes ] && [ ! -e "$dst" ] && [ ! -L "$dst" ]; then
       if mv -T -- "$src" "$dst" 2>/dev/null; then
         files_done=$((files_done + ifiles[i])); bytes_done=$((bytes_done + ibytes[i])); idone[i]=${ibytes[i]}; idone_flag[i]=1
@@ -1118,7 +1118,7 @@ cmd_du() {
   mkdir -p "$ddir" 2>/dev/null || refuse_code fm.state-unwritable "$fm_dir is not writable"
   if [ "$now" = yes ]; then
     # inside the job: no pool lock (a measurement changes nothing); the answer goes to the cache and is printed
-    trap "rm -f -- $(printf '%q' "$run")" EXIT   # the path now: $run is local to this function and gone when the trap runs
+    FM_RUN_FILE=$run; trap 'rm -f -- "$FM_RUN_FILE"' EXIT   # a global: $run is local to this function and gone when the trap runs
     fm_scan 600 "$real"
     mt=$(stat -c %Y -- "$real" 2>/dev/null || echo 0)
     local t dirs; t=$(fm_now); dirs=$((S_DIRS > 0 ? S_DIRS - 1 : 0))

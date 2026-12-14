@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Steps shared by the recipes around films and series (radarr, sonarr, lidarr, bazarr, sabnzbd, seerr); sourced after _lib.sh,
-# not run. Expects $scripts, $state, $ct and, for media_storage, $share.
+# not run. Reads (set by the recipe before it sources this file): scripts, state, ct and, for media_storage, share; wait_address comes from _lib.sh.
+# Sets: ids (media_storage), ip (media_storage), ntfy_server and ntfy_topic (media_ntfy).
+: "${scripts:=}" "${state:=}" "${ct:=}" "${share:=}" "${wait_address:=}"
+export ids ip ntfy_server ntfy_topic
 
 # The share "media" read-write at /media, with a user of this container mapped 1:1 to the share's
 # owner (the files stay adminuser's on disk, so Samba and Jellyfin see no change). Sets $ids (uid:gid).

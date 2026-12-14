@@ -108,10 +108,10 @@ hs_job_record() {
     new)  event_emit job.queued "$out" "job queued" || true ;;
     run)  _hs_job_key_arg; event_emit job.running "$id" "job started" ${_HS_KEYARG[@]+"${_HS_KEYARG[@]}"} || true ;;
     wait)   # ADR 0018: the payload names the question key and its kind, never a label, a default or an answer
-      local key="" qkind="" prev=""
+      local key="" qkind="" prevarg=""
       for line in "${@:3}"; do
-        case "$prev" in --key) key=$line ;; --kind) qkind=$line ;; esac
-        prev=$line
+        case "$prevarg" in --key) key=$line ;; --kind) qkind=$line ;; esac
+        prevarg=$line
       done
       event_emit job.waiting "$id" "job waits for input" --payload "$(printf '{"key":"%s","kind":"%s"}' "${key//[^A-Za-z0-9._-]/}" "${qkind//[^a-z]/}")" || true ;;
     resume) event_emit job.resumed "$id" "job got its answer" || true ;;
@@ -184,7 +184,7 @@ hs_job() {
     extra+=(-E "HS_JOB_KEY=$jkey")
     [ -z "$jid" ] || hs_job_record key "$jid" "$jkey" 2>/dev/null || true
   fi
-  HS_JOB_LAST_ID=$jid   # for a caller that runs hs_job in its own shell (the orchestrator follows its sub-job by it)
+  export HS_JOB_LAST_ID=$jid   # for a caller that runs hs_job in its own shell (the orchestrator follows its sub-job by it)
   [ -z "${HS_JOBS_DIR:-}" ] || extra+=(-E "HS_JOBS_DIR=$HS_JOBS_DIR")   # the unit writes to the same directory as hs_job
   [ -z "${HS_ASK_DIR:-}" ] || extra+=(-E "HS_ASK_DIR=$HS_ASK_DIR")   # the question folder of an orchestration (a path; ADR 0018)
   [ -z "${HS_RUN_DIR:-}" ] || extra+=(-E "HS_RUN_DIR=$HS_RUN_DIR")

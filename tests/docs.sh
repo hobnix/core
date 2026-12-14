@@ -58,7 +58,7 @@ for f in "$DOCS"/*.md; do
 done
 check_eq "every file of docs/ is in categories.tsv and docs/README.md" "" "$unlisted"
 dangling=""
-while IFS=$'\t' read -r lang group file; do
+while IFS=$'\t' read -r lang _ file; do
   case "$lang" in ""|\#*) continue ;; esac
   [ "$file" = @commands ] || [ -f "$DOCS/$file.md" ] || dangling="$dangling [$file]"
 done < "$DOCS/categories.tsv"

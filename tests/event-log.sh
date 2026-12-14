@@ -72,7 +72,7 @@ check_eq "bad kind still rc 0" "rc=0" "$(tail -n1 "$WORK/o1")"
 check_eq "good kind wrote" "1" "$(q 'SELECT count(*) FROM events')"
 ( unset HS_EVENT_NOROOT; . "$SCRIPTS/lib/event.sh"; id() { echo 1000; }; event_emit job.ok y; echo "rc=$?" ) > "$WORK/o2" 2>&1
 check_eq "not root: rc 0 and nothing written" "rc=0 1" "$(tail -n1 "$WORK/o2") $(q 'SELECT count(*) FROM events')"
-( HS_STATE_DB=$(wp "$WORK/no/such/dir/x.db"); export HS_STATE_DB; HS_PYTHON=false; . "$SCRIPTS/lib/event.sh"; event_emit job.ok z; echo "rc=$?" ) > "$WORK/o3" 2>&1
+( HS_STATE_DB=$(wp "$WORK/no/such/dir/x.db"); export HS_STATE_DB; export HS_PYTHON=false; . "$SCRIPTS/lib/event.sh"; event_emit job.ok z; echo "rc=$?" ) > "$WORK/o3" 2>&1
 check_eq "failing writer: rc 0" "rc=0" "$(tail -n1 "$WORK/o3")"
 
 echo "-- every emitted kind is registered"

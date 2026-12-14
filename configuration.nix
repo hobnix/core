@@ -70,7 +70,7 @@ let
   adminUser = machine.adminUser;
   # what the modules in capabilities/ get as their `hs` argument (the helpers are shared by storage, incus, samba and backup)
   hs = {
-    inherit machine adminUser hostName siteName ad bulkSnapraid bulkReady pools zfsAppsPools extraPools snapraidPool appsPool dataPool whenUnlocked notifyFailure;
+    inherit machine adminUser hostName siteName ad bulkSnapraid bulkReady pools zfsAppsPools extraPools snapraidPool appsPool dataPool whenUnlocked notifyFailure daemonLiveCollect;
     enabled = name: builtins.elem name capabilities;
     scripts = ./scripts;
   };
@@ -91,6 +91,10 @@ let
   # with the timer hs-event-notify running the same core work only while hobnixd is stopped; false = the timer with event-notify.py.
   # Temporary: the key goes with event-notify.py before 0.15.0.
   daemonEventNotify = machine.daemonEventNotify;
+  # who collects the live state (machine.toml: daemonLiveCollect, default true; #1341 step 5d): the daemon hobnixd, with no unit hs-live then;
+  # false = the unit hs-live with live-collect.py. Only where the capability live-state is on. Never both: both would write the same rows.
+  # Temporary: the key goes with live-collect.py before 0.15.0.
+  daemonLiveCollect = machine.daemonLiveCollect && builtins.elem "live-state" capabilities;
   webPort = machine.webPort;
   # HTTPS through `tailscale serve` (machine.toml: webTailscale, default false): the page then listens on loopback only
   webTailscale = machine.webTailscale;
@@ -644,6 +648,10 @@ in
       HS_SCRIPTS = "${./scripts}";
       HS_DAEMON_UNIT_WATCH = if daemonUnitWatch then "1" else "0";
       HS_DAEMON_EVENT_NOTIFY = if daemonEventNotify then "1" else "0";
+      HS_DAEMON_LIVE_COLLECT = if daemonLiveCollect then "1" else "0";
+    } // lib.optionalAttrs daemonLiveCollect {
+      # answers of machine.toml reads, 30 s at most: the reads of the collector ask for the same keys again and again (as hs-live had it)
+      HS_MACHINE_CACHE = "/run/hs-machine-cache";
     };
     # python3: the event writer (state-db.py) behind lib/event-emit.sh, which the event notifier calls for the spool events
     path = [ "/run/current-system/sw" pkgs.python3 ];
@@ -735,6 +743,25 @@ in
     description = "Timer of hs-pkg-refresh";
     wantedBy = [ "timers.target" ];
     timerConfig = { OnCalendar = "daily"; RandomizedDelaySec = "6h"; Persistent = true; OnBootSec = "15min"; };
+  };
+
+  # history.db (ADR 0042, plan 6.2): once a day the events and job details older than the age limits go (hs history housekeeping). It does
+  # nothing while the setting historyStore is state. Not tested on hardware yet.
+  systemd.services.hs-history-housekeeping = lib.mkIf (!isEdge) {
+    description = "Remove old history from history.db (hs history housekeeping)";
+    environment = {
+      HS_CALLER = "timer";
+      HOBNIX_BIN = "${hobnix}/bin/hobnix";
+    };
+    path = [ "/run/current-system/sw" pkgs.python3 ];
+    serviceConfig = { Type = "oneshot"; Nice = 10; };
+    onFailure = notifyFailure;
+    script = "bash ${./scripts}/history.sh housekeeping";
+  };
+  systemd.timers.hs-history-housekeeping = lib.mkIf (!isEdge) {
+    description = "Timer of hs-history-housekeeping";
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "daily"; RandomizedDelaySec = "2h"; Persistent = true; };
   };
 
   # Old system generations pile up and fill the root disk. Weekly: delete the ones older than

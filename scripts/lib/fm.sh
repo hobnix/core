@@ -20,6 +20,8 @@
 
 fm_state_dir=${HS_STATE_DIR:-/var/lib/hs}
 fm_dir=${HS_FM_DIR:-$fm_state_dir/fm}
+# Sets (for the script that sources this file, scripts/fm.sh): the location fields of fm_resolve and PROT of the protocol check.
+export fm_dir LID LLABEL LSIZE LFREE LAK LLOCK LUSABLE LERR LMOD LREASON PROT
 fm_test=${HS_FM_TEST:-0}
 
 fm_ismnt() { if [ "$fm_test" = 1 ]; then [ -d "$1" ]; else mountpoint -q "$1" 2>/dev/null; fi; }

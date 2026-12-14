@@ -12,7 +12,6 @@ unset HS_CALLER HS_GUIDED_TTY
 mkdir -p "$WORK/state"
 printf '#!/usr/bin/env bash\nprintf "%%s\n" "$*" >> "%s/jobcalls"; env | grep "^HS_DISK_PASSPHRASE_FILE=" >> "%s/jobcalls" || true\n' "$WORK" "$WORK" > "$BIN/systemd-run"
 chmod +x "$BIN/systemd-run"
-P="bash $SCRIPTS/pool-change.sh"
 # discover stand-in: the rows of $WORK/disc.tsv (none = no disk is known)
 printf '#!/usr/bin/env bash
 cat "%s/disc.tsv" 2>/dev/null || true
@@ -109,10 +108,10 @@ check_eq "--encrypt without a passphrase is refused" 1 "$rc"
 
 echo "-- through the dispatcher: hs sys pool plan ..."
 echo zfs > "$BT"; echo two > "$SCEN"
-rc=0; out=$(HS_CALLER=test timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace --member ata-A --disks ata-FAKE_sdy </dev/null 2>/dev/null) || rc=$?
+rc=0; out=$(HS_CALLER='test' timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace --member ata-A --disks ata-FAKE_sdy </dev/null 2>/dev/null) || rc=$?
 check_eq "hs sys pool plan runs pool-change.sh with the words and options" 0 "$rc"
 has '^confirm_name	ata-A$' && pass "and prints the plan" || fail "dispatcher: $out"
-rc=0; out=$(HS_CALLER=test timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace </dev/null 2>/dev/null) || rc=$?
+rc=0; out=$(HS_CALLER='test' timeout 30 bash "$SCRIPTS/lib/hs.sh" sys pool plan bulk replace </dev/null 2>/dev/null) || rc=$?
 check_eq "missing input is exit 2 through the dispatcher too" 2 "$rc"
 
 echo "-- a disk that holds data: the plan names it and the danger line says so"
@@ -205,7 +204,6 @@ check_eq "--use x is refused" 1 "$rc"
 : > "$WORK/disc.tsv"
 
 echo "-- the registry rows"
-HS="bash $SCRIPTS/lib/hs.sh"
 check_out "sys pool plan is a registry row" "pool-change.sh" grep -h "sys pool plan" "$SCRIPTS/lib/registry.tsv"
 check_out "sys pool start is a registry row" "pool-change.sh" grep -h "sys pool start" "$SCRIPTS/lib/registry.tsv"
 

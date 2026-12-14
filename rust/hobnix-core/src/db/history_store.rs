@@ -1,9 +1,10 @@
 //! Which file holds the event log: the runtime setting `historyStore` (config/schema.toml, one file in the settings directory).
 //! The one rule that every reader and writer of events asks, so that two programs never disagree (ADR 0042 item 4). Nothing calls it yet.
 
+use crate::system::Config;
 use crate::{Error, Result};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The name of the setting file.
 const KEY: &str = "historyStore";
@@ -36,6 +37,35 @@ pub fn event_store(settings_dir: &Path) -> Result<EventStore> {
         other => Err(Error::refused(format!(
             "setting {KEY} is \"{other}\": it must be \"state\" or \"history\""
         ))),
+    }
+}
+
+/// Where the files of the event log are, with the names of the environment of the scripts (`HS_STATE_DIR`, `HS_STATE_DB`,
+/// `HS_HISTORY_DB`, `HS_SETTINGS_DIR`) and the defaults of a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryPaths {
+    /// The folder of the runtime settings.
+    pub settings_dir: PathBuf,
+    /// `state.db`.
+    pub state_db: PathBuf,
+    /// `history.db`.
+    pub history_db: PathBuf,
+    /// The job records (`HS_JOBS_DIR`).
+    pub jobs_dir: PathBuf,
+}
+
+impl HistoryPaths {
+    /// The paths the environment names.
+    #[must_use]
+    pub fn from_config(config: &Config) -> Self {
+        let path = |name: &str| config.filled(name).map(PathBuf::from);
+        let state_dir = path("HS_STATE_DIR").unwrap_or_else(|| PathBuf::from("/var/lib/hs"));
+        Self {
+            settings_dir: path("HS_SETTINGS_DIR").unwrap_or_else(|| state_dir.join("settings")),
+            state_db: path("HS_STATE_DB").unwrap_or_else(|| state_dir.join("state.db")),
+            history_db: path("HS_HISTORY_DB").unwrap_or_else(|| state_dir.join("history.db")),
+            jobs_dir: config.jobs_folder(),
+        }
     }
 }
 

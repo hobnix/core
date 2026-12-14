@@ -1,7 +1,7 @@
 //! The command list `scripts/lib/registry.tsv`, read as typed rows, and `hobnix registry`, which prints it as `hs sys registry` does.
 //!
-//! This reads the core file only. The `commands.tsv` of the enabled packages is merged in by `scripts/lib/registry-load.sh` for now, so the
-//! row `hs sys registry` still runs that script; this module is the reader the Rust front (help, completion, dispatch) is built on.
+//! The core file and the `commands.tsv` of the enabled packages (packages.rs), as `scripts/lib/registry-load.sh` merges them. The row
+//! `hs sys registry` still runs that script; this module is the reader the Rust front (help, completion, dispatch) is built on.
 
 use hobnix_core::system::Config;
 use hobnix_core::{Error, Result};
@@ -17,6 +17,35 @@ pub(crate) struct Row {
     pub(crate) path: String,
     pub(crate) script: String,
     pub(crate) args: String,
+    /// The English help text, `-` when it is the `# help:` line of the script.
+    pub(crate) help: String,
+    /// The comma separated flags (`nohelp`, `fallback:<script>`, ...), empty when the row has none.
+    pub(crate) flags: String,
+}
+
+impl Row {
+    /// The script that documents the row: its own, or for a `rust:` row the script of its `fallback:` flag.
+    pub(crate) fn doc_script(&self) -> &str {
+        let fallback = self
+            .flags
+            .split(',')
+            .find_map(|f| f.strip_prefix("fallback:"));
+        match fallback {
+            Some(script) if self.script.starts_with("rust:") => script,
+            _ => &self.script,
+        }
+    }
+
+    /// The capability named by the flag `capability:<name>`, which the command belongs to.
+    pub(crate) fn capability(&self) -> Option<&str> {
+        self.flags
+            .split(',')
+            .find_map(|f| f.strip_prefix("capability:"))
+    }
+
+    pub(crate) fn has_flag(&self, flag: &str) -> bool {
+        self.flags.split(',').any(|f| f == flag)
+    }
 }
 
 /// The rows of a registry text. Comment lines (`#`) and empty lines are left out; a carriage return at the end of a line is dropped.
@@ -47,6 +76,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Row>> {
             path: path.to_string(),
             script: script.to_string(),
             args: args.to_string(),
+            help: columns.next().unwrap_or("-").to_string(),
+            flags: columns.nth(1).unwrap_or("").to_string(),
         });
     }
     Ok(rows)
@@ -64,6 +95,22 @@ pub(crate) fn render(rows: &[Row]) -> String {
     out
 }
 
+/// The rows of the registry file and of the enabled packages (the rows of `hs sys registry`).
+///
+/// # Errors
+/// `Missing` when the file cannot be read, `Failed` for a malformed row.
+pub(crate) fn load(config: &Config) -> Result<Vec<Row>> {
+    let path = file(config)?;
+    let core = std::fs::read_to_string(&path).map_err(|error| {
+        Error::missing(format!("cannot read {}", path.display())).because(error)
+    })?;
+    let mut rows = parse(&core)?;
+    rows.extend(parse(
+        &crate::packages::rows(config, &path, &core).join("\n"),
+    )?);
+    Ok(rows)
+}
+
 /// The registry file: `HS_REGISTRY` (a test knob of registry-load.sh), else `lib/registry.tsv` of `HS_SCRIPTS`.
 fn file(config: &Config) -> Result<PathBuf> {
     config
@@ -72,16 +119,12 @@ fn file(config: &Config) -> Result<PathBuf> {
         .ok_or_else(|| Error::missing("HS_SCRIPTS is not set (run it through hs)"))
 }
 
-/// `hobnix registry`: the rows of the core registry as `hs sys registry` prints them (without the rows of packages).
+/// `hobnix registry`: the rows of the registry as `hs sys registry` prints them.
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if !args.is_empty() {
         return Err(Error::refused("usage: hobnix registry"));
     }
-    let path = file(config)?;
-    let text = std::fs::read_to_string(&path).map_err(|error| {
-        Error::missing(format!("cannot read {}", path.display())).because(error)
-    })?;
-    crate::output::answer(&render(&parse(&text)?))?;
+    crate::output::answer(&render(&load(config)?))?;
     Ok(hobnix_core::EXIT_OK)
 }
 
@@ -117,6 +160,8 @@ mod tests {
             path: "x y".into(),
             script: "rust:z".into(),
             args: "list".into(),
+            help: "-".into(),
+            flags: String::new(),
         };
         assert_eq!(
             render(&[row]),

@@ -94,6 +94,8 @@ cleanup)
   if [ "$verb" = start ]; then
     [ "$confirm" = "$inst" ] || refuse_code confirm.missing "type the name ($inst) to confirm"
     created_lock_check "$inst" "$delete_data" "$lines"   # an instance that is being changed now: refused, no job (ADR 0038 N3)
+    # shellcheck source=scripts/lib/job.sh
+    # shellcheck source-path=SCRIPTDIR/..
     . "${HS_JOB_LIB:-$here/lib/job.sh}"
     export HS_JOB_ENV=${HS_JOB_ENV:-} HS_JOB_KIND=orchestration HS_JOB_INITIATOR=${by:-${SUDO_USER:-${USER:-}}}
     dargs=(); [ "$delete_data" = no ] || dargs=(--delete-data)

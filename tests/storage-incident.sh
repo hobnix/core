@@ -106,7 +106,7 @@ X
 mkdir -p "$WORK/bin"; cp "$WORK/bin-zpool" "$WORK/bin/zpool"; chmod +x "$WORK"/m/*.sh "$WORK/bin/zpool"
 export HS_MANAGE_POOL=$WORK/m/pool.sh HS_ZPOOL=$WORK/bin/zpool HS_DISK_HEALTH=$WORK/m/dh.sh HS_MONITOR=$WORK/m/mon.sh HS_SHARE_OVERVIEW=$WORK/m/sov.sh \
   HS_INCUS=$WORK/m/incus.sh HS_CT_POOLS=$WORK/m/ctp.sh HS_JOBS=$WORK/m/jobs.sh HS_DISK_DETACH=$WORK/m/none.sh HS_DISK_REPLACE=$WORK/m/repl.sh
-st() { bash "$S" --state "$@" 2>/dev/null; }
+st() { bash "$S" --state 2>/dev/null; }
 lines() { grep -c "^$1	" <<<"$out"; }
 
 echo "-- healthy"

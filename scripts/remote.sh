@@ -112,8 +112,8 @@ mount_one() {   # mount_one <peer> <host> <share> <login> <domain>: 0 mounted (n
   case "$(secret_state "$cred")" in ok) ;; locked) note "$(t '%s/%s: the vault is closed, not mounted.' "$peer" "$share")"; return 1 ;; *) warn "$(t '%s/%s: no credentials file.' "$peer" "$share")"; return 1 ;; esac
   mkdir -p "$m"
   # soft + short echo interval: a peer that goes away gives errors after a while instead of hanging every reader
-  # shellcheck disable=SC2086
-  if timeout 25 ${HS_MOUNT_CMD:-mount -t cifs} "//$host/$share" "$m" \
+  read -ra mount_cmd <<<"${HS_MOUNT_CMD:-mount -t cifs}"
+  if timeout 25 "${mount_cmd[@]}" "//$host/$share" "$m" \
        -o "credentials=$cred,vers=3,ro,nosuid,nodev,noexec,soft,echo_interval=10,actimeo=30,uid=0,gid=0,file_mode=0444,dir_mode=0555" >/dev/null 2>&1; then
     ok "$(t 'Mounted %s/%s' "$peer" "$share")"
   else

@@ -18,7 +18,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 HOST_RE='^[a-z0-9][a-z0-9.-]{0,99}(:[0-9]{1,5})?$'   # starts with a letter or digit: it is an argument of docker login
 USER_RE='^[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}$'
 TOKEN_RE='^[^[:cntrl:]]{1,256}$'
-tab=$'\t'
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; [ -z "${2:-}" ] || printf 'fix\t%s\n' "$2"; exit 1; }
 docker_sh() { bash "${HS_DOCKER_SH:-$here/docker.sh}" "$@"; }

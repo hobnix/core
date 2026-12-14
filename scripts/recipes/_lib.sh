@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # Shared steps of the recipes; sourced, not run (hs recipe skips files that
-# start with "_"). Expects $scripts (the scripts/ folder), $state and $ct.
+# start with "_"). Reads (set by the recipe before it sources this file): scripts (the scripts/ folder), state and ct.
 # The lines a recipe prints (step, spin, ok, warn, fail, box) come from
 # scripts/lib/ui.sh, the same helper the other hs commands use.
+: "${scripts:=}" "${state:=}" "${ct:=}"
 . "${BASH_SOURCE[0]%/*}/../lib/ui.sh"
 . "${BASH_SOURCE[0]%/*}/../lib/secret.sh"   # secrets (unifi, grafana-admin) may live in the vault
 . "${BASH_SOURCE[0]%/*}/../lib/machine.sh"   # machine.toml (adDomain, metrics, ...)
@@ -81,7 +82,7 @@ setting() {
 
 a_port='[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]'
 a_number='[1-9][0-9]*'
-a_name='[A-Za-z0-9][A-Za-z0-9._-]*'
+export a_name='[A-Za-z0-9][A-Za-z0-9._-]*'
 a_fqdn='([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'
 
 # The port of the app's web page. A container has its own address, so 80 is
@@ -611,7 +612,7 @@ declare_service() {
     [ -z "$sline" ] || stat_args+=(--stat "$sline")
   done <<<"${SERVICE_STATS:-}"
   # what the helpers collected, as declare options
-  local px=() x
+  local px=() dopts=() x
   for x in ${s_public[@]+"${s_public[@]}"}; do px+=(--public-path "$x"); done
   for x in ${s_blocked[@]+"${s_blocked[@]}"}; do px+=(--blocked-path "$x"); done
   for x in ${s_open[@]+"${s_open[@]}"}; do px+=(--auth-skip "$x"); done
@@ -619,9 +620,11 @@ declare_service() {
   for x in ${s_resh[@]+"${s_resh[@]}"}; do px+=(--response-header "$x"); done
   [ -z "$s_auth" ] || px+=(--auth "$s_auth")
   [ "$exposure" != never-public ] || px+=(--admin)
-  # shellcheck disable=SC2086
+  [ -z "${desc:-}" ] || dopts+=(--description "$desc")
+  [ -z "${want:-}" ] || dopts+=(--want "${want%,}")
+  [ -z "${pub:-}" ] || dopts+=(--public-name "$pub")
   if out=$(bash "$scripts/services.sh" declare "$name" --container "$ct" --port "$port" --title "$title" --icon "$icon" --exposure "$exposure" \
-        --group "$group" ${desc:+--description "$desc"} ${want:+--want "${want%,}"} ${pub:+--public-name "$pub"} \
+        --group "$group" ${dopts[@]+"${dopts[@]}"} \
         ${px[@]+"${px[@]}"} ${stat_args[@]+"${stat_args[@]}"} 2>&1); then
     ok "$(t "Service '%s' is %s (hs services list)" "$name" "$out")"
     [ "$out" != created ] || created service "$name"
@@ -663,7 +666,7 @@ ct_tailscale() {
   else
     note "$(t 'Sign it in with: incus exec %s -- tailscale up --hostname=%s --accept-dns=false' "$ct" "$ct")"
   fi
-  ts_ip=$(incus exec "$ct" -- tailscale ip -4 </dev/null 2>/dev/null | head -n1 || true)
+  ts_ip=$(incus exec "$ct" -- tailscale ip -4 </dev/null 2>/dev/null | head -n1 || true); export ts_ip
 }
 
 # internal_link: a second network card (device $HS_LINK_DEVICE, $HS_LINK_NIC) on the Incus network of the internal link (capabilities/incus/NOTES.md)

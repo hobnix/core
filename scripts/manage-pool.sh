@@ -4,6 +4,7 @@
 # args: [pool] [--dry-run] [--plain] [--disks <id,...>] [--use data|apps] [--role data|parity|adopt] [--encrypt] [--chown] [--merge] [--spare <id>] [--replace [member]] [--remove [member]] [--convert [member] [--discard]] [--close [member] [--drain]] [--open [member]]
 # Bare use (a terminal): --replace/--remove/--convert without a member ask which one (the registry rows "hs pool <pool> replace|remove|convert" are guided).
 # Stand-in for tests: HS_GUIDED_TTY=1 = "there is a terminal" (answers on stdin).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 . "$(dirname "$0")/lib/crypt.sh"
 . "$(dirname "$0")/lib/diskpath.sh"
@@ -359,7 +360,7 @@ adopt_luks_slot() {   # adopt_luks_slot <luks partition>: header backup, then th
   [ "$rc" -eq 0 ] || { echo "Could not add this server's passphrase to $p (header backup: $f)." >&2; return 1; }
 }
 adopt_fs() {   # adopt_fs <by-id name>  ->  "device fstype luksdevice|-"  (LUKS: the opened /dev/mapper device)
-  local dev="/dev/disk/by-id/$1" path type fstype found=() luks="-" mapper inner
+  local dev="/dev/disk/by-id/$1" path type fstype found=() mapper inner
   while read -r path type; do
     case "$type" in crypt|lvm) continue ;; esac     # an opened LUKS disk is handled through its header below
     # probe the device itself: lsblk only knows what udev has noticed so far

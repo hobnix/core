@@ -97,7 +97,7 @@ check "no seen file for loop0" test ! -e "$HS_STATE_DIR/disks-seen/loop0"
 echo "-- hs disk events and hs sys disk event through the dispatcher"
 check_out "the log is a table" "When +Event +Disk|plugged in" $E log
 check_out "hs disk events" "plugged in" bash "$SCRIPTS/lib/hs.sh" disk events
-out=$(HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys disk event remove sdv 2>&1 || true)
+out=$(HS_CALLER='test' bash "$SCRIPTS/lib/hs.sh" sys disk event remove sdv 2>&1 || true)
 check_out "hs sys disk event remove" "taken out: sdv" echo "$out"
 
 echo "-- the old file is imported once, nothing lost"

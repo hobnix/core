@@ -35,8 +35,8 @@ check_eq "a second node of the same name is refused" 1 "$rc"
 run start add edge1 edge1.example.org --kind edge --port 2222
 check_eq "start with kind and port" "cousin|peer|cousin.tail.ts.net|22,edge1|edge|edge1.example.org|2222" "$(list)"
 for bad in "Cousin host.example" "a-b-c- -oProxyCommand=id" "okname a..b" "okname host --kind shell" "okname host --port 0" "okname host --port 99999" "okname host --bogus" "local host.example" "main host.example"; do
-  # shellcheck disable=SC2086
-  run plan add $bad
+  read -ra bw <<<"$bad"
+  run plan add "${bw[@]}"
   check_eq "refused: $bad" 1 "$rc"
 done
 check_eq "nothing of that was written" "cousin|peer|cousin.tail.ts.net|22,edge1|edge|edge1.example.org|2222" "$(list)"

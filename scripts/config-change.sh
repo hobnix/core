@@ -188,11 +188,11 @@ check_extra() {
       [ "$(nic_link "$v")" = up ] || xline warn "No cable is connected to $v right now." ;;
     smbAllow)
       [ -n "$v" ] || refuse_code config.cannot-switch-off "smbAllow cannot be switched off."
-      # shellcheck disable=SC2086
+      read -ra nets <<<"$v"
       bad=$("$py" -c 'import ipaddress,sys
 for t in sys.argv[1:]:
     try: ipaddress.IPv4Network(t, strict=True)
-    except ValueError: print(t); break' $v 2>/dev/null || true)
+    except ValueError: print(t); break' "${nets[@]}" 2>/dev/null || true)
       [ -z "$bad" ] || refuse_code config.value-invalid "'$bad' is not an IPv4 address or network such as 10.10.10.0/24 (no host bits after the slash)."
       if [ -n "${HS_HOST_NET+x}" ]; then net=$HS_HOST_NET
       else
@@ -200,10 +200,10 @@ for t in sys.argv[1:]:
         [ -z "$net" ] || net=$("$py" -c 'import ipaddress,sys; print(ipaddress.ip_interface(sys.argv[1]).network)' "$net" 2>/dev/null || true)
       fi
       if [ -n "$net" ]; then
-        # shellcheck disable=SC2086
+        read -ra nets <<<"$v"
         out=$("$py" -c 'import ipaddress,sys
 h = ipaddress.IPv4Network(sys.argv[1], strict=False)
-print("in" if any(h.subnet_of(ipaddress.IPv4Network(t, strict=True)) for t in sys.argv[2:]) else "out")' "$net" $v 2>/dev/null || echo in)
+print("in" if any(h.subnet_of(ipaddress.IPv4Network(t, strict=True)) for t in sys.argv[2:]) else "out")' "$net" "${nets[@]}" 2>/dev/null || echo in)
         [ "$out" != out ] || xline warn "The server's own network $net is not in the list: PCs there can no longer open the shares."
       fi
       xline note "Only the Samba shares are affected; SSH and the web interface stay reachable." ;;

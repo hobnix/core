@@ -113,7 +113,6 @@ done
 check_eq "posters stays allowed" "fresh	-" "$($ES prepare posters 2>&1)"
 check_eq "media-hub stays allowed" "fresh	-" "$($ES prepare media-hub 2>&1)"
 check_eq "the same for link and repair (refused)" "1 1" "$($ES link jobs >/dev/null 2>&1; echo -n "$? "; $ES repair jobs >/dev/null 2>&1; echo $?)"
-nl=$(printf 'posters\n')
 if python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import ext_state; sys.exit(0 if ext_state.prepare("posters\n")[1] is None else 1)' "$SCRIPTS/lib"; then fail "a name with a newline passed"; else pass "a name with a trailing newline is refused"; fi
 
 echo "-- only the private folder exists and the old folder too: the message names the folder that exists"

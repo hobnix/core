@@ -47,7 +47,10 @@ without the job saying how it ended, the daemon marks the job interrupted (after
 `job.interrupted` event. Jobs tell it about each change through `/run/hobnixd/poke.sock`, and it checks every 30 seconds anyway. It also
 follows the units on the system bus, so that the web interface shows a unit that stops or fails at once (see the web interface guide,
 "Services that stop or crash"). It sends the push messages the event log asks for (docs/notify-rules.md) when it starts and then every
-30 seconds, so a push can come up to 30 seconds after its event; while it is stopped, the timer `hs-event-notify` does the same work, so alerts still arrive. Later releases move the other background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
+30 seconds, so a push can come up to 30 seconds after its event; while it is stopped, the timer `hs-event-notify` does the same work, so alerts still arrive. It also
+collects the live state of the web interface (the topics in `lib/live-topics.tsv`, as the unit `hs-live` did): while the daemon is stopped nothing collects
+and the pages read directly, so they are slower and show no live changes until it runs again; `hs sys live check` then says `live:down`. Set
+`daemonLiveCollect = false` in `machine.toml` and run `hs rebuild` to go back to the unit `hs-live` for this beta. Later releases move the other background programs into it. Nothing breaks when it is stopped: `hs`, the web interface and every running job carry
 on, a stop or restart of the daemon never stops a job, and it corrects such jobs when it starts again. systemd restarts it when it
 stops answering for 60 seconds; when it fails five times in five minutes, systemd gives up and you get one push message. To see its
 state and its lines:
@@ -75,6 +78,28 @@ the timers' own hooks and the event log itself are not recorded. The lines are k
 hardware yet.
 
 A change made in the web interface names the signed-in person (`<user>`, or `<user> via token <id>` for an API token); the token itself is never logged. Roles and tokens are in [Web interface](web-interface.md#roles-and-sign-in-of-programs).
+
+### Keep the event log and job records for years
+
+```bash
+hs history status
+sudo hs history move
+```
+
+The event log and the job records can live in one file, `/var/lib/hs/history.db`, with daily totals, so history lasts years and the
+measurements stay in `state.db` (ADR 0042). `hs history status` shows which file the log is written to (the setting `historyStore`), how
+many events each file has and how many job rows `history.db` has. `sudo hs history move` shows its plan, then copies the events (their ids stay
+the same) and the finished job records into `history.db`. It removes nothing from `state.db` or the job folder, and a second run copies only
+what is new. Nothing writes to `history.db` until you set `sudo hs config set historyStore history`; set it back with
+`sudo hs config set historyStore state` and give the events written meanwhile back with `sudo hs history back`. Leave the setting on `state`
+for now: the job records are still read from their files. A saved copy is put back with `sudo hs history restore` ([Backup and recovery](backup-and-recovery.md#what-is-backed-up)). Not tested on hardware yet.
+
+Once the log is in `history.db`, `hs history housekeeping` runs once a day (the timer `hs-history-housekeeping`, which does nothing while the
+setting is `state`) and removes old history by the age limits. `important` events (failures, security, disk health, updates) and the daily totals
+are kept without an age limit; short-lived events go after 7 days; normal events and the details of jobs that went well go after
+`historyDetailDays` (default 365: `sudo hs config set historyDetailDays 400`). The size limit `historyMaxGB` (default 2) removes short-lived
+events first, then job details, then the oldest normal events; it never removes daily totals, a job that is running or an important event. At 80
+percent the log warns, and when only those are left over the limit it says so and you decide what to delete. Not tested on hardware yet.
 
 ### Locked out of the web interface
 
@@ -513,8 +538,7 @@ default afterwards. Boot time does not include `hs unlock`: with encrypted stora
 
 ## Measure the live state on the state database
 
-The live state (ADR 0026, docs/adr/0026-live-state-one-mode-one-store.md) is kept in the state database by the collector `hs-live`; there is no setting
-and no Redis. This measures on your server what it costs: how many writes per minute, how much the database grows and how long a change takes to reach
+The live state (ADR 0026, docs/adr/0026-live-state-one-mode-one-store.md) is kept in the state database by the collector (the daemon `hobnixd`; the unit `hs-live` only with `daemonLiveCollect = false`); there is no Redis. This measures on your server what it costs: how many writes per minute, how much the database grows and how long a change takes to reach
 the stream of the web interface. It needs `webUi = true` on a homeserver. A refresh request (a change from a terminal, `hs sys live refresh`) wakes the
 topic within about a second; all other topics are read at their intervals.
 

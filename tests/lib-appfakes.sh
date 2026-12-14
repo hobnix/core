@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# Sets (for the tests that source this file): ERR, the error output of the last _hs call.
+export ERR
 # Stand-ins and helpers for the tests that record how starting and stopping an app behaves (tests/app-start-stop*.sh, sourced after
 # tests/lib.sh). No root, no Incus, no systemd, no network.
 #
@@ -238,7 +240,6 @@ _hs() {
   RC=0
   env "$@" > "$WORK/out" 2> "$WORK/err" < /dev/null || RC=$?
   OUT=$(cat "$WORK/out")
-  # shellcheck disable=SC2034  # read by the tests
   ERR=$(cat "$WORK/err")
 }
 as_web() { _hs HS_CALLER=web HS_ACTOR=anna USER=root timeout 60 "${HS_CMD[@]}" "$@"; }

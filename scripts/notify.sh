@@ -105,8 +105,8 @@ fi
 # wanted the message or at least one took it.
 deliver() {
   local n err attempted=0 got=false told=()
-  CHAN_CATEGORY=$3
-  CHAN_PAYLOAD_FILE=$payload_file   # providers that can draw the event use it; the digest has none
+  export CHAN_CATEGORY=$3
+  export CHAN_PAYLOAD_FILE=$payload_file   # providers that can draw the event use it; the digest has none
   for n in $(wanted_channels "$4" "${5:-all}" "${6:-$(chan_class "$3")}"); do
     chan_load "$n" || continue
     attempted=$((attempted + 1))

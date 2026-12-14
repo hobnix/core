@@ -8,7 +8,6 @@
 # language). The docs site is English only, so it has no page for it. HS_REGISTRY: tests.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-registry=${HS_REGISTRY:-$here/lib/registry.tsv}
 . "$here/lib/registry-load.sh"
 out=""
 while [ $# -gt 0 ]; do
@@ -22,7 +21,7 @@ header() { local f=$here/$1; case "$1" in /*) f=$1 ;; esac; { [ -f "$f" ] && sed
 md() { printf '%s' "$1" | sed -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/|/\\|/g'; }
 
 page() {
-  local g title kind path script args hen hde flags f grp h
+  local g title kind path script hen hde flags f grp h
   echo "# Spickzettel"
   echo
   echo "Die wichtigsten Befehle des Servers auf einer Seite. Alles Weitere: \`hs help\` (oder die Taste \`?\` in der Oberfläche \`hs\`). Werte in <spitzen Klammern> setzt du selbst ein."
@@ -30,7 +29,7 @@ page() {
     grp=${g%%:*}; title=${g#*:}
     echo; echo "## $title"; echo
     echo "| Befehl | Was er tut |"; echo "| --- | --- |"
-    while IFS=$'\t' read -r kind path script args hen hde flags; do
+    while IFS=$'\t' read -r kind path script _ hen hde flags; do
       [ "$kind" = user ] || continue
       case ",${flags:-}," in *,cheat:"$grp",*) ;; *) continue ;; esac
       h=$hde

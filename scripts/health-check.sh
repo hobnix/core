@@ -3,6 +3,7 @@
 # help.de: prüft Pools, Platten, freien Platz und geplante Aufgaben; schickt eine Nachricht, wenn sich etwas ändert (läuft auch alle 15 Minuten)
 # args: [--test] [--dry-run] [--info]
 # --keys (used by `hs update` to compare before and after a switch): only the key of every problem, one per line; sends and writes nothing. --list (used by `hs health ack` and the web Health page): key, text, acked or -, since (epoch seconds: the first run that saw the key, file health-since next to health-ack), channels that took the last message (notify.sh keeps them in the channel folder; comma separated or -), tab-separated, then until (epoch seconds when an acknowledgement ends by itself, else -) and who acknowledged (- when none). Columns are only ever added at the end. --info (hs sys health info): the info rows of the package health checks (package, check id, title, message), which are no problems; nothing is sent or written.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
 max_temp=55      # °C, at or above this a disk is reported
@@ -633,9 +634,9 @@ send() {   # title, message, priority, category
   if $dry; then bash "$here/notify.sh" --dry-run --category "$4" "${@:1:3}"
   else
     # the problems a "problem" message is about: notify.sh records which channels took it (shown by hs sys health list)
-    local nk=""
-    [ "$4" != problem ] || nk=$(IFS=,; echo "${keys[*]:-}")
-    HS_NOTIFY_KEYS=$nk bash "$here/notify.sh" --category "$4" "${@:1:3}"
+    local nkeys=""
+    [ "$4" != problem ] || nkeys=$(IFS=,; echo "${keys[*]:-}")
+    HS_NOTIFY_KEYS=$nkeys bash "$here/notify.sh" --category "$4" "${@:1:3}"
   fi
 }
 

@@ -54,7 +54,7 @@ case "$action" in remove) exec bash "${HS_APPS_REMOVE:-$here/apps-remove.sh}" "$
 [[ "$name" =~ $word ]] || refuse_code name.invalid "not a package name (lower case letters, digits and dashes)"
 shift 3 || true
 
-repo="" tag="" ct="" ask_again=false from="" from_phase="" by="" role="" confirm=""
+repo="" tag="" ct="" ask_again=false from="" from_phase="" by="" confirm=""
 declare -A given=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,7 +67,7 @@ while [ $# -gt 0 ]; do
                else [[ " ${steps_all[*]} " == *" $2 "* ]] || refuse_code apps.from-invalid "--from names one of: ${steps_all[*]}, run:<phase>"; from=$2; fi
                shift 2 ;;
     --by)      [ $# -ge 2 ] && [[ "$2" =~ ^[A-Za-z0-9._@\\-]{1,64}$ ]] || refuse_code apps.by-invalid "--by needs a user name"; by=$2; shift 2 ;;
-    --role)    [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code apps.role-invalid "--role needs a role"; role=$2; shift 2 ;;
+    --role)    [ $# -ge 2 ] && [[ "$2" =~ ^(viewer|app-manager|admin)$ ]] || refuse_code apps.role-invalid "--role needs a role"; shift 2 ;;
     --confirm) [ $# -ge 2 ] || refuse_code confirm.missing "--confirm needs a value"; confirm=$2; shift 2 ;;
     --set)     [ $# -ge 2 ] && [[ "$2" =~ ^([A-Z][A-Z0-9_]{0,30})=(.*)$ ]] || refuse_code apps.set-invalid "--set needs KEY=value"
                given[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}; shift 2 ;;
@@ -233,7 +233,7 @@ if [ "$verb" = run ]; then
   total=${#jsteps[@]}
   . "$here/lib/created.sh"
   # a failed run leaves its step and reason on the record (the Retry and Remove buttons read them; docs/PLAN-app-lifecycle.md Q3)
-  cur_step=read; last_reason=""
+  cur_step='read'; last_reason=""
   _ui_fail_body=$(declare -f fail | sed '1s/^fail/_ui_fail/'); eval "$_ui_fail_body"
   fail() { last_reason=$*; _ui_fail "$@"; }
   on_exit() {
@@ -278,7 +278,6 @@ PY
   recipe_file=""
   nphase=1
   n=0; skipping=false; [ -z "$from" ] || skipping=true
-  result_open="-"
   for s in "${jsteps[@]}"; do
     n=$((n + 1))
     if $skipping; then
@@ -286,8 +285,7 @@ PY
         note "$(t 'Step %s: done before.' "$s")"
         if [ "$s" = run ] && recipe_file=$(. "$here/lib/recipe-path.sh"; recipe_script "$name" 2>/dev/null); then   # its phases still count in the record
           ph=$(sed -n 's/^# phases: //p' "$recipe_file" | head -n1 || true); [ -n "$ph" ] || ph=run
-          # shellcheck disable=SC2206
-          pl=($ph); total=$((total - 1 + ${#pl[@]})); n=$((n + ${#pl[@]} - 1))
+          read -ra pl <<<"$ph"; total=$((total - 1 + ${#pl[@]})); n=$((n + ${#pl[@]} - 1))
         fi
         continue
       fi
@@ -317,8 +315,7 @@ PY
       run)
         recipe_file=$(. "$here/lib/recipe-path.sh"; recipe_script "$name") || fail "$(t "There is no recipe called '%s'." "$name")"
         ph=$(sed -n 's/^# phases: //p' "$recipe_file" | head -n1 || true); [ -n "$ph" ] || ph=run
-        # shellcheck disable=SC2206
-        pl=($ph); nphase=${#pl[@]}
+        read -ra pl <<<"$ph"; nphase=${#pl[@]}
         total=$((total - 1 + nphase))   # the record counts the phases of the recipe as steps
         HS_STEP_BASE=$((n - 1)) HS_STEP_TOTAL=$total HS_STEP_PREFIX='run:' \
           bash "${HS_ORCHESTRATE:-$here/recipe-orchestrate.sh}" "$name" ${ct:+--name "$ct"} ${from_phase:+--from-phase "$from_phase"} || exit $?
@@ -372,6 +369,8 @@ fi
 if [ "$verb" = start ]; then
   if [ -n "$red" ]; then [ "$confirm" = "$red" ] || refuse_code confirm.missing "type the name ($red) to confirm"; fi
   if job_rebuilds; then . "$here/lib/ilock.sh"; ilock_check_switch; fi
+  # shellcheck source=scripts/lib/job.sh
+  # shellcheck source-path=SCRIPTDIR/..
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   env_lines=""
   for i in "${!ak[@]}"; do

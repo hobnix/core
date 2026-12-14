@@ -13,6 +13,7 @@
 # switching Incus off, behind the block /run/hs/incus-off that keeps systemd from starting it until the next unlock or a reboot. In both cases it asks Incus nothing and starts no winbind (on a server with a domain); the next `hs unlock` starts
 # them, also when nothing is left to unlock on a server with encrypted ZFS only (then without a passphrase). While Incus is starting or
 # being switched off, Ctrl-C and a hangup do not end unlock. Test knob: HS_UNLOCK_WAIT (the seconds of that wait).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 # --passphrase-stdin: the passphrase comes as the first line on standard input, plain output (no gum): for tools that unlock over SSH (homeserver-cli)
 [ "${1:-}" != --passphrase-stdin ] || export HS_PLAIN=1
@@ -192,10 +193,10 @@ start_units() {
 # Wait (one try a second, HS_DC_WAIT tries, 90 by default) until the domain controller answers on the SMB port. Nothing to wait for when it is
 # not an instance of this server. HS_DC (else lib/dc.sh), HS_INCUS and HS_DC_PROBE (a command that gets the address, tests) as elsewhere.
 wait_dc() {
-  local dc inc=${HS_INCUS:-incus} ip i
+  local dc inc=${HS_INCUS:-incus} ip
   dc=$(dc_name)
   "$inc" info "$dc" >/dev/null 2>&1 || return 0
-  for i in $(seq 1 "${HS_DC_WAIT:-90}"); do
+  for _ in $(seq 1 "${HS_DC_WAIT:-90}"); do
     ip=$("$inc" list "$dc" -c 4 --format csv 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' | head -n1 || true)
     if [ -n "$ip" ]; then
       if [ -n "${HS_DC_PROBE:-}" ]; then $HS_DC_PROBE "$ip" && return 0

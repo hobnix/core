@@ -179,6 +179,20 @@ impl KindFiles {
             .unwrap_or(Level::Info)
     }
 
+    /// The class a core kind has in `lib/event-classes.tsv`: `important` or `ephemeral`; none for every other kind, which is `normal`.
+    pub(super) fn core_class(&self, name: &EventName) -> Option<String> {
+        let full = name.to_string();
+        let list = std::fs::read(self.scripts.join("lib").join("event-classes.tsv")).ok()?;
+        lines_of(&String::from_utf8_lossy(&list))
+            .split('\n')
+            .find_map(|line| {
+                let mut columns = line.split('\t');
+                (columns.next() == Some(full.as_str()))
+                    .then(|| columns.next().map(str::to_string))
+                    .flatten()
+            })
+    }
+
     /// The kinds with their own retention. One file that is not UTF-8 leaves both lists empty, as in state-db.py (`trim_events`).
     pub(super) fn short_lived(&self) -> ShortLived {
         let mut lists = ShortLived::default();

@@ -13,7 +13,7 @@
 # Knobs: T_TIMEOUT (seconds per test, default 280, 900 in vm mode), T_FAILS (failure lines shown per test, default 6), HS_TEST_BASH (bash that runs a test).
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-cd "$root"
+cd "$root" || exit 1
 log=${HS_T_LOG:-$root/.work/test-logs}
 mkdir -p "$log"
 bash_bin=${HS_TEST_BASH:-bash}
@@ -74,12 +74,11 @@ run_one() {   # run_one <name> [env...]: prints nothing for a pass unless -v; re
 }
 
 run_list() {   # run_list <env or ""> name...
-  local envs=$1 n total=0 ok=0 skipped=0 failed=() skips=() rc sk=""
+  local -a envs; read -ra envs <<<"$1"; local n total=0 ok=0 skipped=0 failed=() skips=() rc sk=""
   shift
   for n in "$@"; do
     total=$((total + 1))
-    # shellcheck disable=SC2086
-    run_one "$n" $envs; rc=$?
+    run_one "$n" ${envs[@]+"${envs[@]}"}; rc=$?
     case $rc in 0) ok=$((ok + 1)) ;; 2) skipped=$((skipped + 1)); skips+=("$n") ;; *) failed+=("$n") ;; esac
   done
   [ "$skipped" -eq 0 ] || sk=" (${skips[*]})"

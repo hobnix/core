@@ -26,9 +26,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 CT=docker
 APP_RE='^[a-z0-9][a-z0-9_-]{0,40}$'
-REV_RE='^[0-9a-f]{16}$'
 ACTION_RE='^(start|stop|restart|pull|app-save|app-write|rebuild|recreate|delete)$'
-WRITE_RE='^(app-save|app-write|rebuild|delete)$'
 NAME_RE='^[A-Za-z_][A-Za-z0-9_]*$'
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
@@ -36,9 +34,8 @@ refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
 # auth_check <app> [<compose file> <env file>]: refuse when an image of the app names a registry whose token is in the closed vault
 auth_check() {
   local hosts h
-  hosts=$(docker_auth_hosts "$@")
-  # shellcheck disable=SC2086
-  if h=$(docker_auth_locked $hosts); then
+  mapfile -t hosts < <(docker_auth_hosts "$@")
+  if h=$(docker_auth_locked ${hosts[@]+"${hosts[@]}"}); then
     refuse_code vault.locked "The vault is closed: the token for $h is in it."
   fi
 }
@@ -341,9 +338,8 @@ run_check() {
 
 auth_check_tmp() {   # the images of the NEW compose file in the temp dir; the temp dir goes when the vault is closed
   local app=$1 tmp=$2 hosts h
-  hosts=$(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
-  # shellcheck disable=SC2086
-  if h=$(docker_auth_locked $hosts); then
+  mapfile -t hosts < <(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
+  if h=$(docker_auth_locked ${hosts[@]+"${hosts[@]}"}); then
     remove_tmp "$tmp"
     refuse_code vault.locked "The vault is closed: the token for $h is in it."
   fi
@@ -390,9 +386,8 @@ cname_owner() {
 # the Test also shows a closed vault (an image of a private registry) as a finding, next to the others
 vault_finding() {
   local app=$1 tmp=$2 hosts h
-  hosts=$(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
-  # shellcheck disable=SC2086
-  if h=$(docker_auth_locked $hosts); then
+  mapfile -t hosts < <(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
+  if h=$(docker_auth_locked ${hosts[@]+"${hosts[@]}"}); then
     add_finding error - "$(t 'The vault is closed: the token for %s is in it.' "$h")"
     VAULT_FIX=1
   fi
@@ -506,7 +501,7 @@ cmd_start_save() {
     if [ -n "$err" ]; then refuse_code app.compose-invalid "The compose file is not valid. $err"; else refuse_code app.compose-invalid "The compose file is not valid."; fi
   fi
   policy=$(run_check "$app" "$tmp" "$dir" 2>/dev/null) || { remove_tmp "$tmp"; refuse_code app.compose-invalid "The compose file is not valid."; }
-  while IFS=$'\t' read -r k v p; do
+  while IFS=$'\t' read -r k v _; do
     case "$k" in
       port)
         local owner
@@ -543,16 +538,14 @@ apply_save() {
     current=$(current_rev "$app") || { remove_tmp "$tmp"; fail "The app '$app' cannot be read."; }
     [ "$current" = "$rev" ] || { remove_tmp "$tmp"; fail "The app changed meanwhile. Reload it before saving."; }
   fi
-  local hosts="" h lines=""
+  local hosts=() h lines=""
   if [ "$up" -eq 1 ]; then     # app-write never pulls an image: no registry login
-    hosts=$(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
-    # shellcheck disable=SC2086
-    if h=$(docker_auth_locked $hosts); then
+    mapfile -t hosts < <(docker_auth_hosts "$app" "$tmp/docker-compose.yml" "$tmp/.env")
+    if h=$(docker_auth_locked ${hosts[@]+"${hosts[@]}"}); then
       remove_tmp "$tmp"
       fail "$(t 'The vault is closed: the token for %s is in it.' "$h")"
     fi
-    # shellcheck disable=SC2086
-    lines=$(docker_auth_lines $hosts)
+    lines=$(docker_auth_lines ${hosts[@]+"${hosts[@]}"})
   fi
   if [ "$is_new" -eq 1 ]; then
     docker_apps_mounted || { remove_tmp "$tmp"; fail "$(t 'The share apps is not mounted in Docker.')"; }

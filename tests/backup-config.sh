@@ -56,7 +56,7 @@ out=$(b config restore --dry-run)
 has "changed" && has "$NX/machine.toml" && has "dry run" && pass "the plan names the changed file" || fail "dry: $out"
 case "$out" in *new\ =*) fail "contents printed" ;; *) pass "no contents in the plan" ;; esac
 check_eq "dry run changes nothing" "old = 1" "$(cat "$NX/machine.toml")"
-check_eq "no safety copy yet" 0 "$(ls "$NX" | grep -c before-restore || true)"
+check_eq "no safety copy yet" 0 "$(find "$NX" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c before-restore || true)"
 
 echo "-- refuses without a terminal and without --yes"
 if out=$(b config restore); then fail "no refusal: $out"; else has "terminal" && pass "refused" || fail "refusal text: $out"; fi
@@ -65,17 +65,17 @@ check_eq "still unchanged" "old = 1" "$(cat "$NX/machine.toml")"
 echo "-- restore with --yes"
 out=$(b config restore --yes) || fail "restore failed: $out"
 check_eq "machine.toml is back" "new = 2" "$(cat "$NX/machine.toml")"
-check_eq "one safety copy" 1 "$(ls "$NX" | grep -c '^machine.toml.before-restore-')"
+check_eq "one safety copy" 1 "$(find "$NX" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^machine.toml.before-restore-')"
 check_eq "the safety copy is the old file" "old = 1" "$(cat "$NX"/machine.toml.before-restore-*)"
-check_eq "the identical file got no copy" 0 "$(ls "$NX" | grep -c '^machine.nix.before-restore-' || true)"
+check_eq "the identical file got no copy" 0 "$(find "$NX" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^machine.nix.before-restore-' || true)"
 check_eq "hardware-configuration.nix untouched" "hw-live" "$(cat "$NX/hardware-configuration.nix")"
 has "hs rebuild" && pass "points to hs rebuild" || fail "no rebuild hint: $out"
-check_eq "no temp folder left" 0 "$(ls -A "$ST" | grep -c config-restore || true)"
+check_eq "no temp folder left" 0 "$(find "$ST" -mindepth 1 -maxdepth 1 -printf '%f\n' | grep -c config-restore || true)"
 
 echo "-- second run"
 out=$(b config restore --yes)
 has "identical" && pass "says identical" || fail "second: $out"
-check_eq "still one safety copy" 1 "$(ls "$NX" | grep -c '^machine.toml.before-restore-')"
+check_eq "still one safety copy" 1 "$(find "$NX" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^machine.toml.before-restore-')"
 
 echo "-- with state"
 echo 'new = 3' > "$FIX$NX/machine.toml"
@@ -164,8 +164,8 @@ out=$(printf 'typed-pass\nmachine.toml\nnope\n' | fd)
 check_eq "machine.toml restored" "new = 5" "$(cat "$NX/machine.toml")"
 check_eq "SSH key kept without the typed line" "livekey" "$(cat "$HS_SSH_DIR/ssh_host_ed25519_key")"
 has "SSH host keys not restored" && pass "says the keys were skipped" || fail "skip text: $out"
-check_eq "no restic-password written" 0 "$(ls "$ST" | grep -c '^restic-password$' || true)"
-check_eq "no passphrase file left" 0 "$(ls "$WORK" | grep -c 'hs-config-restore-pw' || true)"
+check_eq "no restic-password written" 0 "$(find "$ST" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^restic-password$' || true)"
+check_eq "no passphrase file left" 0 "$(find "$WORK" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c 'hs-config-restore-pw' || true)"
 
 out=$(printf 'typed-pass\nmachine.toml\nssh host keys\n' | fd)
 check_eq "SSH key restored after typing its name" "hostkey" "$(cat "$HS_SSH_DIR/ssh_host_ed25519_key")"

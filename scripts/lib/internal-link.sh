@@ -2,8 +2,8 @@
 # The names of the internal link, defined ONCE for the shell side (the Nix side has its own single constant in capabilities/incus/internal-link.nix):
 # the Incus bridge on the host, the NIC device in the instance and the interface name inside it.
 HS_LINK_BRIDGE=hs-internal
-HS_LINK_DEVICE=hs-link
-HS_LINK_NIC=eth1
+export HS_LINK_DEVICE=hs-link
+export HS_LINK_NIC=eth1
 # The internal link of Incus (capabilities/incus/NOTES.md): facts from /etc/hs/internal-link (written by capabilities/incus/module.nix)
 # and the overlap check used by hs rebuild and the recipe helper internal_link. Test knobs: HS_ETC_DIR, HS_IP (the ip command), HS_REPO.
 link_get() {   # link_get <name|subnet|host|peer>: empty when the file or key is missing

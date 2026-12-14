@@ -118,7 +118,7 @@ RCP
 id2=$(hs_job_record new --slug t --desc t --unit u --source cli --initiator x); hs_job_record run "$id2"
 export HS_JOB_ID=$id2 HS_ASK_DIR=$T/ask2; mkdir -p "$HS_ASK_DIR"
 ( while :; do sleep 0.1
-    s=$(ls "$HS_ASK_DIR/q" 2>/dev/null | grep -m1 '\.json$'); s=${s%%.*}
+    s=$(find "$HS_ASK_DIR/q" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | grep -m1 '\.json$'); s=${s%%.*}
     [ -z "$s" ] || printf 'x\n' | python3 "$here/scripts/lib/ask-q.py" accept "$HS_ASK_DIR" "$s" PORT; done ) 2>/dev/null &
 w=$!
 bash "$T/recipe2.sh" >/dev/null 2>&1; rc=$?

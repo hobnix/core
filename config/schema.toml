@@ -311,6 +311,22 @@ daemonEventNotify = true'''
 
 [[item]]
 kind = "option"
+key = "daemonLiveCollect"
+type = "bool"
+required = false
+settable = false
+secret = false
+default = 'true'
+doc = '''
+# Who collects the live state of the web interface (the topics of scripts/lib/live-topics.tsv in state.db): true = the daemon hobnixd
+# (ADR 0033; no unit hs-live then), false = the unit hs-live with the old scripts/live-collect.py, the way back for one beta. While
+# hobnixd is stopped nothing collects and the pages read directly, as with a stopped hs-live. Temporary: it goes with live-collect.py
+# before 0.15.0. Only with the web interface on a homeserver. Default true. Needs a rebuild.'''
+value = '''
+daemonLiveCollect = true'''
+
+[[item]]
+kind = "option"
 key = "webViewerGroup"
 page = "access"
 type = "string"
@@ -468,6 +484,44 @@ doc = '''
 # steps (ADR 0042). Every writer and reader of the event log follows this value; until the move ran, writes to "history" are refused.'''
 value = '''
 historyStore = "state"'''
+
+[[item]]
+kind = "option"
+key = "historyDetailDays"
+page = "backups"
+type = "int"
+required = false
+settable = true
+secret = false
+store = "settings"
+default = '365'
+min = 1
+hint = "a whole number of days, 1 or more"
+doc = '''
+# How long history.db keeps detailed history, in days: normal events and the plan, steps and saved output of jobs that went well. Failed and
+# destructive jobs and important events (failures, security, disk health, updates) are kept without an age limit, and so are the daily totals.
+# Short-lived events go after 7 days. Only used once historyStore is history (ADR 0042). Default 365.'''
+value = '''
+historyDetailDays = 365'''
+
+[[item]]
+kind = "option"
+key = "historyMaxGB"
+page = "backups"
+type = "int"
+required = false
+settable = true
+secret = false
+store = "settings"
+default = '2'
+min = 1
+hint = "a whole number of gigabytes, 1 or more"
+doc = '''
+# The storage limit of history.db in gigabytes. Near it the log warns early; over it short-lived events go first, then the details of older
+# jobs, then the oldest normal events. Daily totals, unfinished jobs and important events are never removed: when only those are left over the
+# limit, the log says so and you decide what to delete. Only used once historyStore is history (ADR 0042). Default 2.'''
+value = '''
+historyMaxGB = 2'''
 
 [[item]]
 kind = "option"

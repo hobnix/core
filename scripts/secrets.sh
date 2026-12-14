@@ -34,7 +34,6 @@ for k in "$ssh_dir"/ssh_host_*_key; do [ -e "$k" ] && items+=$'\n'"$k|SSH host k
 # vault are never changed here (not even by `fix`); a secret still on the plain disk that belongs there is flagged.
 vault_conf=false; vault_open=false
 if vault_configured; then vault_conf=true; if vault_is_open; then vault_open=true; fi; fi
-vault_dir=${HS_VAULT_DIR:-/var/lib/hs-vault}
 bad=0
 moves=0   # secrets that belong in the vault and are still on the plain disk
 closed=0  # secrets that are in the closed vault
@@ -76,7 +75,7 @@ while IFS='|' read -r path what keep where; do
     fi
   else state_=ok; fi
   if $vault_conf && [ -n "$where" ] && [ "$state_" = ok ]; then
-    mv_name=$name; [ "$where" != bind ] || mv_name=samba-private
+    mv_name=$name; [ "$where" != bind ] || mv_name='samba-private'
     state_="$(t 'move it: hs vault move %s' "$mv_name")"; moves=$((moves + 1))
   fi
   rows+="$(basename "$path")"$'\t'"$mode"$'\t'"$owner"$'\t'"$state_"$'\t'"$what; $keep"$'\n'

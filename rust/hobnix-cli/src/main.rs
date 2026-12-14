@@ -7,16 +7,23 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod backup_volumes;
+mod complete;
 mod ct;
 mod event_notify;
 mod events;
+mod front;
+mod help;
+mod history;
 mod job;
 mod jobs;
 mod output;
+mod packages;
 mod pair;
 mod registry;
+mod resolve;
 mod secrets;
 mod token_store;
+mod ui;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -26,11 +33,16 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             Ok(output::exit_with(written, EXIT_OK))
         }
         Some("backup-volumes") => backup_volumes::run_command(rest),
+        Some("complete") => complete::run(rest, config),
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("front") => front::run(rest, config),
+        Some("help") => help::run(rest, config),
+        Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
+        Some("job-records") => jobs::records(rest),
         Some("secrets") => secrets::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),

@@ -66,7 +66,7 @@ check "a live unit is left alone" "running" "$(jf $C state)"
 check "ok untouched" "ok" "$(jf $D state)"
 check "failed untouched" "failed" "$(jf $E state)"
 check "cancelled untouched" "cancelled" "$(jf $F state)"
-check "stale stamps removed" "0" "$(ls "$HS_JOBS_DIR" | grep -c stamp)"
+check "stale stamps removed" "0" "$(find "$HS_JOBS_DIR" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c stamp)"
 check "file mode stays 0644" "644" "$(stat -c %a "$HS_JOBS_DIR/$A.json")"
 # a job that began after this boot may sit between its record and its unit: not touched even when the unit is not active yet
 G=20991231-000000-newg-gggg
@@ -85,7 +85,7 @@ check "second run changes nothing" "$before" "$(cat "$HS_JOBS_DIR"/*.json | md5s
 
 echo "{ not json" > "$HS_JOBS_DIR/20200101-000009-bad-zzzz.json"
 mk 20200101-000006-newg-gggg running hs-job-g 2020-01-01T00:00:01Z
-out3=$($W reconcile 2>"$T/err"); rc=$?
+$W reconcile >/dev/null 2>"$T/err"; rc=$?
 check "invalid JSON: exit 1" "1" "$rc"
 check "invalid JSON: one line on stderr" "1" "$(grep -c . "$T/err")"
 check "invalid JSON: the others are still done" "interrupted" "$(jf 20200101-000006-newg-gggg state)"

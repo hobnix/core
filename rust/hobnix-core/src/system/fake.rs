@@ -1,8 +1,10 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod lookups;
 mod scripts;
 
+pub use lookups::FakeLookups;
 pub use scripts::FakeScripts;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
@@ -180,7 +182,14 @@ impl Default for FakeKernel {
     }
 }
 
+/// The CPU seconds the fake kernel says this process used.
+pub const FAKE_CPU_SECONDS: f64 = 12.5;
+
 impl Kernel for FakeKernel {
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError> {
+        Ok(FAKE_CPU_SECONDS)
+    }
+
     fn uptime_seconds(&self) -> Result<f64, SystemError> {
         self.uptime
             .map_err(|kind| SystemError::new(SystemName::Kernel, "read", "uptime", kind))
@@ -204,6 +213,10 @@ pub struct FakeLockKernel {
 }
 
 impl Kernel for FakeLockKernel {
+    fn process_cpu_seconds(&self) -> Result<f64, SystemError> {
+        FakeKernel::default().process_cpu_seconds()
+    }
+
     fn uptime_seconds(&self) -> Result<f64, SystemError> {
         FakeKernel::default().uptime_seconds()
     }
@@ -228,6 +241,10 @@ pub struct FakeIncus {
     failure: Option<SystemErrorKind>,
     /// When set, only the change calls fail this way; they are still recorded.
     pub change_failure: Option<SystemErrorKind>,
+    /// The lines each [`Incus::follow_lifecycle`] gives, before its end.
+    pub lifecycle: Vec<String>,
+    /// The lines each [`Incus::follow_docker`] gives, before its end.
+    pub docker: Vec<String>,
     /// The change calls.
     pub changes: Changes,
 }
@@ -241,11 +258,34 @@ impl FakeIncus {
         }
     }
 
+    /// An Incus whose event streams give these lines, each before its end.
+    pub fn following(lifecycle: Vec<String>, docker: Vec<String>) -> FakeIncus {
+        FakeIncus {
+            lifecycle,
+            docker,
+            ..FakeIncus::default()
+        }
+    }
+
     /// An Incus where every call fails as `kind`.
     pub fn failing(kind: SystemErrorKind) -> FakeIncus {
         FakeIncus {
             failure: Some(kind),
             ..FakeIncus::default()
+        }
+    }
+
+    /// A follower of `lines`, or the failure of every call.
+    fn followed(
+        &self,
+        object: &str,
+        lines: &[String],
+    ) -> Result<Box<dyn LineFollower>, SystemError> {
+        match self.failure {
+            Some(kind) => Err(SystemError::new(SystemName::Incus, "monitor", object, kind)),
+            None => Ok(Box::new(FakeFollower {
+                lines: lines.iter().cloned().collect(),
+            })),
         }
     }
 
@@ -287,6 +327,14 @@ impl Incus for FakeIncus {
 
     fn unset_boot_autostart(&self, name: &InstanceName) -> Result<(), SystemError> {
         self.change("unset boot.autostart", name)
+    }
+
+    fn follow_lifecycle(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        self.followed("lifecycle", &self.lifecycle)
+    }
+
+    fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError> {
+        self.followed("docker events", &self.docker)
     }
 }
 

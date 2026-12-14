@@ -42,7 +42,7 @@ owner=$(stat -c %U "$repo")
 # -H: with root's HOME git would abort on the unreadable /root/.gitconfig.
 as_owner() { sudo -H -u "$owner" git -C "$repo" "$@"; }
 
-UC_OWNER=$owner
+export UC_OWNER=$owner
 
 # Channel: beta and edge are for servers whose data may be lost; they never apply by themselves
 channel=$(uc_channel)

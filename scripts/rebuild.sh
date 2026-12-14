@@ -9,6 +9,7 @@
 # (config:* ignored) rolls back the same way; it ends early as soon as nothing new is left. --no-rollback skips both checks.
 # Test knobs: HS_REPO, HS_STATE_DIR, HS_CURRENT_SYSTEM, HS_POST_WAIT, HS_POST_TRIES, HS_UPDATE_YES, HS_NO_ROLLBACK,
 # HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/locked.sh"
@@ -240,8 +241,9 @@ link_check() {
 # (docs/PLAN-capabilities-repo.md, Q3). For a vendored package the evaluation would stop with an error anyway; this says the same in plain words, before
 # anything is built. A name that is nowhere (for example games or posters, which live in hobnix/extensions) is only named: the build ignores it.
 vendor_check() {
-  local out line name problem cmd rc=0
-  out=$(python3 "$(dirname "$0")/pkg.py" vendor-verify $(capability_list) 2>/dev/null) || rc=$?
+  local out line name problem cmd rc=0 caps
+  mapfile -t caps < <(capability_list)
+  out=$(python3 "$(dirname "$0")/pkg.py" vendor-verify ${caps[@]+"${caps[@]}"} 2>/dev/null) || rc=$?
   [ -n "$out" ] || return 0   # nothing found, or the check itself could not run (no pkg.py beside this script): the evaluation still checks the hashes
   while IFS=$'	' read -r name problem cmd; do
     [ -n "$name" ] || continue

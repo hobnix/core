@@ -45,7 +45,6 @@ result() {   # result <kind> <name> <ok|fail|skip> <detail>
 }
 
 # does the registry have a row for these words? (<values> in a path match any word)
-registry=${HS_REGISTRY:-$here/lib/registry.tsv}
 . "$here/lib/registry-load.sh"   # the core list plus the commands of the extensions that are on
 in_registry() {
   awk -F'\t' -v w="$1" '$1 == "user" || ($1 == "sys" && substr(w, 1, 4) == "sys ") {
@@ -85,8 +84,8 @@ package_lines() {   # package_lines probes|tools: what the packages that are on 
     done <<<"$dirs"
     return 0
   fi
-  # shellcheck disable=SC2046,SC2086
-  python3 "$here/lib/pkg_probes.py" "$1" $(printf '%s\n' "$dirs" | tr '\n' ' ') 2>/dev/null || true
+  local -a dirv; mapfile -t dirv < <(printf '%s' "$dirs")
+  python3 "$here/lib/pkg_probes.py" "$1" ${dirv[@]+"${dirv[@]}"} 2>/dev/null || true
 }
 
 # May the probe of a package run? Only when the row hs would run for these words (the longest match) is a row of that same package and
@@ -159,6 +158,7 @@ default_probes() {
     $'hs event list\tevent list\t0' \
     $'hs event kinds\tevent kinds\t0' \
     $'hs audit\taudit\t0' \
+    $'hs history status\thistory status\t0 1' \
     $'hs sys audit\tsys audit\t0' \
     $'hs sys event list\tsys event list\t0' \
     $'hs sys netmap\tsys netmap\t0' \

@@ -14,7 +14,7 @@ _nc_dir=$(dirname "${BASH_SOURCE[0]}")
 _nc_wireless() { [ -e "$(nic_net_dir)/$1/wireless" ] || [ -e "$(nic_net_dir)/$1/phy80211" ]; }
 
 netcheck_rows() {
-  local T=$'\t' n up="" wired="" wifi="" first="" first_fix="" line v="" dyn="" fix
+  local n up="" wired="" wifi="" first="" first_fix="" line v="" dyn=""
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     if _nc_wireless "$n"; then wifi="$wifi${wifi:+, }$n"; else wired="$wired${wired:+, }$n"; fi
@@ -23,7 +23,7 @@ netcheck_rows() {
   # link
   if [ -n "$up" ]; then printf 'link\tok\t%s\t-\n' "$up"
   else
-    first=link; first_fix="Connect a network cable between this server and the router."
+    first='link'; first_fix="Connect a network cable between this server and the router."
     printf 'link\tfail\t-\t%s\n' "$first_fix"
   fi
   # wireless

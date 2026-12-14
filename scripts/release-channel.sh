@@ -18,7 +18,7 @@ here=$(dirname "$0")
 [ "${1:-}" = "--show" ] || { echo "usage: release-channel.sh --show" >&2; exit 1; }
 repo=${HS_REPO:-/etc/nixos}
 owner=$(stat -c %U "$repo" 2>/dev/null || echo root)
-if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then UC_OWNER=$owner; fi
+if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then export UC_OWNER=$owner; fi
 
 channel=$(uc_channel)
 installed=$(_uc_git "$repo" describe --tags --always 2>/dev/null || true)

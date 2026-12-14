@@ -25,11 +25,12 @@ _capability_tsvs() { local f; for f in "$(_capability_tsv)" "$(_capability_tsv_o
 _capability_overlay() { echo "${HS_STATE_DIR:-/var/lib/hs}/capabilities-$1"; }
 
 capability_on() {
-  local tsv s v tab=$'\t'
+  local s v tab=$'\t' tsvs
+  mapfile -t tsvs < <(_capability_tsvs)
   if grep -qxF -- "$1" "$(_capability_overlay off)" 2>/dev/null; then return 1; fi
   grep -qxF -- "$1" "$(capability_file)" 2>/dev/null && return 0
   grep -qxF -- "$1" "$(_capability_overlay on)" 2>/dev/null && return 0
-  for s in $(awk -F"$tab" -v n="$1" '$1 == n { gsub(",", " ", $2); print $2 }' $(_capability_tsvs) /dev/null); do
+  for s in $(awk -F"$tab" -v n="$1" '$1 == n { gsub(",", " ", $2); print $2 }' ${tsvs[@]+"${tsvs[@]}"} /dev/null); do
     v=$(setting_get "$s" 2>/dev/null) || continue
     case "$v" in ""|false|0) ;; *) return 0 ;; esac
   done
@@ -37,9 +38,10 @@ capability_on() {
 }
 
 capability_list() {
-  local n tab=$'\t'
+  local n tab=$'\t' tsvs
+  mapfile -t tsvs < <(_capability_tsvs)
   { cat "$(capability_file)" "$(_capability_overlay on)" 2>/dev/null || true
-    awk -F"$tab" '!/^#/ && $1 != "" { print $1 }' $(_capability_tsvs) /dev/null 2>/dev/null || true; } | sort -u | while read -r n; do
+    awk -F"$tab" '!/^#/ && $1 != "" { print $1 }' ${tsvs[@]+"${tsvs[@]}"} /dev/null 2>/dev/null || true; } | sort -u | while read -r n; do
     ! capability_on "$n" || echo "$n"
   done
 }

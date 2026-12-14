@@ -4,7 +4,6 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-# shellcheck disable=SC2016
 sed -n '/^  systemd\.services\.hs-nss-warm = /,/^  };/p' "$ROOT/capabilities/samba/module.nix" |
   sed -n "/^    script = ''\$/,/^    '';\$/p" | sed '1d;$d' | tr -d '\r' |
   sed -e 's/\${adminUser}/boss/g' -e 's/\${lib\.toLower ad\.realm}/ad.home.lan/g' > "$WORK/script.sh"

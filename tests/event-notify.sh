@@ -23,7 +23,7 @@ printf '%s|%s|%s|%s|%s\n' "$cat" "${pos[2]:--}" "${pos[0]}" "${pos[1]//$'
 case "${pos[0]}" in *FAIL*) exit 1 ;; esac
 EOF
 chmod +x "$WORK/notify-stub"
-NOTIFY_LOG=$(wp "$NLOG"); nbash=$(wp "$(command -v bash)"); nstub=$(wp "$WORK/notify-stub"); HS_NOTIFY_CMD="\"$nbash\" $nstub"; export NOTIFY_LOG HS_NOTIFY_CMD
+NOTIFY_LOG=$(wp "$NLOG"); nbash=$(wp "$(command -v bash)"); nstub=$(wp "$WORK/notify-stub"); printf -v HS_NOTIFY_CMD '%q %q' "$nbash" "$nstub"; export NOTIFY_LOG HS_NOTIFY_CMD
 EN=$SCRIPTS/event-notify.py
 SD=$SCRIPTS/state-db.py
 NOTIFIER=${NOTIFIER:-python}
@@ -41,7 +41,7 @@ if [ "$NOTIFIER" = rust ]; then
   export HS_SCRIPTS=$WORK/sh HOBNIX_BIN=$bin HS_EVENT_NOTIFY_CORE=1 HS_EVENT_NOROOT=1
 fi
 emit() { python3 "$SD" emit "$@"; }
-run() { if [ "$NOTIFIER" = rust ]; then "$bin" event-notify "$@"; else python3 "$EN" run "$@"; fi; }
+run() { if [ "$NOTIFIER" = rust ]; then "$bin" event-notify; else python3 "$EN" run; fi; }
 lines() { if [ -f "$NLOG" ]; then wc -l < "$NLOG" | tr -d ' '; else echo 0; fi; }
 cursor() { tr -d '\r\n' < "$WORK/st/event-notify.cursor"; }
 
@@ -143,7 +143,7 @@ echo "-- the media helper writes an event the subscriber takes in"
 rm -f "$SP"/ev-*.json
 printf '{"spool": "%s"}' "$(wp "$SP")" > "$WORK/media.json"
 HS_MEDIA_NOTIFY_CONF=$(wp "$WORK/media.json") python3 "$SCRIPTS/recipes/files/hs-media-notify.py" send --service maintainerr --event planned --title "Film (2020)" --field "Keep=4K" --footer f
-check_eq "one spool file, no .tmp left" "1" "$(ls "$SP" | grep -c '^ev-.*\.json$')"
+check_eq "one spool file, no .tmp left" "1" "$(find "$SP" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | grep -c '^ev-.*\.json$')"
 before=$(lines)
 HS_EVENT_SPOOL=$(wp "$SP") bash "$SCRIPTS/event-notify.sh" 2>/dev/null
 check_eq "it became a message" "$((before + 1))" "$(lines)"

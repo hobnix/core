@@ -45,10 +45,29 @@ impl Store {
     /// # Errors
     /// Those of [`Store::load`], and `Failed` when the file cannot be read the second time.
     pub fn get(&self, id: &str) -> Result<Vec<u8>> {
+        // a job whose file is gone (ADR 0043, S3) is read from its row
+        if let Some(text) = self.row_text_of_missing_file(id) {
+            return Ok(text.into_bytes());
+        }
         self.load(id)?;
         fs::read(self.path_of(id)?).map_err(|error| {
             failed(format!("cannot read record {id}: {}", strerror(&error))).because(error)
         })
+    }
+}
+
+impl Store {
+    /// The stored record of a job that has a row and no file; none when the file is there, the job has no row or `history.db` is not used.
+    fn row_text_of_missing_file(&self, id: &str) -> Option<String> {
+        let path = self.path_of(id).ok()?;
+        if path.exists() {
+            return None;
+        }
+        let history = self.history_path()?;
+        crate::db::history::HistoryDb::open_existing(history)
+            .ok()?
+            .job_record_text(id)
+            .ok()?
     }
 }
 

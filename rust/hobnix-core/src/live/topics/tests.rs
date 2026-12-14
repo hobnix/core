@@ -99,3 +99,28 @@ fn the_real_table_parses_and_has_no_problem() {
     assert!(topics.len() > 60);
     assert!(graph(&topics).problems.is_empty());
 }
+
+#[test]
+fn the_files_are_read_and_a_missing_slow_list_is_no_error() {
+    let dir = std::env::temp_dir().join(format!("hobnix-live-load-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let (topics, reads) = (dir.join("topics.tsv"), dir.join("reads.tsv"));
+    std::fs::write(&topics, "disks\tmonitor disks\t60\n").expect("topics");
+    assert_eq!(load(&topics, &reads).expect("load")[0].interval, 60);
+    std::fs::write(&reads, "monitor disks\t15\n").expect("reads");
+    assert_eq!(load(&topics, &reads).expect("load")[0].interval, 15);
+    assert!(load(&dir.join("none.tsv"), &reads).is_err());
+    std::fs::remove_dir_all(&dir).unwrap_or_default();
+}
+
+#[test]
+fn the_named_events_list_their_topics_and_groups() {
+    let events = parse_event_topics(
+        "# c\ndisk.added\tdisks,@system\nbare\nnone\t-\n\ncolon:kind\t ct-list , -\n",
+    );
+    assert_eq!(events["disk.added"], ["disks", "@system"]);
+    assert!(events["none"].is_empty());
+    assert_eq!(events["colon:kind"], ["ct-list"]);
+    assert!(!events.contains_key("bare") && !events.contains_key("# c"));
+    assert!(load_event_topics(Path::new("/no/such/events.tsv")).is_empty());
+}

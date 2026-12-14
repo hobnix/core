@@ -14,6 +14,7 @@
 # leaves a member alone while /var/lib/hs/recovering/<member> exists) until `finish`; the output goes to ANOTHER data disk, never the same device.
 # Test knobs: HS_BULK_BASE, HS_STATE_DIR, HS_PHOTOREC (stand-in), HS_FFPROBE (stand-in), HS_BULK_MOUNT, HS_RECOVER_DEV (a file or device instead of the
 # disk found by its label), HS_RECOVER_TEST=1 (no mount, no blockdev), HS_RECOVER_TICK (seconds between progress lines), HS_LOCK, HS_LOCK_ADMIN.
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)   # absolute: the background job runs from another folder
 . "$here/lib/bulkpath.sh"
@@ -89,9 +90,9 @@ command -v "$photorec" >/dev/null 2>&1 || refuse_code disk.tool-missing "photore
 fstype=$(blkid -o value -s TYPE "$dev" 2>/dev/null || true)
 devsize=$(size_of "$dev")
 mounted=no; ismnt "$dir" && mounted=yes
-used=""; free=""
+free=""
 if [ "$mounted" = yes ]; then
-  used=$(df -B1 --output=used "$dir" | tail -n1 | tr -d ' '); free=$(avail_of "$dir")
+  free=$(avail_of "$dir")
 fi
 
 # target disk: another data disk that is mounted and not out for a recovery itself; the one with the most room when none is named

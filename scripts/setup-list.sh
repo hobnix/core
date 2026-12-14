@@ -35,7 +35,7 @@ pools_ready() {
 }
 has_share() {
   local n
-  for n in $(pool_names data); do ls "$(pool_root "$n")/shares" 2>/dev/null | grep -q . && return 0; done
+  for n in $(pool_names data); do find "$(pool_root "$n")/shares" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | grep -q . && return 0; done
   return 1
 }
 has_file() { [ -s "$1" ] || [ -L "$1" ]; }

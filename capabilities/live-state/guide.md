@@ -8,7 +8,7 @@ guide is for the owner of a server with the web interface: what runs, what you s
 - Not tested on hardware yet.
 
 ## What live state is
-- **The collector** `hs-live` (a systemd service) runs the read commands (`hs sys ...`) of every page on its own interval and keeps the answer in
+- **The collector** (the daemon `hobnixd`; with `daemonLiveCollect = false` in `machine.toml` the systemd service `hs-live`) runs the read commands (`hs sys ...`) of every page on its own interval and keeps the answer in
   `/var/lib/hs/state.db`. It writes a topic only when its answer changed.
 - **Three tables** hold it: `live` (one document per topic), `heartbeat` (one row the collector refreshes every few seconds) and `topics` (a change
   counter per topic).
@@ -88,8 +88,8 @@ Not tested on hardware yet.
 ## If something goes wrong
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `hs sys live check` says `live:down`, the Diagnostics page says there is no heartbeat | The collector `hs-live` is not running | `systemctl status hs-live`, then `sudo systemctl restart hs-live` |
-| Pages show old data and say so | The collector stopped, or the topic fails | `hs sys live status` (status and error per topic), then `journalctl -u hs-live` |
+| `hs sys live check` says `live:down`, the Diagnostics page says there is no heartbeat | The collector is not running (the daemon `hobnixd`, or `hs-live` with `daemonLiveCollect = false`) | `systemctl status hobnixd` (or `hs-live`), then `sudo systemctl restart hobnixd` (or `hs-live`) |
+| Pages show old data and say so | The collector stopped, or the topic fails | `hs sys live status` (status and error per topic), then `journalctl -u hobnixd` (or `hs-live`) |
 | A page says "refreshing" for a few seconds | The collector runs but has not read this topic yet | Wait; the page retries by itself |
 | A topic stays `stale` or shows an error | The command behind it fails or is slow | `sudo hs sys live raw <topic>` shows the last answer and the error |
 | The page does not update by itself | The stream is lost (proxy, network) | The page polls every 5 seconds meanwhile; reload the page |

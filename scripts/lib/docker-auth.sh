@@ -95,14 +95,12 @@ hs_auth_login() {
 docker_with_auth() {
   local app=$1 hosts h lines dir=${DOCKER_AUTH_DIR:-$(_auth_dir "$1")}
   shift
-  hosts=$(DOCKER_AUTH_DIR=$dir docker_auth_hosts "$app")
-  # shellcheck disable=SC2086
-  if h=$(docker_auth_locked $hosts); then
+  mapfile -t hosts < <(DOCKER_AUTH_DIR=$dir docker_auth_hosts "$app")
+  if h=$(docker_auth_locked ${hosts[@]+"${hosts[@]}"}); then
     warn "$(t 'The vault is closed: the token for %s is in it.' "$h")"
     return 1
   fi
-  # shellcheck disable=SC2086
-  lines=$(docker_auth_lines $hosts)
+  lines=$(docker_auth_lines ${hosts[@]+"${hosts[@]}"})
   printf '%s\n' "$lines" | timeout 600 "${HS_INCUS:-incus}" exec docker -- sh -c "$DOCKER_AUTH_LOGIN"'
     app=$1; dir=$2; shift 2
     hs_auth_login || exit 1

@@ -60,13 +60,13 @@ route_hold() {   # title message priority category
   return 0
 }
 
-route_held_count() { ls -1 "$(_route_dir)"/*.msg 2>/dev/null | grep -c . || true; }
+route_held_count() { find "$(_route_dir)" -mindepth 1 -maxdepth 1 -name '*.msg' 2>/dev/null | grep -c . || true; }
 
 route_flush_text() {
-  local d f n=0 hm prio title first body=""
+  local d f n=0 hm title first body=""
   d=$(_route_dir)
   for f in $(ls -1 "$d"/*.msg 2>/dev/null | sort); do
-    hm=$(sed -n 1p "$f"); prio=$(sed -n 2p "$f"); title=$(sed -n 4p "$f"); first=$(sed -n 5p "$f")
+    hm=$(sed -n 1p "$f"); title=$(sed -n 4p "$f"); first=$(sed -n 5p "$f")
     first=${first//\*\*/}; first=${first//\`/}
     body+="- $hm $title: $first"$'\n'
     n=$((n + 1))

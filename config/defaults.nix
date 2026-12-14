@@ -17,6 +17,7 @@
   webRustRoutes = "";
   daemonUnitWatch = true;
   daemonEventNotify = true;
+  daemonLiveCollect = true;
   webViewerGroup = "hn-viewers";
   webAppManagerGroup = "hn-app-managers";
   webAccent = "#9184d9";
@@ -27,6 +28,8 @@
   webTerminal = false;
   recipeQuestionHours = 24;
   historyStore = "state";
+  historyDetailDays = 365;
+  historyMaxGB = 2;
   webTerminalIdleMinutes = 30;
   webTerminalMaxHours = 8;
   appsAutoupdateEnabled = false;

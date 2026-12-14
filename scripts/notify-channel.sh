@@ -108,7 +108,7 @@ cmd_show() {   # key<TAB>value
     "$n" "${CH[provider]}" "${CH[enabled]}" "${CH[minprio]}" "${CH[quiet]}" "$(chan_source "$n")" "$(outside_of)" "$(ready_of)" "$(dash "${CH[categories]}")"
   for k in "${!FTYPE[@]}"; do echo "$k"; done | sort | while read -r k; do
     v=${CH[$k]:-}
-    if [ "${FTYPE[$k]}" = secret ]; then if [ -n "$v" ]; then v=set; else v=; fi; fi
+    if [ "${FTYPE[$k]}" = secret ]; then if [ -n "$v" ]; then v='set'; else v=; fi; fi
     printf '%s\t%s\n' "$k" "$(dash "$v")"
   done
 }
@@ -278,7 +278,7 @@ cmd_test() {
   local name=${1:-} err
   [ -n "$name" ] || usage
   chan_load "$name" || fail "$(t 'There is no channel called %s.' "$name")"
-  CHAN_CATEGORY=info
+  export CHAN_CATEGORY=info
   if err=$(chan_run "${CH[provider]}" send default "$(hostname 2>/dev/null || echo server): test message" "This is a test of the notification channel $name." 2>&1); then
     chan_result_set "$name" ok
     ok "$(t 'The test message was handed to channel %s' "$name")"

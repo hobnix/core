@@ -135,6 +135,8 @@ if [ "$verb" = start ]; then
   [ "$delete_data" = no ] || [ "$confirm_data" = "$inst" ] || refuse_code confirm.missing "deleting the data needs the name again: type $inst a second time"
   # a request for an instance that is being changed is refused before a job starts (ADR 0038 N3); the job takes the locks itself
   created_lock_check "$inst" "$delete_data" "$lines"
+  # shellcheck source=scripts/lib/job.sh
+  # shellcheck source-path=SCRIPTDIR/..
   . "${HS_JOB_LIB:-$here/lib/job.sh}"
   export HS_JOB_ENV=${HS_JOB_ENV:-} HS_JOB_KIND=orchestration HS_JOB_INITIATOR=${by:-${SUDO_USER:-${USER:-}}}
   dargs=(); [ "$delete_data" = no ] || dargs=(--delete-data)

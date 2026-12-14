@@ -2,6 +2,7 @@
 # help: who may read or write which share (users and groups), in a full-screen interface
 # help.de: wer welche Freigabe lesen oder schreiben darf (Benutzer und Gruppen), in einer Vollbild-Oberfläche
 # args: [--plain]
+# shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
 # Used by the web interface (Shares):
@@ -32,12 +33,11 @@ refuse_terminal() { [ -n "${HS_CALLER:-}" ] || fail "$1"; }   # refuse_code: on 
 usage() { say "usage: hs share <share> perm [--plain]"; exit 1; }
 
 dry=false
-plain=false
 args=()
 for a in "$@"; do
   case "$a" in
     --dry-run) dry=true ;;
-    --plain)   plain=true ;;
+    --plain)   ;;   # accepted, nothing to change (the output is plain already)
     *)         args+=("$a") ;;
   esac
 done
@@ -221,7 +221,7 @@ DATA_ROOT=${HS_DATA_ROOT:-$(disks_root)}
 STATE=${HS_STATE_DIR:-/var/lib/hs}
 
 rename_share() {   # rename_share <old> <new>
-  local old=$1 new=$2 tier layout path kind top newpath cache d dirs=() done_dirs=() ct dev line k v acl=() e params=() users=()
+  local old=$1 new=$2 tier layout path kind top newpath cache d rd dirs=() done_dirs=() ct dev line k v acl=() e params=() users=()
   path=$(net conf getparm "$old" path)
   tier=$(share_tier_of_path "$path" 2>/dev/null || true); kind=$(share_kind_of_path "$path")
   if [ -z "$tier" ] || [ "$kind" = other ]; then
@@ -299,7 +299,7 @@ rename_share() {   # rename_share <old> <new>
       if mv "$d" "$(dirname "$d")/$new"; then done_dirs+=("$d")
       else
         warn "$(t 'Could not rename %s; undoing the renames already made.' "$d")"
-        for d in "${done_dirs[@]}"; do mv "$(dirname "$d")/$new" "$d" || warn "$(t 'could not undo %s: rename it back by hand' "$d")"; done
+        for rd in "${done_dirs[@]}"; do mv "$(dirname "$rd")/$new" "$rd" || warn "$(t 'could not undo %s: rename it back by hand' "$rd")"; done
         fail "The rename was not completed."
       fi
     done
@@ -405,8 +405,8 @@ case "$1" in
 
   --rename)
     [ $# -ge 2 ] || usage
-    new=$2
-    rename_share "$share" "$new" ;;
+    newname=$2
+    rename_share "$share" "$newname" ;;
 
   *) usage ;;
 esac

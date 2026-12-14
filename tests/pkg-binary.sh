@@ -104,10 +104,9 @@ check_out "a changed handler (other built rows) is drift" "binary.drift.*Start t
 base "$B"; with_table "$B" "$ROW"$'\n'"${ROW/svc run/svc stop}"
 check_out "a built row missing from commands.tsv is drift" "binary.drift" rc "$B"
 echo "-- a damaged or second table, and the characters no row may hold"
-raw_table() {   # raw_table <dir> <printf format> [arg...]: the program is the script plus these bytes; the hash follows
-  local p=$1/extensions/svc sum; shift
-  # shellcheck disable=SC2059   # the format is the point: it writes the bytes
-  { printf '%s' "$BODY"; printf "$@"; } > "$p/bin/svc"
+raw_table() {   # raw_table <dir>: the program is the script plus the bytes on stdin; the hash follows
+  local p=$1/extensions/svc sum
+  { printf '%s' "$BODY"; cat; } > "$p/bin/svc"
   sum=$(sha256sum "$p/bin/svc" | cut -d' ' -f1)
   sed -i "s/^sha256 = .*/sha256 = \"$sum\"/" "$p/package.toml"
 }
@@ -122,20 +121,20 @@ for c in $'\033' $'\v' $'\f' $'\034' $'\r' $'\302\205' $'\342\200\250' $'\342\20
 done
 base "$B"; with_table "$B" "$ROW"; sed -i 's#$#\r#' "$B/extensions/svc/commands.tsv"
 check "a commands.tsv with CRLF line ends still matches" $PKG repo-check "$B"
-base "$B"; raw_table "$B" "$MARK%s\n" "$ROW"
+base "$B"; printf '%b%s\n' "$MARK" "$ROW" | raw_table "$B"
 check_out "a table without its closing NUL is refused" "binary.table.*no closing NUL" rc "$B"
 check "and repo-check fails" bash -c "! $PKG repo-check '$B'"
-base "$B"; raw_table "$B" "$MARK%s\n\377\0" "$ROW"
+base "$B"; printf '%b%s\n\377\0' "$MARK" "$ROW" | raw_table "$B"
 check_out "a table that is not UTF-8 is refused" "binary.table.*not UTF-8" rc "$B"
-base "$B"; raw_table "$B" "$MARK%s\0" "$(fill 262145)"
+base "$B"; printf '%b%s\0' "$MARK" "$(fill 262145)" | raw_table "$B"
 check_out "a table over the size limit is refused" "binary.table.*within 262144 bytes" rc "$B"
-base "$B"; raw_table "$B" "$MARK%s\n\0between$MARK%s\n\0" "$ROW" "$ROW"
+base "$B"; printf '%b%s\n\0between%b%s\n\0' "$MARK" "$ROW" "$MARK" "$ROW" | raw_table "$B"
 check_out "a second table is refused" "binary.table.*more than one table" rc "$B"
-base "$B"; raw_table "$B" 'no marker \377\0 here'
+base "$B"; printf 'no marker \377\0 here' | raw_table "$B"
 check "a program without the marker passes" $PKG repo-check "$B"
 for edge in 4096 65536 1048576; do   # the marker lies across this offset of the file
   base "$B"
-  raw_table "$B" "%s$MARK%s\n\0" "$(fill $((edge - ${#BODY} - 10)))" "${ROW/Run the program/Start the program}"
+  printf '%s%b%s\n\0' "$(fill $((edge - ${#BODY} - 10)))" "$MARK" "${ROW/Run the program/Start the program}" | raw_table "$B"
   check_out "a table whose marker crosses offset $edge is found" "binary.drift.*Start the program" rc "$B"
 done
 

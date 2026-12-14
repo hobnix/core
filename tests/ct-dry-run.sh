@@ -143,8 +143,8 @@ while IFS=$'\t' read -r _ path _; do
   # a longer row with one more <value> takes the word as that value: not a template matter
   awk -F'\t' -v p="$path <" 'index($2, p) == 1 { found = 1 } END { exit !found }' "$REG" && continue
   words=$(sed -E 's/<[^>]*>/x/g' <<<"$path")
-  # shellcheck disable=SC2086
-  out=$(bash "$G/lib/hs.sh" $words --not-an-option 2>&1 </dev/null) && rc=0 || rc=$?
+  read -ra wl <<<"$words"
+  out=$(bash "$G/lib/hs.sh" "${wl[@]}" --not-an-option 2>&1 </dev/null) && rc=0 || rc=$?
   { [ "$rc" != 0 ] && ! grep -qx RAN <<<"$out" && grep -q -- '--not-an-option' <<<"$out"; } || bad="$bad$path; "
 done < "$WORK/templates.tsv"
 check_eq "each of the $n template rows without {rest} refuses an extra word" "" "$bad"
@@ -204,8 +204,8 @@ awk '/^default_probes\(\)/,/^SKIP_READS=/' "$SCRIPTS/smoke.sh" > "$WORK/probes.s
 bad=""; n=0
 while IFS= read -r words; do
   n=$((n + 1))
-  # shellcheck disable=SC2086
-  out=$(bash "$G/lib/hs.sh" $words </dev/null 2>&1) || true
+  read -ra wl <<<"$words"
+  out=$(bash "$G/lib/hs.sh" "${wl[@]}" </dev/null 2>&1) || true
   case "$out" in *"does not take"*) bad="$bad$words; " ;; esac
 done < <({ grep -oE "\\\\t[a-z][^\\\\']*\\\\t[0-9]" "$WORK/probes.sh" | sed -E 's/^\\t//; s/\\t[0-9]$//'
            grep -oE '"(share|ct|disk|sys|backup) \$first_[a-z]+[^"]*|"(sys backup rules|backup ct) \$first_ct[^"]*' "$WORK/probes.sh" | tr -d '"' | sed -E 's/\$first_[a-z]+/x/'

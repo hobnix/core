@@ -1,5 +1,6 @@
 //! The adapter against stand-in programs that play `incus`.
 
+use super::super::follow::Followed;
 use super::*;
 use crate::db::tests::remove_directory;
 use std::fs;
@@ -196,5 +197,47 @@ fn a_refused_change_carries_what_incus_said() {
 fn a_machine_without_incus_starts_nothing() {
     let named = Config::from_variables([("HS_INCUS", "/nonexistent/incus")]);
     let error = IncusTool::new(&named).start(&web()).expect_err("not there");
+    assert_eq!(*error.kind(), SystemErrorKind::NotFound);
+}
+
+/// The lines a follower gives until it ends.
+fn lines_of(mut follower: Box<dyn LineFollower>) -> Vec<String> {
+    let mut lines = Vec::new();
+    loop {
+        match follower.next_line(Duration::from_secs(5)) {
+            Followed::Line(line) => lines.push(line),
+            Followed::Nothing | Followed::Ended => return lines,
+        }
+    }
+}
+
+#[test]
+fn the_lifecycle_is_followed_with_its_arguments() {
+    let stand_in = StandIn::new("follow-lifecycle", "incus", r#"echo "$*"; echo second"#);
+    let lines = lines_of(stand_in.adapter(&[]).follow_lifecycle().expect("follows"));
+    assert_eq!(lines, ["monitor --type=lifecycle --format=json", "second"]);
+}
+
+#[test]
+fn the_docker_events_are_followed_in_the_instance_with_every_filter() {
+    let stand_in = StandIn::new("follow-docker", "incus", r#"echo "$*""#);
+    let lines = lines_of(stand_in.adapter(&[]).follow_docker().expect("follows"));
+    let [line] = lines.as_slice() else {
+        panic!("one line, got {lines:?}");
+    };
+    assert!(
+        line.starts_with(
+            "exec docker -- docker events --format {{json .}} --filter type=container "
+        )
+    );
+    assert!(line.contains("--filter type=network --filter type=volume --filter event=create "));
+    assert!(line.ends_with("--filter event=mount --filter event=unmount"));
+    assert!(!line.contains("exec_") && !line.contains("health_status"));
+}
+
+#[test]
+fn without_a_client_nothing_is_followed() {
+    let adapter = IncusTool::new(&Config::from_variables([("PATH", "/nonexistent")]));
+    let error = adapter.follow_lifecycle().expect_err("no client");
     assert_eq!(*error.kind(), SystemErrorKind::NotFound);
 }

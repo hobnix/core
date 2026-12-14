@@ -80,4 +80,10 @@ check_eq "and its newest event is the history row" "4" "$(python3 -c "
 import importlib.util
 s=importlib.util.spec_from_file_location('x','$(wp "$SCRIPTS")/lib/ext_service.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
 print(m.db_latest())")"
+
+echo "-- the class of a core kind comes from lib/event-classes.tsv"
+cls() { python3 -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute(\"SELECT class FROM events WHERE source=? AND kind=?\", (sys.argv[2], sys.argv[3])).fetchone()[0])" "$(wp "$HI")" "$1" "$2"; }
+SDB emit storage.missing disk 'missing' >/dev/null 2>&1; SDB emit live.collector-failed topic 'status' >/dev/null 2>&1
+check_eq "a kind of the list is important" "important" "$(cls storage missing)"
+check_eq "a status kind of the list is ephemeral" "ephemeral" "$(cls live collector-failed)"
 finish

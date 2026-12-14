@@ -334,8 +334,8 @@ ct_addr() {   # the eth0 address of the container, one try; nothing when it has 
   inc list "$CT" -f csv -c 4 2>/dev/null </dev/null | grep -oE '[0-9]+(\.[0-9]+){3} \(eth0\)' | head -1 | cut -d' ' -f1 || true
 }
 ct_ip() {   # the address of the container, up to 10 tries; nothing when it has none
-  local i ip
-  for i in 1 2 3 4 5 6 7 8 9 10; do
+  local ip
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
     ip=$(ct_addr)
     if [ -n "$ip" ]; then printf '%s\n' "$ip"; return 0; fi
     sleep 1
@@ -465,9 +465,16 @@ st_give() {   # the share apps into docker at /shares/apps, as the one mapped us
   as=$(mapped_user); [ -n "$as" ] || as=1000:1000
   cmd_mount "$APPS_SHARE" "$DOCKER_APPS_ROOT" --as "$as" --yes
 }
+manager_load() {   # manager_load <arcane|portainer>: the settings and steps of one manager provider (providers/docker/<name>.sh)
+  case "$1" in
+    arcane) . "$here/providers/docker/arcane.sh" ;;
+    portainer) . "$here/providers/docker/portainer.sh" ;;
+    *) return 1 ;;
+  esac
+}
 st_manager() {
-  local ip port url
-  . "$here/providers/docker/$MANAGER.sh"
+  local ip port url manager_default_port manager_dir
+  manager_load "$MANAGER"
   ip=$(ct_ip); [ -n "$ip" ] || ip=$CT
   port=$manager_default_port; url="http://$ip:$port"
   manager_prepare | inc exec "$CT" -- bash || return 1
@@ -579,7 +586,7 @@ cmd_enable() {
   next_step "$(t 'give it a fixed IP: hs ct docker ip')"
   case "$manager" in
     arcane|portainer)
-      mport=$( . "$here/providers/docker/$manager.sh"; printf '%s' "$manager_default_port" )
+      mport=$( manager_load "$manager"; printf '%s' "$manager_default_port" )
       next_step "$(t 'the manager: http://%s:%s' "$(ct_ip)" "$mport")" ;;
   esac
   return 0
@@ -691,9 +698,9 @@ cmd_disable() {
 }
 
 remote_mounted() {   # remote_mounted <peer>: the peer is set up (hs remote add) and one of its shares is mounted now, as hs remote attach needs
-  local p h sh rest mp=${HS_MOUNTPOINT:-mountpoint}
+  local p sh rest mp=${HS_MOUNTPOINT:-mountpoint}
   [ -f "${HS_STATE_DIR:-/var/lib/hs}/remote-mounts" ] || return 1
-  while IFS=$'	' read -r p h sh rest; do
+  while IFS=$'	' read -r p _ sh rest; do
     [ "$p" = "$1" ] || continue
     if timeout 10 $mp -q "${HS_REMOTE_ROOT:-/mnt/remote}/$p/$sh" 2>/dev/null; then return 0; fi
   done < <(grep -v '^[[:space:]]*#' "${HS_STATE_DIR:-/var/lib/hs}/remote-mounts" || true)

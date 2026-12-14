@@ -106,9 +106,9 @@ cap_hidden() {   # cap_hidden <flags>: true for a row of a capability that is of
 
 usage() {   # usage [--all]
   [ -n "${ui:-}" ] || . "$here/ui.sh"
-  local kind path script args hen hde a
+  local kind path script args hen a
   help_usage "$(tr_txt usage)"; help_section "$(tr_txt cmds)"
-  while IFS=$'\t' read -r kind path script args hen hde flags; do
+  while IFS=$'\t' read -r kind path script args hen _ flags; do
     [ "$kind" = user ] || continue
     case ",${flags:-}," in *,nohelp,*) continue ;; esac
     [ "${1:-}" = --all ] || ! cap_hidden "${flags:-}" || continue
@@ -121,7 +121,7 @@ usage() {   # usage [--all]
   help_item "help [--all]" "$(tr_txt list)"
   if [ "${1:-}" = --all ]; then
     help_section "$(tr_txt sys)"
-    while IFS=$'\t' read -r kind path script args hen hde; do
+    while IFS=$'\t' read -r kind path script args hen _; do
       [ "$kind" = sys ] || continue
       help_item "$path" "$(help_of "$script" "$hen")"
     done < <(rows)
@@ -132,11 +132,11 @@ usage() {   # usage [--all]
 # matches any word), with the text from the script's header comment below its "# args:" line.
 help_for() {   # help_for <words...>
   [ -n "${ui:-}" ] || . "$here/ui.sh"
-  local kind path script args hen hde flags words i ok w a n=0 t took detail pass
+  local kind path script args hen flags words i ok w a n=0 t took detail pass
   local -a typed=("$@")
   # pass 1: the words are all command words (hs help share rename); pass 2: a word may be a value (hs help share docs)
   for pass in 1 2; do
-    while IFS=$'\t' read -r kind path script args hen hde flags; do
+    while IFS=$'\t' read -r kind path script args hen _ flags; do
       [ "$kind" = user ] || continue
       read -ra words <<<"$path"
       ok=1; t=0; took=0
@@ -173,11 +173,11 @@ help_for() {   # help_for <words...>
 # hs help --search <words>: offline full text search in the commands (path and help text in the
 # language in use) and in the guides (docs/*.md). Plain text, case-insensitive, changes nothing.
 search() {   # search <words...>
-  local q=$* kind path script args hen hde flags h n=0 d=0 docs f line no txt hay max=30
+  local q=$* kind path script args hen flags h n=0 d=0 docs f line no txt hay max=30
   local lq=${q,,}
   [ -n "${ui:-}" ] || . "$here/ui.sh"
   docs=$(dirname "$dir")/docs
-  while IFS=$'\t' read -r kind path script args hen hde flags; do
+  while IFS=$'\t' read -r kind path script args hen _ flags; do
     [ "$kind" = user ] || continue
     case ",${flags:-}," in *,nohelp,*) continue ;; esac
     h=$(help_of "$script" "$hen")
@@ -265,10 +265,10 @@ complete_words() {   # complete_words <typed words...>: what can come next
 # Longest registry path that matches the start of the arguments; <values> match any word and
 # are passed on to the script in order.
 find_row() {   # find_row <args...> -> sets row_* and consumed
-  local best=0 kind path script args hen hde flags words i ok w
+  local best=0 kind path script args hen flags words i ok w
   local -a all=("$@") vals=()
   row_script=""; row_vals=()
-  while IFS=$'\t' read -r kind path script args hen hde flags; do
+  while IFS=$'\t' read -r kind path script args hen _ flags; do
     read -ra words <<<"$path"
     [ "${#words[@]}" -le "$#" ] || continue
     [ "${#words[@]}" -gt "$best" ] || continue
@@ -455,7 +455,7 @@ if [ -z "$row_script" ] || [ "$row_script" = "-" ]; then
   usage >&2
   exit 1
 fi
-typed="${*:1:$consumed}"
+typed_words="${*:1:$consumed}"
 shift "$consumed"
 legacy_guard
 row_command "$row_script" "$row_flags"
@@ -480,7 +480,7 @@ case ",$row_flags," in
     # also after a failure: a half-done change leaves a changed state (docs/adr/0005-events.md, rule 8)
     live_refresh "${local_grps[@]}"
     # who did what: the words typed and the exit code, never the arguments after them (scripts/lib/audit.sh)
-    . "$here/audit.sh"; audit_record "$typed" "$rc" "$row_flags"
+    . "$here/audit.sh"; audit_record "$typed_words" "$rc" "$row_flags"
     case "$row_path" in "ext "*) w=${row_path#ext }; live_refresh "@ext-${w%% *}" ;; esac   # a package's own topics
     exit "$rc" ;;
 esac

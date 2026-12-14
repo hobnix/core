@@ -5,12 +5,13 @@
 
 use hobnix_core::events::notify::NotifyPaths;
 use hobnix_core::jobs::Store;
+use hobnix_core::live::settings::Settings;
 use hobnix_core::log::Level;
 use hobnix_core::system::{Config, Host};
 use hobnix_daemon::journal::Journal;
 use hobnix_daemon::monitor::{self, Monitor, Timing};
 use hobnix_daemon::supervisor::{Outcome, SHUTDOWN_DEADLINE, StopSignals, Supervisor};
-use hobnix_daemon::{notifier, pokes, unit_watch, watchdog};
+use hobnix_daemon::{live, notifier, pokes, unit_watch, watchdog};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -119,11 +120,29 @@ fn daemon(config: &Config, journal: Journal) -> u8 {
     outcome.exit_code()
 }
 
+/// The live collector, when machine.toml has `daemonLiveCollect` (`HS_DAEMON_LIVE_COLLECT`): the unit `hs-live` does not run then.
+fn start_live_collector(
+    supervisor: &mut Supervisor,
+    config: &Config,
+    host: &Arc<Host>,
+    journal: Journal,
+) {
+    if config.daemon_live_collect() {
+        let settings = Settings::from_config(config);
+        let (host, token) = (Arc::clone(host), supervisor.shutdown_token());
+        supervisor.spawn(
+            "live-collector",
+            live::start(settings, host, journal, token),
+        );
+    }
+}
+
 /// The job monitor with its poke socket, the unit watcher when machine.toml has `daemonUnitWatch` (`HS_DAEMON_UNIT_WATCH`), the event
-/// notifier when it has `daemonEventNotify` (`HS_DAEMON_EVENT_NOTIFY`), the web
+/// notifier when it has `daemonEventNotify` (`HS_DAEMON_EVENT_NOTIFY`), the live collector when it has `daemonLiveCollect`
+/// (`HS_DAEMON_LIVE_COLLECT`), the web
 /// socket when the unit names one, and systemd's watchdog last, so that `READY=1` comes once the others were started.
 fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journal: Journal) {
-    let store = Arc::new(Store::new(config.jobs_folder()));
+    let store = Arc::new(Store::new(config.jobs_folder()).mirrored_to_history(config));
     let (sender, receiver) = mpsc::channel(POKE_QUEUE);
     let host = Arc::new(host);
     if config.daemon_unit_watch() {
@@ -150,6 +169,7 @@ fn start_actors(supervisor: &mut Supervisor, config: &Config, host: Host, journa
         );
         supervisor.spawn("event-notify", notify);
     }
+    start_live_collector(supervisor, config, &host, journal);
     let monitor = Monitor::new(store, host, journal, Timing::STANDARD);
     // the time of the monitor's last completed look: the watchdog is fed only while it is recent
     let (looked, progress) = watch::channel(Instant::now());

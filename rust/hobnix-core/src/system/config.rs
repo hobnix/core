@@ -54,9 +54,8 @@ impl Config {
         Config::from_variables(std::env::vars_os())
     }
 
-    pub(crate) fn from_variables<Name, Value>(
-        variables: impl IntoIterator<Item = (Name, Value)>,
-    ) -> Config
+    /// The settings of these variables, as if the environment held them: for tests, which must not depend on the environment they run in.
+    pub fn from_variables<Name, Value>(variables: impl IntoIterator<Item = (Name, Value)>) -> Config
     where
         Name: Into<OsString>,
         Value: Into<OsString>,
@@ -111,6 +110,27 @@ impl Config {
     /// The command list: `HS_REGISTRY` (the test knob of scripts/lib/registry-load.sh), else `lib/registry.tsv` of the scripts folder.
     pub fn registry_file(&self) -> Option<String> {
         self.script("HS_REGISTRY", "lib/registry.tsv")
+    }
+
+    /// The file of a registry `script` column: an absolute path as it is, else a path under the scripts folder (`HS_SCRIPTS`).
+    pub fn script_path(&self, script: &str) -> Option<PathBuf> {
+        if script.starts_with('/') {
+            return Some(PathBuf::from(script));
+        }
+        self.scripts_folder()
+            .map(|folder| PathBuf::from(folder).join(script))
+    }
+
+    /// The folder of the completion caches: `HS_COMPLETE_DIR`, else `/run/hs/complete` (scripts/lib/hs.sh).
+    pub fn complete_dir(&self) -> PathBuf {
+        self.filled("HS_COMPLETE_DIR")
+            .map_or_else(|| PathBuf::from("/run/hs/complete"), PathBuf::from)
+    }
+
+    /// The text of a setting that is set and not empty (the shell's `${NAME:-}` test), for the front ends that read the same knobs as
+    /// the scripts do.
+    pub fn setting(&self, name: &str) -> Option<&str> {
+        self.filled(name)
     }
 
     pub(crate) fn scripts_folder(&self) -> Option<&str> {
@@ -233,6 +253,12 @@ impl Config {
     /// `HS_DAEMON_EVENT_NOTIFY` is `1`. The unit of `hobnixd` sets it; the timer `hs-event-notify` runs only while the daemon is stopped.
     pub fn daemon_event_notify(&self) -> bool {
         self.filled("HS_DAEMON_EVENT_NOTIFY") == Some("1")
+    }
+
+    /// Whether `hobnixd` collects the live state (machine.toml `daemonLiveCollect`, #1341 step 5d): `HS_DAEMON_LIVE_COLLECT` is `1`. The unit
+    /// of `hobnixd` sets it; otherwise the old collector `hs-live` runs.
+    pub fn daemon_live_collect(&self) -> bool {
+        self.filled("HS_DAEMON_LIVE_COLLECT") == Some("1")
     }
 
     /// Which unit marks which topics: `HS_UNIT_TOPICS`, else lib/unit-topics.tsv of the scripts folder; None without either.
@@ -493,5 +519,15 @@ mod tests {
         let text = format!("{:?}", config(&[("HS_TOKEN", "hunter2")]));
         assert!(text.contains("HS_TOKEN"));
         assert!(!text.contains("hunter2"));
+    }
+
+    #[test]
+    fn the_live_collector_is_the_daemons_only_when_the_unit_says_one() {
+        let on = |value| {
+            Config::from_variables([("HS_DAEMON_LIVE_COLLECT", value)]).daemon_live_collect()
+        };
+        assert!(on("1"));
+        assert!(!on("0") && !on("") && !on("true"));
+        assert!(!Config::from_variables([("PATH", "/bin")]).daemon_live_collect());
     }
 }
