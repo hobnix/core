@@ -7,7 +7,7 @@ use super::super::events::{EventHub, HubSettings};
 use super::super::facts::Facts;
 use super::super::live::LiveStore;
 use super::super::reads::{ReadSettings, ReadStore};
-use super::super::streams::{JobStreams, LogStreams};
+use super::super::streams::{JobStreams, LogStreams, NetmapStreams};
 use super::Exchange;
 use crate::journal::Journal;
 use hobnix_core::system::{Config, Host};
@@ -25,6 +25,7 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let events_host = Host::from_config(&config);
     let jobs_host = Host::from_config(&config);
     let logs_host = Host::from_config(&config);
+    let netmap_host = Host::from_config(&config);
     let signin = Signin::start(
         AuthSettings::from_env(),
         settings.page.clone(),
@@ -58,6 +59,7 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     // the streams that follow a job take the same sign-in as the reads
     let jobs = signin.is_some().then(|| JobStreams::new(jobs_host));
     let logs = signin.is_some().then(|| LogStreams::new(logs_host));
+    let netmap = signin.is_some().then(|| NetmapStreams::new(netmap_host));
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
     Exchange::new(settings.page, facts)
         .with_signin(signin)
@@ -67,4 +69,5 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
         .with_events(events)
         .with_jobs(jobs)
         .with_logs(logs)
+        .with_netmap(netmap)
 }
