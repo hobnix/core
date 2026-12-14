@@ -1,7 +1,7 @@
 //! The files of ended jobs that have a row in `history.db` (ADR 0043, step S3): `<id>.json` becomes `<id>.json.moved`.
 //!
 //! Only while the setting `historyStore` says history. The `.moved` file stays one release as the way back; `hs history back` renames it
-//! again (step S4). Retention counts `<id>.json` files only, so a moved file is not pruned by the 200 files or 30 days rule.
+//! again (step S4). Retention counts a moved file as a record, so its `<id>.*` files go by the same 200 files or 30 days rule as before.
 
 use super::store::{Store, record_id};
 use crate::db::history::HistoryDb;
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn moved_files_are_not_records_for_the_retention() {
+    fn a_moved_file_is_no_live_record() {
         assert_eq!(record_id("a.json.moved"), None);
     }
 }
