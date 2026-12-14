@@ -8,7 +8,8 @@ trap cleanup EXIT
 have python3 || { skip "no python3"; finish; exit $?; }
 
 s=$WORK/scripts; mkdir -p "$s"
-cp "$SCRIPTS/job-failure-push.sh" "$s/"
+cp "$SCRIPTS/job-failure-push.sh" "$SCRIPTS/jobs.sh" "$SCRIPTS/job-record.py" "$SCRIPTS/job-records.py" "$s/"   # the record is read through jobs.sh (ADR 0043)
+ln -s "$SCRIPTS/lib" "$s/lib"
 printf '%s\n' '#!/usr/bin/env bash' "printf '%s|' \"\$@\" >> \"$WORK/pushes\"; echo >> \"$WORK/pushes\"" > "$s/notify.sh"
 export HS_JOBS_DIR=$WORK/jobs HS_WEB_SESSION_FILE=$WORK/sessions.json
 mkdir -p "$HS_JOBS_DIR"
@@ -30,27 +31,27 @@ pushes_after() {   # pushes_after <unit>: how many pushes the unit made
 }
 
 sessions alice 5
-job j1 web alice false false
-check_eq "a quick job of a person with a page open is quiet" 0 "$(pushes_after hs-job-j1)"
+job 20260101-000001-job-aaaa web alice false false
+check_eq "a quick job of a person with a page open is quiet" 0 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 sessions alice 120
-check_eq "the page was last seen 120 s ago: it pushes" 1 "$(pushes_after hs-job-j1)"
+check_eq "the page was last seen 120 s ago: it pushes" 1 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 sessions bob 5
-check_eq "the page open is somebody else's: it pushes" 1 "$(pushes_after hs-job-j1)"
+check_eq "the page open is somebody else's: it pushes" 1 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 sessions WORKGROUP\\Alice 5
-check_eq "a domain session of the same login counts" 0 "$(pushes_after hs-job-j1)"
+check_eq "a domain session of the same login counts" 0 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 sessions alice 5
-job j2 web alice true false
-check_eq "a long job always pushes" 1 "$(pushes_after hs-job-j2)"
-job j3 web alice false true
-check_eq "a destructive job always pushes" 1 "$(pushes_after hs-job-j3)"
-job j4 timer alice false false
-check_eq "a job a timer started always pushes" 1 "$(pushes_after hs-job-j4)"
-job j5 web alice false false nodetails
-check_eq "a shell job (no details file) pushes as before" 1 "$(pushes_after hs-job-j5)"
+job 20260101-000002-job-aaaa web alice true false
+check_eq "a long job always pushes" 1 "$(pushes_after hs-job-20260101-000002-job-aaaa)"
+job 20260101-000003-job-aaaa web alice false true
+check_eq "a destructive job always pushes" 1 "$(pushes_after hs-job-20260101-000003-job-aaaa)"
+job 20260101-000004-job-aaaa timer alice false false
+check_eq "a job a timer started always pushes" 1 "$(pushes_after hs-job-20260101-000004-job-aaaa)"
+job 20260101-000005-job-aaaa web alice false false nodetails
+check_eq "a shell job (no details file) pushes as before" 1 "$(pushes_after hs-job-20260101-000005-job-aaaa)"
 printf 'not json' > "$HS_WEB_SESSION_FILE"
-check_eq "a session file that cannot be read pushes" 1 "$(pushes_after hs-job-j1)"
+check_eq "a session file that cannot be read pushes" 1 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 rm -f "$HS_WEB_SESSION_FILE"
-check_eq "no session file pushes" 1 "$(pushes_after hs-job-j1)"
+check_eq "no session file pushes" 1 "$(pushes_after hs-job-20260101-000001-job-aaaa)"
 check_eq "an unknown unit pushes" 1 "$(pushes_after hs-mac)"
 check_match "the text is the one of before" ': hs-mac failed\|The scheduled job hs-mac failed\. Details: journalctl -u hs-mac\|high' "$(cat "$WORK/pushes")"
 finish

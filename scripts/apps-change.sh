@@ -260,16 +260,9 @@ print(json.dumps(dict(zip(k,["failed"]+v),code="install.failed")))   # ADR 0028:
   }
   failed_tail() {   # the last lines of the log of the failed phase's sub-job (its unit's journal), best effort
     local u
-    u=$(python3 - "$HS_JOB_ID" <<'PY' 2>/dev/null || true
-import json,os,sys,glob
-d=os.environ.get("HS_JOBS_DIR","/var/lib/hs/jobs"); best=None
-for f in glob.glob(os.path.join(d,"*.json")):
-    try: r=json.load(open(f))
-    except Exception: continue
-    if r.get("parent")==sys.argv[1] and r.get("state") in ("failed","interrupted") and (best is None or r.get("ended","")>=best.get("ended","")): best=r
-print((best or {}).get("unit",""))
-PY
-)
+    # the newest failed or interrupted sub-job of this job, from jobs.sh (the record files and the rows of history.db), not from the job folder
+    u=$(bash "$here/jobs.sh" --children "$HS_JOB_ID" 2>/dev/null | awk -F'\t' '$4 == "failed" || $4 == "interrupted" { print $7 "\t" $1 }' | sort | tail -n 1 | cut -f2 || true)
+    [ -z "$u" ] || u=$(bash "$here/jobs.sh" --record "$u" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("unit") or "")' 2>/dev/null || true)
     [ -n "$u" ] || return 0
     if [ -n "${HS_JOB_TAIL:-}" ]; then bash "$HS_JOB_TAIL" "$u"; else journalctl -u "$u.service" -n 6 --no-pager -o cat 2>/dev/null; fi | tr -d '
 ' | tail -n 6 | cut -c1-200 | paste -sd'|' | sed 's/|/ | /g'
