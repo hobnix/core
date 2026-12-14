@@ -29,6 +29,18 @@ pub(super) fn parse(query: &str) -> (Vec<(String, String)>, bool) {
     (pairs, fresh)
 }
 
+/// `parse_qs(query, keep_blank_values=True)`: every pair with a name, a pair without `=` or with an empty value too, in the order sent.
+pub(in crate::web) fn parse_all(query: &str) -> Vec<(String, String)> {
+    query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (decode(name), decode(value))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,6 +62,20 @@ mod tests {
             ]
         );
         assert!(!fresh);
+    }
+
+    #[test]
+    fn blank_values_are_kept_when_asked_for() {
+        assert_eq!(
+            parse_all("topics=&sid=a+b&x&&y=%C3%A9"),
+            [
+                pair("topics", ""),
+                pair("sid", "a b"),
+                pair("x", ""),
+                pair("y", "\u{e9}")
+            ]
+        );
+        assert!(parse_all("").is_empty());
     }
 
     #[test]
