@@ -19,7 +19,7 @@ struct KeyArgs {
 )]
 fn key(ctx: &dyn Ctx, args: KeyArgs) -> Result<Success, Failure> {
     let KeyArgs { provider } = args;
-    let io = |e: std::io::Error| Failure::failed(e.to_string());
+    let io = |error: std::io::Error| Failure::failed(error.to_string());
     ctx.log(LogLevel::Info, "looking").map_err(io)?;
     ctx.emit(&Event::new("pkg.demo.asked", "key").text(&provider))
         .map_err(io)?;
