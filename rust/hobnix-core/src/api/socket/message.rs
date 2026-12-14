@@ -15,6 +15,7 @@ mod live;
 mod read;
 mod session_ops;
 mod signin;
+mod streams;
 
 pub use change::{ChangeOutcome, PlanRequest, StartRequest};
 pub use events::{EventsOpened, EventsRequest, EventsSubscribeRequest, StreamLine};
@@ -24,6 +25,7 @@ pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest}
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
 };
+pub use streams::{JobLine, JobStreamRequest, StreamOpened};
 
 /// The first line of both sides. It does not refuse unknown fields: a peer of another version still learns that the protocols differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +90,9 @@ pub enum Request {
     /// Change the topics of an open stream ([`EventsSubscribeRequest`]; hobnixd answers a [`ChangeOutcome`]).
     #[serde(rename = "events-subscribe")]
     EventsSubscribe(EventsSubscribeRequest),
+    /// Follow a job ([`JobStreamRequest`]; hobnixd answers a [`StreamOpened`], then [`JobLine`]s).
+    #[serde(rename = "job-stream")]
+    JobStream(JobStreamRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -107,6 +112,7 @@ impl Request {
             Request::LiveRefresh(_) => "live-refresh",
             Request::LiveSample(_) => "live-sample",
             Request::Events(_) => "events",
+            Request::JobStream(_) => "job-stream",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -166,6 +172,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "live-refresh" => typed(fields, Request::LiveRefresh),
             "live-sample" => typed(fields, Request::LiveSample),
             "events" => typed(fields, Request::Events),
+            "job-stream" => typed(fields, Request::JobStream),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {
