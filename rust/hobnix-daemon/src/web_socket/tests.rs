@@ -299,6 +299,7 @@ async fn the_event_lines_are_refused_while_signin_is_not_in_the_routes() {
     for request in [
         format!(r#"{{"op":"events",{credential}}}"#),
         format!(r#"{{"op":"events-subscribe",{credential},"sid":null,"topics":null}}"#),
+        format!(r#"{{"op":"job-stream",{credential},"unit":"hs-job","from":""}}"#),
     ] {
         let answer = raw(
             &served.socket,
