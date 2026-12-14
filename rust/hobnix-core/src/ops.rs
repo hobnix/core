@@ -9,6 +9,7 @@ mod change;
 mod declaration;
 mod input;
 pub(crate) mod instance;
+pub(crate) mod logs;
 mod requester;
 
 pub use change::{
@@ -266,6 +267,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+        Operation::read::<logs::LogsUnits>(),
+        Operation::read::<logs::LogsShow>(),
     ]
 }
 
@@ -431,6 +434,8 @@ mod tests {
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),
         ("instance stop", "ct start <ct> <action>"),
+        ("logs units", "logs units"),
+        ("logs show", "logs show"),
     ];
 
     #[test]

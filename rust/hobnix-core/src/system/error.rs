@@ -39,6 +39,8 @@ pub enum SystemName {
     Helper,
     /// The lists of names behind the completion (`zpool`, `incus`, `wbinfo`, `pdbedit`, `getent`, the disks).
     Lookup,
+    /// The journal, through `journalctl`.
+    Journal,
 }
 
 impl fmt::Display for SystemName {
@@ -50,6 +52,7 @@ impl fmt::Display for SystemName {
             SystemName::Incus => "incus",
             SystemName::Volumes => "volumes",
             SystemName::Helper => "helper",
+            SystemName::Journal => "journal",
             SystemName::Lookup => "lookup",
         })
     }

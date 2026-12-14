@@ -37,7 +37,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
 /// Who asks, from what `variable` says about the environment. `HS_CALLER` is read as scripts/lib/job.sh reads it: `web` and
 /// `ui` are the web interface, `timer` is a timer, everything else is a person at the command line. `hs` runs as root, so a
 /// person is an administrator here; the web interface checks the role of its user itself (ADR 0012).
-fn requester(variable: impl Fn(&str) -> Option<String>) -> Requester {
+pub(crate) fn requester(variable: impl Fn(&str) -> Option<String>) -> Requester {
     let filled = |name: &str| variable(name).filter(|value| !value.is_empty());
     let front_end = match filled("HS_CALLER").as_deref() {
         Some("timer") => {
