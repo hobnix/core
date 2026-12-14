@@ -7,6 +7,7 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
+//! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`run_with_stdin`]: the programs the sign-in asks, which read a password on their input and answer with a line or an exit code.
@@ -26,6 +27,7 @@ mod helper;
 mod incus;
 mod kernel;
 mod lookups;
+mod machine;
 mod process;
 mod program;
 mod scripts;
@@ -44,6 +46,7 @@ pub use incus::{Incus, Instance, InstanceType};
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
+pub use machine::Machine;
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
@@ -60,6 +63,7 @@ pub struct Host {
     scripts: Box<dyn Scripts>,
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
+    machine: Box<dyn Machine>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -72,6 +76,7 @@ impl Host {
             scripts: Box::new(scripts::BashScripts::new(config)),
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
+            machine: Box::new(machine::MachineTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -109,6 +114,11 @@ impl Host {
         self.lookups.as_ref()
     }
 
+    /// The settings file of the machine and the login of this session.
+    pub fn machine(&self) -> &dyn Machine {
+        self.machine.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -122,6 +132,7 @@ impl Host {
             scripts,
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
+            machine: Box::new(fake::FakeMachine::default()),
             daemon_socket: None,
         }
     }
@@ -138,6 +149,13 @@ impl Host {
     #[must_use]
     pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
         Host { lookups, ..self }
+    }
+
+    /// The same bundle with this machine.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
+        Host { machine, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

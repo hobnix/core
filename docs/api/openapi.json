@@ -15340,7 +15340,7 @@
       "ssh-key",
       "list"
      ],
-     "script": "ssh-key.sh",
+     "script": "rust:ssh-key",
      "args": "--list",
      "class": "read",
      "rest": false

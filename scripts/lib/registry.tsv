@@ -256,7 +256,7 @@ sys	sys jobs log <unit>	jobs.sh	--log {1} {rest}	the last journal lines of one j
 sys	sys jobs plan <action>	jobs-change.sh	plan {1} {rest}	what stopping a running job or running a scheduled one now would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys jobs start <action>	jobs-change.sh	start {1} {rest}	do it (hs sys jobs start stop <unit> [--confirm stop] | run <unit>); run prints the unit to follow	-
 sys	sys jobs answer <id>	jobs-answer.sh	{1} {rest}	answer the question an interactive recipe run waits for (ADR 0018): hs sys jobs answer <id> --seq N --key K [--by <user> --role <role>], the answer is ONE line on stdin; status done|stale|refused; only the initiator or an admin	-
-sys	sys ssh-key list	ssh-key.sh	--list	the SSH keys of adminuser, one per line: id (fingerprint), type, comment, session (yes = this session's key); never the key itself	-
+sys	sys ssh-key list	rust:ssh-key	--list	the SSH keys of adminuser, one per line: id (fingerprint), type, comment, session (yes = this session's key); never the key itself	-	fallback:ssh-key.sh
 sys	sys ssh-key plan <action>	ssh-key-change.sh	plan {1} {rest}	what adding or removing an SSH key would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys ssh-key start <action>	ssh-key-change.sh	start {1} {rest}	do it (hs sys ssh-key start add <public key line> | remove <id> --confirm remove); takes effect with hs rebuild	-
 sys	sys token list	token.sh	--list {rest}	the API tokens: id, name, owner, realm domain|local, role, created and expires (epoch seconds), state active|expired; never the token; --owner <user> for one person	-	-

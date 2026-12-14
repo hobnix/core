@@ -39,6 +39,8 @@ pub enum SystemName {
     Helper,
     /// The lists of names behind the completion (`zpool`, `incus`, `wbinfo`, `pdbedit`, `getent`, the disks).
     Lookup,
+    /// `machine.toml`, the tools for its SSH keys and the login of this session (`ssh-keygen`, `journalctl`).
+    Machine,
 }
 
 impl fmt::Display for SystemName {
@@ -51,6 +53,7 @@ impl fmt::Display for SystemName {
             SystemName::Volumes => "volumes",
             SystemName::Helper => "helper",
             SystemName::Lookup => "lookup",
+            SystemName::Machine => "machine",
         })
     }
 }

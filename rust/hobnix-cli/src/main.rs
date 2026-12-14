@@ -22,6 +22,7 @@ mod pair;
 mod registry;
 mod resolve;
 mod secrets;
+mod ssh_key;
 mod token_store;
 mod ui;
 
@@ -44,6 +45,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("job-record") => jobs::run(rest, config),
         Some("job-records") => jobs::records(rest),
         Some("secrets") => secrets::run(rest, config),
+        Some("ssh-key") => ssh_key::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),

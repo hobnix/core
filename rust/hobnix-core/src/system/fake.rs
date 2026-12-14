@@ -2,9 +2,11 @@
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
 mod lookups;
+mod machine;
 mod scripts;
 
 pub use lookups::FakeLookups;
+pub use machine::FakeMachine;
 pub use scripts::FakeScripts;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
