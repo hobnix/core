@@ -66,3 +66,4 @@ Issue: hobnix/server#<n>
 | [0044](0044-health-and-notifications.md) | Health and notifications: checks and delivery in the core, series measurements in their own `measurements.db`, alerts without the daemon | Proposed |
 | [0045](0045-package-operations.md) | Package operations: `[[operation]]` in the manifest, one list with the core's operations, package `sys` rows end after one deprecation release | Proposed |
 | [0046](0046-configuration-in-the-core.md) | Configuration in the core: one `Machine` adapter for machine.toml, reads first, writes as core changes, `hs rebuild` stays bash | Proposed |
+| [0047](0047-git-reads-in-the-core.md) | Git reads in the core: one `Git` adapter that runs read-only `git` as the owner of the checkout, no `sudo`, no network | Proposed |
