@@ -5,36 +5,40 @@ use syn::{Error, LitStr, Result};
 /// A help text: not empty, not `-` (that means "none" in the row), no control character (tab, line break, NUL, ESC, ...) and no line or
 /// paragraph separator (U+2028, U+2029). `hs help` prints it as it is, and `scripts/lib/pkg_binary.py` of the core refuses the same set.
 pub(crate) fn help(lit: &LitStr) -> Result<String> {
-    let s = lit.value();
-    if s.trim().is_empty() || s == "-" {
+    let text = lit.value();
+    if text.trim().is_empty() || text == "-" {
         return Err(Error::new(
             lit.span(),
             "the help text must not be empty or -",
         ));
     }
-    if s.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
+    if text.contains(|character: char| {
+        character.is_control() || matches!(character, '\u{2028}' | '\u{2029}')
+    }) {
         return Err(Error::new(
             lit.span(),
             "the help text must be one line without tabs or other control characters",
         ));
     }
-    Ok(s)
+    Ok(text)
 }
 
 /// One word: a lower-case letter or digit first, then letters, digits and `-`.
-pub(crate) fn is_word(w: &str) -> bool {
-    let mut chars = w.chars();
+pub(crate) fn is_word(word_text: &str) -> bool {
+    let mut chars = word_text.chars();
     chars
         .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        .is_some_and(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+        && chars.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
 }
 
 /// Command words: one or more words separated by one space.
 pub(crate) fn words(lit: &LitStr) -> Result<String> {
-    let s = lit.value();
-    if s.split(' ').all(is_word) {
-        Ok(s)
+    let text = lit.value();
+    if text.split(' ').all(is_word) {
+        Ok(text)
     } else {
         Err(Error::new(
             lit.span(),
@@ -45,9 +49,9 @@ pub(crate) fn words(lit: &LitStr) -> Result<String> {
 
 /// One word (a topic or a package name).
 pub(crate) fn word(lit: &LitStr, what: &str) -> Result<String> {
-    let s = lit.value();
-    if is_word(&s) {
-        Ok(s)
+    let text = lit.value();
+    if is_word(&text) {
+        Ok(text)
     } else {
         Err(Error::new(
             lit.span(),
@@ -58,16 +62,18 @@ pub(crate) fn word(lit: &LitStr, what: &str) -> Result<String> {
 
 /// The program of a package: `@/` and a relative path of letters, digits, `.`, `_`, `-` and `/`, without `..`.
 pub(crate) fn script(lit: &LitStr) -> Result<String> {
-    let s = lit.value();
-    let ok = s.strip_prefix("@/").is_some_and(|p| {
-        !p.is_empty()
-            && p.split('/')
+    let text = lit.value();
+    let ok = text.strip_prefix("@/").is_some_and(|path| {
+        !path.is_empty()
+            && path
+                .split('/')
                 .all(|part| !part.is_empty() && part != "." && part != "..")
-            && p.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))
+            && path
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || "._-/".contains(character))
     });
     if ok {
-        Ok(s)
+        Ok(text)
     } else {
         Err(Error::new(
             lit.span(),
@@ -81,8 +87,8 @@ mod tests {
     use super::*;
     use proc_macro2::Span;
 
-    fn lit(s: &str) -> LitStr {
-        LitStr::new(s, Span::call_site())
+    fn lit(text: &str) -> LitStr {
+        LitStr::new(text, Span::call_site())
     }
 
     #[test]

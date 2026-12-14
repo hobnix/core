@@ -39,37 +39,37 @@ fn parse_input(tokens: TokenStream) -> Result<Input> {
     let entries = Punctuated::<Entry, Token![,]>::parse_terminated.parse2(tokens)?;
     let (mut package, mut script, mut commands, mut seen) =
         (None, None, Vec::new(), BTreeSet::new());
-    for e in entries {
-        match e {
-            Entry::Key(k, v) if k == "package" && package.is_none() => {
-                package = Some(text::word(&v, "package")?);
+    for entry in entries {
+        match entry {
+            Entry::Key(key, value) if key == "package" && package.is_none() => {
+                package = Some(text::word(&value, "package")?);
             }
-            Entry::Key(k, v) if k == "script" && script.is_none() => {
-                script = Some(text::script(&v)?);
+            Entry::Key(key, value) if key == "script" && script.is_none() => {
+                script = Some(text::script(&value)?);
             }
-            Entry::Key(k, _) if k == "package" || k == "script" => {
-                return Err(Error::new(k.span(), format!("{k} is given twice")));
+            Entry::Key(key, _) if key == "package" || key == "script" => {
+                return Err(Error::new(key.span(), format!("{key} is given twice")));
             }
-            Entry::Key(k, _) => {
+            Entry::Key(key, _) => {
                 return Err(Error::new(
-                    k.span(),
+                    key.span(),
                     "unknown key; the keys are package and script",
                 ));
             }
-            Entry::Command(p) => {
-                let Some(last) = p.segments.last() else {
-                    return Err(Error::new_spanned(&p, "expected a command function"));
+            Entry::Command(path) => {
+                let Some(last) = path.segments.last() else {
+                    return Err(Error::new_spanned(&path, "expected a command function"));
                 };
                 if !matches!(last.arguments, PathArguments::None) {
                     return Err(Error::new_spanned(
-                        &p,
+                        &path,
                         "a command function has no generic arguments",
                     ));
                 }
                 if !seen.insert(last.ident.to_string()) {
-                    return Err(Error::new_spanned(&p, "this command is listed twice"));
+                    return Err(Error::new_spanned(&path, "this command is listed twice"));
                 }
-                commands.push(p);
+                commands.push(path);
             }
         }
     }
@@ -88,11 +88,11 @@ fn parse_input(tokens: TokenStream) -> Result<Input> {
 
 /// The path of the constant `#[command]` made beside the function at `path`.
 fn const_path(path: &Path) -> Path {
-    let mut p = path.clone();
-    if let Some(last) = p.segments.last_mut() {
+    let mut path_copy = path.clone();
+    if let Some(last) = path_copy.segments.last_mut() {
         last.ident = command::const_name(&last.ident);
     }
-    p
+    path_copy
 }
 
 fn expand_checked(tokens: TokenStream) -> Result<TokenStream> {
@@ -102,13 +102,13 @@ fn expand_checked(tokens: TokenStream) -> Result<TokenStream> {
         commands,
     } = parse_input(tokens)?;
     let consts = commands.iter().map(const_path);
-    let p = quote!(::hobnix_pkg_command::__private);
+    let private = quote!(::hobnix_pkg_command::__private);
     Ok(quote! {{
-        const __HOBNIX_LIST: &[#p::Command] = &[#(#consts),*];
-        const __HOBNIX_LEN: usize = #p::table_len(__HOBNIX_LIST, #package, #script);
+        const __HOBNIX_LIST: &[#private::Command] = &[#(#consts),*];
+        const __HOBNIX_LEN: usize = #private::table_len(__HOBNIX_LIST, #package, #script);
         #[used]
-        static __HOBNIX_TABLE: [u8; __HOBNIX_LEN] = #p::table(__HOBNIX_LIST, #package, #script);
-        #p::Commands::new(__HOBNIX_LIST, &__HOBNIX_TABLE, #script)
+        static __HOBNIX_TABLE: [u8; __HOBNIX_LEN] = #private::table(__HOBNIX_LIST, #package, #script);
+        #private::Commands::new(__HOBNIX_LIST, &__HOBNIX_TABLE, #script)
     }})
 }
 
