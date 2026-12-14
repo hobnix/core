@@ -1,6 +1,6 @@
 """hs pkg new: start a package in a checkout of a package repository (docs/PLAN-packages.md). Standard library only.
 
-  pkg.py new <name> --template recipe|extension|capability [--protocol shell|python|rust] [--dir <path>] [--title <text>] [--title-de <text>]
+  pkg.py new <name> --template recipe|extension|capability [--protocol shell|python|rust|rust-service] [--dir <path>] [--title <text>] [--title-de <text>]
          [--description <text>] [--description-de <text>] [--icon ph:<name>] [--category <id>] [--app-version <text>] [--instances one|many]
 
 Writes <dir>/recipes/<name>/ (recipe), <dir>/extensions/<name>/ (extension) or <dir>/capabilities/<name>/ (capability) and appends
@@ -341,7 +341,8 @@ TEMPLATES = {
 }
 # `--protocol shell|python` swaps list.sh and commands.tsv of the extension template for a script that speaks the command protocol
 PROTO_FILES = {"shell": ("list.sh", XP_SH), "python": ("list.py", XP_PY)}
-PROTOCOLS = ("shell", "python", "rust")
+PROTOCOLS = ("shell", "python", "rust", "rust-service")
+RUST_PROTOCOLS = ("rust", "rust-service")
 
 XR_PACKAGE_BINARY = '''
 # The program (ADR 0031, docs/extensions-sdk.md "Ship the program"): build it, then write its hash here; the release preparation does both.
@@ -511,6 +512,137 @@ fn an_unknown_command_is_not_found() {
 XR_FILES = [("Cargo.toml", XR_CARGO, 0o644), ("rust-toolchain.toml", XR_TOOLCHAIN, 0o644), (".gitignore", XR_IGNORE, 0o644),
             ("src/lib.rs", XR_LIB, 0o644), ("src/main.rs", XR_MAIN, 0o644), ("tests/commands.rs", XR_TEST, 0o644)]
 
+XS_PACKAGE_SERVICE = '''
+# The service (ADR 0011): the core starts the program, sends it the events of `subscribe` and expects a heartbeat every `health_interval` seconds.
+[service]
+exec = "@/bin/{name}"
+subscribe = ["job.*"]
+health_interval = 30
+'''
+
+XS_CAP = X_CAP.split("\n# What the web interface may read")[0] + "\n"
+
+XS_CARGO = XR_CARGO.replace('hobnix-pkg-command = {sdk_pin_macros}\nserde_json = "1"', 'hobnix-pkg-service = {sdk_pin}\nserde_json = "1"')
+
+XS_LIB = r'''//! The service {name} (guide: docs/extensions-sdk.md of the core). It counts the events it is subscribed to and publishes the count as a
+//! snapshot on every tick. Replace this with your own service.
+use hobnix_pkg::{Ctx, Error};
+use hobnix_pkg_service::{EventRow, Health, Service};
+use serde_json::json;
+
+/// What the service remembers: the ids it has handled, so that an event delivered twice counts once.
+#[derive(Default)]
+pub struct Counter {
+    handled: Vec<u64>,
+}
+
+impl Counter {
+    /// How many different events were handled.
+    pub fn seen(&self) -> usize {
+        self.handled.len()
+    }
+}
+
+impl Service for Counter {
+    fn on_event(&mut self, event: &EventRow, _ctx: &dyn Ctx) -> Result<(), Error> {
+        // events come at least once: the id is the key that makes this idempotent
+        if !self.handled.contains(&event.id) {
+            self.handled.push(event.id);
+        }
+        Ok(())
+    }
+
+    fn tick(&mut self, ctx: &dyn Ctx) -> Health {
+        match ctx.snapshot("events", json!({ "seen": self.seen() })) {
+            Ok(()) => Health::ok(),
+            Err(error) => Health::degraded(format!("cannot publish: {error}")),
+        }
+    }
+}
+'''
+
+XS_MAIN = r'''//! The program of the service {name}: one supervised process (ADR 0011).
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    hobnix_pkg_service::run(extension::Counter::default())
+}
+'''
+
+XS_TEST = r'''//! Tests of the service against a fake core (hobnix-pkg-test): no server, no process.
+use extension::Counter;
+use hobnix_pkg_test::ServiceRun;
+
+#[test]
+fn every_event_is_acknowledged() {
+    let report = ServiceRun::new("{name}")
+        .subscribe(&["job.*"])
+        .event(1, "job.done", "backup")
+        .event(2, "job.done", "scrub")
+        .run(Counter::default());
+    assert_eq!(report.code(), 0);
+    assert!(report.ready());
+    assert_eq!(report.acks(), [1, 2]);
+}
+
+#[test]
+fn an_event_that_comes_twice_is_acknowledged_twice_and_counted_once() {
+    let report = ServiceRun::new("{name}")
+        .event(7, "job.done", "backup")
+        .event(7, "job.done", "backup")
+        .run(Counter::default());
+    assert_eq!(report.acks(), [7, 7]);
+}
+
+#[test]
+fn the_heartbeat_is_sent() {
+    let report = ServiceRun::new("{name}").run(Counter::default());
+    assert!(!report.health().is_empty());
+}
+'''
+
+XS_NOTES = '''# {name}
+
+{title}. An extension package with a service (ADR 0011): switch it on with `hs ext enable {name}` (no rebuild).
+The service is the Rust program in src/ (`[service]` in package.toml); it counts the events of `subscribe` and publishes the count as a snapshot.
+'''
+
+XS_GUIDE = '''# {title}
+
+{title}. A service that counts the events it is subscribed to. Not tested on hardware yet.
+
+## Before you start
+
+- An installed server: see [Install](install.md).
+
+## Switch it on
+
+```bash
+hs pkg install {name}
+```
+
+```bash
+hs ext enable {name}
+```
+
+## Check that it worked
+
+- `hs ext list` shows `{name}` as on.
+
+## If something goes wrong
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| the service does not start | the extension is off | `hs ext enable {name}` |
+
+## Next
+
+- [Containers and apps](containers-and-apps.md)
+'''
+
+XS_FILES = [("Cargo.toml", XS_CARGO, 0o644), ("rust-toolchain.toml", XR_TOOLCHAIN, 0o644), (".gitignore", XR_IGNORE, 0o644),
+            ("src/lib.rs", XS_LIB, 0o644), ("src/main.rs", XS_MAIN, 0o644), ("tests/service.rs", XS_TEST, 0o644)]
+
 XR_CI_CALLER = '''# CI of the Rust extensions of this repository (hobnix/core .github/workflows/package-rust-ci.yml): fmt, clippy -D warnings, cargo test (with the
 # drift check of commands.tsv) and `pkg.py repo-check`. The core ref is the one the crates pin; change both together when you move the SDK.
 name: rust
@@ -645,7 +777,7 @@ def run(main, argv):
     if proto is not None and (template != "extension" or proto not in PROTOCOLS):
         return refuse("field", "--protocol")
     pin = None
-    if proto == "rust":
+    if proto in RUST_PROTOCOLS:
         pin = sdk_pin(os.environ.get("HS_REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         if pin is None:
             return refuse("sdkpin")
@@ -675,16 +807,22 @@ def run(main, argv):
     entry = ('\n[package.%s]\nversion = "%s"\nkind = "%s"\npath = "%s/%s"\ntitle = %s\nrequires_core = "%s"\naudience = "generic"\n'
              % (name, VERSION, template, sub, name, main.q(title), REQUIRES[template]))
     entry += "".join("%s = %s\n" % (k, main.q(idx[k])) for k in ("icon", "category", "app_version") if k in idx)
-    script = ("bin/" + name) if proto == "rust" else PROTO_FILES[proto][0] if proto else ""
+    script = ("bin/" + name) if proto in RUST_PROTOCOLS else PROTO_FILES[proto][0] if proto else ""
     extra = {"store": store, "q_instances": main.q(instances), "proto": "protocol = [1]\n" if proto else "", "script": script, "binary": ""}
     files_to_write = TEMPLATES[template]
-    if proto == "rust":   # a Cargo crate and the rows its code makes take the place of the script (ADR 0031)
+    if proto in RUST_PROTOCOLS:   # a Cargo crate takes the place of the script (ADR 0031)
         kind, value = pin
         dep = '{ git = "%s", %s = "%s" }' % (CORE_URL, kind, value)
         extra.update({"binary": XR_PACKAGE_BINARY.replace("{name}", name), "sdk_pin": dep, "sdk_pin_kind": kind,
                       "sdk_pin_macros": dep[:-2] + ', features = ["macros"] }'})
         files_to_write = [f for f in files_to_write if f[0] not in ("list.sh", "commands.tsv")]
-        files_to_write += [("commands.tsv", XR_COMMANDS, 0o644)] + XR_FILES
+        if proto == "rust":   # the rows its code makes
+            files_to_write += [("commands.tsv", XR_COMMANDS, 0o644)] + XR_FILES
+        else:                 # a service: [service] in the manifest, no commands, a guide and notes of its own
+            extra["binary"] = XS_PACKAGE_SERVICE.replace("{name}", name) + extra["binary"]
+            drop = ("capability.toml", "NOTES.md", "guide.md")
+            files_to_write = [f for f in files_to_write if f[0] not in drop]
+            files_to_write += [("capability.toml", XS_CAP, 0o644), ("NOTES.md", XS_NOTES, 0o644), ("guide.md", XS_GUIDE, 0o644)] + XS_FILES
     elif proto:   # the script and the rows that speak the protocol take the place of the shell contract's
         script, text = PROTO_FILES[proto]
         files_to_write = [f for f in files_to_write if f[0] not in ("list.sh", "commands.tsv")]
@@ -719,7 +857,7 @@ def run(main, argv):
     for rel in files:
         print("file\t" + rel)
     print("index\t" + index)
-    if proto == "rust":
+    if proto in RUST_PROTOCOLS:
         ci = write_ci_caller(d, pin[1])
         if ci:
             print("repofile\t" + ci)

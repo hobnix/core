@@ -150,6 +150,20 @@ check_eq "rust: the tagged crate has no rev" "0" "$(grep -c 'rev = ' "$PR/extens
 NOGIT=$WORK/nogit; mkdir -p "$NOGIT"
 check_out "no git checkout and no version: refused" "no release tag" env HS_REPO="$NOGIT" GIT_CEILING_DIRECTORIES="$WORK" $NEW demo-pnone --template extension --protocol rust --dir "$PR"
 check "and nothing was written for it" test ! -e "$PR/extensions/demo-pnone"
+echo "-- the Rust service template (--protocol rust-service)"
+PS=$WORK/pe-svc; repo "$PS" extensions
+check_out "hs pkg new --protocol rust-service writes a crate" "Created Cargo.toml" env HS_REPO="$CORE" $NEW demo-psvc --template extension --protocol rust-service --dir "$PS"
+Q=$PS/extensions/demo-psvc
+for f in Cargo.toml src/lib.rs src/main.rs tests/service.rs capability.toml NOTES.md guide.md; do check "service: $f is written" test -s "$Q/$f"; done
+check "service: there are no command rows" test ! -e "$Q/commands.tsv"
+check_out "service: package.toml has the [service] table" '^exec = "@/bin/demo-psvc"' cat "$Q/package.toml"
+check_out "service: the crate depends on the service runner" '^hobnix-pkg-service = ' cat "$Q/Cargo.toml"
+check_eq "service: it has no command macros" "0" "$(grep -c 'hobnix-pkg-command' "$Q/Cargo.toml" || true)"
+check_eq "service: capability.toml declares no web read" "0" "$(grep -c 'web.reads' "$Q/capability.toml" || true)"
+QS=$WORK/pt-svc; mkdir -p "$QS"; ln -s "$PS/extensions" "$QS/capabilities"
+check "service: pkg.py validate passes" env HS_PACKAGES_ROOT="$QS" $PKG validate
+check "service: pkg.py repo-check passes on develop" $PKG repo-check "$PS"
+check_out "service: the CI caller is written too" "package-rust-ci.yml@" cat "$PS/.github/workflows/rust.yml"
 check_out "--protocol is refused for a recipe" "is not allowed" $NEW demo-pr --template recipe --protocol shell --dir "$R"
 check_out "--protocol go is refused" "is not allowed" $NEW demo-pg --template extension --protocol go --dir "$E"
 
