@@ -58,7 +58,7 @@ except ImportError:  # not on Linux: no lock (tests on other systems only)
 
 try:
     import tomllib
-except ImportError:  # pragma: no cover
+except ImportError:   # Python before 3.11: no TOML
     tomllib = None
 
 
