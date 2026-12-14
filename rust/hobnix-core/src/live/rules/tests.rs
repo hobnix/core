@@ -160,7 +160,7 @@ fn a_group_wakes_its_topics_hard_and_any_soft() {
 
 #[test]
 fn a_group_passes_an_idle_demand_topic_by_but_a_name_does_not() {
-    let idle = |t: &Topic| t.idle.is_some();
+    let idle = |topic: &Topic| topic.idle.is_some();
     let (woken, skipped) = wake(&Request::Group("disks".to_string()), &table(), idle);
     assert_eq!(names(&woken), [("a", true), ("b", false)]);
     assert_eq!(skipped, 1);

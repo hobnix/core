@@ -42,7 +42,9 @@ fn is_name(text: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphanumeric())
         && text.len() <= NAME_LIMIT
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && chars.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        })
 }
 
 /// One line of `incus monitor --type=lifecycle --format=json`: the change it names, or None when it is no change of an instance that matters

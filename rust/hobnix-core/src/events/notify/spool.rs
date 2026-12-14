@@ -46,7 +46,7 @@ static KEY: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"^[a-z][a-z0-9_]
 static POSTER: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"^https?://[^\s]+$"));
 
 fn is(pattern: &LazyLock<Option<Regex>>, text: &str) -> bool {
-    pattern.as_ref().is_some_and(|p| p.is_match(text))
+    pattern.as_ref().is_some_and(|regex| regex.is_match(text))
 }
 
 /// The packages whose events a container may leave: those with a declaration file, and the `pkg.*` rows of event-kinds.tsv.
@@ -60,7 +60,7 @@ fn spool_packages(kinds: &KindFiles) -> BTreeSet<String> {
                 .lines()
                 .filter_map(|line| line.split_once('\t'))
                 .filter_map(|(kind, _)| row.captures(kind))
-                .filter_map(|found| found.get(1).map(|m| m.as_str().to_string())),
+                .filter_map(|found| found.get(1).map(|capture| capture.as_str().to_string())),
         );
     }
     names
@@ -191,13 +191,13 @@ pub(super) fn ingest(
     scripts: &dyn Scripts,
     warnings: &mut Vec<String>,
 ) -> usize {
-    if !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+    if !std::fs::symlink_metadata(folder).is_ok_and(|metadata| metadata.is_dir()) {
         return 0;
     }
     let mut names: Vec<String> = match std::fs::read_dir(folder) {
         Ok(entries) => entries
             .flatten()
-            .filter_map(|e| e.file_name().into_string().ok())
+            .filter_map(|entry| entry.file_name().into_string().ok())
             .collect(),
         Err(error) => {
             warnings.push(format!("{}: {error}", folder.display()));

@@ -78,7 +78,7 @@ impl Reader<'_> {
 
     fn word(&mut self, word: &'static str) -> Option<Value> {
         word.chars()
-            .all(|c| self.take(c))
+            .all(|character| self.take(character))
             .then_some(Value::Word(word))
     }
 
@@ -155,7 +155,7 @@ impl Reader<'_> {
 
     fn escape(&mut self) -> Option<u16> {
         let plain = match self.rest.next()? {
-            c @ ('"' | '\\' | '/') => c,
+            character @ ('"' | '\\' | '/') => character,
             'b' => '\u{8}',
             'f' => '\u{c}',
             'n' => '\n',
@@ -208,10 +208,10 @@ impl Reader<'_> {
             }
             is_float = true;
         }
-        if let Some(e) = self.peek().filter(|c| matches!(c, 'e' | 'E')) {
+        if let Some(exponent) = self.peek().filter(|next| matches!(next, 'e' | 'E')) {
             self.rest.next();
-            text.push(e);
-            if let Some(sign) = self.peek().filter(|c| matches!(c, '+' | '-')) {
+            text.push(exponent);
+            if let Some(sign) = self.peek().filter(|next| matches!(next, '+' | '-')) {
                 self.rest.next();
                 text.push(sign);
             }

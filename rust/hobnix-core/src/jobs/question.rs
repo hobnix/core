@@ -65,16 +65,16 @@ impl Store {
     /// # Errors
     /// `Failed` for a question kind that is not one of [`ASK_KINDS`], for a job that is neither running nor waiting, and when the
     /// record cannot be locked, read or written back.
-    pub fn wait(&self, id: &str, q: &Question<'_>) -> Result<()> {
-        if !ASK_KINDS.contains(&q.kind) {
-            return Err(failed(format!("bad question kind: {}", q.kind)));
+    pub fn wait(&self, id: &str, question: &Question<'_>) -> Result<()> {
+        if !ASK_KINDS.contains(&question.kind) {
+            return Err(failed(format!("bad question kind: {}", question.kind)));
         }
         self.update(id, |record| {
             if !matches!(record.state.as_deref(), Some("running" | "waiting")) {
                 return Err(failed("job is not running"));
             }
             record.state = Some("waiting".to_string());
-            record.waiting = Some(pending(q));
+            record.waiting = Some(pending(question));
             Ok(())
         })
     }

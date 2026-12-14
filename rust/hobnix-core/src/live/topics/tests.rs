@@ -55,7 +55,10 @@ fn the_slow_reads_only_shorten_an_interval() {
         "# c\nmonitor disks\t15\nmonitor status\t30\nbad\tzero\n\tx\nzfs x\t0\n",
     );
     assert_eq!(
-        topics.iter().map(|t| t.interval).collect::<Vec<_>>(),
+        topics
+            .iter()
+            .map(|topic| topic.interval)
+            .collect::<Vec<_>>(),
         [15, 5, 9]
     );
 }

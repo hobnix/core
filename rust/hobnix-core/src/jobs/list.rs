@@ -58,11 +58,11 @@ fn line_of(id: &str, record: &Value) -> String {
     let empty = Value::Object(serde_json::Map::new());
     let step = record
         .get("step")
-        .filter(|v| v.is_object())
+        .filter(|entry| entry.is_object())
         .unwrap_or(&empty);
     let progress = record
         .get("progress")
-        .filter(|v| v.is_object())
+        .filter(|entry| entry.is_object())
         .unwrap_or(&empty);
     let cells = [
         id.to_string(),
@@ -146,7 +146,7 @@ impl Store {
                 }
             }
         }
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
         if !oldest_first {
             entries.reverse();
         }

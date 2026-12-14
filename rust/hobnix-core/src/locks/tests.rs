@@ -114,11 +114,11 @@ fn all_exclusive_blocks_one_instance_and_one_blocks_all() {
 fn a_busy_key_gives_back_what_was_taken() {
     let folder = TempDir::new("locks-back");
     let paths = paths(&folder);
-    let b = take_now(&paths, [instance("b")]).expect("b");
+    let held = take_now(&paths, [instance("b")]).expect("b");
     let error = take_now(&paths, [instance("a"), instance("b")]).expect_err("b");
     assert_eq!(busy_of(&error).key, instance("b"));
     let _a = take_now(&paths, [instance("a")]).expect("a is free");
-    drop(b);
+    drop(held);
 }
 
 #[test]

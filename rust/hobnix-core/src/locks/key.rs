@@ -42,7 +42,13 @@ impl TryFrom<String> for InstanceName {
         }
         let shown: String = name
             .chars()
-            .map(|c| if c.is_control() { '?' } else { c })
+            .map(|character| {
+                if character.is_control() {
+                    '?'
+                } else {
+                    character
+                }
+            })
             .collect();
         Err(Error::refused(format!(
             "'{shown}' is not the name of an instance."

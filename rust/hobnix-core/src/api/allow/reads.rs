@@ -143,7 +143,7 @@ impl Read {
         args: Vec<Pattern>,
         mut query: Vec<Query>,
     ) -> Read {
-        query.sort_by(|a, b| a.name.cmp(&b.name));
+        query.sort_by(|left, right| left.name.cmp(&right.name));
         Read {
             words,
             kind,

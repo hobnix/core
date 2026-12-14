@@ -26,9 +26,9 @@ fn glob(pattern: &str) -> Option<Regex> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut out = String::from("(?s)^");
     let mut at = 0;
-    while let Some(&c) = chars.get(at) {
+    while let Some(&character) = chars.get(at) {
         at += 1;
-        match c {
+        match character {
             '*' => out.push_str(".*"),
             '?' => out.push('.'),
             '[' => {
@@ -99,8 +99,8 @@ fn read_rule_files(paths: &[PathBuf], warnings: &mut Vec<String>) -> Vec<Rule> {
             }
             let columns: Vec<&str> = line.split('\t').collect();
             let fits = columns.len() >= 5
-                && columns.get(1).is_some_and(|c| is_category(c))
-                && columns.get(2).is_some_and(|c| is_priority(c));
+                && columns.get(1).is_some_and(|column| is_category(column))
+                && columns.get(2).is_some_and(|column| is_priority(column));
             match rule(&columns).filter(|_| fits) {
                 Some(found) => rules.push(found),
                 None => warnings.push(format!(
@@ -120,8 +120,20 @@ fn package_rules(kinds: &KindFiles) -> Vec<Rule> {
         .declarations()
         .into_values()
         .flatten()
-        .filter(|d| d.category != "-" && is_category(&d.category) && is_priority(&d.priority))
-        .filter_map(|d| rule(&[&d.kind, &d.category, &d.priority, &d.title, &d.message]))
+        .filter(|declaration| {
+            declaration.category != "-"
+                && is_category(&declaration.category)
+                && is_priority(&declaration.priority)
+        })
+        .filter_map(|declaration| {
+            rule(&[
+                &declaration.kind,
+                &declaration.category,
+                &declaration.priority,
+                &declaration.title,
+                &declaration.message,
+            ])
+        })
         .collect()
 }
 
@@ -137,7 +149,7 @@ pub(super) fn load(
             entries
                 .flatten()
                 .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|e| e == "tsv"))
+                .filter(|path| path.extension().is_some_and(|extension| extension == "tsv"))
                 .collect()
         })
         .unwrap_or_default();
@@ -182,7 +194,8 @@ mod tests {
 
     #[test]
     fn globs_match_as_fnmatch_does() {
-        let matches = |pattern: &str, kind: &str| glob(pattern).is_some_and(|g| g.is_match(kind));
+        let matches =
+            |pattern: &str, kind: &str| glob(pattern).is_some_and(|matcher| matcher.is_match(kind));
         assert!(matches("pkg.*", "pkg.sabnzbd.failed"));
         assert!(matches("job.o?", "job.ok"));
         assert!(matches("job.[!x]k", "job.ok"));

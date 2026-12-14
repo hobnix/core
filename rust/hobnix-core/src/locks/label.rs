@@ -119,7 +119,13 @@ fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
 /// Control characters shown as a space, as ilock.sh does.
 fn shown(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
         .collect()
 }
 

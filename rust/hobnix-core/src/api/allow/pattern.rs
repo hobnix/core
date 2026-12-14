@@ -145,8 +145,8 @@ fn top_level(part: &str) -> bool {
 fn group_depth(part: &str) -> Option<(isize, isize, bool)> {
     let (mut depth, mut lowest, mut bar) = (0_isize, 0_isize, false);
     let mut chars = part.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(character) = chars.next() {
+        match character {
             '\\' => {
                 chars.next()?;
             }
@@ -184,7 +184,7 @@ fn verbose(text: &str) -> bool {
         let mut flags = String::new();
         let end = loop {
             match chars.next() {
-                Some(c) if c.is_ascii_alphabetic() || c == '-' => flags.push(c),
+                Some(letter) if letter.is_ascii_alphabetic() || letter == '-' => flags.push(letter),
                 other => break other,
             }
         };
@@ -197,9 +197,9 @@ fn verbose(text: &str) -> bool {
 fn python_classes(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            out.push(character);
             continue;
         }
         match chars.next() {

@@ -48,7 +48,7 @@ fn unknown_kinds(resources: &[String]) -> Vec<String> {
             && kind.len() <= 32
             && kind
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
         let shown = if plain { kind } else { "?" }.to_string();
         if !unknown.contains(&shown) {
             unknown.push(shown);
@@ -72,7 +72,7 @@ pub(super) fn topic_arguments(topics: &[String]) -> (Vec<&str>, usize) {
             && !topic.starts_with('-')
             && topic
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"@:._-".contains(&b));
+                .all(|byte| byte.is_ascii_alphanumeric() || b"@:._-".contains(&byte));
         if plain {
             args.push(topic.as_str());
         } else {

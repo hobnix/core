@@ -35,7 +35,12 @@ impl Store {
                 Some((modified, name))
             })
             .collect();
-        records.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+        records.sort_by(|left, right| {
+            right
+                .0
+                .total_cmp(&left.0)
+                .then_with(|| right.1.cmp(&left.1))
+        });
         records
     }
 

@@ -51,11 +51,11 @@ fn is_word(text: &str, longest: usize) -> bool {
         && !text.is_empty()
         && text
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 fn is_package_name(text: &str) -> bool {
-    is_word(text, PACKAGE_NAME_MAX) && text.starts_with(|c: char| c.is_ascii_lowercase())
+    is_word(text, PACKAGE_NAME_MAX) && text.starts_with(|first: char| first.is_ascii_lowercase())
 }
 
 /// The text with `\r\n` and `\r` read as line breaks, as python's text mode reads a file.
@@ -84,7 +84,7 @@ fn declaration(line: &str, package: &str) -> Option<Declaration> {
     let column = |at: usize| {
         columns
             .get(at)
-            .map_or_else(String::new, |c| (*c).to_string())
+            .map_or_else(String::new, |column| (*column).to_string())
     };
     Some(Declaration {
         kind: (*kind).to_string(),
@@ -146,7 +146,9 @@ impl KindFiles {
             path = self.core_packages().join(&file);
         }
         let declarations = read_file(&path, package).ok()?;
-        declarations.into_iter().find(|d| d.kind == full)
+        declarations
+            .into_iter()
+            .find(|declaration| declaration.kind == full)
     }
 
     /// Every declaration by package name; an installed file replaces the core copy of the same package. One file that is not UTF-8
@@ -175,7 +177,7 @@ impl KindFiles {
                 })
         });
         listed
-            .or_else(|| self.find(&full).map(|d| d.level))
+            .or_else(|| self.find(&full).map(|declaration| declaration.level))
             .unwrap_or(Level::Info)
     }
 

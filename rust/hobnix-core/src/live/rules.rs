@@ -13,7 +13,13 @@ const TEXT_LIMIT: usize = 200;
 /// What a package printed must never shape a line of a check.
 pub fn clean(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
         .take(TEXT_LIMIT)
         .collect()
 }

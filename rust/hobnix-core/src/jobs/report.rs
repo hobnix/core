@@ -29,7 +29,7 @@ fn parse_flat_result(json: &str) -> Result<serde_json::Map<String, serde_json::V
 pub(super) fn clean_key(key: &str) -> Option<String> {
     let allowed: String = key
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || " ._:/=@,+-".contains(*c))
+        .filter(|character| character.is_ascii_alphanumeric() || " ._:/=@,+-".contains(*character))
         .collect();
     let clean: String = allowed.trim().chars().take(200).collect();
     (!clean.is_empty()).then_some(clean)

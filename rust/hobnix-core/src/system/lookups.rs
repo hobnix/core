@@ -84,7 +84,7 @@ fn shared_groups(text: &str) -> Vec<String> {
 fn is_listed_disk(name: &str) -> bool {
     let is_partition = name
         .rsplit_once("-part")
-        .is_some_and(|(_, digits)| digits.chars().all(|c| c.is_ascii_digit()));
+        .is_some_and(|(_, digits)| digits.chars().all(|character| character.is_ascii_digit()));
     !is_partition && !name.starts_with("wwn-")
 }
 

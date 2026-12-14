@@ -24,8 +24,8 @@ pub struct DomainEvent {
     /// The payload object of the kind, or null.
     pub payload: Option<Value>,
     /// The version of the row's shape; 1 until a later record needs another (ADR 0039 rule 12).
-    #[serde(default = "first_version")]
-    pub v: u32,
+    #[serde(rename = "v", default = "first_version")]
+    pub version: u32,
 }
 
 fn first_version() -> u32 {

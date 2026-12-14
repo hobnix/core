@@ -152,8 +152,8 @@ fn leading_number(text: &str, min: usize, max: usize) -> Option<(i64, &str)> {
 }
 
 /// strptime("%Y-%m-%dT%H:%M:%SZ") as seconds since the epoch; like Python the numbers need not be zero padded.
-pub fn parse_iso(s: &str) -> Option<i64> {
-    let (year, rest) = leading_number(s, 4, 4)?;
+pub fn parse_iso(text: &str) -> Option<i64> {
+    let (year, rest) = leading_number(text, 4, 4)?;
     let (month, rest) = leading_number(rest.strip_prefix('-')?, 1, 2)?;
     let (day, rest) = leading_number(rest.strip_prefix('-')?, 1, 2)?;
     let (hour, rest) = leading_number(rest.strip_prefix('T')?, 1, 2)?;

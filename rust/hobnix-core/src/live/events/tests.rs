@@ -1,7 +1,9 @@
 use super::*;
 
 fn line(action: &str, source: &str, project: Option<&str>) -> String {
-    let project = project.map_or(String::new(), |p| format!(r#","project":"{p}""#));
+    let project = project.map_or(String::new(), |project_name| {
+        format!(r#","project":"{project_name}""#)
+    });
     format!(
         r#"{{"type":"lifecycle","timestamp":"2026-12-13T00:00:00Z","metadata":{{"action":"{action}","source":"{source}","context":{{"secret":"x"}}}}{project}}}"#
     )
@@ -23,7 +25,10 @@ fn an_instance_event_names_the_action_the_instance_and_the_project() {
         })
     );
     let default = parse_lifecycle(&line("instance-renamed", "/1.0/instances/a.b_c-1", None));
-    assert_eq!(default.map(|e| e.project), Some("default".to_string()));
+    assert_eq!(
+        default.map(|event| event.project),
+        Some("default".to_string())
+    );
 }
 
 #[test]

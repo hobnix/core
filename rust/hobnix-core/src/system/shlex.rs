@@ -3,11 +3,11 @@
 use std::str::Chars;
 
 /// shlex.split (POSIX mode, no comments); None for an unclosed quote or a trailing backslash.
-pub(crate) fn shlex_split(s: &str) -> Option<Vec<String>> {
+pub(crate) fn shlex_split(text: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     // Some from the first character of a word on, so that `''` is a word too
     let mut word: Option<String> = None;
-    let mut characters = s.chars();
+    let mut characters = text.chars();
     while let Some(character) = characters.next() {
         if matches!(character, ' ' | '\t' | '\r' | '\n') {
             words.extend(word.take());

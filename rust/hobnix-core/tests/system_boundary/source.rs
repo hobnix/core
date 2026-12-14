@@ -44,30 +44,30 @@ struct Stripped {
 }
 
 impl Stripped {
-    /// Takes `c` into both readings, as far as they want it; a line break goes into both.
-    fn take(&mut self, c: char, in_code: bool, in_bare: bool) {
-        let is_break = c == '\n';
+    /// Takes `character` into both readings, as far as they want it; a line break goes into both.
+    fn take(&mut self, character: char, in_code: bool, in_bare: bool) {
+        let is_break = character == '\n';
         if is_break {
             self.line += 1;
         }
         if is_break || in_code {
-            self.code.push(c);
+            self.code.push(character);
         }
         if is_break || in_bare {
-            self.bare.push(c);
+            self.bare.push(character);
         }
     }
 
-    fn source(&mut self, c: char) {
-        self.take(c, true, true);
+    fn source(&mut self, character: char) {
+        self.take(character, true, true);
     }
 
-    fn literal(&mut self, c: char) {
-        self.take(c, true, false);
+    fn literal(&mut self, character: char) {
+        self.take(character, true, false);
     }
 
-    fn comment(&mut self, c: char) {
-        self.take(c, false, false);
+    fn comment(&mut self, character: char) {
+        self.take(character, false, false);
     }
 
     fn unread(&self, why: &'static str) -> Unread {
@@ -78,8 +78,8 @@ impl Stripped {
     }
 }
 
-fn is_name(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+fn is_name(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
 /// The number of `#` of the raw string that begins at `at` (`r"`, `br#"`, `cr##"`), and how long its opening is.
@@ -89,7 +89,10 @@ fn raw_string_opening(text: &[char], at: usize) -> Option<(usize, usize)> {
     if text[at] != 'r' || (is_inside_a_name(at) && !has_prefix) {
         return None;
     }
-    let hashes = text[at + 1..].iter().take_while(|c| **c == '#').count();
+    let hashes = text[at + 1..]
+        .iter()
+        .take_while(|character| **character == '#')
+        .count();
     (text.get(at + 1 + hashes) == Some(&'"')).then_some((hashes, hashes + 2))
 }
 
@@ -110,8 +113,8 @@ fn block_comment(text: &[char], mut at: usize, into: &mut Stripped) -> Result<us
                 depth -= 1;
                 2
             }
-            (c, _) => {
-                into.comment(c);
+            (character, _) => {
+                into.comment(character);
                 1
             }
         };
@@ -134,16 +137,16 @@ fn literal(
     let unread = into.unread("this literal does not end");
     let hashes = raw_hashes.unwrap_or(0);
     while at < text.len() {
-        let c = text[at];
-        if c == '\\' && raw_hashes.is_none() {
-            into.literal(c);
+        let character = text[at];
+        if character == '\\' && raw_hashes.is_none() {
+            into.literal(character);
             if let Some(escaped) = text.get(at + 1) {
                 into.literal(*escaped);
             }
             at += 2;
             continue;
         }
-        let closes = c == quote
+        let closes = character == quote
             && text
                 .get(at + 1..at + 1 + hashes)
                 .is_some_and(|after| after.iter().all(|sign| *sign == '#'));
@@ -153,7 +156,7 @@ fn literal(
             }
             return Ok(at + 1 + hashes);
         }
-        into.literal(c);
+        into.literal(character);
         at += 1;
     }
     Err(unread)
@@ -164,28 +167,28 @@ fn strip(source: &str) -> Result<Stripped, Unread> {
     let mut into = Stripped::default();
     let mut at = 0;
     while at < text.len() {
-        let c = text[at];
+        let character = text[at];
         let next = text.get(at + 1).copied();
-        if c == '/' && next == Some('/') {
+        if character == '/' && next == Some('/') {
             while at < text.len() && text[at] != '\n' {
                 at += 1;
             }
-        } else if c == '/' && next == Some('*') {
+        } else if character == '/' && next == Some('*') {
             at = block_comment(&text, at, &mut into)?;
         } else if let Some((hashes, length)) = raw_string_opening(&text, at) {
             for sign in &text[at..at + length] {
                 into.source(*sign);
             }
             at = literal(&text, at + length, '"', Some(hashes), &mut into)?;
-        } else if c == '"' {
-            into.source(c);
+        } else if character == '"' {
+            into.source(character);
             at = literal(&text, at + 1, '"', None, &mut into)?;
-        } else if c == '\'' && (next == Some('\\') || text.get(at + 2) == Some(&'\'')) {
+        } else if character == '\'' && (next == Some('\\') || text.get(at + 2) == Some(&'\'')) {
             // a character literal; any other `'` begins a lifetime or a label
-            into.source(c);
+            into.source(character);
             at = literal(&text, at + 1, '\'', None, &mut into)?;
         } else {
-            into.source(c);
+            into.source(character);
             at += 1;
         }
     }
@@ -218,7 +221,7 @@ fn module_declared(line: &str) -> Option<Module<'_>> {
 
 /// How many blocks `bare` opens, less the number it closes.
 fn depth_change(bare: &str) -> i64 {
-    bare.chars().fold(0, |depth, c| match c {
+    bare.chars().fold(0, |depth, character| match character {
         '{' => depth + 1,
         '}' => depth - 1,
         _ => depth,
@@ -284,13 +287,13 @@ fn group_parts(inside: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut part = String::new();
     let mut depth = 0i64;
-    for c in inside.chars() {
-        if c == ',' && depth == 0 {
+    for character in inside.chars() {
+        if character == ',' && depth == 0 {
             parts.push(std::mem::take(&mut part));
             continue;
         }
-        depth += depth_change(c.encode_utf8(&mut [0; 4]));
-        part.push(c);
+        depth += depth_change(character.encode_utf8(&mut [0; 4]));
+        part.push(character);
     }
     parts.push(part);
     parts
@@ -308,7 +311,11 @@ fn expand(tree: &str, prefix: &[String], line: usize, into: &mut Vec<Import>) {
     };
     let mut path = prefix.to_vec();
     let segments = head.split("::").map(str::trim);
-    path.extend(segments.filter(|s| !s.is_empty()).map(str::to_string));
+    path.extend(
+        segments
+            .filter(|segment| !segment.is_empty())
+            .map(str::to_string),
+    );
     if let Some(inside) = group {
         for part in group_parts(inside) {
             expand(part.trim(), &path, line, into);
