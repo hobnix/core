@@ -72,7 +72,7 @@ fn valid_hash(hash: &str) -> bool {
     hash.len() == 64
         && hash
             .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 impl TokenStore {
@@ -217,7 +217,11 @@ impl TokenStore {
     }
 
     fn lock(&self) -> Result<File> {
-        if let Some(folder) = self.path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if let Some(folder) = self
+            .path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
             fs::create_dir_all(folder).map_err(|error| {
                 Error::failed("cannot make the folder of the token file").because(error)
             })?;

@@ -19,7 +19,7 @@ pub const LIMIT_LOCK: f64 = 300.0;
 
 /// Whole seconds of `seconds`, rounded down; 0 for a negative or broken number.
 fn whole(seconds: f64) -> u64 {
-    Duration::try_from_secs_f64(seconds).map_or(0, |d| d.as_secs())
+    Duration::try_from_secs_f64(seconds).map_or(0, |duration| duration.as_secs())
 }
 
 /// `2^n` as a float, `n` capped so huge counts give infinity instead of wrapping.
@@ -40,7 +40,10 @@ struct Entry {
 
 impl Entry {
     fn recent(&self, now: f64) -> usize {
-        self.times.iter().filter(|&&t| now - t < WINDOW).count()
+        self.times
+            .iter()
+            .filter(|&&time| now - time < WINDOW)
+            .count()
     }
 
     fn last(&self) -> f64 {
@@ -66,9 +69,9 @@ impl Throttle {
     pub fn wait(&self, now: f64, keys: &[&str]) -> u64 {
         let longest = keys
             .iter()
-            .filter_map(|k| self.fails.get(*k))
-            .filter(|e| e.until > now)
-            .map(|e| e.until - now)
+            .filter_map(|key| self.fails.get(*key))
+            .filter(|entry| entry.until > now)
+            .map(|entry| entry.until - now)
             .fold(0.0, f64::max);
         whole(longest.ceil())
     }
@@ -76,7 +79,7 @@ impl Throttle {
     /// Extra seconds a wrong answer for `key` waits: 0 below 3 failures in ten minutes, then `fail_delay` doubling, at most 4 s (0 when
     /// `fail_delay` is 0).
     pub fn slow(&self, now: f64, key: &str, fail_delay: f64) -> f64 {
-        let n = self.fails.get(key).map_or(0, |e| e.recent(now));
+        let n = self.fails.get(key).map_or(0, |entry| entry.recent(now));
         if n < 3 {
             return 0.0;
         }
@@ -102,7 +105,7 @@ impl Throttle {
             if entry.order == order {
                 self.next += 1;
             }
-            entry.times.retain(|&t| now - t < WINDOW);
+            entry.times.retain(|&time| now - time < WINDOW);
             entry.times.push(now);
             let over = entry.times.len().saturating_sub(4);
             if over > 0 {
@@ -136,14 +139,15 @@ impl Throttle {
     /// Drops keys that are not locked and have no recent failure; if still over 90 %, the oldest keys that are not locked go (a locked key
     /// stays, so a flood of made-up names cannot free an address).
     fn prune(&mut self, now: f64) {
-        self.fails.retain(|_, e| e.until > now || e.recent(now) > 0);
+        self.fails
+            .retain(|_, entry| entry.until > now || entry.recent(now) > 0);
         let mut free: Vec<(f64, u64, String)> = self
             .fails
             .iter()
-            .filter(|(_, e)| e.until <= now)
-            .map(|(k, e)| (e.last(), e.order, k.clone()))
+            .filter(|(_, entry)| entry.until <= now)
+            .map(|(key, entry)| (entry.last(), entry.order, key.clone()))
             .collect();
-        free.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        free.sort_by(|left, right| left.0.total_cmp(&right.0).then(left.1.cmp(&right.1)));
         let drop = self.fails.len().saturating_sub(MAX_KEYS * 9 / 10);
         for (_, _, key) in free.into_iter().take(drop) {
             self.fails.remove(&key);
@@ -174,11 +178,11 @@ impl TokenLimiter {
     pub fn failed(&mut self, now: f64, id: &str) {
         if self.fails.len() > MAX_KEYS {
             self.fails
-                .retain(|_, v| v.last().is_some_and(|&t| now - t < LIMIT_WINDOW));
+                .retain(|_, times| times.last().is_some_and(|&time| now - time < LIMIT_WINDOW));
             self.until.retain(|_, &mut until| until > now);
         }
         let times = self.fails.entry(id.to_owned()).or_default();
-        times.retain(|&t| now - t < LIMIT_WINDOW);
+        times.retain(|&time| now - time < LIMIT_WINDOW);
         times.push(now);
         if times.len() >= LIMIT {
             times.clear();

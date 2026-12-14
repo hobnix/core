@@ -25,9 +25,10 @@ pub fn normalize(typed: &str) -> Option<String> {
     let code: String = typed
         .to_uppercase()
         .chars()
-        .filter(|c| !matches!(c, '-' | ' ' | '\t'))
+        .filter(|character| !matches!(character, '-' | ' ' | '\t'))
         .collect();
-    (code.chars().count() == CODE_LEN && code.chars().all(|c| ALPHABET.contains(c))).then_some(code)
+    (code.chars().count() == CODE_LEN && code.chars().all(|character| ALPHABET.contains(character)))
+        .then_some(code)
 }
 
 /// The hash first-run.json keeps of a canonical code: sha256 hex of `hs-first-run:` + code.
@@ -41,7 +42,11 @@ pub fn password_problem(password: &str) -> Option<&'static str> {
     if len < MIN_PASSWORD {
         return Some("The password needs at least 10 characters.");
     }
-    if len > MAX_PASSWORD || password.chars().any(|c| c < ' ' || c == '\u{7f}') {
+    if len > MAX_PASSWORD
+        || password
+            .chars()
+            .any(|character| character < ' ' || character == '\u{7f}')
+    {
         return Some("The password may be up to 256 characters, on one line.");
     }
     None

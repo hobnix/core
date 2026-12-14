@@ -88,7 +88,7 @@ fn oldest_writer(connection: &Connection) -> rusqlite::Result<Option<i64>> {
 /// `[0-9]{1,9}`, as state-db.py reads it.
 fn readable_number(text: &str) -> Option<i64> {
     let is_readable = (1..=OLDEST_WRITER_DIGITS).contains(&text.len())
-        && text.bytes().all(|b| b.is_ascii_digit());
+        && text.bytes().all(|byte| byte.is_ascii_digit());
     if is_readable { text.parse().ok() } else { None }
 }
 
@@ -102,7 +102,8 @@ fn check_may_write(connection: &Connection) -> Result<()> {
              release"
         )));
     }
-    let have: i64 = database_error(connection.query_row("PRAGMA user_version", [], |r| r.get(0)))?;
+    let have: i64 =
+        database_error(connection.query_row("PRAGMA user_version", [], |row| row.get(0)))?;
     if oldest.is_none() && have > SCHEMA_VERSION {
         return Err(Error::refused(format!(
             "state.db has schema version {have}, this release knows up to {SCHEMA_VERSION}: it was written by a newer release"
@@ -118,7 +119,7 @@ fn check_may_write(connection: &Connection) -> Result<()> {
 
 fn require_wal(connection: &Connection) -> Result<()> {
     let mode: String =
-        database_error(connection.query_row("PRAGMA journal_mode", [], |r| r.get(0)))?;
+        database_error(connection.query_row("PRAGMA journal_mode", [], |row| row.get(0)))?;
     if mode == "wal" {
         Ok(())
     } else {
@@ -199,14 +200,16 @@ pub(crate) mod tests {
 
     /// A database as state-db.py makes it, then changed by `extra`.
     pub(crate) fn make(path: &Path, journal: &str, extra: &str) {
-        let c = Connection::open(path).expect("open");
-        c.query_row(&format!("PRAGMA journal_mode={journal}"), [], |_| Ok(()))
+        let connection = Connection::open(path).expect("open");
+        connection
+            .query_row(&format!("PRAGMA journal_mode={journal}"), [], |_| Ok(()))
             .expect("journal mode");
-        c.execute_batch(DDL).expect("ddl");
-        c.execute_batch(&format!(
-            "PRAGMA user_version=2; INSERT INTO meta VALUES ('oldest_writer', '2'); {extra}"
-        ))
-        .expect("setup");
+        connection.execute_batch(DDL).expect("ddl");
+        connection
+            .execute_batch(&format!(
+                "PRAGMA user_version=2; INSERT INTO meta VALUES ('oldest_writer', '2'); {extra}"
+            ))
+            .expect("setup");
     }
 
     fn open_after(name: &str, extra: &str) -> Result<()> {
@@ -229,7 +232,7 @@ pub(crate) mod tests {
             3_007_000, 3_044_005, 3_045_000, 3_046_001, 3_050_006, 3_051_000, 3_051_002,
         ] {
             assert!(
-                matches!(check_sqlite(bad, "x"), Err(Error::Refused(m)) if m.message().contains("WAL-reset")),
+                matches!(check_sqlite(bad, "x"), Err(Error::Refused(refusal)) if refusal.message().contains("WAL-reset")),
                 "{bad}"
             );
         }
@@ -268,10 +271,12 @@ pub(crate) mod tests {
         let path = dir.0.join("state.db");
         make(&path, "DELETE", "");
         assert!(
-            matches!(StateDb::open_rw(&path), Err(Error::Refused(m)) if m.message().contains("WAL mode"))
+            matches!(StateDb::open_rw(&path), Err(Error::Refused(refusal)) if refusal.message().contains("WAL mode"))
         );
         let mode: String = Connection::open(&path)
-            .and_then(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
+            .and_then(|connection| {
+                connection.query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            })
             .expect("mode");
         assert_eq!(mode, "delete");
     }
@@ -308,7 +313,7 @@ pub(crate) mod tests {
             .query_row(
                 "SELECT (SELECT * FROM pragma_user_version), value FROM meta",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .expect("state");
         assert_eq!(state, (99, "1".to_string()));

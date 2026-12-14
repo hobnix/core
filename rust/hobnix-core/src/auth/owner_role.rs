@@ -58,8 +58,8 @@ impl OwnerRoleCache {
     ) -> Option<Role> {
         let key = (owner.to_owned(), realm.to_owned());
         let known = self.cache.get(&key).copied();
-        if let Some(c) = known.filter(|c| now - c.at < RECHECK) {
-            return Some(c.role);
+        if let Some(cached) = known.filter(|cached| now - cached.at < RECHECK) {
+            return Some(cached.role);
         }
         let fresh = match (resolver.resolve(owner, realm), known) {
             (Verdict::Role(role), _) => Cached {
@@ -67,14 +67,14 @@ impl OwnerRoleCache {
                 at: now,
                 good: now,
             },
-            (Verdict::Down, Some(c)) => Cached {
-                role: if now - c.good <= DC_GRACE {
-                    c.role
+            (Verdict::Down, Some(cached)) => Cached {
+                role: if now - cached.good <= DC_GRACE {
+                    cached.role
                 } else {
                     Role::Viewer
                 },
                 at: now,
-                good: c.good,
+                good: cached.good,
             },
             (Verdict::Down, None) => Cached {
                 role: Role::Viewer,

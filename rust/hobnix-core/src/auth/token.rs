@@ -52,7 +52,7 @@ pub fn is_token(text: &str) -> bool {
         rest.len() == 43
             && rest
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
     })
 }
 
@@ -102,9 +102,13 @@ impl TokenRecord {
 
 fn name_ok(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+    chars
+        .next()
+        .is_some_and(|character| character.is_ascii_alphanumeric())
         && name.chars().count() <= 40
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && chars.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        })
 }
 
 /// The name of a token.
@@ -127,9 +131,13 @@ pub fn check_name(name: &str) -> Result<(), &'static str> {
 /// The sentence of `token_store.py`.
 pub fn check_owner(owner: &str) -> Result<(), &'static str> {
     let mut chars = owner.chars();
-    let ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+    let ok = chars
+        .next()
+        .is_some_and(|character| character.is_ascii_alphanumeric())
         && owner.chars().count() <= 128
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '\\' | '@' | '-'));
+        && chars.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '\\' | '@' | '-')
+        });
     if ok {
         Ok(())
     } else {

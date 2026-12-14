@@ -11,15 +11,15 @@ pub struct SecretName(String);
 
 impl SecretName {
     /// `s` as the name of a secret, None when it has another form. A name that passes is no path and no option.
-    pub fn parse(s: &str) -> Option<Self> {
-        let bytes = s.as_bytes();
+    pub fn parse(text: &str) -> Option<Self> {
+        let bytes = text.as_bytes();
         let first_ok = bytes.first().is_some_and(u8::is_ascii_alphanumeric);
         let rest_ok = bytes
             .iter()
             .skip(1)
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'));
         if (1..=61).contains(&bytes.len()) && first_ok && rest_ok {
-            Some(SecretName(s.to_string()))
+            Some(SecretName(text.to_string()))
         } else {
             None
         }
@@ -83,8 +83,11 @@ impl VaultState {
     pub fn from_usage(stdout: &str) -> VaultState {
         let line = stdout
             .split('\n')
-            .find(|l| l.split('\t').next() == Some("state"));
-        match line.and_then(|l| l.split('\t').nth(1)).unwrap_or("") {
+            .find(|entry| entry.split('\t').next() == Some("state"));
+        match line
+            .and_then(|entry| entry.split('\t').nth(1))
+            .unwrap_or("")
+        {
             "open" => VaultState::Open,
             "closed" => VaultState::Closed,
             _ => VaultState::Absent,
@@ -303,11 +306,11 @@ pub fn start(
     paths: &Paths,
     host: &dyn Host,
 ) -> Result<String> {
-    let p = plan(action, paths, host)?;
+    let planned = plan(action, paths, host)?;
     if matches!(action, Action::Close) && confirm != Some("close") {
         return Err(Error::refused("type the word to confirm: close"));
     }
-    host.start_job(&p.job)
+    host.start_job(&planned.job)
 }
 
 #[cfg(test)]
@@ -367,8 +370,8 @@ mod tests {
         }
     }
 
-    fn name(s: &str) -> SecretName {
-        SecretName::parse(s).unwrap()
+    fn name(text: &str) -> SecretName {
+        SecretName::parse(text).unwrap()
     }
 
     #[test]
@@ -397,22 +400,22 @@ mod tests {
             VaultState::from_usage("x\ty\nstate\tclosed\n"),
             VaultState::Closed
         );
-        for s in ["", "state\tweird\n", "state\n"] {
-            assert_eq!(VaultState::from_usage(s), VaultState::Absent, "{s:?}");
+        for text in ["", "state\tweird\n", "state\n"] {
+            assert_eq!(VaultState::from_usage(text), VaultState::Absent, "{text:?}");
         }
     }
 
     #[test]
     fn plans_with_an_open_vault() {
-        let h = FakeHost::new("open");
-        let backup = plan(&Action::HeaderBackup, &paths(), &h).unwrap();
+        let host = FakeHost::new("open");
+        let backup = plan(&Action::HeaderBackup, &paths(), &host).unwrap();
         assert_eq!(backup.heading, "save the LUKS header of the vault");
         assert_eq!(backup.command, "hs vault header-backup");
         assert_eq!(backup.job.argv, ["bash", "/s/vault.sh", "header-backup"]);
         assert!(backup.confirm_name.is_none() && backup.dangers.is_empty() && !backup.long);
         assert!(backup.note.unwrap().starts_with("Keep a copy elsewhere"));
 
-        let move_usual = plan(&Action::Move(vec![]), &paths(), &h).unwrap();
+        let move_usual = plan(&Action::Move(vec![]), &paths(), &host).unwrap();
         assert_eq!(move_usual.command, "hs vault move ");
         assert_eq!(
             move_usual.steps[0],
@@ -421,7 +424,8 @@ mod tests {
         assert_eq!(move_usual.job.slug, "vault-move");
         assert_eq!(move_usual.job.argv, ["bash", "/s/vault.sh", "move"]);
 
-        let move_named = plan(&Action::Move(vec![name("a"), name("b.c")]), &paths(), &h).unwrap();
+        let move_named =
+            plan(&Action::Move(vec![name("a"), name("b.c")]), &paths(), &host).unwrap();
         assert_eq!(move_named.command, "hs vault move a b.c");
         assert!(move_named.steps[0].starts_with("copy a b.c into the vault"));
         assert_eq!(
@@ -429,14 +433,14 @@ mod tests {
             ["bash", "/s/vault.sh", "move", "a", "b.c"]
         );
 
-        let close = plan(&Action::Close, &paths(), &h).unwrap();
+        let close = plan(&Action::Close, &paths(), &host).unwrap();
         assert_eq!(close.confirm_name, Some("close"));
         assert_eq!(close.dangers.len(), 1);
         assert!(close.note.is_none());
         assert_eq!(close.command, "hs vault close --yes");
         assert_eq!(close.job.description, "hs vault close");
 
-        let fix = plan(&Action::SecretsFix, &paths(), &h).unwrap();
+        let fix = plan(&Action::SecretsFix, &paths(), &host).unwrap();
         assert_eq!(fix.command, "hs secrets fix");
         assert_eq!(fix.job.slug, "vault-secrets-fix");
         assert_eq!(fix.job.description, "hs vault secrets-fix");
@@ -549,65 +553,65 @@ mod tests {
 
     #[test]
     fn refuses_when_the_vault_is_closed() {
-        let h = FakeHost::new("closed");
-        let refused = |a: &Action| plan(a, &paths(), &h).unwrap_err();
+        let host = FakeHost::new("closed");
+        let refused = |action: &Action| plan(action, &paths(), &host).unwrap_err();
         let unlock = "The vault is closed: unlock it first (the unlock page, or hs unlock).";
         assert_refused(&refused(&Action::HeaderBackup), unlock);
         assert_refused(&refused(&Action::Move(vec![])), unlock);
         assert_refused(&refused(&Action::Close), "The vault is closed already.");
-        assert!(plan(&Action::SecretsFix, &paths(), &h).is_ok());
-        assert_eq!(h.usage_calls.get(), 3);
+        assert!(plan(&Action::SecretsFix, &paths(), &host).is_ok());
+        assert_eq!(host.usage_calls.get(), 3);
     }
 
     #[test]
     fn secrets_fix_never_asks_the_vault() {
-        let h = FakeHost::new("");
-        assert!(plan(&Action::SecretsFix, &paths(), &h).is_ok());
-        assert_eq!(h.usage_calls.get(), 0);
+        let host = FakeHost::new("");
+        assert!(plan(&Action::SecretsFix, &paths(), &host).is_ok());
+        assert_eq!(host.usage_calls.get(), 0);
     }
 
     #[test]
     fn refuses_without_a_vault() {
-        let h = FakeHost::new("");
+        let host = FakeHost::new("");
         assert_refused(
-            &plan(&Action::Close, &paths(), &h).unwrap_err(),
+            &plan(&Action::Close, &paths(), &host).unwrap_err(),
             "There is no vault on this server (hs vault init).",
         );
     }
 
     #[test]
     fn close_needs_the_typed_word() {
-        let h = FakeHost::new("open");
-        for c in [None, Some("nope")] {
+        let host = FakeHost::new("open");
+        for confirm in [None, Some("nope")] {
             assert_refused(
-                &start(&Action::Close, c, &paths(), &h).unwrap_err(),
+                &start(&Action::Close, confirm, &paths(), &host).unwrap_err(),
                 "type the word to confirm: close",
             );
         }
-        assert!(h.jobs.borrow().is_empty());
+        assert!(host.jobs.borrow().is_empty());
         assert_eq!(
-            start(&Action::Close, Some("close"), &paths(), &h).unwrap(),
+            start(&Action::Close, Some("close"), &paths(), &host).unwrap(),
             "hs-job-1"
         );
-        let jobs = h.jobs.borrow();
+        let jobs = host.jobs.borrow();
         assert_eq!(jobs[0].slug, "vault-close");
         assert_eq!(jobs[0].argv, ["bash", "/s/vault.sh", "close", "--yes"]);
     }
 
     #[test]
     fn state_comes_before_the_typed_word() {
-        let h = FakeHost::new("closed");
+        let host = FakeHost::new("closed");
         assert_refused(
-            &start(&Action::Close, None, &paths(), &h).unwrap_err(),
+            &start(&Action::Close, None, &paths(), &host).unwrap_err(),
             "The vault is closed already.",
         );
     }
 
     #[test]
     fn a_job_error_is_failed() {
-        let mut h = FakeHost::new("open");
-        h.is_job_failing = true;
-        let error = start(&Action::HeaderBackup, None, &paths(), &h).unwrap_err();
+        let mut host = FakeHost::new("open");
+        host.is_job_failing = true;
+        let error = start(&Action::HeaderBackup, None, &paths(), &host).unwrap_err();
         assert!(
             matches!(&error, Error::Failed(reason) if reason.message() == "the job could not be started"),
             "{error:?}"

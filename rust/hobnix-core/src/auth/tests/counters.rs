@@ -28,9 +28,9 @@ fn many(op: &Value) -> Vec<(f64, String)> {
 
 #[test]
 fn throttle_runs_as_python() {
-    let v = vectors();
+    let fixture = vectors();
     let mut th = Throttle::new();
-    for op in list(&v, "throttle") {
+    for op in list(&fixture, "throttle") {
         match text(&op["op"]) {
             "failed" => th.failed(at(op), &keys(op)),
             "ok" => th.ok(&keys(op)),
@@ -65,9 +65,9 @@ fn throttle_runs_as_python() {
 
 #[test]
 fn limiter_runs_as_python() {
-    let v = vectors();
+    let fixture = vectors();
     let mut lim = TokenLimiter::new();
-    for op in list(&v, "limiter") {
+    for op in list(&fixture, "limiter") {
         match text(&op["op"]) {
             "failed" => lim.failed(at(op), text(&op["id"])),
             "ok" => lim.ok(text(&op["id"])),
@@ -104,9 +104,9 @@ impl Resolver for Script {
 
 #[test]
 fn owner_roles_as_python() {
-    let v = vectors();
+    let fixture = vectors();
     let mut cache = OwnerRoleCache::new();
-    for op in list(&v, "owner_role") {
+    for op in list(&fixture, "owner_role") {
         let now = match text(&op["verdict"]) {
             "role" => Verdict::Role(Role::parse(text(&op["role"])).unwrap()),
             "gone" => Verdict::Gone,
