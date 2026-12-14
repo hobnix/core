@@ -94,15 +94,15 @@ impl Signin {
                 csrf,
                 id,
                 client,
-            } => self.gated(cookie.expose(), expose(csrf.as_ref()), |s| {
-                self.end(cookie.expose(), &s, id.as_deref(), &client)
+            } => self.gated(cookie.expose(), expose(csrf.as_ref()), |session| {
+                self.end(cookie.expose(), &session, id.as_deref(), &client)
             }),
             SigninRequest::SessionsEndOthers {
                 cookie,
                 csrf,
                 client,
-            } => self.gated(cookie.expose(), expose(csrf.as_ref()), |s| {
-                self.end_others(cookie.expose(), &s, &client)
+            } => self.gated(cookie.expose(), expose(csrf.as_ref()), |session| {
+                self.end_others(cookie.expose(), &session, &client)
             }),
             SigninRequest::Touch { cookie } => {
                 answer(200, json!({"ok": self.get(cookie.expose()).is_some()}))
@@ -266,23 +266,25 @@ impl Signin {
     }
 
     fn session(&self, token: &str) -> SigninAnswer {
-        let Some(s) = self.get(token) else {
+        let Some(session) = self.get(token) else {
             return not_signed_in();
         };
-        let role = Role::from_session(s.role.as_deref());
+        let role = Role::from_session(session.role.as_deref());
         answer(
             200,
-            json!({"user": s.user, "realm": s.realm, "role": role, "csrf": csrf_for(token), "features": self.features()}),
+            json!({"user": session.user, "realm": session.realm, "role": role, "csrf": csrf_for(token), "features": self.features()}),
         )
     }
 
     fn sessions(&self, token: &str) -> SigninAnswer {
-        let Some(s) = self.get(token) else {
+        let Some(session) = self.get(token) else {
             return not_signed_in();
         };
         let mut rows = self.listing(token);
-        if Role::from_session(s.role.as_deref()) != Role::Admin {
-            rows.retain(|row| row.get("user").and_then(Value::as_str) == Some(s.user.as_str()));
+        if Role::from_session(session.role.as_deref()) != Role::Admin {
+            rows.retain(|row| {
+                row.get("user").and_then(Value::as_str) == Some(session.user.as_str())
+            });
         }
         answer(200, json!({"sessions": rows}))
     }
@@ -294,13 +296,13 @@ impl Signin {
         csrf: &str,
         then: impl FnOnce(SessionRecord) -> SigninAnswer,
     ) -> SigninAnswer {
-        let Some(s) = self.get(token) else {
+        let Some(session) = self.get(token) else {
             return not_signed_in();
         };
         if !csrf_ok(token, csrf) {
             return answer(403, json!({"error": "csrf"}));
         }
-        then(s)
+        then(session)
     }
 
     /// Every session that has not ended, newest activity first (no token, no full hash).
@@ -311,26 +313,36 @@ impl Signin {
         let mut rows: Vec<(&String, &SessionRecord)> = state
             .sessions
             .iter()
-            .filter(|(_, s)| {
-                now - s.seen <= self.settings.idle && now - s.created <= self.settings.max_age
+            .filter(|(_, session)| {
+                now - session.seen <= self.settings.idle
+                    && now - session.created <= self.settings.max_age
             })
             .collect();
-        rows.sort_by(|a, b| b.1.seen.total_cmp(&a.1.seen));
+        rows.sort_by(|left, right| right.1.seen.total_cmp(&left.1.seen));
         rows.into_iter()
-            .map(|(key, s)| {
+            .map(|(key, session)| {
                 let id: String = key.chars().take(16).collect();
-                json!({"id": id, "user": s.user, "realm": s.realm, "created": s.created, "seen": s.seen,
-                       "ip": s.ip, "ua": s.ua, "current": id == current})
+                json!({"id": id, "user": session.user, "realm": session.realm, "created": session.created, "seen": session.seen,
+                       "ip": session.ip, "ua": session.ua, "current": id == current})
             })
             .collect()
     }
 
-    fn end(&self, token: &str, s: &SessionRecord, id: Option<&str>, ip: &str) -> SigninAnswer {
+    fn end(
+        &self,
+        token: &str,
+        session: &SessionRecord,
+        id: Option<&str>,
+        ip: &str,
+    ) -> SigninAnswer {
         let none = || answer(404, json!({"error": "no such session"}));
-        let mine =
-            (Role::from_session(s.role.as_deref()) != Role::Admin).then_some(s.user.as_str());
+        let mine = (Role::from_session(session.role.as_deref()) != Role::Admin)
+            .then_some(session.user.as_str());
         let Some(id) = id.filter(|id| {
-            id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            id.len() == 16
+                && id
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
         }) else {
             return none();
         };
@@ -359,7 +371,7 @@ impl Signin {
             Level::Info,
             "web_session_ended",
             &[
-                ("by", &s.user),
+                ("by", &session.user),
                 ("session", id),
                 ("user", &who),
                 ("from", ip),
@@ -374,9 +386,9 @@ impl Signin {
         answer(200, json!({"ok": true, "ended": 1}))
     }
 
-    fn end_others(&self, token: &str, s: &SessionRecord, ip: &str) -> SigninAnswer {
-        let mine =
-            (Role::from_session(s.role.as_deref()) != Role::Admin).then_some(s.user.as_str());
+    fn end_others(&self, token: &str, session: &SessionRecord, ip: &str) -> SigninAnswer {
+        let mine = (Role::from_session(session.role.as_deref()) != Role::Admin)
+            .then_some(session.user.as_str());
         let current = session_hash(token);
         let now = now_seconds();
         let mut state = self.state();
@@ -392,7 +404,11 @@ impl Signin {
         self.journal.write(
             Level::Info,
             "web_sessions_ended",
-            &[("by", &s.user), ("ended", &ended.to_string()), ("from", ip)],
+            &[
+                ("by", &session.user),
+                ("ended", &ended.to_string()),
+                ("from", ip),
+            ],
         );
         answer(200, json!({"ok": true, "ended": ended}))
     }

@@ -115,7 +115,7 @@ pub fn is_user_name(user: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphanumeric())
         && user.len() <= 64
-        && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
 #[cfg(test)]

@@ -102,11 +102,11 @@ fn the_cases_of_the_old_watcher_mark_the_same_topics() {
 fn signal(unit: &str, state: &str) -> String {
     let escaped: String = unit
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_string()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_string()
             } else {
-                format!("_{:02x}", u32::from(c))
+                format!("_{:02x}", u32::from(character))
             }
         })
         .collect();

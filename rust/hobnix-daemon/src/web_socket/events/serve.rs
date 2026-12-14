@@ -38,10 +38,10 @@ fn is_topic(word: &str) -> bool {
             && word
                 .bytes()
                 .next()
-                .is_some_and(|b| b.is_ascii_alphanumeric())
+                .is_some_and(|byte| byte.is_ascii_alphanumeric())
             && word
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.:@=-".contains(&b)))
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_.:@=-".contains(&byte)))
 }
 
 /// The topic set of a comma separated string or a list of names (`parse_topics`); None for anything else.
@@ -131,7 +131,7 @@ impl EventHub {
         let mut sent = 0;
         let after = last_event_id.trim();
         if !after.is_empty()
-            && after.bytes().all(|b| b.is_ascii_digit())
+            && after.bytes().all(|byte| byte.is_ascii_digit())
             && let (Ok(after), Some(file)) = (after.parse::<i64>(), self.event_file())
         {
             match events::read_events_after(&file, after, REPLAY_ROWS, true) {
@@ -154,7 +154,7 @@ fn valid_sid(sid: &str) -> &str {
     let plain = (8..=64).contains(&sid.len())
         && sid
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
     if plain { sid } else { "" }
 }
 

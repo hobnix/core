@@ -161,10 +161,14 @@ mod tests {
     fn places(state: &Path, extra: &[(&str, &str)]) -> PagePlaces {
         let vars: Vec<(String, String)> = extra
             .iter()
-            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
             .collect();
         PagePlaces::from_vars(
-            |name| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()),
+            |name| {
+                vars.iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone())
+            },
             state,
         )
     }

@@ -56,7 +56,8 @@ impl World {
     }
 
     fn open(&self, topics: &[&str]) -> Stream {
-        let set = (!topics.is_empty()).then(|| topics.iter().map(|t| (*t).to_owned()).collect());
+        let set =
+            (!topics.is_empty()).then(|| topics.iter().map(|topic| (*topic).to_owned()).collect());
         self.hub.open(set, "", "").expect("open")
     }
 }

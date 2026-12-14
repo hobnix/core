@@ -28,7 +28,8 @@ pub(super) fn validate(changes: &Changes, request: &PlanRequest) -> Option<Accep
     let args: Vec<&str> = request.args.iter().map(String::as_str).collect();
     let hit = changes.check(&request.area, &args)?;
     if let Some(confirm) = &request.confirm {
-        let allowed = |c: char| c.is_ascii_alphanumeric() || "._: -".contains(c);
+        let allowed =
+            |character: char| character.is_ascii_alphanumeric() || "._: -".contains(character);
         if confirm.is_empty() || confirm.len() > CONFIRM_MAX || !confirm.chars().all(allowed) {
             return None;
         }
@@ -99,8 +100,11 @@ fn variable_name(name: &str) -> bool {
     let first = name
         .chars()
         .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    first && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        .is_some_and(|character| character.is_ascii_alphabetic() || character == '_');
+    first
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
 /// `_document_bytes`: a package draft, a compose file with its `.env`, or a compose file with variables to set and remove.
@@ -190,7 +194,7 @@ pub(super) fn share_name_refusal(area: &str, args: &[String]) -> Option<&'static
         !name.starts_with('-')
             && name
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
     };
     let (_, new) = names
         .into_iter()
@@ -206,5 +210,5 @@ pub(super) fn share_name_refusal(area: &str, args: &[String]) -> Option<&'static
 /// The share of a kept folder `<name>.deleted-YYYYMMDD`.
 fn kept_name(folder: &str) -> Option<&str> {
     let (name, date) = folder.rsplit_once(".deleted-")?;
-    (date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit())).then_some(name)
+    (date.len() == 8 && date.bytes().all(|byte| byte.is_ascii_digit())).then_some(name)
 }

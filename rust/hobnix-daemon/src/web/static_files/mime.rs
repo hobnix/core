@@ -77,7 +77,7 @@ const ENCODINGS: [&str; 5] = [".gz", ".Z", ".bz2", ".xz", ".br"];
 fn split_ext(name: &str) -> (String, String) {
     let at = name.rfind('.').filter(|&dot| {
         name.get(..dot)
-            .is_some_and(|stem| stem.bytes().any(|b| b != b'.'))
+            .is_some_and(|stem| stem.bytes().any(|byte| byte != b'.'))
     });
     match at.and_then(|dot| name.split_at_checked(dot)) {
         Some((stem, ext)) => (stem.to_owned(), ext.to_owned()),

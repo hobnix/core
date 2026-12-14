@@ -35,8 +35,13 @@ where
 fn python_int(text: &str) -> Option<i64> {
     let text = python_strip(text);
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let well_formed = digits.chars().next().is_some_and(|c| c.is_ascii_digit())
-        && digits.chars().all(|c| c.is_ascii_digit() || c == '_')
+    let well_formed = digits
+        .chars()
+        .next()
+        .is_some_and(|character| character.is_ascii_digit())
+        && digits
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == '_')
         && !digits.ends_with('_')
         && !digits.contains("__");
     if !well_formed {
@@ -67,10 +72,12 @@ fn netloc(origin: &str) -> &str {
 
 /// A scheme as `urlsplit` takes it: a letter, then letters, digits, `+`, `-` and `.`.
 fn is_scheme(text: &str) -> bool {
-    text.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-        && text
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    text.chars()
+        .next()
+        .is_some_and(|character| character.is_ascii_alphabetic())
+        && text.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
 }
 
 /// `_same_origin`: an `Origin` and a `Host` that name the same place. A bearer token needs none; it is not in this group.

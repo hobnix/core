@@ -98,9 +98,9 @@ fn gate(signin: &Signin, credential: &Credential, client: &str) -> Result<Princi
 /// The name for the log, as `re.sub(r"[^A-Za-z0-9._@-]", "_", user)`.
 fn logged(user: &str) -> String {
     user.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "._@-".contains(c) {
-                c
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || "._@-".contains(character) {
+                character
             } else {
                 '_'
             }
@@ -135,7 +135,11 @@ impl LiveStore {
             Err(refusal) => return refusal,
         };
         let known = self.features.topic_names();
-        let Some(topic) = request.topic.as_deref().filter(|t| known.contains(*t)) else {
+        let Some(topic) = request
+            .topic
+            .as_deref()
+            .filter(|topic| known.contains(*topic))
+        else {
             return bad(UNKNOWN_TOPIC);
         };
         // best effort, as `ls.cli_refresh`: a failed count is logged and the page still gets its answer
@@ -208,7 +212,7 @@ fn checked<'a>(
         let topic = sample
             .get("topic")
             .and_then(Value::as_str)
-            .filter(|t| known.contains(*t))
+            .filter(|topic| known.contains(*topic))
             .ok_or_else(|| bad(UNKNOWN_TOPIC))?;
         let ms = sample
             .get("ms")

@@ -190,7 +190,7 @@ fn is_pool_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes.next().is_some_and(|first| first.is_ascii_lowercase())
         && name.len() <= 12
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
 impl Signin {

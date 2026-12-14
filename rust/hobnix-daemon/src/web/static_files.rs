@@ -38,7 +38,7 @@ pub(crate) fn unquote(text: &str) -> String {
         let hex = bytes
             .get(at + 1..at + 3)
             .and_then(|pair| std::str::from_utf8(pair).ok());
-        match hex.filter(|pair| pair.bytes().all(|b| b.is_ascii_hexdigit())) {
+        match hex.filter(|pair| pair.bytes().all(|digit| digit.is_ascii_hexdigit())) {
             Some(pair) if byte == b'%' => {
                 out.push(u8::from_str_radix(pair, 16).unwrap_or_default());
                 at += 3;
