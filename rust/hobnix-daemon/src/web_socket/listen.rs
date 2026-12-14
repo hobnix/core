@@ -14,6 +14,7 @@ use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
+use super::streams::JobStreams;
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -51,6 +52,7 @@ pub struct Exchange {
     changes: Option<ChangeStore>,
     live: Option<LiveStore>,
     events: Option<Arc<EventHub>>,
+    jobs: Option<JobStreams>,
     line_wait: Duration,
 }
 
@@ -65,6 +67,7 @@ impl Exchange {
             changes: None,
             live: None,
             events: None,
+            jobs: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -101,6 +104,13 @@ impl Exchange {
     #[must_use]
     pub fn with_events(mut self, events: Option<Arc<EventHub>>) -> Exchange {
         self.events = events;
+        self
+    }
+
+    /// The same following jobs with `jobs` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: Option<JobStreams>) -> Exchange {
+        self.jobs = jobs;
         self
     }
 
@@ -150,7 +160,7 @@ impl Exchange {
                 _ => return disabled(),
             },
             // a stream is many lines: `serve` writes it, never `answer`
-            Request::Events(_) => return disabled(),
+            Request::Events(_) | Request::JobStream(_) => return disabled(),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -180,10 +190,26 @@ impl Exchange {
             other => other?,
         };
         let op = request.operation();
-        if let Request::Events(request) = request {
-            self.stream(&mut connection, &request)?;
-            return Ok(op);
-        }
+        let request = match request {
+            Request::Events(request) => {
+                self.stream(&mut connection, &request)?;
+                return Ok(op);
+            }
+            Request::JobStream(request) => {
+                self.job_stream(&mut connection, &request)?;
+                return Ok(op);
+            }
+            other @ (Request::Page
+            | Request::Facts
+            | Request::Auth(_)
+            | Request::Read(_)
+            | Request::Plan(_)
+            | Request::Start(_)
+            | Request::LiveRefresh(_)
+            | Request::LiveSample(_)
+            | Request::EventsSubscribe(_)
+            | Request::Signin(_)) => other,
+        };
         send(&mut connection, &self.answer(request))?;
         Ok(op)
     }

@@ -1,8 +1,11 @@
 //! The event stream of one connection: the line that says whether it is open, then one line per item.
 
+use super::super::streams::EVERY;
 use super::lines::{Connection, Refusal, send};
 use super::{Exchange, disabled, events};
-use hobnix_core::api::socket::{EventsOpened, EventsRequest, Reply};
+use hobnix_core::api::socket::{
+    EventsOpened, EventsRequest, JobStreamRequest, Reply, StreamOpened,
+};
 use std::io;
 
 impl Exchange {
@@ -22,6 +25,32 @@ impl Exchange {
                 send(connection, &ok_value(&EventsOpened::Open))?;
                 let mut written = Ok(());
                 events::run(opened, signin, request, events::PING, |line| {
+                    send(connection, &ok_value(line)).map_err(|refusal| {
+                        let error = io::Error::other(refusal.to_string());
+                        written = Err(refusal);
+                        error
+                    })
+                });
+                written
+            }
+        }
+    }
+
+    /// `job-stream`: the line that says whether the stream is open, then one line per look at the job until it ends.
+    pub(super) fn job_stream(
+        &self,
+        connection: &mut Connection<'_>,
+        request: &JobStreamRequest,
+    ) -> Result<(), Refusal> {
+        let (Some(signin), Some(jobs)) = (&self.signin, &self.jobs) else {
+            return send(connection, &disabled());
+        };
+        match jobs.open(signin, request) {
+            Err(refused) => send(connection, &ok_value(&refused)),
+            Ok(opened) => {
+                send(connection, &ok_value(&StreamOpened::Open))?;
+                let mut written = Ok(());
+                jobs.run(&opened, signin, request, EVERY, |line| {
                     send(connection, &ok_value(line)).map_err(|refusal| {
                         let error = io::Error::other(refusal.to_string());
                         written = Err(refusal);

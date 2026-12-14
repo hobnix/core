@@ -15,6 +15,7 @@ pub mod live;
 mod page;
 mod peer;
 pub mod reads;
+pub mod streams;
 
 pub use facts::Facts;
 pub use listen::{Exchange, MAX_CONNECTIONS, run, serve};
