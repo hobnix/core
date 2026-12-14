@@ -1,6 +1,6 @@
 # 0033: One Rust core, one daemon, thin front ends
 
-Status: Accepted (2026-11-26) by the owner. The **Decided** items are rules. The acceptance names no Planned item, Proposal or open point: none of them is confirmed by it. Confirmed separately by the owner on 2026-11-26: **P-h** (item 21, one writer of the database); on 2026-11-27: **item 22** (owner of remote, edge and displays, #1337); on 2026-11-28: **P-a** (item 14) and **P-b** (item 15), decided in ADR 0036, and **P-e** (item 18), with ADR 0037. ADR 0035 (accepted 2026-11-28) replaces **D13**: 0.15 holds P0 to P8.
+Status: Accepted (2026-11-26) by the owner. The **Decided** items are rules. The acceptance names no Planned item, Proposal or open point: none of them is confirmed by it. Confirmed separately by the owner on 2026-11-26: **P-h** (item 21, one writer of the database); on 2026-11-27: **item 22** (owner of remote, edge and displays, #1337); on 2026-11-28: **P-a** (item 14) and **P-b** (item 15), decided in ADR 0036, and **P-e** (item 18), with ADR 0037. On 2026-12-14: **P-c** (item 16). ADR 0035 (accepted 2026-11-28) replaces **D13**: 0.15 holds P0 to P8.
 Issue: none filed yet (milestone 0.15 "Core and Jobs", step P0 of docs/PLAN-core-daemon.md); the web server record #1266 moves into the same milestone
 and is written with this record or beside it. Related: ADR 0001, 0006, 0012, 0026, 0032, ADR 0034 (job system), docs/PLAN-rust.md,
 docs/PLAN-core-daemon-migration.md (the migration map).
@@ -97,6 +97,7 @@ What is true today, checked in the code of the branch `0.14` on 2026-11-26 (path
 16. **P-c. Actors (4.3).** Live state is one actor holding the current values; the job monitor is one actor; extension services possibly one supervisor
     each; a read is a short task; an operation check is a plain function. Actors coordinate and are never the only place important data is kept: after
     a restart the daemon rebuilds from the system, the records and the database.
+    **Accepted by the owner on 2026-12-14.** The extension-service supervisors ("possibly one supervisor each") are built later, with the extension host (#1674).
 17. **P-d. Live state by resource (8).** A refresh signal names a resource (`instance:jellyfin`) and says "read again"; it never sets a value. Signals
     close together cause one read; a signal during a read causes one more read. After a watcher reconnects, what it watches is read again; slow periodic
     reads stay the safety net. Page demand comes from the open subscriptions. Typed dependencies, with tests for missing links and loops.
