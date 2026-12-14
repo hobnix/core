@@ -1,0 +1,7 @@
+date  = "2026-12-14"
+type  = "feature"
+title = "Restore a volume of the backup into a new volume"
+docs  = "backup-and-recovery#volumes-attached-to-an-instance"
+body  = """`hs backup volume <pool>/<volume> restore [<snapshot|latest>] [--as <new-name>] [--repo offsite]` puts the newest backup of a volume into a NEW volume of the same pool. It shows the plan first and asks you to type the name of the new volume; an existing volume is never written into, and a failed restore removes the half-filled new volume again. `hs ct <name> storage add fast ...` now says whether the new volume is in the backup, and the restore drill says that it does not cover volumes yet.
+
+Not tested on hardware yet. Files keep their numeric owners; check them before you attach the volume."""

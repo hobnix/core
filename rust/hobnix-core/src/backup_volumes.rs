@@ -8,12 +8,22 @@ mod classify;
 mod files;
 mod host;
 mod inventory;
+mod restore;
+mod restore_snapshots;
+#[cfg(test)]
+mod restore_tests;
 mod snapshot;
 #[cfg(test)]
 mod tests_support;
 
-pub use host::{MountSource, RealHost, ResticCall, VolumeHost};
+pub use host::{
+    MountSource, RealHost, Repository, ResticCall, RestoreCall, VolumeHost, WritableSource,
+};
 pub use inventory::Content;
+pub use restore::{
+    Cleanup, RestoreEvent, RestorePlan, RestoreRepository, RestoreRequest, Step, execute, plan,
+};
+pub use restore_snapshots::SnapshotInfo;
 
 use crate::{Error, Result};
 use std::path::PathBuf;

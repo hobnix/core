@@ -1,10 +1,11 @@
-//! `hobnix backup-volumes list|run|set`: words in, hobnix-core's volume backup, tab separated lines out.
+//! `hobnix backup-volumes list|run|set|restore`: words in, hobnix-core's volume backup, tab separated lines out.
 //!
 //! The lines are the contract with scripts/backup-volumes.sh and the row `hs sys backup volumes`: every field non-empty, `-` for none.
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_volumes::{
-    self, Entry, Event, RealHost, ResticTarget, Settings, Summary, VolumeHost,
+    self, Entry, Event, RealHost, Repository, ResticTarget, RestoreEvent, RestorePlan,
+    RestoreRepository, RestoreRequest, Settings, Summary, VolumeHost,
 };
 use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
@@ -12,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: hobnix backup-volumes list | run --repo <path> --password-file <path> --host <name> | set <pool>/<volume> on|off";
+const USAGE: &str = "usage: hobnix backup-volumes list | run --repo <path> --password-file <path> --host <name> | set <pool>/<volume> on|off | restore <pool>/<volume> (--repo <path> | --repository-file <path>) --password-file <path> [--snapshot <id>] [--as <name>] [--plan]";
 
 fn refused() -> Error {
     Error::refused(USAGE.to_string())
@@ -181,6 +182,85 @@ fn set(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
     Ok(EXIT_OK)
 }
 
+struct RestoreArgs {
+    id: String,
+    repository: Repository,
+    password_file: PathBuf,
+    snapshot: Option<String>,
+    name: Option<String>,
+    plan_only: bool,
+}
+
+fn parse_restore(rest: &[String]) -> Result<RestoreArgs> {
+    let (id, options) = rest.split_first().ok_or_else(refused)?;
+    let (mut repository, mut password_file, mut snapshot, mut name) = (None, None, None, None);
+    let mut plan_only = false;
+    let mut words = options.iter();
+    while let Some(word) = words.next() {
+        if word == "--plan" {
+            plan_only = true;
+            continue;
+        }
+        let value = words.next().ok_or_else(refused)?;
+        match word.as_str() {
+            "--repo" => repository = Some(Repository::Directory(PathBuf::from(value))),
+            "--repository-file" => repository = Some(Repository::AddressFile(PathBuf::from(value))),
+            "--password-file" => password_file = Some(PathBuf::from(value)),
+            "--snapshot" => snapshot = Some(value.clone()),
+            "--as" => name = Some(value.clone()),
+            _ => return Err(refused()),
+        }
+    }
+    Ok(RestoreArgs {
+        id: id.clone(),
+        repository: repository.ok_or_else(refused)?,
+        password_file: password_file.ok_or_else(refused)?,
+        snapshot,
+        name,
+        plan_only,
+    })
+}
+
+fn plan_line(id: &str, plan: &RestorePlan) {
+    emit_line(&[
+        "plan",
+        id,
+        &plan.snapshot.id,
+        &plan.snapshot.time.to_string(),
+        &plan.new_name,
+        &plan.pool,
+    ]);
+}
+
+/// `restore <pool>/<volume> ...`: `--plan` prints the `plan` line and changes nothing; without it the volume is made and filled
+/// and the line is `ok` (or `failed <volume> <step> <removed|kept|none>` and a non-zero exit).
+fn restore(rest: &[String], host: &dyn VolumeHost) -> Result<u8> {
+    let args = parse_restore(rest)?;
+    let restic = RestoreRepository {
+        repository: args.repository,
+        password_file: args.password_file,
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0));
+    let request = RestoreRequest {
+        id: &args.id,
+        snapshot: args.snapshot.as_deref(),
+        name: args.name.as_deref(),
+    };
+    let plan = backup_volumes::plan(host, &settings(), &restic, &request, now)?;
+    plan_line(&args.id, &plan);
+    if args.plan_only {
+        return Ok(EXIT_OK);
+    }
+    backup_volumes::execute(host, &settings(), &restic, &plan, &mut |event| {
+        let RestoreEvent::Failed(step, cleanup) = event;
+        emit_line(&["failed", &args.id, step.word(), cleanup.word()]);
+    })?;
+    emit_line(&["ok", &args.id, &plan.new_name]);
+    Ok(EXIT_OK)
+}
+
 /// `args` = everything after `backup-volumes`. Returns the exit code.
 pub(crate) fn run_command(args: &[String]) -> Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -189,6 +269,7 @@ pub(crate) fn run_command(args: &[String]) -> Result<u8> {
         Some("list") => list(rest, &host),
         Some("run") => run(rest, &host),
         Some("set") => set(rest, &host),
+        Some("restore") => restore(rest, &host),
         _ => Err(refused()),
     }?;
     Ok(if OUTPUT_LOST.load(Ordering::SeqCst) {

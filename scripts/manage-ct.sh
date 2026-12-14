@@ -389,6 +389,8 @@ case "$1" in
       *) fail "$(t "unknown kind '%s' (fast, shares, sensitive)" "$kind")" ;;
     esac
     $readonly && run ict config device set "$ct" "$sname" readonly=true
+    # a volume (kind fast) says at once whether the backup takes it; nothing here may fail the add
+    if [ "$kind" = fast ] && ! $dry; then bash "$here/backup-volumes.sh" membership "$ipool/$sname" 2>/dev/null || true; fi
     exit 0 ;;
 
   --remove-storage)

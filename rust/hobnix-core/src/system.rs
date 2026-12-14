@@ -50,7 +50,7 @@ pub(crate) use systemd::is_credential_name;
 pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
-pub use volumes::{ResticBackup, VolumeTools};
+pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]

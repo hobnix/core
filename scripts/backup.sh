@@ -51,6 +51,9 @@ usage: hs backup [status]                    what is in the backup, last run, sp
                                              the backed-up parts back while the app is stopped (plan first, you type the name)
        hs backup prune [--dry-run]         give space back now: delete leftovers of a run that ran out of space, apply the
                                              retention (7 daily, 4 weekly, 6 monthly) and prune
+       hs backup volume <pool>/<volume> restore [<snapshot|latest>] [--as <name>] [--repo offsite]
+                                             put a volume of the backup into a NEW volume of the same pool (plan first, you type
+                                             the new name); the original is not touched
        hs backup drill [N]                   restore N random files (default 5) into a temp folder and compare them
        hs backup drill ct [<name>]           restore a container (the one drilled longest ago, smallest first) into a
                                              throwaway instance without a network, boot it, delete it; also checks the
@@ -208,7 +211,7 @@ check_words() {   # check_words <command> [<word>...]
         now|off|migrate) only - "$@" ;;
         retention) only prune "$@" ;;
       esac ;;
-    restore|status|list|find|--*) ;;
+    restore|status|list|find|volume|--*) ;;
     ct)   # <name> on|off|paths | include|exclude <value> | reset [<path>] | apply <change>...
       [ $# -ge 2 ] || return 0
       no_option "$1"
@@ -225,11 +228,11 @@ check_words() {   # check_words <command> [<word>...]
 check_words "$cmd" "$@"
 # the options taken out above, on a command that would ignore them
 if [ -n "$yes_given" ]; then
-  case "$cmd ${1:-}" in "init "*|"restore ct"|"config restore") ;; *) refuse_word --yes ;; esac
+  case "$cmd ${1:-}" in "init "*|"restore ct"|"config restore"|"volume "*) ;; *) refuse_word --yes ;; esac
 fi
 if $machine; then [ "$cmd ${1:-}" = "offsite set" ] || refuse_word --machine; fi
 if $repo_given; then
-  case "$cmd" in restore|find|list|drill|config|verify|--find|--snapshots) ;; *) refuse_word --repo ;; esac
+  case "$cmd" in restore|find|list|drill|config|verify|volume|--find|--snapshots) ;; *) refuse_word --repo ;; esac
 fi
 if $foreground; then
   case "$cmd" in now|drill|verify|prune) ;; *) refuse_word --foreground ;; esac
@@ -1165,6 +1168,7 @@ offsite_set() {   # offsite set <repo> | --kind s3|rest|sftp|folder [fields]
 # ── Does a restore really work? Random files out of the newest backup, compared with the originals ──
 cmd_drill() {
   [ "${1:-}" != ct ] || { shift; cmd_drill_ct "$@"; return; }
+  note "$(t 'The drills do not cover volumes attached to instances yet.')"
   local n=${1:-5} tmp picked f live size ok_n=0 bad=0 args=()
   [[ "$n" =~ ^[0-9]+$ ]] || die "$(t "'%s' is not a number of files. To try a container or virtual machine: hs backup drill ct %s" "$n" "$n")"
   [ "$n" -ge 1 ] || usage
@@ -1363,6 +1367,7 @@ cmd_drill_ct() {   # hs backup drill ct [<name>]
   local want=${1:-} pick name id size when rc=0 vmpick
   [ $# -le 1 ] || usage
   need_repo
+  note "$(t 'The drills do not cover volumes attached to instances yet.')"
   trap 'exit 130' INT TERM
   if [ -n "$want" ] && [ "$want" != "$DC" ]; then vmpick=$(drill_pick "$want" vm); fi
   if [ -z "$want" ]; then
@@ -1735,6 +1740,34 @@ cmd_restore() {
   $keep || chown -R "$adm":users "$to/${path#/}" 2>/dev/null || true
   ok "$(t 'Restored into %s (the full original path is recreated below it).' "$to")"
   if $keep; then note "$(t 'Owners kept as in the snapshot.')"; fi
+}
+
+# ── A volume of the backup into a NEW volume: hs backup volume <pool>/<volume> restore [<snapshot|latest>] [--as <name>] [--repo offsite] [--yes] ──
+# The hobnix program makes the plan and does the work (backup-volumes.sh renders it); this opens the repository the way every other
+# command does and hands the program its address and password file. The off-site address is a file, never an argument.
+cmd_volume() {
+  local id=${1:-} snap=latest name=- rargs=() word
+  [[ "$id" == */* ]] && [ "${2:-}" = restore ] || usage
+  shift 2
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --as) [ $# -ge 2 ] || usage; name=$2; shift 2 ;;
+      -*)   usage ;;
+      *)    [ "$snap" = latest ] || usage; snap=$1; shift ;;
+    esac
+  done
+  for word in "$id" "$snap" "$name"; do [[ "$word" != -* ]] || [ "$word" = - ] || refuse_word "$word"; done
+  need_repo
+  if $want_off; then
+    [ ! -s "$OFFSITE_ENV" ] || die "$(t 'This off-site repository takes its keys from the old environment file. Move them first: hs backup offsite migrate')"
+    rargs=(--repository-file "$OFFSITE" --password-file "$(offsite_pass_file)")
+  else
+    rargs=(--repo "$REPO" --password-file "$PASSFILE")
+  fi
+  (
+    if $want_off && [ -e "$OFFSITE_CRED" ]; then export AWS_SHARED_CREDENTIALS_FILE=$OFFSITE_CRED; fi
+    exec bash "$(dirname "$0")/backup-volumes.sh" restore "$id" "$snap" "$name" "${yes_given:-0}" "${rargs[@]}"
+  )
 }
 
 # ── The settings only: hs backup config [restore] ──
@@ -2229,6 +2262,7 @@ case "$cmd" in
   list)    cmd_list ;;
   find)    cmd_find "$@" ;;
   restore) cmd_restore "$@" ;;
+  volume)  cmd_volume "$@" ;;
   config)  cmd_config "$@" ;;
   browse)  cmd_browse "$@" ;;
   verify)  cmd_verify ;;
