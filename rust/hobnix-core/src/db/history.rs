@@ -5,6 +5,7 @@
 pub mod events;
 pub mod housekeeping;
 pub mod job_import;
+pub mod job_read;
 pub mod moving;
 pub mod status;
 

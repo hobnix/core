@@ -233,6 +233,15 @@ stop_job() {
   fi
 }
 
+# The job list and the records are read by the core, which also knows the jobs that only have a row in history.db (ADR 0043 S2), when the setting
+# historyStore says history and the binary has the command (an older one, or none: the python scripts, as before). With the default `state`
+# nothing is read differently.
+core_reads() {
+  local setting=${HS_SETTINGS_DIR:-${HS_STATE_DIR:-/var/lib/hs}/settings}/historyStore bin=${HOBNIX_BIN:-hobnix}
+  [ -r "$setting" ] && [ "$(head -n 1 "$setting" 2>/dev/null)" = history ] || return 1
+  command -v "$bin" >/dev/null 2>&1 && "$bin" job-records --probe >/dev/null 2>&1
+}
+
 case "${1:-}" in
   --list) list ;;
   "")  # a person gets a table, the interface and pipes the raw lines
@@ -248,9 +257,12 @@ case "${1:-}" in
          fi
        else list; fi ;;
   --running) running ;;
-  --record) [ $# -ge 2 ] || exit 1; python3 "$(dirname "$0")/job-record.py" get "$2" ;;   # one job record as JSON (ADR 0004)
-  --records) shift; python3 "$(dirname "$0")/job-records.py" "$@" ;;                     # records, newest first, tab separated
-  --children) [ $# -ge 2 ] || exit 1; python3 "$(dirname "$0")/job-records.py" --parent "$2" ;;   # the sub-jobs of an orchestration (ADR 0018), oldest first, the columns of --records
+  --record) [ $# -ge 2 ] || exit 1
+            if core_reads; then "${HOBNIX_BIN:-hobnix}" job-record get "$2"; else python3 "$(dirname "$0")/job-record.py" get "$2"; fi ;;   # one job record as JSON (ADR 0004)
+  --records) shift
+             if core_reads; then "${HOBNIX_BIN:-hobnix}" job-records "$@"; else python3 "$(dirname "$0")/job-records.py" "$@"; fi ;;   # records, newest first, tab separated
+  --children) [ $# -ge 2 ] || exit 1
+              if core_reads; then "${HOBNIX_BIN:-hobnix}" job-records --parent "$2"; else python3 "$(dirname "$0")/job-records.py" --parent "$2"; fi ;;   # the sub-jobs of an orchestration (ADR 0018), oldest first, the columns of --records
   --show) [ $# -ge 2 ] || exit 1; show_unit "$2" ;;
   --log) [ $# -ge 2 ] || exit 1; log_unit "$2" "${3:-200}" ;;
   tail) [ $# -ge 2 ] || exit 1; tail_job "$2" "${3:-0}" ;;

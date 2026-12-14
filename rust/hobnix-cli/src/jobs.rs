@@ -6,7 +6,7 @@
 
 use crate::output;
 use arguments::{Arguments, bad, whole_number};
-use hobnix_core::jobs::{NewJob, Question, Store};
+use hobnix_core::jobs::{ListRequest, NewJob, Question, Store};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use std::io::Write;
@@ -59,6 +59,29 @@ pub(crate) fn open_store() -> Result<Store> {
         .parse()
         .map_err(|error| Error::failed(format!("invalid HS_JOB_RATE: {raw}")).because(error))?;
     Ok(store)
+}
+
+/// `hobnix job-records [--state S] [--parent ID] [N]`: the list behind `hs sys jobs records` and `children` (scripts/job-records.py gives
+/// the same lines): the record files, and the rows of `history.db` when the setting says history. `--probe` says the command exists.
+pub(crate) fn records(args: &[String]) -> Result<u8> {
+    if args == ["--probe"] {
+        return Ok(output::exit_with(output::line("job-records"), EXIT_OK));
+    }
+    let mut request = ListRequest::default();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--state" => request.state.clone_from(words.next().ok_or_else(bad)?),
+            "--parent" => request.parent = Some(words.next().ok_or_else(bad)?.clone()),
+            number if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) => {
+                request.limit = Some(number.parse().unwrap_or(usize::MAX));
+            }
+            _ => return Err(bad()),
+        }
+    }
+    let store = open_store()?;
+    output::answer(&store.list_records(&request)?)?;
+    Ok(EXIT_OK)
 }
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
