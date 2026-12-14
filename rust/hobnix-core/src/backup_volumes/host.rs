@@ -1,6 +1,8 @@
 //! The system side of the volume backup: Incus, mount, restic. A trait, so the tests use a fake.
 
-use crate::system::{Config, ResticBackup, SystemError, VolumeTools};
+use crate::system::{
+    Config, ResticBackup, ResticRepository, ResticRestore, SystemError, VolumeTools,
+};
 use crate::{Error, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,6 +29,44 @@ pub struct ResticCall<'a> {
     pub tags: Vec<String>,
     /// The directory to back up.
     pub path: PathBuf,
+}
+
+/// A new volume to write into: what to mount read and write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WritableSource {
+    /// A ZFS dataset, mounted with `mount -t zfs`.
+    ZfsDataset(String),
+}
+
+/// A restic repository: a directory, or a file with its address (the off-site repository).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Repository {
+    /// The repository directory (`-r`).
+    Directory(PathBuf),
+    /// A file holding the repository address (`--repository-file`).
+    AddressFile(PathBuf),
+}
+
+impl Repository {
+    pub(crate) fn as_restic(&self) -> ResticRepository<'_> {
+        match self {
+            Repository::Directory(path) => ResticRepository::Directory(path),
+            Repository::AddressFile(path) => ResticRepository::AddressFile(path),
+        }
+    }
+}
+
+/// One `restic restore` of a folder of a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoreCall<'a> {
+    /// The repository to read.
+    pub repository: &'a Repository,
+    /// The file holding the restic repository password.
+    pub password_file: &'a Path,
+    /// `<snapshot id>:<folder in the snapshot>`.
+    pub source: String,
+    /// The directory to restore into.
+    pub target: &'a Path,
 }
 
 /// Everything the volume backup does to the machine.
@@ -58,6 +98,26 @@ pub trait VolumeHost {
     /// # Errors
     /// `Failed` when `restic` cannot be run or ends with an error.
     fn restic_backup(&self, call: &ResticCall<'_>) -> Result<()>;
+    /// Mount read and write; creates `dir` first.
+    ///
+    /// # Errors
+    /// `Failed` when the directory cannot be made or the mount fails.
+    fn mount_writable(&self, source: &WritableSource, dir: &Path) -> Result<()>;
+    /// `restic snapshots --json --tag <tag>`: the answer as text.
+    ///
+    /// # Errors
+    /// `Failed` when `restic` cannot be run or ends with an error.
+    fn restic_snapshots(
+        &self,
+        repository: &Repository,
+        password_file: &Path,
+        tag: &str,
+    ) -> Result<String>;
+    /// `restic restore`; its output goes to stderr (stdout carries the lines of the command).
+    ///
+    /// # Errors
+    /// `Failed` when `restic` cannot be run or ends with an error.
+    fn restic_restore(&self, call: &RestoreCall<'_>) -> Result<()>;
 }
 
 /// The real machine: the programs and the mount table are the system layer's.
@@ -108,6 +168,35 @@ impl VolumeHost for RealHost {
             host: call.host,
             tags: &call.tags,
             path: &call.path,
+        })?)
+    }
+
+    fn mount_writable(&self, source: &WritableSource, dir: &Path) -> Result<()> {
+        fs::create_dir_all(dir).map_err(|error| Error::failed(format!("mount point: {error}")))?;
+        let WritableSource::ZfsDataset(name) = source;
+        Ok(self.tools.mount_zfs_dataset(name, dir)?)
+    }
+
+    fn restic_snapshots(
+        &self,
+        repository: &Repository,
+        password_file: &Path,
+        tag: &str,
+    ) -> Result<String> {
+        let answer = self
+            .tools
+            .restic_snapshots(repository.as_restic(), password_file, tag)?;
+        String::from_utf8(answer).map_err(|error| {
+            Error::failed("restic snapshots: the answer is not text").because(error)
+        })
+    }
+
+    fn restic_restore(&self, call: &RestoreCall<'_>) -> Result<()> {
+        Ok(self.tools.restic_restore(&ResticRestore {
+            repository: call.repository.as_restic(),
+            password_file: call.password_file,
+            source: &call.source,
+            target: call.target,
         })?)
     }
 }

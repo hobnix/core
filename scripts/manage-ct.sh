@@ -366,6 +366,8 @@ case "$1" in
 ' ' ')")"
         incus storage volume show "$ipool" "$sname" >/dev/null 2>&1 || run ict storage volume create "$ipool" "$sname"
         run ict storage volume attach "$ipool" "$sname" "$ct" "$sname" "$path"
+        # a volume says at once whether the backup takes it; nothing here may fail the add
+        if ! $dry; then bash "$here/backup-volumes.sh" membership "$ipool/$sname" 2>/dev/null || true; fi
         ;;
       shares|sensitive)
         if $is_vm; then

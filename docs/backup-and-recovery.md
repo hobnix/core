@@ -281,6 +281,25 @@ sudo hs backup restore latest /run/hs/backup-volumes/<pool>/<volume>/<path> --ta
 
 Not tested on hardware yet. File owners may be shifted by Incus' user id mapping: not checked yet.
 
+To get a whole volume back, restore it into a **new** volume of the same pool. The command never writes into an existing volume and
+does not touch the original or the instance it belongs to:
+
+```bash
+sudo hs backup volume <pool>/<volume> restore
+sudo hs backup volume <pool>/<volume> restore <snapshot> --as <new-name>
+sudo hs backup volume <pool>/<volume> restore --repo offsite
+```
+
+It reads the newest backup with the tag `volume:<pool>:<volume>` (or the snapshot id you give; a `ct:` backup is never taken), shows
+the plan (the backup, its time, the new volume) and asks you to type the name of the new volume. The new volume is called
+`<volume>-restored-<YYYYMMDD>` (with a counter when that is taken) unless you give `--as`. The command makes the volume with Incus,
+mounts it on the server, lets restic restore into it, and unmounts it. If a step fails after the volume was made, it is unmounted and
+removed again when it is empty or only partly filled, and the output says which step failed. Then attach the new volume yourself,
+for example `hs ct <instance> storage add fast <new-name> <path> -s <pool>`.
+
+Not tested on hardware yet. Files come back with the numeric owners they had in the backup (restic's default, as root). Incus shifts user
+ids for an instance, so check the owners before you rely on the volume. Block volumes are not backed up and cannot be restored this way.
+
 ### Back up only parts of an instance
 By default an instance is backed up as a whole. For one with a lot of replaceable data, or an app that says in its manifest
 (`[app.backup] mode = "paths"`) where its data lives, only chosen paths go into the backup. The choice is the rule file
