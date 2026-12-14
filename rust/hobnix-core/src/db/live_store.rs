@@ -218,7 +218,7 @@ impl LiveStore {
         let mut samples: Vec<String> = recent
             .unwrap_or_default()
             .split(',')
-            .filter(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
             .map(str::to_string)
             .collect();
         let keep_from = samples.len().saturating_sub(DELAY_KEEP - 1);

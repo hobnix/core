@@ -122,7 +122,7 @@ impl HistoryDb {
         let value: i64 = database_error(self.connection.query_row(
             &format!("PRAGMA {name}"),
             [],
-            |r| r.get(0),
+            |row| row.get(0),
         ))?;
         Ok(u64::try_from(value).unwrap_or(0))
     }
@@ -273,46 +273,60 @@ mod tests {
         Connection::open(dir.0.join("history.db")).unwrap()
     }
 
-    fn event(c: &Connection, age_days: i64, class: &str, kind: &str, payload_bytes: usize) {
-        c.execute(
-            "INSERT INTO events (time, kind, class, payload) VALUES (?1, ?2, ?3, ?4)",
-            params![NOW - age_days * DAY, kind, class, "x".repeat(payload_bytes)],
-        )
-        .unwrap();
+    fn event(
+        connection: &Connection,
+        age_days: i64,
+        class: &str,
+        kind: &str,
+        payload_bytes: usize,
+    ) {
+        connection
+            .execute(
+                "INSERT INTO events (time, kind, class, payload) VALUES (?1, ?2, ?3, ?4)",
+                params![NOW - age_days * DAY, kind, class, "x".repeat(payload_bytes)],
+            )
+            .unwrap();
     }
 
-    fn job(c: &Connection, id: &str, age_days: i64, state: &str, destructive: i64, details: &str) {
-        c.execute(
+    fn job(
+        connection: &Connection,
+        id: &str,
+        age_days: i64,
+        state: &str,
+        destructive: i64,
+        details: &str,
+    ) {
+        connection.execute(
             "INSERT INTO jobs (id, operation, state, ended, destructive, details, output, record) VALUES (?1, 'backup', ?2, ?3, ?4, ?5, ?5, '{}')",
             params![id, state, NOW - age_days * DAY, destructive, details],
         )
         .unwrap();
     }
 
-    fn count(c: &Connection, sql: &str) -> i64 {
-        c.query_row(sql, [], |r| r.get(0)).unwrap()
+    fn count(connection: &Connection, sql: &str) -> i64 {
+        connection.query_row(sql, [], |row| row.get(0)).unwrap()
     }
 
     #[test]
     fn the_age_limits_follow_the_classes() {
         let dir = TempDir::new("keep-ages");
         let mut history = open(&dir);
-        let c = side(&dir);
-        event(&c, 8, "ephemeral", "a", 10);
-        event(&c, 6, "ephemeral", "b", 10);
-        event(&c, 40, "metric", "c", 10);
-        event(&c, 30, "metric", "d", 10);
-        event(&c, 400, "normal", "e", 10);
-        event(&c, 300, "normal", "f", 10);
-        event(&c, 4000, "important", "g", 10);
+        let connection = side(&dir);
+        event(&connection, 8, "ephemeral", "a", 10);
+        event(&connection, 6, "ephemeral", "b", 10);
+        event(&connection, 40, "metric", "c", 10);
+        event(&connection, 30, "metric", "d", 10);
+        event(&connection, 400, "normal", "e", 10);
+        event(&connection, 300, "normal", "f", 10);
+        event(&connection, 4000, "important", "g", 10);
         let done = history.housekeeping(NOW, &Limits::default()).unwrap();
         assert_eq!((done.ephemeral, done.metric, done.normal), (1, 1, 1));
-        let kinds: Vec<String> = c
+        let kinds: Vec<String> = connection
             .prepare("SELECT kind FROM events ORDER BY kind")
             .unwrap()
-            .query_map([], |r| r.get(0))
+            .query_map([], |row| row.get(0))
             .unwrap()
-            .map(|k| k.unwrap())
+            .map(|row| row.unwrap())
             .collect();
         assert_eq!(kinds, ["b", "d", "f", "g"]);
     }
@@ -321,26 +335,43 @@ mod tests {
     fn old_details_of_good_jobs_go_and_the_summary_the_failures_and_the_destructive_stay() {
         let dir = TempDir::new("keep-jobs");
         let mut history = open(&dir);
-        let c = side(&dir);
-        job(&c, "ok-old", 400, "ok", 0, "plan and output");
-        job(&c, "ok-new", 10, "ok", 0, "plan and output");
-        job(&c, "failed-old", 400, "failed", 0, "plan and output");
+        let connection = side(&dir);
+        job(&connection, "ok-old", 400, "ok", 0, "plan and output");
+        job(&connection, "ok-new", 10, "ok", 0, "plan and output");
         job(
-            &c,
+            &connection,
+            "failed-old",
+            400,
+            "failed",
+            0,
+            "plan and output",
+        );
+        job(
+            &connection,
             "interrupted-old",
             400,
             "interrupted",
             0,
             "plan and output",
         );
-        job(&c, "destructive-old", 400, "ok", 1, "plan and output");
-        c.execute("INSERT INTO jobs (id, operation, state, record, details) VALUES ('running', 'backup', 'running', '{}', 'live')", [])
+        job(
+            &connection,
+            "destructive-old",
+            400,
+            "ok",
+            1,
+            "plan and output",
+        );
+        connection.execute("INSERT INTO jobs (id, operation, state, record, details) VALUES ('running', 'backup', 'running', '{}', 'live')", [])
             .unwrap();
         let done = history.housekeeping(NOW, &Limits::default()).unwrap();
         assert_eq!(done.job_details, 1);
-        assert_eq!(count(&c, "SELECT COUNT(*) FROM jobs"), 6);
+        assert_eq!(count(&connection, "SELECT COUNT(*) FROM jobs"), 6);
         let kept = |id: &str| -> Option<String> {
-            c.query_row("SELECT details FROM jobs WHERE id = ?1", [id], |r| r.get(0))
+            connection
+                .query_row("SELECT details FROM jobs WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })
                 .unwrap()
         };
         assert_eq!(kept("ok-old"), None);
@@ -355,7 +386,7 @@ mod tests {
         }
         assert_eq!(
             count(
-                &c,
+                &connection,
                 "SELECT COUNT(*) FROM jobs WHERE id = 'ok-old' AND output IS NULL"
             ),
             1
@@ -366,15 +397,15 @@ mod tests {
     fn the_daily_totals_are_never_touched() {
         let dir = TempDir::new("keep-daily");
         let mut history = open(&dir);
-        let c = side(&dir);
-        c.execute("INSERT INTO daily (day, operation, count, failures, duration_ms) VALUES ('2020-01-01', 'backup', 5, 1, 900)", [])
+        let connection = side(&dir);
+        connection.execute("INSERT INTO daily (day, operation, count, failures, duration_ms) VALUES ('2020-01-01', 'backup', 5, 1, 900)", [])
             .unwrap();
         let tight = Limits {
             max_bytes: 1,
             ..Limits::default()
         };
         history.housekeeping(NOW, &tight).unwrap();
-        assert_eq!(count(&c, "SELECT count FROM daily"), 5);
+        assert_eq!(count(&connection, "SELECT count FROM daily"), 5);
     }
 
     #[test]
@@ -382,14 +413,20 @@ mod tests {
      {
         let dir = TempDir::new("keep-space");
         let mut history = open(&dir);
-        let c = side(&dir);
+        let connection = side(&dir);
         for age in 0..300 {
-            event(&c, age % 100, "normal", &format!("n{age:03}"), 4_000);
+            event(
+                &connection,
+                age % 100,
+                "normal",
+                &format!("n{age:03}"),
+                4_000,
+            );
         }
         for age in 0..50 {
-            event(&c, age % 5, "ephemeral", "flash", 4_000);
+            event(&connection, age % 5, "ephemeral", "flash", 4_000);
         }
-        event(&c, 3, "important", "alarm", 4_000);
+        event(&connection, 3, "important", "alarm", 4_000);
         let before = history.used_bytes().unwrap();
         let limits = Limits {
             max_bytes: before / 2,
@@ -404,15 +441,24 @@ mod tests {
         );
         assert!(done.for_space > 0);
         assert_eq!(
-            count(&c, "SELECT COUNT(*) FROM events WHERE class = 'ephemeral'"),
+            count(
+                &connection,
+                "SELECT COUNT(*) FROM events WHERE class = 'ephemeral'"
+            ),
             0
         );
         assert_eq!(
-            count(&c, "SELECT COUNT(*) FROM events WHERE kind = 'alarm'"),
+            count(
+                &connection,
+                "SELECT COUNT(*) FROM events WHERE kind = 'alarm'"
+            ),
             1
         );
         // the oldest normal rows went, the newest stay
-        let oldest = count(&c, "SELECT MIN(time) FROM events WHERE class = 'normal'");
+        let oldest = count(
+            &connection,
+            "SELECT MIN(time) FROM events WHERE class = 'normal'",
+        );
         assert!(oldest > NOW - 100 * DAY, "{oldest}");
         assert!(
             done.warnings
@@ -425,19 +471,22 @@ mod tests {
     fn when_only_protected_data_is_left_over_the_limit_it_warns_and_removes_nothing_more() {
         let dir = TempDir::new("keep-protected");
         let mut history = open(&dir);
-        let c = side(&dir);
+        let connection = side(&dir);
         for n in 0..40 {
-            event(&c, 5, "important", &format!("i{n}"), 4_000);
+            event(&connection, 5, "important", &format!("i{n}"), 4_000);
         }
-        job(&c, "failed", 5, "failed", 0, &"d".repeat(20_000));
+        job(&connection, "failed", 5, "failed", 0, &"d".repeat(20_000));
         let limits = Limits {
             max_bytes: 1,
             ..Limits::default()
         };
         let done = history.housekeeping(NOW, &limits).unwrap();
-        assert_eq!(count(&c, "SELECT COUNT(*) FROM events"), 40);
+        assert_eq!(count(&connection, "SELECT COUNT(*) FROM events"), 40);
         assert_eq!(
-            count(&c, "SELECT COUNT(*) FROM jobs WHERE details IS NOT NULL"),
+            count(
+                &connection,
+                "SELECT COUNT(*) FROM jobs WHERE details IS NOT NULL"
+            ),
             1
         );
         assert!(
@@ -453,8 +502,8 @@ mod tests {
     fn an_early_warning_comes_before_the_limit_and_a_second_run_changes_nothing() {
         let dir = TempDir::new("keep-warn");
         let mut history = open(&dir);
-        let c = side(&dir);
-        event(&c, 1, "important", "x", 40_000);
+        let connection = side(&dir);
+        event(&connection, 1, "important", "x", 40_000);
         let used = history.used_bytes().unwrap();
         let limits = Limits {
             max_bytes: used + used / 10,
@@ -471,7 +520,7 @@ mod tests {
             (again.ephemeral, again.metric, again.normal, again.for_space),
             (0, 0, 0, 0)
         );
-        assert_eq!(count(&c, "SELECT COUNT(*) FROM events"), 1);
+        assert_eq!(count(&connection, "SELECT COUNT(*) FROM events"), 1);
     }
 
     #[test]

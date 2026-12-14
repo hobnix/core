@@ -3,9 +3,9 @@
 /// The audit form of a name: every character but `A-Za-z0-9._@-` becomes `_`, at most 64 characters.
 pub fn actor_name(user: &str) -> String {
     user.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '@' | '-') {
-                c
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '@' | '-') {
+                character
             } else {
                 '_'
             }

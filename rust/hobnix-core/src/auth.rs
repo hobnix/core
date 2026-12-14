@@ -68,6 +68,6 @@ pub fn sha256_hex(text: &str) -> String {
 }
 
 /// Equal texts, compared in constant time for equal lengths (Python `secrets.compare_digest`).
-pub fn same_secret(a: &str, b: &str) -> bool {
-    a.as_bytes().ct_eq(b.as_bytes()).into()
+pub fn same_secret(left: &str, right: &str) -> bool {
+    left.as_bytes().ct_eq(right.as_bytes()).into()
 }

@@ -97,18 +97,18 @@ pub struct HistoryDb {
 }
 
 fn user_version(connection: &Connection) -> Result<i64> {
-    database_error(connection.query_row("PRAGMA user_version", [], |r| r.get(0)))
+    database_error(connection.query_row("PRAGMA user_version", [], |row| row.get(0)))
 }
 
 fn journal_mode(connection: &Connection) -> Result<String> {
-    database_error(connection.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
+    database_error(connection.query_row("PRAGMA journal_mode", [], |row| row.get(0)))
 }
 
 fn is_empty_database(connection: &Connection) -> Result<bool> {
     let tables: i64 = database_error(connection.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'",
         [],
-        |r| r.get(0),
+        |row| row.get(0),
     ))?;
     Ok(tables == 0)
 }
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(journal_mode(&db.connection).unwrap(), "wal");
         let count: i64 = db
             .connection
-            .query_row("SELECT COUNT(*) FROM stats", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM stats", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 1);
     }
@@ -294,12 +294,12 @@ mod tests {
         let reopened = HistoryDb::open_or_create(&path).unwrap();
         let count: i64 = reopened
             .connection
-            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 1);
         let stats: i64 = reopened
             .connection
-            .query_row("SELECT COUNT(*) FROM stats", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM stats", [], |row| row.get(0))
             .unwrap();
         assert_eq!(stats, 1);
     }
@@ -320,7 +320,7 @@ mod tests {
             .unwrap();
         let id: i64 = db
             .connection
-            .query_row("SELECT id FROM events", [], |r| r.get(0))
+            .query_row("SELECT id FROM events", [], |row| row.get(0))
             .unwrap();
         assert_eq!(id, 42);
     }
@@ -341,10 +341,11 @@ mod tests {
         let dir = TempDir::new("history-newer");
         let path = dir.0.join("history.db");
         drop(HistoryDb::open_or_create(&path).unwrap());
-        let c = Connection::open(&path).unwrap();
-        c.pragma_update(None, "user_version", HISTORY_SCHEMA_VERSION + 1)
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .pragma_update(None, "user_version", HISTORY_SCHEMA_VERSION + 1)
             .unwrap();
-        drop(c);
+        drop(connection);
         for result in [
             HistoryDb::open_or_create(&path),
             HistoryDb::open_existing(&path),
@@ -356,7 +357,7 @@ mod tests {
         }
         let after = Connection::open(&path).unwrap();
         let have: i64 = after
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
         assert_eq!(have, HISTORY_SCHEMA_VERSION + 1);
     }
@@ -365,10 +366,12 @@ mod tests {
     fn refuses_a_file_with_tables_and_no_version() {
         let dir = TempDir::new("history-foreign");
         let path = dir.0.join("history.db");
-        let c = Connection::open(&path).unwrap();
-        c.pragma_update(None, "journal_mode", "WAL").unwrap();
-        c.execute_batch("CREATE TABLE other (x)").unwrap();
-        drop(c);
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .pragma_update(None, "journal_mode", "WAL")
+            .unwrap();
+        connection.execute_batch("CREATE TABLE other (x)").unwrap();
+        drop(connection);
         assert!(matches!(
             HistoryDb::open_or_create(&path),
             Err(Error::Refused(_))
@@ -379,13 +382,14 @@ mod tests {
     fn refuses_a_file_that_is_not_in_wal_mode() {
         let dir = TempDir::new("history-journal");
         let path = dir.0.join("history.db");
-        let c = Connection::open(&path).unwrap();
-        c.execute_batch("PRAGMA journal_mode=DELETE; CREATE TABLE other (x)")
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch("PRAGMA journal_mode=DELETE; CREATE TABLE other (x)")
             .unwrap();
-        drop(c);
+        drop(connection);
         assert!(matches!(
             HistoryDb::open_or_create(&path),
-            Err(Error::Refused(m)) if m.message().contains("WAL")
+            Err(Error::Refused(refusal)) if refusal.message().contains("WAL")
         ));
     }
 

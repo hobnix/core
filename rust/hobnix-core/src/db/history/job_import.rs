@@ -231,17 +231,17 @@ mod tests {
         HistoryDb::open_or_create(&dir.0.join("history.db")).unwrap()
     }
 
-    const A: &str = "20261130-100000-backup-abcd";
-    const B: &str = "20261130-110000-backup-efgh";
-    const C: &str = "20261201-090000-backup-ijkl";
+    const FIRST_JOB: &str = "20261130-100000-backup-abcd";
+    const SECOND_JOB: &str = "20261130-110000-backup-efgh";
+    const THIRD_JOB: &str = "20261201-090000-backup-ijkl";
 
     #[test]
     fn finished_records_become_rows_with_typed_fields_and_totals() {
         let dir = TempDir::new("jobs-import");
-        write(&dir, A, "ok", "2026-11-30T10:01:05Z", "");
+        write(&dir, FIRST_JOB, "ok", "2026-11-30T10:01:05Z", "");
         write(
             &dir,
-            B,
+            SECOND_JOB,
             "failed",
             "2026-11-30T10:00:35Z",
             ",\"error\":{\"category\":\"exit\",\"message\":\"boom\"}",
@@ -262,8 +262,8 @@ mod tests {
             .connection
             .query_row(
                 "SELECT person, error_code, error_text FROM jobs WHERE id = ?1",
-                [B],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                [SECOND_JOB],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         assert_eq!(
@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn a_second_run_adds_neither_rows_nor_totals() {
         let dir = TempDir::new("jobs-twice");
-        write(&dir, A, "ok", "2026-11-30T10:01:05Z", "");
+        write(&dir, FIRST_JOB, "ok", "2026-11-30T10:01:05Z", "");
         let mut history = history(&dir);
         history.import_job_records(&dir.0.join("jobs")).unwrap();
         let report = history.import_job_records(&dir.0.join("jobs")).unwrap();
@@ -289,12 +289,12 @@ mod tests {
     #[test]
     fn a_job_that_has_not_ended_waits_and_is_taken_later() {
         let dir = TempDir::new("jobs-unfinished");
-        write(&dir, C, "running", "null", "");
+        write(&dir, THIRD_JOB, "running", "null", "");
         let mut history = history(&dir);
         let report = history.import_job_records(&dir.0.join("jobs")).unwrap();
         assert_eq!((report.imported, report.unfinished), (0, 1));
         assert_eq!(history.job_count().unwrap(), 0);
-        write(&dir, C, "ok", "2026-12-01T09:01:00Z", "");
+        write(&dir, THIRD_JOB, "ok", "2026-12-01T09:01:00Z", "");
         assert_eq!(
             history
                 .import_job_records(&dir.0.join("jobs"))
@@ -306,7 +306,7 @@ mod tests {
             history
                 .day_total("2026-12-01", "backup")
                 .unwrap()
-                .map(|t| t.0),
+                .map(|record| record.0),
             Some(1)
         );
     }
@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn what_is_no_record_is_named_and_the_files_stay() {
         let dir = TempDir::new("jobs-bad");
-        write(&dir, A, "ok", "2026-11-30T10:01:05Z", "");
+        write(&dir, FIRST_JOB, "ok", "2026-11-30T10:01:05Z", "");
         let jobs = dir.0.join("jobs");
         std::fs::write(jobs.join("20261130-120000-x-aaaa.json"), "not json").unwrap();
         std::fs::write(
@@ -330,7 +330,7 @@ mod tests {
             report.unreadable,
             ["20261130-120000-x-aaaa.json", "20261130-130000-x-bbbb.json"]
         );
-        assert!(jobs.join(format!("{A}.json")).is_file());
+        assert!(jobs.join(format!("{FIRST_JOB}.json")).is_file());
         assert!(jobs.join("notes.txt").is_file());
     }
 

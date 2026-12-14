@@ -67,19 +67,19 @@ fn check_copy(kind: Kind, copy: &Path) -> Result<()> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = database_error(Connection::open_with_flags(copy, flags))?;
     let verdict: String =
-        database_error(connection.query_row("PRAGMA integrity_check", [], |r| r.get(0)))?;
+        database_error(connection.query_row("PRAGMA integrity_check", [], |row| row.get(0)))?;
     if verdict != "ok" {
         return Err(refuse(format!("the copy is not whole: {verdict}")));
     }
     let journal: String =
-        database_error(connection.query_row("PRAGMA journal_mode", [], |r| r.get(0)))?;
+        database_error(connection.query_row("PRAGMA journal_mode", [], |row| row.get(0)))?;
     if journal != "wal" {
         return Err(refuse(format!(
             "the copy is not in WAL mode (journal mode {journal})"
         )));
     }
     let version: i64 =
-        database_error(connection.query_row("PRAGMA user_version", [], |r| r.get(0)))?;
+        database_error(connection.query_row("PRAGMA user_version", [], |row| row.get(0)))?;
     if version < 1 || version > kind.newest_schema() {
         return Err(refuse(format!(
             "the copy has schema version {version}, this release knows 1 to {}: it is another database or of a newer release",
@@ -90,7 +90,7 @@ fn check_copy(kind: Kind, copy: &Path) -> Result<()> {
         let there: bool = database_error(connection.query_row(
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
             [table],
-            |r| r.get(0),
+            |row| row.get(0),
         ))?;
         if !there {
             return Err(refuse(format!(
@@ -192,21 +192,24 @@ mod tests {
 
     fn history_with(path: &Path, ids: &[i64]) {
         drop(HistoryDb::open_or_create(path).unwrap());
-        let c = Connection::open(path).unwrap();
+        let connection = Connection::open(path).unwrap();
         for id in ids {
-            c.execute(
-                "INSERT INTO events (id, time, kind) VALUES (?1, 1, 'a')",
-                [id],
-            )
-            .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO events (id, time, kind) VALUES (?1, 1, 'a')",
+                    [id],
+                )
+                .unwrap();
         }
     }
 
     fn ids(path: &Path) -> Vec<i64> {
-        let c = Connection::open(path).unwrap();
-        let mut statement = c.prepare("SELECT id FROM events ORDER BY id").unwrap();
+        let connection = Connection::open(path).unwrap();
+        let mut statement = connection
+            .prepare("SELECT id FROM events ORDER BY id")
+            .unwrap();
         statement
-            .query_map([], |r| r.get(0))
+            .query_map([], |row| row.get(0))
             .unwrap()
             .map(|id| id.unwrap())
             .collect()
@@ -300,7 +303,7 @@ mod tests {
             .unwrap();
         let result = restore_database(Kind::History, &plain, &live, NOW);
         assert!(
-            matches!(&result, Err(Error::Refused(m)) if m.message().contains("WAL")),
+            matches!(&result, Err(Error::Refused(refusal)) if refusal.message().contains("WAL")),
             "{result:?}"
         );
     }
@@ -311,11 +314,13 @@ mod tests {
         let (copy, live) = setup(&dir);
         let service = Connection::open(&live).unwrap();
         service
-            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get::<_, i64>(0))
+            .query_row("SELECT COUNT(*) FROM events", [], |row| {
+                row.get::<_, i64>(0)
+            })
             .unwrap();
         let result = restore_database(Kind::History, &copy, &live, NOW);
         assert!(
-            matches!(&result, Err(Error::Refused(m)) if m.message().contains("in use")),
+            matches!(&result, Err(Error::Refused(refusal)) if refusal.message().contains("in use")),
             "{result:?}"
         );
         assert_eq!(ids(&live), [1, 2, 3]);

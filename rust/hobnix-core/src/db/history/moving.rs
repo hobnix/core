@@ -28,7 +28,7 @@ struct EventRow {
     source: String,
     level: String,
     payload: Option<String>,
-    v: i64,
+    version: i64,
 }
 
 impl EventRow {
@@ -42,7 +42,7 @@ impl EventRow {
             source: row.get(5)?,
             level: row.get(6)?,
             payload: row.get(7)?,
-            v: row.get(8)?,
+            version: row.get(8)?,
         })
     }
 
@@ -59,7 +59,7 @@ impl EventRow {
                 self.source,
                 self.level,
                 self.payload,
-                self.v
+                self.version
             ],
         )
     }
@@ -133,7 +133,7 @@ impl HistoryDb {
                 .query_row(
                     "SELECT value FROM meta WHERE key = ?1",
                     [MOVED_UP_TO],
-                    |r| r.get(0),
+                    |row| row.get(0),
                 )
                 .optional(),
         )?;
@@ -232,9 +232,9 @@ mod tests {
     fn state_with(dir: &TempDir, rows: &[i64]) -> std::path::PathBuf {
         let path = dir.0.join("state.db");
         make(&path, "WAL", "");
-        let c = Connection::open(&path).unwrap();
+        let connection = Connection::open(&path).unwrap();
         for id in rows {
-            c.execute(
+            connection.execute(
                 "INSERT INTO events (id, time, kind, subject, text, payload) VALUES (?1, ?1 * 10, 'job.done', 's', 'x', '{\"a\":1}')",
                 [id],
             )
@@ -248,7 +248,7 @@ mod tests {
             .prepare("SELECT id FROM events ORDER BY id")
             .unwrap();
         statement
-            .query_map([], |r| r.get(0))
+            .query_map([], |row| row.get(0))
             .unwrap()
             .map(|id| id.unwrap())
             .collect()
@@ -270,7 +270,7 @@ mod tests {
             .query_row(
                 "SELECT time, kind, payload FROM events WHERE id = 5",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         assert_eq!(
@@ -381,7 +381,7 @@ mod tests {
             .unwrap();
         assert_eq!(ids(&back), [1, 2, 3, 4, 5, 6]);
         let kind: String = back
-            .query_row("SELECT kind FROM events WHERE id = 5", [], |r| r.get(0))
+            .query_row("SELECT kind FROM events WHERE id = 5", [], |row| row.get(0))
             .unwrap();
         assert_eq!(kind, "after.2");
     }
@@ -418,7 +418,7 @@ mod tests {
             .prepare("SELECT id || '|' || time || '|' || kind || '|' || ifnull(payload, '-') FROM events ORDER BY id")
             .unwrap();
         statement
-            .query_map([], |r| r.get(0))
+            .query_map([], |row| row.get(0))
             .unwrap()
             .map(|line| line.unwrap())
             .collect()

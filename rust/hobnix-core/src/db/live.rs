@@ -63,8 +63,8 @@ mod tests {
 
     fn database(dir: &TempDir, sql: &str) -> std::path::PathBuf {
         let path = dir.0.join("state.db");
-        let c = Connection::open(&path).expect("open");
-        c.execute_batch(sql).expect("sql");
+        let connection = Connection::open(&path).expect("open");
+        connection.execute_batch(sql).expect("sql");
         path
     }
 

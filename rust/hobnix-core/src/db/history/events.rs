@@ -105,7 +105,7 @@ mod tests {
         assert!(matches!(result, Err(Error::Refused(_))));
         let rows: i64 = history
             .connection
-            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
             .unwrap();
         assert_eq!(rows, 0);
     }
@@ -115,10 +115,10 @@ mod tests {
         let dir = TempDir::new("hevent-after");
         let state = dir.0.join("state.db");
         make(&state, "WAL", "");
-        let c = Connection::open(&state).unwrap();
-        c.execute_batch("INSERT INTO events (id, time, kind) VALUES (7, 1, 'old'); DELETE FROM events WHERE id = 7; INSERT INTO events (id, time, kind) VALUES (3, 1, 'old');")
+        let connection = Connection::open(&state).unwrap();
+        connection.execute_batch("INSERT INTO events (id, time, kind) VALUES (7, 1, 'old'); DELETE FROM events WHERE id = 7; INSERT INTO events (id, time, kind) VALUES (3, 1, 'old');")
             .unwrap();
-        drop(c);
+        drop(connection);
         let mut history = HistoryDb::open_or_create(&dir.0.join("history.db")).unwrap();
         history.move_events_from(&state).unwrap();
         let id = history
@@ -127,7 +127,9 @@ mod tests {
         assert_eq!(id, 8);
         let class: String = history
             .connection
-            .query_row("SELECT class FROM events WHERE id = ?1", [id], |r| r.get(0))
+            .query_row("SELECT class FROM events WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(class, "ephemeral");
     }

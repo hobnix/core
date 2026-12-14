@@ -23,8 +23,9 @@ fn store(name: &str) -> (TempDir, LiveStore) {
 }
 
 fn sql_text(dir: &TempDir, query: &str) -> String {
-    let c = Connection::open(dir.0.join("state.db")).expect("open");
-    c.query_row(query, [], |row| row.get::<_, String>(0))
+    let connection = Connection::open(dir.0.join("state.db")).expect("open");
+    connection
+        .query_row(query, [], |row| row.get::<_, String>(0))
         .expect("query")
 }
 
@@ -162,8 +163,9 @@ fn the_beat_and_the_demand_rows() {
         ),
         "65/3/9/null"
     );
-    let c = Connection::open(dir.0.join("state.db")).expect("open");
-    c.execute("INSERT INTO demand VALUES ('status', 100), ('old', 10)", [])
+    let connection = Connection::open(dir.0.join("state.db")).expect("open");
+    connection
+        .execute("INSERT INTO demand VALUES ('status', 100), ('old', 10)", [])
         .expect("insert");
     let demand = store.demand(50).expect("demand");
     assert_eq!(demand.len(), 1);
