@@ -77,7 +77,10 @@ mod tests {
         });
         assert_eq!(code, 0);
         let lines = without_health(&output);
-        let types: Vec<&str> = lines.iter().map(|l| l["type"].as_str().unwrap()).collect();
+        let types: Vec<&str> = lines
+            .iter()
+            .map(|line| line["type"].as_str().unwrap())
+            .collect();
         assert_eq!(types, ["ready", "log", "log", "snapshot", "emit", "rollup"]);
         assert_eq!(lines[1]["text"], "from start");
         assert_eq!(lines[2]["text"], "from the thread");
@@ -112,7 +115,7 @@ mod tests {
         assert_eq!(lines[0]["type"], "ready");
         let numbers: Vec<String> = lines[1..]
             .iter()
-            .map(|l| l["text"].as_str().unwrap().to_owned())
+            .map(|line| line["text"].as_str().unwrap().to_owned())
             .collect();
         let expected: Vec<String> = (0..500).map(|n| n.to_string()).collect();
         assert_eq!(numbers, expected);

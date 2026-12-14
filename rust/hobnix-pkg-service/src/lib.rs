@@ -77,10 +77,10 @@ struct StdioCtx {
 }
 
 /// A write error as the `io::Error` the [`Ctx`] methods return: a refused message is `InvalidInput`.
-fn to_io(e: ProtocolError) -> io::Error {
-    match e {
-        ProtocolError::Io(e) => e,
-        ProtocolError::Encode(e) => io::Error::other(e),
+fn to_io(error: ProtocolError) -> io::Error {
+    match error {
+        ProtocolError::Io(error) => error,
+        ProtocolError::Encode(error) => io::Error::other(error),
         refused @ (ProtocolError::NotJson(_)
         | ProtocolError::UnsupportedVersion(_)
         | ProtocolError::MissingType
@@ -171,17 +171,17 @@ pub fn run_with(
     // Before `ready` only `ready` may be written, so a failure here is reported on stderr only.
     let init = match read_init(&mut input) {
         Ok(init) => init,
-        Err(e) => return die(&e),
+        Err(error) => return die(&error),
     };
     let ctx = StdioCtx {
         out: out.clone(),
         integrations: init.integrations.clone().into(),
     };
     let unready = AbandonOnDrop(&out);
-    if let Err(e) = service.start(&init, &ctx) {
+    if let Err(error) = service.start(&init, &ctx) {
         // first what was held, so that the reason stays the last line
         out.abandon(&mut io::stderr());
-        return die(&format!("start failed: {}", e.chain()));
+        return die(&format!("start failed: {}", error.chain()));
     }
     if out.ready().is_err() {
         return 1;
@@ -204,7 +204,7 @@ pub fn run_with(
                 }
             }
             Ok(Msg::Shutdown | Msg::Eof) | Err(RecvTimeoutError::Disconnected) => return 0,
-            Ok(Msg::Bad(e)) => return die(&e),
+            Ok(Msg::Bad(error)) => return die(&error),
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
@@ -214,8 +214,8 @@ pub fn run_with(
 fn handle(service: &mut impl Service, ev: &EventRow, ctx: &StdioCtx) -> io::Result<()> {
     match service.on_event(ev, ctx) {
         Ok(()) => ctx.send(&FromService::Ack(Ack::new(ev.id))),
-        Err(e) => {
-            let text = format!("event {} not handled: {}", ev.id, e.chain());
+        Err(error) => {
+            let text = format!("event {} not handled: {}", ev.id, error.chain());
             // This line cannot be written only when stdout is gone. The service goes on either way: the next `health` or `ack` line
             // cannot be written then either, and that ends the run.
             match ctx.log(LogLevel::Error, &text) {
@@ -228,10 +228,10 @@ fn handle(service: &mut impl Service, ev: &EventRow, ctx: &StdioCtx) -> io::Resu
 /// The first line, which must be `init`; the error is the stderr text.
 fn read_init(input: &mut impl BufRead) -> Result<Init, String> {
     let line = match wire::read_line(input) {
-        Ok(Some(l)) => l,
+        Ok(Some(line)) => line,
         Ok(None) => return Err("stdin closed before init".into()),
         Err(ProtocolError::TooLong) => return Err("init longer than 1 MiB".into()),
-        Err(e) => return Err(format!("cannot read init: {}", to_io(e))),
+        Err(error) => return Err(format!("cannot read init: {}", to_io(error))),
     };
     match wire::decode::<FromCore>(&line) {
         Ok(Decoded::Message(FromCore::Init(init))) => Ok(init),
@@ -239,16 +239,16 @@ fn read_init(input: &mut impl BufRead) -> Result<Init, String> {
             message_type,
             source,
         }) if message_type == "init" => Err(format!("invalid init: {source}")),
-        Err(e @ (ProtocolError::NotJson(_) | ProtocolError::UnsupportedVersion(_))) => {
-            Err(bad_line(&e))
+        Err(error @ (ProtocolError::NotJson(_) | ProtocolError::UnsupportedVersion(_))) => {
+            Err(bad_line(&error))
         }
         _ => Err("expected a init message".into()),
     }
 }
 
 /// The stderr text of a line that is not JSON or not version 1.
-fn bad_line(e: &ProtocolError) -> String {
-    if matches!(e, ProtocolError::UnsupportedVersion(_)) {
+fn bad_line(error: &ProtocolError) -> String {
+    if matches!(error, ProtocolError::UnsupportedVersion(_)) {
         "unsupported protocol version (this SDK speaks 1)".into()
     } else {
         "a line that is not JSON".into()
@@ -264,8 +264,8 @@ fn spawn_reader(mut input: impl BufRead + Send + 'static) -> mpsc::Receiver<Msg>
             let msg = match wire::read_line(&mut input) {
                 Ok(None) | Err(ProtocolError::Io(_)) => Msg::Eof,
                 Err(_) => Msg::Bad("line longer than 1 MiB".into()),
-                Ok(Some(l)) => match classify(&l) {
-                    Some(m) => m,
+                Ok(Some(line)) => match classify(&line) {
+                    Some(message) => message,
                     // a type this version does not know: ignored (ADR 0010 rule 3)
                     None => continue,
                 },
@@ -282,7 +282,7 @@ fn spawn_reader(mut input: impl BufRead + Send + 'static) -> mpsc::Receiver<Msg>
 /// One line after `init`: `None` for a line that is not for this loop (`init` twice, a type of a later minor version, no type).
 fn classify(line: &str) -> Option<Msg> {
     match wire::decode::<FromCore>(line) {
-        Ok(Decoded::Message(FromCore::Event(e))) => Some(Msg::Event(e)),
+        Ok(Decoded::Message(FromCore::Event(event))) => Some(Msg::Event(event)),
         // the core wants the service gone: a shutdown line with odd fields still is one
         Ok(Decoded::Message(FromCore::Shutdown(_))) => Some(Msg::Shutdown),
         Err(ProtocolError::Invalid { message_type, .. }) if message_type == "shutdown" => {
@@ -292,16 +292,21 @@ fn classify(line: &str) -> Option<Msg> {
             message_type,
             source,
         }) if message_type == "event" => Some(Msg::Bad(format!("invalid event: {source}"))),
-        Err(e @ (ProtocolError::NotJson(_) | ProtocolError::UnsupportedVersion(_))) => {
-            Some(Msg::Bad(bad_line(&e)))
+        Err(error @ (ProtocolError::NotJson(_) | ProtocolError::UnsupportedVersion(_))) => {
+            Some(Msg::Bad(bad_line(&error)))
         }
         _ => None,
     }
 }
 
-fn send_health(out: &Output, h: Health) -> Result<(), ProtocolError> {
-    let text = h.text.map(|t| wire::truncate(&t, HEALTH_TEXT_MAX));
-    out.send(&FromService::Health(Health { ok: h.ok, text }))
+fn send_health(out: &Output, health: Health) -> Result<(), ProtocolError> {
+    let text = health
+        .text
+        .map(|text| wire::truncate(&text, HEALTH_TEXT_MAX));
+    out.send(&FromService::Health(Health {
+        ok: health.ok,
+        text,
+    }))
 }
 
 /// The one error line on stderr and exit status 1 (the bridge discards a service's stderr today, #1368).

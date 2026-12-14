@@ -25,7 +25,7 @@ fn handle(req: &Request, ctx: &dyn Ctx) -> Result<Success, Failure> {
             let n: u32 = req
                 .argv
                 .first()
-                .and_then(|a| a.parse().ok())
+                .and_then(|argument| argument.parse().ok())
                 .filter(|n| (1..=10).contains(n))
                 .ok_or_else(|| Failure::bad_request("count needs a number from 1 to 10"))?;
             for i in 1..=n {

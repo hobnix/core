@@ -117,8 +117,8 @@ pub enum ErrorCode {
 }
 
 impl From<ErrorCode> for ResultCode {
-    fn from(c: ErrorCode) -> Self {
-        match c {
+    fn from(code: ErrorCode) -> Self {
+        match code {
             ErrorCode::Failed => ResultCode::Failed,
             ErrorCode::NotFound => ResultCode::NotFound,
             ErrorCode::BadRequest => ResultCode::BadRequest,
@@ -161,14 +161,14 @@ impl Failure {
 
 impl From<hobnix_pkg::Error> for Failure {
     /// The code of the error's kind (a kind this version does not know is `failed`) and the error with its causes as the message.
-    fn from(e: hobnix_pkg::Error) -> Self {
-        let code = match e.kind() {
+    fn from(error: hobnix_pkg::Error) -> Self {
+        let code = match error.kind() {
             ErrorKind::BadRequest => ErrorCode::BadRequest,
             ErrorKind::NotFound => ErrorCode::NotFound,
             ErrorKind::Cancelled => ErrorCode::Cancelled,
             ErrorKind::Failed | _ => ErrorCode::Failed,
         };
-        Failure::new(code, e.chain())
+        Failure::new(code, error.chain())
     }
 }
 
@@ -213,10 +213,10 @@ struct StdioCtx {
 }
 
 /// A write error as the `io::Error` the [`Ctx`] methods return: a refused message is `InvalidInput`.
-fn to_io(e: ProtocolError) -> io::Error {
-    match e {
-        ProtocolError::Io(e) => e,
-        ProtocolError::Encode(e) => io::Error::other(e),
+fn to_io(error: ProtocolError) -> io::Error {
+    match error {
+        ProtocolError::Io(error) => error,
+        ProtocolError::Encode(error) => io::Error::other(error),
         refused @ (ProtocolError::NotJson(_)
         | ProtocolError::UnsupportedVersion(_)
         | ProtocolError::MissingType
@@ -316,8 +316,8 @@ where
 {
     let out = Writer::new(output);
     let req = match read_request(input) {
-        Ok(r) => r,
-        Err(e) => return fail(&out, e),
+        Ok(request) => request,
+        Err(error) => return fail(&out, error),
     };
     let ctx = StdioCtx {
         out: out.clone(),
@@ -326,35 +326,38 @@ where
     let outcome = catch_unwind(AssertUnwindSafe(|| handler(&req, &ctx)))
         .unwrap_or_else(|_| Err(Failure::failed("the extension crashed")));
     match outcome {
-        Ok(s) => {
+        Ok(success) => {
             let result = Outcome::Ok {
-                data: s.data,
-                text: s.text,
+                data: success.data,
+                text: success.text,
             };
             match out.send(&FromExtension::Result(result)) {
                 Ok(()) => 0,
                 // a result that cannot be written (too long): say so instead of leaving the core without one
-                Err(e) => {
-                    let msg = format!("cannot write the result: {}", to_io(e));
+                Err(error) => {
+                    let msg = format!("cannot write the result: {}", to_io(error));
                     fail(&out, ResultError::new(ResultCode::Failed, &msg))
                 }
             }
         }
-        Err(f) => fail(&out, ResultError::new(f.code.into(), &f.message)),
+        Err(failure) => fail(
+            &out,
+            ResultError::new(failure.code.into(), &failure.message),
+        ),
     }
 }
 
 /// The request line, or the error result that answers a line that is not one.
 fn read_request(input: &mut impl BufRead) -> Result<Request, ResultError> {
-    let bad = |m: &str| ResultError::new(ResultCode::BadRequest, m);
+    let bad = |message: &str| ResultError::new(ResultCode::BadRequest, message);
     let line = match wire::read_line(input) {
-        Ok(Some(l)) => l,
+        Ok(Some(line)) => line,
         Ok(None) => return Err(bad("no request on stdin")),
         Err(ProtocolError::TooLong) => return Err(bad("request longer than 1 MiB")),
-        Err(e) => return Err(bad(&format!("cannot read the request: {}", to_io(e)))),
+        Err(error) => return Err(bad(&format!("cannot read the request: {}", to_io(error)))),
     };
     match wire::decode::<FromCore>(&line) {
-        Ok(Decoded::Message(FromCore::Request(r))) => Ok(r),
+        Ok(Decoded::Message(FromCore::Request(request))) => Ok(request),
         Err(ProtocolError::NotJson(_)) => Err(bad("the request is not JSON")),
         Err(ProtocolError::UnsupportedVersion(_)) => {
             let msg = "this extension speaks protocol version 1 only";
