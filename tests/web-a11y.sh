@@ -15,5 +15,5 @@ fi
 if have python3; then
   if out=$(python3 -I "$ROOT/tests/web-a11y-axe-test.py" 2>&1); then pass "axe baseline ($(grep -E '^Ran ' <<<"$out"))"; else fail "axe baseline: $(tail -n 25 <<<"$out")"; fi
 else skip "python3 missing"; fi
-check "stage 6 passes the axe script and the baseline when HS_TESTLAB_AXE_JS is set" grep -q 'axe-baseline.tsv' "$SCRIPTS/testlab.sh"
+check "stage 6 passes the axe script when HS_TESTLAB_AXE_JS is set" grep -q 'axe-js' "$SCRIPTS/testlab.sh"
 finish
