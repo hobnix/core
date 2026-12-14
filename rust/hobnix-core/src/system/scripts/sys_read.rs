@@ -55,14 +55,8 @@ impl SysRead {
 }
 
 impl BashScripts {
-    /// The exit code and output of `hs sys <argv>` for `actor`; 124 and no output when it did not end in time, 127 when it could not
-    /// run or answered more than can be kept.
-    pub(super) fn run_sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
-        let Some(program) = self.sys.program.as_ref() else {
-            return (NOT_RUN, String::new());
-        };
-        let mut words: Vec<&str> = vec!["sys"];
-        words.extend(argv.iter().map(String::as_str));
+    /// The environment of a `sys` run for `actor`: that of this program, without secrets, and `HS_CALLER=web`.
+    pub(super) fn sys_environment<'a>(&'a self, actor: &'a str) -> Vec<(&'a str, &'a OsStr)> {
         let mut env: Vec<(&str, &OsStr)> = self
             .sys
             .variables
@@ -72,6 +66,18 @@ impl BashScripts {
         if !actor.is_empty() {
             env.push(("HS_ACTOR", OsStr::new(actor)));
         }
+        env
+    }
+
+    /// The exit code and output of `hs sys <argv>` for `actor`; 124 and no output when it did not end in time, 127 when it could not
+    /// run or answered more than can be kept.
+    pub(super) fn run_sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
+        let Some(program) = self.sys.program.as_ref() else {
+            return (NOT_RUN, String::new());
+        };
+        let mut words: Vec<&str> = vec!["sys"];
+        words.extend(argv.iter().map(String::as_str));
+        let env = self.sys_environment(actor);
         let call = Call {
             program,
             args: &words,

@@ -21,6 +21,21 @@ pub struct JobStreamRequest {
     pub from: String,
 }
 
+/// `GET /api/logs/stream/<kind>?...`: follow a log (`hs sys ... follow`): the system journal, an instance, an app or the event log.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogStreamRequest {
+    /// The cookie of the session.
+    pub credential: Credential,
+    /// The client address after the proxy rules.
+    pub client: String,
+    /// The kind as the path gave it: `system`, `ct`, `docker` or `events`.
+    pub kind: String,
+    /// The query as (name, value) pairs in the order sent, a pair with an empty value left out (`parse_qs`); the first value of a name
+    /// counts. The daemon checks every value against the pattern of the read it replaces.
+    pub query: Vec<(String, String)>,
+}
+
 /// The first line the daemon writes after a follow request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "kebab-case", deny_unknown_fields)]
@@ -36,6 +51,8 @@ pub enum StreamOpened {
     Unknown,
     /// Too many streams of this kind are open (503).
     Full,
+    /// The program that follows could not be started (503 `could not start`).
+    Unavailable,
 }
 
 /// One line of a followed job.
@@ -50,5 +67,20 @@ pub enum JobLine {
     /// Nothing happened for a while: a sign of life.
     Beat,
     /// The job ended or the stream is over: the page reads the record.
+    End,
+}
+
+/// One line of a followed log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase", deny_unknown_fields)]
+pub enum LogLine {
+    /// What the log printed since the last batch (at most 500 lines).
+    Lines {
+        /// The lines, without their line ends.
+        lines: Vec<String>,
+    },
+    /// Nothing happened for a while: a sign of life.
+    Ping,
+    /// The log ended (the program that follows it ended).
     End,
 }

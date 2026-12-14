@@ -3,15 +3,20 @@
 //! A stream takes one slot of its kind; the slot goes back when the stream ends.
 
 mod jobs;
+mod logs;
 
 pub use jobs::{EVERY, OpenedJob};
+pub use logs::{OpenedLog, TICK};
 
 use crate::web_socket::auth::Signin;
-use hobnix_core::api::socket::{JobLine, JobStreamRequest, StreamOpened};
+use hobnix_core::api::socket::{
+    JobLine, JobStreamRequest, LogLine, LogStreamRequest, StreamOpened,
+};
 use hobnix_core::system::Host;
+use std::collections::HashMap;
 use std::io;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// Streams of one kind open at once (`HS_WEB_STREAM_MAX` of web-serve.py, 6 for jobs).
@@ -60,6 +65,118 @@ impl JobStreams {
     /// How many job streams are open.
     pub fn open_count(&self) -> usize {
         self.slots.taken()
+    }
+}
+
+/// Log streams open at once, and per user (`HS_WEB_LOGS_MAX` 8, `HS_WEB_LOGS_USER_MAX` 4).
+const MAX_LOG_STREAMS: usize = 8;
+const MAX_LOG_STREAMS_PER_USER: usize = 4;
+
+/// The log streams of the daemon: a cap in all and one per user, and the scripts they read with.
+#[derive(Debug)]
+pub struct LogStreams {
+    slots: UserSlots,
+    host: Host,
+}
+
+impl LogStreams {
+    /// Log streams that follow through `host`.
+    pub fn new(host: Host) -> LogStreams {
+        LogStreams {
+            slots: UserSlots::new(MAX_LOG_STREAMS, MAX_LOG_STREAMS_PER_USER),
+            host,
+        }
+    }
+
+    /// Checks the request, takes a slot and starts the program.
+    ///
+    /// # Errors
+    /// The [`StreamOpened`] to answer with instead of `Open`.
+    pub fn open(
+        &self,
+        signin: &Signin,
+        request: &LogStreamRequest,
+    ) -> Result<OpenedLog, StreamOpened> {
+        logs::open_log(&self.slots, signin, &self.host, request)
+    }
+
+    /// Writes the lines of the log until it ends, the session is gone or the stream is old.
+    pub fn run(
+        &self,
+        opened: OpenedLog,
+        signin: &Signin,
+        request: &LogStreamRequest,
+        tick: Duration,
+        write: impl FnMut(&LogLine) -> io::Result<()>,
+    ) {
+        logs::run_log(opened, signin, request, tick, write);
+    }
+
+    /// How many log streams are open.
+    pub fn open_count(&self) -> usize {
+        self.slots.total()
+    }
+}
+
+/// How many streams may be open in all and per user.
+#[derive(Debug, Clone)]
+pub struct UserSlots {
+    state: Arc<Mutex<HashMap<String, usize>>>,
+    max: usize,
+    max_per_user: usize,
+}
+
+/// A slot of a user; it goes back when this is dropped.
+#[derive(Debug)]
+pub struct UserSlot {
+    state: Arc<Mutex<HashMap<String, usize>>>,
+    user: String,
+}
+
+impl UserSlots {
+    /// `max` streams in all, `max_per_user` of one user.
+    pub fn new(max: usize, max_per_user: usize) -> UserSlots {
+        UserSlots {
+            state: Arc::new(Mutex::new(HashMap::new())),
+            max,
+            max_per_user,
+        }
+    }
+
+    /// Takes a slot for `user`; None when the caps are reached.
+    pub fn take(&self, user: &str) -> Option<UserSlot> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let all: usize = state.values().sum();
+        let mine = state.get(user).copied().unwrap_or(0);
+        if all >= self.max || mine >= self.max_per_user {
+            return None;
+        }
+        state.insert(user.to_owned(), mine + 1);
+        Some(UserSlot {
+            state: Arc::clone(&self.state),
+            user: user.to_owned(),
+        })
+    }
+
+    /// How many are taken in all.
+    pub fn total(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .sum()
+    }
+}
+
+impl Drop for UserSlot {
+    fn drop(&mut self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(open) = state.get_mut(&self.user) {
+            *open = open.saturating_sub(1);
+            if *open == 0 {
+                state.remove(&self.user);
+            }
+        }
     }
 }
 
@@ -112,6 +229,19 @@ impl Drop for Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_user_has_four_of_the_eight_log_slots() {
+        let slots = UserSlots::new(8, 4);
+        let anna: Vec<UserSlot> = (0..4).map(|_| slots.take("anna").expect("mine")).collect();
+        assert!(slots.take("anna").is_none());
+        let ben: Vec<UserSlot> = (0..4).map(|_| slots.take("ben").expect("his")).collect();
+        assert!(slots.take("cleo").is_none(), "eight are open in all");
+        assert_eq!(slots.total(), 8);
+        drop(anna);
+        assert!(slots.take("cleo").is_some());
+        drop(ben);
+    }
 
     #[test]
     fn a_slot_goes_back_when_it_is_dropped_and_no_more_than_max_are_given() {

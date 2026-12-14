@@ -1,6 +1,7 @@
 //! What the core asks of the bash scripts: the trait [`Scripts`] and the job it starts ([`JobSpec`]).
 
 use super::super::error::SystemError;
+use super::super::follow::LineFollower;
 use crate::jobs::RequestId;
 use crate::locks::InstanceName;
 use crate::{Result, Secret};
@@ -148,6 +149,18 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// program, in 30 s at most: 124 and no output when it did not end in time, 127 and none when it could not run or answered more
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
+
+    /// Read. The lines of `hs sys <argv>` as they come (a log that is followed): the program runs in a process group of its own, which is
+    /// killed when the handle is dropped, so what `hs` started goes with it. `argv` is an argument list of a row the allowlist took,
+    /// never a command line; `actor` is `HS_ACTOR`. `Followed::Ended` when the program ends.
+    ///
+    /// # Errors
+    /// `NotFound` when `hs` cannot be started.
+    fn sys_follow(
+        &self,
+        argv: &[String],
+        actor: &str,
+    ) -> std::result::Result<Box<dyn LineFollower>, SystemError>;
 
     /// Read. One read of the live collector (`hs sys <words>` as `HS_CALLER=ui`, `live-collect.py` `hs_run`): the exit code, the output and
     /// the error output, in 90 s at most. At the time limit: 124, no output and the text `timeout after 90 s`; when it cannot run or

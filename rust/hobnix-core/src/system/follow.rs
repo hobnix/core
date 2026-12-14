@@ -3,10 +3,12 @@
 //! kills the program and waits for it. Reconnecting after the program ended is the caller's job.
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::process::kill_group;
 use super::program::Program;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, BufRead, BufReader};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -43,6 +45,9 @@ pub(crate) struct Watch<'a> {
     pub(crate) system: SystemName,
     pub(crate) action: &'static str,
     pub(crate) object: &'a str,
+    /// The program starts in a group of its own, and what it started goes with it when the follower is dropped (a script that runs a
+    /// follower of its own, such as `hs sys ... follow`).
+    pub(crate) in_group: bool,
 }
 
 /// A running program whose output is followed.
@@ -50,12 +55,19 @@ pub(crate) struct Watch<'a> {
 pub(crate) struct Follower {
     child: Child,
     lines: Receiver<String>,
+    /// The `PATH` that finds `kill`, when the program has a group of its own.
+    group: Option<OsString>,
 }
 
 impl Follower {
     /// Starts the program with a cleared environment (`PATH`, `LC_ALL=C` and `watch.env`), no input and no error output.
     pub(crate) fn start(watch: &Watch<'_>) -> Result<Follower, SystemError> {
-        let mut child = Command::new(watch.program.path())
+        let mut command = Command::new(watch.program.path());
+        if watch.in_group {
+            // 0: a new group with the id of the program, which can be killed as a whole
+            command.process_group(0);
+        }
+        let mut child = command
             .args(watch.args)
             .env_clear()
             .env("PATH", watch.search_path)
@@ -95,7 +107,11 @@ impl Follower {
                 }
             }
         });
-        Ok(Follower { child, lines })
+        Ok(Follower {
+            child,
+            lines,
+            group: watch.in_group.then(|| watch.search_path.to_os_string()),
+        })
     }
 }
 
@@ -111,6 +127,11 @@ impl LineFollower for Follower {
 
 impl Drop for Follower {
     fn drop(&mut self) {
+        if let Some(path) = &self.group
+            && kill_group(self.child.id(), path).is_err()
+        {
+            // the program itself is still stopped below; what it started may run on, and nobody waits for an answer
+        }
         stop(&mut self.child);
     }
 }
@@ -193,6 +214,7 @@ mod tests {
             system: SystemName::Systemd,
             action: "monitor",
             object: "units",
+            in_group: false,
         })
         .expect("started")
     }

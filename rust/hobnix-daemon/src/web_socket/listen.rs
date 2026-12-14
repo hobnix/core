@@ -14,7 +14,7 @@ use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
-use super::streams::JobStreams;
+use super::streams::{JobStreams, LogStreams};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -53,6 +53,7 @@ pub struct Exchange {
     live: Option<LiveStore>,
     events: Option<Arc<EventHub>>,
     jobs: Option<JobStreams>,
+    logs: Option<LogStreams>,
     line_wait: Duration,
 }
 
@@ -68,6 +69,7 @@ impl Exchange {
             live: None,
             events: None,
             jobs: None,
+            logs: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -111,6 +113,13 @@ impl Exchange {
     #[must_use]
     pub fn with_jobs(mut self, jobs: Option<JobStreams>) -> Exchange {
         self.jobs = jobs;
+        self
+    }
+
+    /// The same following logs with `logs` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_logs(mut self, logs: Option<LogStreams>) -> Exchange {
+        self.logs = logs;
         self
     }
 
@@ -160,7 +169,9 @@ impl Exchange {
                 _ => return disabled(),
             },
             // a stream is many lines: `serve` writes it, never `answer`
-            Request::Events(_) | Request::JobStream(_) => return disabled(),
+            Request::Events(_) | Request::JobStream(_) | Request::LogStream(_) => {
+                return disabled();
+            }
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -197,6 +208,10 @@ impl Exchange {
             }
             Request::JobStream(request) => {
                 self.job_stream(&mut connection, &request)?;
+                return Ok(op);
+            }
+            Request::LogStream(request) => {
+                self.log_stream(&mut connection, &request)?;
                 return Ok(op);
             }
             other @ (Request::Page

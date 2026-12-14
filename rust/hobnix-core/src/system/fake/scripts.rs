@@ -3,7 +3,8 @@
 use super::Changes;
 use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
-use crate::system::{JobSpec, LiveRead, Push, Scripts, SysChange};
+use crate::system::fake::FakeFollower;
+use crate::system::{JobSpec, LineFollower, LiveRead, Push, Scripts, SysChange};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -19,6 +20,8 @@ pub struct FakeScripts {
     pub overview_status: Option<(i32, &'static str)>,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
+    /// What `hs sys <words>` follows: the words joined by a space and the lines it prints before it ends.
+    pub follows: Vec<(&'static str, Vec<&'static str>)>,
     /// What a read of the live collector answers: the words joined by a space, the exit code, the output and the error output.
     pub live_reads: Vec<(&'static str, i32, &'static str, &'static str)>,
     /// The capabilities that are off; every other one is on.
@@ -99,6 +102,29 @@ impl Scripts for FakeScripts {
         self.changes
             .record(format!("refresh_live {}", resources.join(" ")));
         self.outcome("live.sh")
+    }
+
+    /// Recorded as `sys_follow <words> as <actor>`; the lines are the ones named for the words joined by a space, else the program does not
+    /// start (`NotFound`).
+    fn sys_follow(
+        &self,
+        argv: &[String],
+        actor: &str,
+    ) -> std::result::Result<Box<dyn LineFollower>, SystemError> {
+        let words = argv.join(" ");
+        self.changes
+            .record(format!("sys_follow {words} as {actor}"));
+        match self.follows.iter().find(|(name, _)| *name == words) {
+            Some((_, lines)) => Ok(Box::new(FakeFollower {
+                lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            })),
+            None => Err(SystemError::new(
+                SystemName::Scripts,
+                "follow",
+                "hs sys",
+                SystemErrorKind::NotFound,
+            )),
+        }
     }
 
     fn demand_put(&self, topics: &[String]) -> std::result::Result<(), SystemError> {
