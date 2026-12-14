@@ -38,19 +38,27 @@ while [ $# -gt 0 ]; do
 done
 
 # ── the failed record: state, the result a failed Install left, and whether a later install of the same app finished ──
-rec=$(python3 "$here/job-record.py" get "$job" 2>/dev/null) || refuse_code job.unknown "There is no job $job."
-facts=$(python3 -c 'import json,os,sys,glob
+# the records come from jobs.sh (the record files and, with historyStore history, the rows of history.db: ADR 0043), never from the job folder
+rec=$(bash "$here/jobs.sh" --record "$job" 2>/dev/null) || refuse_code job.unknown "There is no job $job."
+siblings=$(bash "$here/jobs.sh" --records 500 2>/dev/null || true)
+facts=$(HS_JOBS_SH="$here/jobs.sh" python3 -c 'import json,os,subprocess,sys
 r=json.loads(sys.argv[1]); res=r.get("result") or {}
 def f(v): return (str(v).replace("\t"," ").replace("\n"," ") or "-")
 later="no"
 want="hs apps install %s" % res.get("package") + ("" if res.get("instance")==res.get("package") else " --name %s" % res.get("instance"))
-for p in glob.glob(os.path.join(os.environ.get("HS_JOBS_DIR","/var/lib/hs/jobs"),"*.json")):
-    try: o=json.load(open(p))
-    except Exception: continue
+def record(i):
+    p=subprocess.run(["bash",os.environ["HS_JOBS_SH"],"--record",i],capture_output=True,text=True)
+    try: return json.loads(p.stdout)
+    except Exception: return {}
+for line in sys.argv[2].splitlines():
+    c=line.split("\t")
+    if len(c)<4 or c[0]==r.get("id") or not c[1].startswith("app-install-"): continue
+    if c[3]=="ok": o=record(c[0])
+    elif c[3] in ("queued","running","waiting") and c[2]==want: o={"state":c[3],"description":c[2]}
+    else: continue
     x=o.get("result") or {}
-    if o.get("id")==r.get("id") or not str(o.get("slug","")).startswith("app-install-"): continue
     if (o.get("state")=="ok" and x.get("package")==res.get("package") and x.get("instance")==res.get("instance")) or (o.get("state") in ("queued","running","waiting") and o.get("description")==want): later="yes"
-print("\t".join(f(v) for v in (r.get("state"),res.get("status"),res.get("failed_step"),res.get("reason"),res.get("tail"),res.get("package"),res.get("repo"),res.get("tag"),res.get("instance"),later)))' "$rec") || refuse_code job.record-unreadable "cannot read the record of $job"
+print("\t".join(f(v) for v in (r.get("state"),res.get("status"),res.get("failed_step"),res.get("reason"),res.get("tail"),res.get("package"),res.get("repo"),res.get("tag"),res.get("instance"),later)))' "$rec" "$siblings") || refuse_code job.record-unreadable "cannot read the record of $job"
 IFS=$'\t' read -r jstate rstatus fstep reason tail pkg repo tag inst later <<<"$facts"
 [[ "$jstate" =~ ^(failed|interrupted)$ ]] || refuse_code apps.job-not-failed "The job $job did not fail (it is $jstate): nothing to retry or clean up."
 [ "$rstatus" = failed ] && [ "$fstep" != - ] && [ "$pkg" != - ] && [ "$inst" != - ] || refuse_code apps.no-failed-step "The job $job left no failed step (it was an older run or it was interrupted): install again from the start."
