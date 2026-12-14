@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # No action row (`{#snippet actions()}` or an element with class actions/acts/*-actions) with more than three visible Buttons, and a file
 # over three may not rise above tests/web-actions.tsv (#457, scripts/dev/web-actions.py): the real tree passes, a fixture with four visible
-# buttons fails, a Menu does not count, rising and lowered numbers fail, --update fixes it.
+# buttons fails, a Menu does not count, the branches of an if/else are alternatives, rising and lowered numbers fail, --update fixes it.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 AC=$ROOT/scripts/dev/web-actions.py
@@ -22,6 +22,10 @@ printf '<div class="head-actions"><Button>A</Button><Button>B</Button><Button>C<
 python3 "$AC" --root "$FX" --baseline "$BASE" >/dev/null 2>&1; check_eq "four buttons in a div.actions row fail" 1 "$?"
 printf '<PageHeader>{#snippet actions()}<Button>A</Button><Button>B</Button><Menu><Button>C</Button><Button>D</Button></Menu>{/snippet}</PageHeader>\n' > "$FX/pages/A.svelte"
 python3 "$AC" --root "$FX" --baseline "$BASE" >/dev/null 2>&1; check_eq "buttons inside a Menu do not count" 0 "$?"
+printf '<div class="dialog-actions"><Button>A</Button>{#if x}<Button>B</Button>{/if}{#if y}<Button>C</Button>{:else}<Button>D</Button>{/if}</div>\n' > "$FX/pages/A.svelte"
+python3 "$AC" --root "$FX" --baseline "$BASE" >/dev/null 2>&1; check_eq "the branches of an if/else are alternatives, not counted together" 0 "$?"
+printf '<div class="dialog-actions"><Button>A</Button>{#if y}<Button>B</Button><Button>C</Button><Button>D</Button>{:else}<Button>E</Button>{/if}</div>\n' > "$FX/pages/A.svelte"
+python3 "$AC" --root "$FX" --baseline "$BASE" >/dev/null 2>&1; check_eq "a branch that shows four buttons at once fails" 1 "$?"
 printf '<div class="row"><Button>A</Button><Button>B</Button><Button>C</Button><Button>D</Button></div>\n' > "$FX/pages/A.svelte"
 python3 "$AC" --root "$FX" --baseline "$BASE" >/dev/null 2>&1; check_eq "a row that is not an action row is not counted" 0 "$?"
 printf '<PageHeader title="x">%s</PageHeader>\n' "$four" > "$FX/pages/A.svelte"
