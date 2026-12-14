@@ -40,8 +40,8 @@ printf '[1,2]' > "$HS_JOBS_DIR/20260101-000001-list-abcd.json"
 
 echo "-- the same lines as job-records.py"
 for args in "" "1" "2" "--state ok" "--state failed" "--state running" "--parent $o" "--parent $a" "--parent nope" "--bogus" "--state" "9999" "--state ok 1"; do
-  # shellcheck disable=SC2086
-  want=$($PY $args 2>&1; echo "rc=$?"); got=$($RS $args 2>&1; echo "rc=$?")
+  read -ra words <<<"$args"
+  want=$($PY ${words[@]+"${words[@]}"} 2>&1; echo "rc=$?"); got=$($RS ${words[@]+"${words[@]}"} 2>&1; echo "rc=$?")
   # the message of a refusal differs in words, its exit code does not
   case "$args" in "--parent nope"|"--bogus"|"--state") check_eq "args '$args': both fail with 1" "1" "$(printf '%s\n%s\n' "${want##*rc=}" "${got##*rc=}" | sort -u | tr -d '\n' | grep -x 1 >/dev/null && echo 1 || echo "py=${want##*rc=} rust=${got##*rc=}")" ;;
     *) check_eq "args '$args'" "$want" "$got" ;; esac
