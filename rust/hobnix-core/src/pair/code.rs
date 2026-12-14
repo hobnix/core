@@ -30,23 +30,23 @@ pub fn new_code(rng: &mut dyn Random) -> Result<String> {
 }
 
 /// What a person types: any case, with or without dashes and spaces. None when it cannot be a code.
-pub fn normalize(s: &str) -> Option<String> {
-    if s.len() > 64 {
+pub fn normalize(text: &str) -> Option<String> {
+    if text.len() > 64 {
         return None;
     }
-    let t: String = s
+    let code: String = text
         .chars()
-        .filter(|c| !matches!(c, '-' | ' ' | '\t'))
+        .filter(|ch| !matches!(ch, '-' | ' ' | '\t'))
         .flat_map(char::to_uppercase)
         .collect();
-    (t.len() == CODE_LEN && t.chars().all(|c| ALPHABET.contains(c))).then_some(t)
+    (code.len() == CODE_LEN && code.chars().all(|ch| ALPHABET.contains(ch))).then_some(code)
 }
 
 /// The normalized code written as four groups of four.
 pub fn format_code(norm: &str) -> String {
     norm.as_bytes()
         .chunks(4)
-        .map(|c| std::str::from_utf8(c).unwrap_or(""))
+        .map(|group| std::str::from_utf8(group).unwrap_or(""))
         .collect::<Vec<_>>()
         .join("-")
 }

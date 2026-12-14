@@ -30,9 +30,9 @@ pub(super) struct Lists {
 fn read_text(path: &Path) -> Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(Error::failed(format!(
-            "cannot read {}: {e}",
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(Error::failed(format!(
+            "cannot read {}: {error}",
             path.display()
         ))),
     }
@@ -42,7 +42,7 @@ fn read_set(path: &Path) -> Result<BTreeSet<String>> {
     Ok(read_text(path)?
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
+        .filter(|line| !line.is_empty())
         .map(str::to_string)
         .collect())
 }
@@ -52,16 +52,16 @@ fn dash(field: &str) -> Option<&str> {
 }
 
 fn parse_known(line: &str) -> Option<(String, Known)> {
-    let mut f = line.split('\t');
-    let id = f.next().filter(|s| !s.is_empty())?;
-    let instances = f.next()?;
-    let last_ok = f.next()?;
-    let result = f.next()?;
-    if f.next().is_some() {
+    let mut fields = line.split('\t');
+    let id = fields.next().filter(|field| !field.is_empty())?;
+    let instances = fields.next()?;
+    let last_ok = fields.next()?;
+    let result = fields.next()?;
+    if fields.next().is_some() {
         return None;
     }
     let last_ok = match dash(last_ok) {
-        Some(v) => Some(v.parse().ok()?),
+        Some(number) => Some(number.parse().ok()?),
         None => None,
     };
     let result = match result {
@@ -71,7 +71,7 @@ fn parse_known(line: &str) -> Option<(String, Known)> {
         _ => return None,
     };
     let instances = dash(instances)
-        .map(|v| v.split(',').map(str::to_string).collect())
+        .map(|list| list.split(',').map(str::to_string).collect())
         .unwrap_or_default();
     Some((
         id.to_string(),
@@ -84,27 +84,28 @@ fn parse_known(line: &str) -> Option<(String, Known)> {
 }
 
 /// The known list; a malformed line is skipped.
-pub(super) fn read_known(s: &Settings) -> Result<BTreeMap<String, Known>> {
-    let text = read_text(&s.state_dir.join(KNOWN))?;
+pub(super) fn read_known(settings: &Settings) -> Result<BTreeMap<String, Known>> {
+    let text = read_text(&settings.state_dir.join(KNOWN))?;
     Ok(text.lines().filter_map(parse_known).collect())
 }
 
-pub(super) fn read_off(s: &Settings) -> Result<BTreeSet<String>> {
-    read_set(&s.state_dir.join(OFF))
+pub(super) fn read_off(settings: &Settings) -> Result<BTreeSet<String>> {
+    read_set(&settings.state_dir.join(OFF))
 }
 
-pub(super) fn read_lists(s: &Settings) -> Result<Lists> {
+pub(super) fn read_lists(settings: &Settings) -> Result<Lists> {
     Ok(Lists {
-        in_backup: read_set(&s.state_dir.join(INSTANCES))?,
-        off: read_off(s)?,
-        known: read_known(s)?,
+        in_backup: read_set(&settings.state_dir.join(INSTANCES))?,
+        off: read_off(settings)?,
+        known: read_known(settings)?,
     })
 }
 
 /// Write to `<file>.tmp`, then rename: a reader never sees half a list.
 fn write_atomic(path: &Path, text: &str) -> Result<()> {
     let tmp = path.with_extension("tmp");
-    let fail = |e: std::io::Error| Error::failed(format!("cannot write {}: {e}", path.display()));
+    let fail =
+        |error: std::io::Error| Error::failed(format!("cannot write {}: {error}", path.display()));
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(fail)?;
     }
@@ -112,25 +113,27 @@ fn write_atomic(path: &Path, text: &str) -> Result<()> {
     fs::rename(&tmp, path).map_err(fail)
 }
 
-pub(super) fn write_off(s: &Settings, off: &BTreeSet<String>) -> Result<()> {
-    let text = off.iter().fold(String::new(), |mut t, id| {
-        t.push_str(id);
-        t.push('\n');
-        t
+pub(super) fn write_off(settings: &Settings, off: &BTreeSet<String>) -> Result<()> {
+    let text = off.iter().fold(String::new(), |mut text, id| {
+        text.push_str(id);
+        text.push('\n');
+        text
     });
-    write_atomic(&s.state_dir.join(OFF), &text)
+    write_atomic(&settings.state_dir.join(OFF), &text)
 }
 
-pub(super) fn write_known(s: &Settings, known: &BTreeMap<String, Known>) -> Result<()> {
+pub(super) fn write_known(settings: &Settings, known: &BTreeMap<String, Known>) -> Result<()> {
     let mut text = String::new();
-    for (id, k) in known {
-        let instances = if k.instances.is_empty() {
+    for (id, entry) in known {
+        let instances = if entry.instances.is_empty() {
             "-".to_string()
         } else {
-            k.instances.join(",")
+            entry.instances.join(",")
         };
-        let last_ok = k.last_ok.map_or("-".to_string(), |v| v.to_string());
-        let result = match k.result {
+        let last_ok = entry
+            .last_ok
+            .map_or("-".to_string(), |stamp| stamp.to_string());
+        let result = match entry.result {
             Some(true) => "ok",
             Some(false) => "failed",
             None => "-",
@@ -138,7 +141,7 @@ pub(super) fn write_known(s: &Settings, known: &BTreeMap<String, Known>) -> Resu
         text.push_str(&[id.as_str(), &instances, &last_ok, result].join("\t"));
         text.push('\n');
     }
-    write_atomic(&s.state_dir.join(KNOWN), &text)
+    write_atomic(&settings.state_dir.join(KNOWN), &text)
 }
 
 #[cfg(test)]
@@ -149,10 +152,10 @@ mod tests {
     #[test]
     fn malformed_known_lines_are_skipped() {
         let tmp = Tmp::new();
-        let s = tmp.settings();
+        let settings = tmp.settings();
         let text = "a/b\tct1,ct2\t100\tok\nbroken\nc/d\t-\t-\t-\ne/f\t-\tx\tok\ng/h\t-\t1\tmaybe\ni/j\t-\t1\tok\textra\n";
-        fs::write(s.state_dir.join(KNOWN), text).unwrap();
-        let known = read_known(&s).unwrap();
+        fs::write(settings.state_dir.join(KNOWN), text).unwrap();
+        let known = read_known(&settings).unwrap();
         assert_eq!(known.keys().collect::<Vec<_>>(), ["a/b", "c/d"]);
         let ab = known.get("a/b").unwrap();
         assert_eq!(ab.instances, ["ct1", "ct2"]);
@@ -163,7 +166,7 @@ mod tests {
     #[test]
     fn writes_are_atomic_and_round_trip() {
         let tmp = Tmp::new();
-        let s = tmp.settings();
+        let settings = tmp.settings();
         let mut known = BTreeMap::new();
         known.insert(
             "p/v".to_string(),
@@ -173,12 +176,12 @@ mod tests {
                 result: Some(false),
             },
         );
-        write_known(&s, &known).unwrap();
-        assert!(!s.state_dir.join("backup-volumes.tmp").exists());
-        assert_eq!(read_known(&s).unwrap(), known);
-        write_off(&s, &BTreeSet::from(["p/v".to_string()])).unwrap();
-        assert!(!s.state_dir.join("backup-volumes-off.tmp").exists());
-        assert_eq!(read_off(&s).unwrap().len(), 1);
+        write_known(&settings, &known).unwrap();
+        assert!(!settings.state_dir.join("backup-volumes.tmp").exists());
+        assert_eq!(read_known(&settings).unwrap(), known);
+        write_off(&settings, &BTreeSet::from(["p/v".to_string()])).unwrap();
+        assert!(!settings.state_dir.join("backup-volumes-off.tmp").exists());
+        assert_eq!(read_off(&settings).unwrap().len(), 1);
     }
 
     #[test]

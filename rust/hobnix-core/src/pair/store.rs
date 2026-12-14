@@ -144,49 +144,54 @@ impl<'a> Store<'a> {
                 .map_err(|error| Error::failed("cannot make the code folder").because(error))?;
         }
         let lock_path = self.path.with_extension("lock");
-        let f = OpenOptions::new()
+        let lock_file = OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
             .open(lock_path)
             .map_err(|error| Error::failed("cannot open the code store lock").because(error))?;
-        f.lock()
+        lock_file
+            .lock()
             .map_err(|error| Error::failed("cannot lock the code store").because(error))?;
-        Ok(f)
+        Ok(lock_file)
     }
 
     fn read(&self) -> State {
         std::fs::read_to_string(&self.path)
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
     }
 
     fn write(&self, st: &State) -> Result<()> {
         let tmp = self.path.with_extension("new");
-        let mut o = OpenOptions::new();
-        o.create(true).truncate(true).write(true);
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(true).write(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            o.mode(0o600);
+            options.mode(0o600);
         }
         let text = serde_json::to_string(st)
             .map_err(|error| Error::failed("cannot write the code store").because(error))?;
-        o.open(&tmp)
-            .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()))
+        options
+            .open(&tmp)
+            .and_then(|mut file| {
+                file.write_all(text.as_bytes())
+                    .and_then(|()| file.sync_all())
+            })
             .and_then(|()| std::fs::rename(&tmp, &self.path))
             .map_err(|error| Error::failed("cannot write the code store").because(error))
     }
 
-    /// Lock, read, drop what ran out, run `f`, write. One writer at a time, shared by HTTP and SSH.
-    fn update<T>(&self, f: impl FnOnce(&mut State, u64) -> T) -> Result<T> {
+    /// Lock, read, drop what ran out, run `action`, write. One writer at a time, shared by HTTP and SSH.
+    fn update<T>(&self, action: impl FnOnce(&mut State, u64) -> T) -> Result<T> {
         let _lock = self.lock()?;
         let now = self.clock.now();
         let mut st = self.read();
-        st.codes.retain(|c| c.expires > now);
+        st.codes.retain(|code| code.expires > now);
         st.fails.retain(|x| x.at + BURN_WINDOW > now);
-        let out = f(&mut st, now);
+        let out = action(&mut st, now);
         self.write(&st)?;
         Ok(out)
     }
@@ -243,11 +248,11 @@ impl<'a> Store<'a> {
         self.update(|st, now| {
             st.codes
                 .iter()
-                .map(|c| Listed {
-                    kind: c.kind,
-                    share: c.share.clone(),
-                    server: c.server.clone(),
-                    expires_in: c.expires.saturating_sub(now),
+                .map(|code| Listed {
+                    kind: code.kind,
+                    share: code.share.clone(),
+                    server: code.server.clone(),
+                    expires_in: code.expires.saturating_sub(now),
                 })
                 .collect()
         })
@@ -282,13 +287,13 @@ impl<'a> Store<'a> {
             }
             // every code is compared, in constant time: the time says nothing about which id is close
             let mut hit = None;
-            for (i, c) in st.codes.iter().enumerate() {
-                if ct_eq(c.id.as_bytes(), id.as_bytes()) && c.kind == kind {
-                    hit = Some(i);
+            for (index, code) in st.codes.iter().enumerate() {
+                if ct_eq(code.id.as_bytes(), id.as_bytes()) && code.kind == kind {
+                    hit = Some(index);
                 }
             }
-            if let Some(i) = hit {
-                return Taken::Found(st.codes.remove(i));
+            if let Some(index) = hit {
+                return Taken::Found(st.codes.remove(index));
             }
             st.fails.push(Fail {
                 src: source.to_string(),
@@ -305,13 +310,13 @@ impl<'a> Store<'a> {
 }
 
 /// Equal without stopping at the first difference. Different lengths are never equal, and are answered at once: a length is not secret.
-pub(super) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
+pub(super) fn ct_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
         return false;
     }
-    let mut d = 0u8;
-    for (x, y) in a.iter().zip(b.iter()) {
-        d |= x ^ y;
+    let mut difference = 0u8;
+    for (x, y) in left.iter().zip(right.iter()) {
+        difference |= x ^ y;
     }
-    d == 0
+    difference == 0
 }
