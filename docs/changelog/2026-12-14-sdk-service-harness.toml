@@ -1,0 +1,6 @@
+date  = "2026-12-14"
+type  = "feature"
+title = "Package SDK: a test harness for services"
+body  = """`hobnix-pkg-test` has `ServiceRun`: it runs a Rust service against `init`, a list of events and `shutdown` with credentials answered by a fake, and returns a `ServiceReport` with `ready`, the acknowledged event ids, `health`, `emit`, `log`, `snapshot` and `rollup` lines. For this, `hobnix-pkg-service` has `run_answered`. The service variant of the `hs pkg new` template follows.
+
+Not tested on hardware yet."""

@@ -74,6 +74,8 @@ pub trait Service {
 struct StdioCtx {
     out: Output,
     integrations: Arc<[Integration]>,
+    /// Where `credential` is answered from instead of `$CREDENTIALS_DIRECTORY` (tests, [`run_answered`]).
+    answers: Option<Arc<dyn Ctx>>,
 }
 
 /// A write error as the `io::Error` the [`Ctx`] methods return: a refused message is `InvalidInput`.
@@ -102,7 +104,10 @@ impl StdioCtx {
 
 impl Ctx for StdioCtx {
     fn credential(&self, name: &str, provider: &str) -> Option<Secret> {
-        hobnix_pkg::credentials::credential_for(name, provider)
+        match &self.answers {
+            Some(answers) => answers.credential(name, provider),
+            None => hobnix_pkg::credentials::credential_for(name, provider),
+        }
     }
     fn integrations(&self) -> &[Integration] {
         &self.integrations
@@ -163,8 +168,28 @@ enum Msg {
 
 /// [`run`] over any reader and writer (for tests).
 pub fn run_with(
+    input: impl BufRead + Send + 'static,
+    output: impl Write + Send + 'static,
+    service: impl Service,
+) -> u8 {
+    run_inner(input, output, None, service)
+}
+
+/// [`run_with`] where `credential` is answered by `answers` (a `FakeCtx` of `hobnix_pkg::testing`); the integrations still come from `init`.
+/// This is the hook of the `hobnix-pkg-test` crate.
+pub fn run_answered(
+    input: impl BufRead + Send + 'static,
+    output: impl Write + Send + 'static,
+    answers: Arc<dyn Ctx>,
+    service: impl Service,
+) -> u8 {
+    run_inner(input, output, Some(answers), service)
+}
+
+fn run_inner(
     mut input: impl BufRead + Send + 'static,
     output: impl Write + Send + 'static,
+    answers: Option<Arc<dyn Ctx>>,
     mut service: impl Service,
 ) -> u8 {
     let out = Output::new(output);
@@ -176,6 +201,7 @@ pub fn run_with(
     let ctx = StdioCtx {
         out: out.clone(),
         integrations: init.integrations.clone().into(),
+        answers,
     };
     let unready = AbandonOnDrop(&out);
     if let Err(e) = service.start(&init, &ctx) {
