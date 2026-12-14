@@ -17,7 +17,7 @@ fn is_topic(topic: &str) -> bool {
         && topic.len() <= TOPIC_LIMIT
         && topic
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.@-".contains(&b))
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.@-".contains(&byte))
 }
 
 impl BashScripts {

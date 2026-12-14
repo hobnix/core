@@ -20,7 +20,7 @@ impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LineError::TooLong => f.write_str("a line is longer than the protocol allows"),
-            LineError::Io(e) => write!(f, "the connection failed: {e}"),
+            LineError::Io(error) => write!(f, "the connection failed: {error}"),
         }
     }
 }
@@ -29,7 +29,7 @@ impl std::error::Error for LineError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             LineError::TooLong => None,
-            LineError::Io(e) => Some(e),
+            LineError::Io(error) => Some(error),
         }
     }
 }
@@ -39,8 +39,8 @@ impl std::error::Error for LineError {
 ///
 /// # Errors
 /// [`LineError::TooLong`] when the line has more than [`MAX_LINE`] bytes, [`LineError::Io`] when reading fails.
-pub fn read_line(r: &mut impl BufRead) -> Result<Option<Vec<u8>>, LineError> {
-    read_line_within(r, MAX_LINE)
+pub fn read_line(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, LineError> {
+    read_line_within(reader, MAX_LINE)
 }
 
 /// [`read_line`] with the limit `max` (the request line of the web socket is longer than the others).
@@ -48,10 +48,13 @@ pub fn read_line(r: &mut impl BufRead) -> Result<Option<Vec<u8>>, LineError> {
 /// # Errors
 /// [`LineError::TooLong`] when the line has more than `max` bytes (at most `max` + 1 of them were read), [`LineError::Io`] when
 /// reading fails.
-pub fn read_line_within(r: &mut impl BufRead, max: usize) -> Result<Option<Vec<u8>>, LineError> {
+pub fn read_line_within(
+    reader: &mut impl BufRead,
+    max: usize,
+) -> Result<Option<Vec<u8>>, LineError> {
     let mut line = Vec::new();
     let limit = u64::try_from(max).map_or(u64::MAX, |max| max.saturating_add(1));
-    let read = r
+    let read = reader
         .by_ref()
         .take(limit)
         .read_until(b'\n', &mut line)

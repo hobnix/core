@@ -150,7 +150,7 @@ fn the_spool_takes_only_listed_package_kinds_and_skips_links() {
     let mut left: Vec<String> = std::fs::read_dir(&spool)
         .expect("spool")
         .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
     left.sort();
     assert_eq!(

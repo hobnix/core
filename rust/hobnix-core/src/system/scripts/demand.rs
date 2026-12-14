@@ -18,10 +18,10 @@ fn is_topic(topic: &str) -> bool {
             && topic
                 .bytes()
                 .next()
-                .is_some_and(|b| b.is_ascii_alphanumeric())
+                .is_some_and(|byte| byte.is_ascii_alphanumeric())
             && topic
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.:@=-".contains(&b)))
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_.:@=-".contains(&byte)))
 }
 
 impl BashScripts {

@@ -101,7 +101,7 @@ fn sample_event() -> DomainEvent {
         level: "error".to_string(),
         text: "backup failed".to_string(),
         payload: Some(json!({"unit": "hs-job-backup"})),
-        v: 1,
+        version: 1,
     }
 }
 
@@ -144,7 +144,7 @@ fn a_row_of_today_without_v_is_version_1() {
     let Some(Frame::Domain(event)) = Frame::parse("domain", row).unwrap() else {
         panic!("a domain frame");
     };
-    assert_eq!((event.id, event.v, event.payload), (7, 1, None));
+    assert_eq!((event.id, event.version, event.payload), (7, 1, None));
 }
 
 #[test]

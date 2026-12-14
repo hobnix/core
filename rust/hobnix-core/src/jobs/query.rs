@@ -18,7 +18,7 @@ impl Store {
             .iter()
             .filter_map(|name| record_id(name).map(str::to_string))
             .collect();
-        ids.sort_by(|a, b| b.cmp(a));
+        ids.sort_by(|left, right| right.cmp(left));
         let bare = unit.strip_suffix(".service").unwrap_or(unit);
         let is_running_job_of_unit = |record: Record| {
             let recorded = record.unit.as_deref();

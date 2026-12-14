@@ -88,7 +88,7 @@ impl Log {
             .connection
             .prepare("SELECT subject FROM events ORDER BY id")
             .expect("prepare");
-        let rows = statement.query_map([], |r| r.get(0)).expect("query");
+        let rows = statement.query_map([], |row| row.get(0)).expect("query");
         rows.collect::<rusqlite::Result<_>>().expect("rows")
     }
 }
@@ -117,7 +117,7 @@ fn the_row_has_every_column() {
         .query_row(
             "SELECT concat_ws('|', id, time, source, kind, subject, level, text, payload, v) FROM events",
             [],
-            |r| r.get(0),
+            |row| row.get(0),
         )
         .expect("row");
     assert_eq!(
@@ -241,16 +241,16 @@ fn the_history_writer_gives_the_same_row_after_the_moved_ones_and_leaves_state_d
         .query_row(
             "SELECT id, source, kind, subject, text, level, payload, class FROM events WHERE id > 1",
             [],
-            |r| {
+            |row| {
                 Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
                 ))
             },
         )

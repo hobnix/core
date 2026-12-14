@@ -179,47 +179,47 @@ mod tests {
 
     #[test]
     fn the_nix_file_and_the_on_overlay_switch_a_capability_on() {
-        let f = Folder::new("lists");
-        f.write("etc/capabilities", "backup\nad\n");
-        f.write("state/capabilities-on", "vps\n");
-        let c = f.capabilities();
-        assert!(c.is_on("backup") && c.is_on("vps"));
-        assert!(!c.is_on("dash") && !c.is_on("back"));
+        let folder = Folder::new("lists");
+        folder.write("etc/capabilities", "backup\nad\n");
+        folder.write("state/capabilities-on", "vps\n");
+        let capabilities = folder.capabilities();
+        assert!(capabilities.is_on("backup") && capabilities.is_on("vps"));
+        assert!(!capabilities.is_on("dash") && !capabilities.is_on("back"));
     }
 
     #[test]
     fn the_off_overlay_wins_over_everything() {
-        let f = Folder::new("off");
-        f.write("etc/capabilities", "backup\n");
-        f.write("state/capabilities-off", "backup\n");
-        assert!(!f.capabilities().is_on("backup"));
+        let folder = Folder::new("off");
+        folder.write("etc/capabilities", "backup\n");
+        folder.write("state/capabilities-off", "backup\n");
+        assert!(!folder.capabilities().is_on("backup"));
     }
 
     #[test]
     fn a_setting_that_implies_it_switches_it_on_unless_false_empty_or_zero() {
-        let f = Folder::new("implied");
-        f.write(
+        let folder = Folder::new("implied");
+        folder.write(
             "core.tsv",
             "dashboard\tdashboard\tTitle\nvps\tvpsHost,proxyStatusUrl\tVPS\n",
         );
-        f.write("state/settings/dashboard", "false\n");
-        f.write("state/settings/proxyStatusUrl", "https://x\n");
-        let c = f.capabilities();
-        assert!(!c.is_on("dashboard"));
-        assert!(c.is_on("vps"));
-        f.write("state/settings/dashboard", "0\n");
-        assert!(!f.capabilities().is_on("dashboard"));
-        f.write("state/settings/dashboard", "true\n");
-        assert!(f.capabilities().is_on("dashboard"));
+        folder.write("state/settings/dashboard", "false\n");
+        folder.write("state/settings/proxyStatusUrl", "https://x\n");
+        let capabilities = folder.capabilities();
+        assert!(!capabilities.is_on("dashboard"));
+        assert!(capabilities.is_on("vps"));
+        folder.write("state/settings/dashboard", "0\n");
+        assert!(!folder.capabilities().is_on("dashboard"));
+        folder.write("state/settings/dashboard", "true\n");
+        assert!(folder.capabilities().is_on("dashboard"));
     }
 
     #[test]
     fn the_old_etc_file_is_read_with_on_and_off_as_true_and_false() {
-        let f = Folder::new("legacy");
-        f.write("core.tsv", "motd\tloginMessage\tMOTD\n");
-        f.write("etc/login-message", "off\n");
-        assert!(!f.capabilities().is_on("motd"));
-        f.write("etc/login-message", "on\n");
-        assert!(f.capabilities().is_on("motd"));
+        let folder = Folder::new("legacy");
+        folder.write("core.tsv", "motd\tloginMessage\tMOTD\n");
+        folder.write("etc/login-message", "off\n");
+        assert!(!folder.capabilities().is_on("motd"));
+        folder.write("etc/login-message", "on\n");
+        assert!(folder.capabilities().is_on("motd"));
     }
 }

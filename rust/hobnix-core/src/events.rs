@@ -30,12 +30,12 @@ impl EventName {
     /// `[a-z0-9]+(\.[a-z0-9][a-z0-9-]*)+`, else `None`.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let is_plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+        let is_plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
         let (source, kind) = text.split_once('.')?;
         let is_source = !source.is_empty() && source.bytes().all(is_plain);
         let is_kind = kind.split('.').all(|part| {
             part.bytes().next().is_some_and(is_plain)
-                && part.bytes().all(|b| is_plain(b) || b == b'-')
+                && part.bytes().all(|byte| is_plain(byte) || byte == b'-')
         });
         (is_source && is_kind).then(|| Self {
             source: source.to_string(),
@@ -123,8 +123,8 @@ impl Default for Retention {
 }
 
 /// White space as python's `str.strip` sees it: it counts the separators U+001C to U+001F, Rust does not.
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+fn is_space(character: char) -> bool {
+    character.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&character)
 }
 
 /// `one_line` of state-db.py: every run of tabs and line breaks is one space, the ends are stripped, then the first 500 characters.
@@ -168,7 +168,10 @@ fn trim(
     ];
     for (kinds, days) in classes {
         // the log stores source and kind apart: "pkg.x.y" is source "pkg", kind "x.y"
-        for kind in kinds.iter().filter_map(|k| k.strip_prefix("pkg.")) {
+        for kind in kinds
+            .iter()
+            .filter_map(|kind_name| kind_name.strip_prefix("pkg."))
+        {
             connection.execute(
                 "DELETE FROM events WHERE source='pkg' AND kind=?1 AND time < ?2",
                 params![kind, cutoff(now, days)],

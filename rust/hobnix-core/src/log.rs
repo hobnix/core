@@ -25,8 +25,8 @@ impl Level {
     }
 
     /// The level named `error`, `warn`, `info` or `debug`, in any case and with space around it; None for any other text.
-    pub fn parse(s: &str) -> Option<Level> {
-        match s.trim().to_ascii_lowercase().as_str() {
+    pub fn parse(text: &str) -> Option<Level> {
+        match text.trim().to_ascii_lowercase().as_str() {
             "error" => Some(Level::Error),
             "warn" => Some(Level::Warn),
             "info" => Some(Level::Info),
@@ -44,26 +44,26 @@ pub fn enabled(level: Level, max: Level) -> bool {
 const SENSITIVE: [&str; 6] = ["password", "passwd", "secret", "token", "key", "passphrase"];
 
 fn is_sensitive(key: &str) -> bool {
-    let k = key.to_ascii_lowercase();
-    SENSITIVE.iter().any(|s| k.contains(s))
+    let lowered = key.to_ascii_lowercase();
+    SENSITIVE.iter().any(|word| lowered.contains(word))
 }
 
 fn quote(value: &str) -> String {
     let needs = value.is_empty()
-        || value
-            .chars()
-            .any(|c| c.is_whitespace() || c == '"' || c == '=' || c == '\\');
+        || value.chars().any(|character| {
+            character.is_whitespace() || character == '"' || character == '=' || character == '\\'
+        });
     if !needs {
         return value.to_string();
     }
     let mut out = String::from("\"");
-    for c in value.chars() {
-        match c {
+    for character in value.chars() {
+        match character {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
-            c => out.push(c),
+            character => out.push(character),
         }
     }
     out.push('"');
@@ -77,14 +77,14 @@ pub fn format(level: Level, event: &str, fields: &[(&str, &str)]) -> String {
         level.priority(),
         event.replace(['\n', '\r', ' ', '=', '\t', '"'], "_")
     );
-    for (k, v) in fields {
+    for (name, value) in fields {
         line.push(' ');
-        line.push_str(&k.replace(['\n', '\r', '\t', ' ', '=', '"'], "_"));
+        line.push_str(&name.replace(['\n', '\r', '\t', ' ', '=', '"'], "_"));
         line.push('=');
-        if is_sensitive(k) {
+        if is_sensitive(name) {
             line.push_str("***");
         } else {
-            line.push_str(&quote(v));
+            line.push_str(&quote(value));
         }
     }
     line
@@ -125,24 +125,24 @@ mod tests {
 
     #[test]
     fn quoting() {
-        let l = format(
+        let line = format(
             Level::Warn,
             "e",
             &[("a", "x y"), ("b", "q\"r"), ("c", "k=v")],
         );
-        assert_eq!(l, "<4>e a=\"x y\" b=\"q\\\"r\" c=\"k=v\"");
+        assert_eq!(line, "<4>e a=\"x y\" b=\"q\\\"r\" c=\"k=v\"");
     }
 
     #[test]
     fn one_line() {
-        let l = format(Level::Error, "e", &[("m", "a\nb")]);
-        assert!(!l.contains('\n'));
-        assert!(l.contains("a\\nb"));
+        let line = format(Level::Error, "e", &[("m", "a\nb")]);
+        assert!(!line.contains('\n'));
+        assert!(line.contains("a\\nb"));
     }
 
     #[test]
     fn redaction() {
-        let l = format(
+        let line = format(
             Level::Info,
             "e",
             &[
@@ -152,6 +152,6 @@ mod tests {
                 ("name", "n"),
             ],
         );
-        assert_eq!(l, "<6>e Password=*** api_token=*** SSH_KEY=*** name=n");
+        assert_eq!(line, "<6>e Password=*** api_token=*** SSH_KEY=*** name=n");
     }
 }

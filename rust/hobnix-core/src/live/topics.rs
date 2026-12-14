@@ -88,7 +88,7 @@ fn row(columns: &[&str], interval: u64) -> Topic {
         .trim()
         .strip_prefix("idle:")
         .and_then(|n| {
-            if n.bytes().all(|b| b.is_ascii_digit()) {
+            if n.bytes().all(|byte| byte.is_ascii_digit()) {
                 seconds(n)
             } else {
                 None
@@ -186,9 +186,9 @@ pub struct Graph {
 
 /// The needs of each topic without unknown targets and self references; each one dropped is a problem.
 fn clean_needs(topics: &[Topic], problems: &mut Vec<String>) -> BTreeMap<String, Vec<String>> {
-    let known: BTreeSet<&str> = topics.iter().map(|t| t.name.as_str()).collect();
+    let known: BTreeSet<&str> = topics.iter().map(|topic| topic.name.as_str()).collect();
     let mut by_name: Vec<&Topic> = topics.iter().collect();
-    by_name.sort_by(|a, b| a.name.cmp(&b.name));
+    by_name.sort_by(|left, right| left.name.cmp(&right.name));
     let mut clean = BTreeMap::new();
     for topic in by_name {
         let mut keep = BTreeSet::new();
@@ -208,8 +208,10 @@ fn clean_needs(topics: &[Topic], problems: &mut Vec<String>) -> BTreeMap<String,
 
 /// The topics of `clean` in dependency order (ties by name); the topics of a cycle are left out.
 fn sorted(clean: &BTreeMap<String, Vec<String>>) -> Vec<String> {
-    let mut users: BTreeMap<&str, Vec<&str>> =
-        clean.keys().map(|k| (k.as_str(), Vec::new())).collect();
+    let mut users: BTreeMap<&str, Vec<&str>> = clean
+        .keys()
+        .map(|name| (name.as_str(), Vec::new()))
+        .collect();
     let mut left: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, needs) in clean {
         left.insert(name.as_str(), needs.len());
@@ -222,7 +224,7 @@ fn sorted(clean: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut heap: BinaryHeap<Reverse<&str>> = left
         .iter()
         .filter(|(_, n)| **n == 0)
-        .map(|(k, _)| Reverse(*k))
+        .map(|(name, _)| Reverse(*name))
         .collect();
     let mut order: Vec<String> = Vec::new();
     while let Some(Reverse(name)) = heap.pop() {
@@ -248,7 +250,7 @@ pub fn graph(topics: &[Topic]) -> Graph {
     let placed: BTreeSet<String> = order.iter().cloned().collect();
     let stuck: Vec<String> = clean
         .keys()
-        .filter(|k| !placed.contains(*k))
+        .filter(|name| !placed.contains(*name))
         .cloned()
         .collect();
     if !stuck.is_empty() {

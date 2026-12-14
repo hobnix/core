@@ -190,7 +190,7 @@ fn a_line_longer_than_max_line_is_refused() {
     fits.extend_from_slice(b"next");
     let mut input = Cursor::new(fits);
     assert_eq!(
-        read_line(&mut input).unwrap().map(|l| l.len()),
+        read_line(&mut input).unwrap().map(|line| line.len()),
         Some(MAX_LINE)
     );
     assert_eq!(read_line(&mut input).unwrap(), Some(b"next".to_vec()));
@@ -211,7 +211,7 @@ fn a_reader_with_its_own_limit_reads_up_to_it() {
     assert_eq!(
         read_line_within(&mut Cursor::new(long.clone()), MAX_REQUEST_LINE)
             .unwrap()
-            .map(|l| l.len()),
+            .map(|line| line.len()),
         Some(MAX_LINE + 1)
     );
     assert!(matches!(
