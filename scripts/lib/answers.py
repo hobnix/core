@@ -14,7 +14,7 @@ import sys
 
 try:
     import tomllib
-except ImportError:  # pragma: no cover
+except ImportError:   # Python before 3.11: no TOML
     tomllib = None
 
 SCHEMA = {
