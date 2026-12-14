@@ -355,7 +355,7 @@ fn is_uncollected(id: u32) -> bool {
 /// Kills every process in the group that `leader` leads, with the system tool: the standard library signals one process only, and
 /// the system call for a group is unsafe code. The caller must not have collected the leader yet. `kill` waits for nothing, so it
 /// has no time limit.
-fn kill_group(leader: u32, search_path: &OsStr) -> io::Result<()> {
+pub(crate) fn kill_group(leader: u32, search_path: &OsStr) -> io::Result<()> {
     let program = Program::find("kill", search_path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no kill program in the PATH"))?;
     let status = Command::new(program.path())

@@ -271,6 +271,7 @@ impl IncusTool {
             system: SystemName::Incus,
             action,
             object,
+            in_group: false,
         })?;
         Ok(Box::new(follower))
     }

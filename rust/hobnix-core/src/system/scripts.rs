@@ -11,6 +11,7 @@ mod notify;
 mod refresh;
 mod sample;
 mod sys_change;
+mod sys_follow;
 mod sys_read;
 
 pub use self::contract::{JobSpec, LiveRead, Push, Scripts, SysChange};
@@ -18,6 +19,7 @@ use self::environment::{Caller, Environment};
 use self::finished::{succeeded, whole_text};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
+use super::follow::LineFollower;
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
 use crate::locks::InstanceName;
@@ -255,6 +257,14 @@ impl Scripts for BashScripts {
         })?;
         succeeded(&finished, ACTION, "live.sh")?;
         refresh::unnamed(&unknown)
+    }
+
+    fn sys_follow(
+        &self,
+        argv: &[String],
+        actor: &str,
+    ) -> std::result::Result<Box<dyn LineFollower>, SystemError> {
+        self.run_sys_follow(argv, actor)
     }
 
     fn demand_put(&self, topics: &[String]) -> std::result::Result<(), SystemError> {

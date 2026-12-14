@@ -360,6 +360,7 @@ impl Systemd for SystemctlTool {
             system: SystemName::Systemd,
             action,
             object,
+            in_group: false,
         })?;
         Ok(Box::new(follower))
     }
