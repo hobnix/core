@@ -13,6 +13,7 @@ use hobnix_core::db::history::job_import::JobImport;
 use hobnix_core::db::history::status::{EventLog, status};
 use hobnix_core::db::history_store::{EventStore, HistoryPaths};
 use hobnix_core::db::restore::{Kind, restore_database};
+use hobnix_core::jobs::Store;
 use hobnix_core::system::Config;
 use hobnix_core::{EXIT_OK, Error, Result};
 
@@ -47,7 +48,7 @@ fn show(paths: &HistoryPaths) -> Result<()> {
     output::answer(&text)
 }
 
-fn move_in(paths: &HistoryPaths) -> Result<()> {
+fn move_in(paths: &HistoryPaths, config: &Config) -> Result<()> {
     let mut history = HistoryDb::open_or_create(&paths.history_db)?;
     let copied = history.move_events_from(&paths.state_db)?;
     // no folder of records yet is no job to move
@@ -60,6 +61,17 @@ fn move_in(paths: &HistoryPaths) -> Result<()> {
         // a lost warning does not change the move
         output::error_line(format_args!("hs-history: not a job record: {file}"))
             .unwrap_or_default();
+    }
+    // ADR 0043, S3: with the setting on history, the files whose rows are there are renamed; without it nothing is
+    let renamed = Store::new(&paths.jobs_dir)
+        .mirrored_to_history(config)
+        .retire_ended_files();
+    if renamed > 0 {
+        // a lost note does not change the move; the answer lines are a contract and keep their shape
+        output::error_line(format_args!(
+            "hs-history: {renamed} job files renamed to .json.moved"
+        ))
+        .unwrap_or_default();
     }
     output::answer(&format!(
         "moved\t{copied}\njobs\t{}\t{}\t{}\t{}\n",
@@ -155,7 +167,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         [word, dir] if word == "backup" => backup_in(&paths, dir)?,
         [word, name, dir] if word == "restore" => restore_in(&paths, name, dir)?,
         [word] if word == "status" => show(&paths)?,
-        [word] if word == "move" => move_in(&paths)?,
+        [word] if word == "move" => move_in(&paths, config)?,
         [word] if word == "back" => back_in(&paths)?,
         [word] if word == "housekeeping" => housekeeping_in(&paths)?,
         _ => {

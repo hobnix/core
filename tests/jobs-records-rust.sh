@@ -63,7 +63,9 @@ export HOBNIX_BIN=$bin
 J="bash $SCRIPTS/jobs.sh"
 check_eq "hs sys jobs records lists the job that has only a row" "yes" "$($J --records | cut -f1 | grep -qx "$a" && echo yes || echo no)"
 check_eq "hs sys jobs record returns it" "ok" "$($J --record "$a" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')"
-check_eq "the children of an orchestration are the same as with job-records.py" "$($PY --parent "$o")" "$($J --children "$o")"
+# the file of the ended child was renamed by the move (ADR 0043, S3): job-records.py sees the live file only, the core also its row
+check_eq "the children of an orchestration are the same as with job-records.py, and the ended child comes from its row" "$($PY --parent "$o")" "$($J --children "$o" | grep -v "^$c2	")"
+check_eq "the ended child is listed too" "yes" "$($J --children "$o" | cut -f1 | grep -qx "$c2" && echo yes || echo no)"
 printf 'state\n' > "$WORK/state/settings/historyStore"
 check_eq "with the setting state jobs.sh reads the files as before" "no" "$($J --records | cut -f1 | grep -qx "$a" && echo yes || echo no)"
 check_eq "with the setting state the row is not used" "no" "$($RS | cut -f1 | grep -qx "$a" && echo yes || echo no)"

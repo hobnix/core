@@ -243,7 +243,12 @@ mod tests {
         let store = store(&dir, true);
         let gone = ended_job(&store, "gone", "will lose its file");
         let kept = ended_job(&store, "kept", "keeps its file");
-        fs::remove_file(dir.0.join("jobs").join(format!("{gone}.json"))).unwrap();
+        // both files were renamed (ADR 0043, S3): the second job gets its file back, the first has only its row
+        fs::rename(
+            dir.0.join("jobs").join(format!("{kept}.json.moved")),
+            dir.0.join("jobs").join(format!("{kept}.json")),
+        )
+        .unwrap();
         let list = store.list_records(&ListRequest::default()).unwrap();
         let ids: Vec<&str> = list
             .lines()

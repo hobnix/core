@@ -1,0 +1,5 @@
+date  = "2026-12-14"
+type  = "change"
+title = "With historyStore history, the file of an ended job is renamed to .json.moved"
+docs  = "operations#keep-the-event-log-and-job-records-for-years"
+body  = """Only while the setting historyStore is history and the job has its row in history.db: the file <id>.json of an ended job becomes <id>.json.moved, and the 200 files or 30 days rule no longer applies to it. hs sys jobs records and record read the row. Nothing changes with historyStore state. The way back (hs history back writes the files again) follows in the next step."""

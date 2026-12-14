@@ -121,9 +121,10 @@ check_eq "a job that runs is not a row" "0" "$(hjob "SELECT COUNT(*) FROM jobs W
 "$bin" job-record finish "$id" 0
 check_eq "the ended job is a row" "ok" "$(hjob "SELECT state FROM jobs WHERE id = '$id'")"
 check_eq "and has a day total" "1" "$(hjob "SELECT count FROM daily WHERE operation = 'mirror'")"
-check_eq "the record file is still there" "yes" "$([ -f "$HS_JOBS_DIR/$id.json" ] && echo yes || echo no)"
+check_eq "the record file was renamed (ADR 0043, S3)" "no yes" "$([ -f "$HS_JOBS_DIR/$id.json" ] && echo yes || echo no) $([ -f "$HS_JOBS_DIR/$id.json.moved" ] && echo yes || echo no)"
 setting state
 id2=$("$bin" job-record new --slug mirror --desc "mirror again" --source cli)
 "$bin" job-record run "$id2"; "$bin" job-record finish "$id2" 0
 check_eq "with the setting state no row is written" "0" "$(hjob "SELECT COUNT(*) FROM jobs WHERE id = '$id2'")"
+check_eq "and the file stays" "yes" "$([ -f "$HS_JOBS_DIR/$id2.json" ] && echo yes || echo no)"
 finish
