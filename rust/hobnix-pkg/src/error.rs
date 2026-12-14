@@ -85,10 +85,10 @@ impl Error {
     pub fn chain(&self) -> String {
         let mut text = self.to_string();
         let mut next = StdError::source(self);
-        while let Some(e) = next {
+        while let Some(cause) = next {
             text.push_str(": ");
-            text.push_str(&e.to_string());
-            next = e.source();
+            text.push_str(&cause.to_string());
+            next = cause.source();
         }
         text
     }
@@ -97,8 +97,8 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.repr {
-            Repr::Message(m) | Repr::Context { message: m, .. } => f.write_str(m),
-            Repr::Wrapped(e) => e.fmt(f),
+            Repr::Message(message) | Repr::Context { message, .. } => f.write_str(message),
+            Repr::Wrapped(error) => error.fmt(f),
         }
     }
 }
@@ -108,7 +108,7 @@ impl StdError for Error {
         match &self.repr {
             Repr::Message(_) => None,
             Repr::Context { cause, .. } => Some(cause.as_ref()),
-            Repr::Wrapped(e) => e.source(),
+            Repr::Wrapped(error) => error.source(),
         }
     }
 }
@@ -127,26 +127,26 @@ impl From<&str> for Error {
 }
 
 impl From<std::io::Error> for Error {
-    fn from(e: std::io::Error) -> Self {
-        Error::other(e)
+    fn from(error: std::io::Error) -> Self {
+        Error::other(error)
     }
 }
 
 impl From<serde_json::Error> for Error {
-    fn from(e: serde_json::Error) -> Self {
-        Error::other(e)
+    fn from(error: serde_json::Error) -> Self {
+        Error::other(error)
     }
 }
 
 impl From<crate::http::HttpError> for Error {
-    fn from(e: crate::http::HttpError) -> Self {
-        Error::other(e)
+    fn from(error: crate::http::HttpError) -> Self {
+        Error::other(error)
     }
 }
 
 impl From<crate::wire::ProtocolError> for Error {
-    fn from(e: crate::wire::ProtocolError) -> Self {
-        Error::other(e)
+    fn from(error: crate::wire::ProtocolError) -> Self {
+        Error::other(error)
     }
 }
 
@@ -157,17 +157,20 @@ mod tests {
     #[test]
     fn display_is_the_line_and_chain_adds_the_causes() {
         let io = std::io::Error::other("disk gone");
-        let e = Error::with_cause(ErrorKind::NotFound, "no state folder", io);
-        assert_eq!(e.to_string(), "no state folder");
-        assert_eq!(e.chain(), "no state folder: disk gone");
-        assert_eq!(e.kind(), ErrorKind::NotFound);
-        let w: Error = std::io::Error::other("closed").into();
+        let error = Error::with_cause(ErrorKind::NotFound, "no state folder", io);
+        assert_eq!(error.to_string(), "no state folder");
+        assert_eq!(error.chain(), "no state folder: disk gone");
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+        let wrapped: Error = std::io::Error::other("closed").into();
         assert_eq!(
-            (w.to_string(), w.chain()),
+            (wrapped.to_string(), wrapped.chain()),
             ("closed".into(), "closed".into())
         );
-        let s: Error = String::from("cannot").into();
-        assert_eq!((s.kind(), s.chain()), (ErrorKind::Failed, "cannot".into()));
+        let text: Error = String::from("cannot").into();
+        assert_eq!(
+            (text.kind(), text.chain()),
+            (ErrorKind::Failed, "cannot".into())
+        );
     }
 
     #[test]

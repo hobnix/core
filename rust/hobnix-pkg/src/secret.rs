@@ -40,11 +40,11 @@ mod tests {
 
     #[test]
     fn a_secret_is_never_printed() {
-        let s = Secret::new("hunter2");
-        assert_eq!(format!("{s}"), "***");
-        assert_eq!(format!("{s:?}"), "***");
-        assert_eq!(format!("{:?}", Some(&s)), "Some(***)");
-        assert_eq!(s.expose(), "hunter2");
-        assert!(!s.is_empty() && Secret::new("").is_empty());
+        let secret = Secret::new("hunter2");
+        assert_eq!(format!("{secret}"), "***");
+        assert_eq!(format!("{secret:?}"), "***");
+        assert_eq!(format!("{:?}", Some(&secret)), "Some(***)");
+        assert_eq!(secret.expose(), "hunter2");
+        assert!(!secret.is_empty() && Secret::new("").is_empty());
     }
 }

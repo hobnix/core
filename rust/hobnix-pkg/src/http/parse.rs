@@ -10,7 +10,7 @@ fn bad(why: &str) -> HttpError {
 pub(super) fn parse_response(raw: &[u8]) -> Result<Response, HttpError> {
     let end = raw
         .windows(4)
-        .position(|w| w == b"\r\n\r\n")
+        .position(|window| window == b"\r\n\r\n")
         .ok_or_else(|| bad("no end of headers"))?;
     // `end` is where the four bytes were found: both parts exist
     let (Some(head), Some(rest)) = (raw.get(..end), raw.get(end + 4..)) else {
@@ -22,8 +22,8 @@ pub(super) fn parse_response(raw: &[u8]) -> Result<Response, HttpError> {
     let mut lines = head.split("\r\n");
     let status = parse_status_line(lines.next().unwrap_or(""))?;
     let headers: Vec<(String, String)> = lines
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
         .collect();
     let body = read_body(&headers, rest)?;
     Ok(Response {
@@ -36,26 +36,26 @@ pub(super) fn parse_response(raw: &[u8]) -> Result<Response, HttpError> {
 /// The status code of `HTTP/1.x <code> <reason>`.
 fn parse_status_line(line: &str) -> Result<u16, HttpError> {
     let mut parts = line.splitn(3, ' ');
-    if !parts.next().is_some_and(|v| v.starts_with("HTTP/1.")) {
+    if !parts.next().is_some_and(|word| word.starts_with("HTTP/1.")) {
         return Err(bad("not HTTP/1.x"));
     }
     parts
         .next()
-        .and_then(|c| c.parse().ok())
+        .and_then(|code| code.parse().ok())
         .ok_or_else(|| bad("no status code"))
 }
 
 /// The body from `rest`, the bytes after the headers: `chunked`, as long as `Content-Length` says, or all of them. At most
 /// [`MAX_BODY`] bytes.
 fn read_body(headers: &[(String, String)], rest: &[u8]) -> Result<Vec<u8>, HttpError> {
-    let find = |n: &str| {
+    let find = |wanted: &str| {
         headers
             .iter()
-            .find(|(k, _)| k == n)
-            .map(|(_, v)| v.as_str())
+            .find(|(name, _)| name == wanted)
+            .map(|(_, value)| value.as_str())
     };
-    let chunked =
-        find("transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
+    let chunked = find("transfer-encoding")
+        .is_some_and(|value| value.to_ascii_lowercase().contains("chunked"));
     let body = if chunked {
         dechunk(rest)?
     } else if let Some(length) = find("content-length") {
@@ -82,16 +82,16 @@ fn chunk_size(line: &[u8]) -> Option<usize> {
     usize::from_str_radix(digits, 16).ok()
 }
 
-fn dechunk(mut b: &[u8]) -> Result<Vec<u8>, HttpError> {
+fn dechunk(mut bytes: &[u8]) -> Result<Vec<u8>, HttpError> {
     let mut out = Vec::new();
     loop {
-        let i = b
+        let position = bytes
             .windows(2)
-            .position(|w| w == b"\r\n")
+            .position(|window| window == b"\r\n")
             .ok_or_else(|| bad("chunk size missing"))?;
-        let (line, tail) = (b.get(..i), b.get(i + 2..));
+        let (line, tail) = (bytes.get(..position), bytes.get(position + 2..));
         let n = chunk_size(line.unwrap_or_default()).ok_or_else(|| bad("chunk size"))?;
-        b = tail.unwrap_or_default();
+        bytes = tail.unwrap_or_default();
         if n == 0 {
             return Ok(out);
         }
@@ -100,11 +100,11 @@ fn dechunk(mut b: &[u8]) -> Result<Vec<u8>, HttpError> {
             return Err(bad("body too large"));
         }
         let end = n.checked_add(2).ok_or_else(|| bad("chunk size"))?;
-        let (Some(chunk), Some(next)) = (b.get(..n), b.get(end..)) else {
+        let (Some(chunk), Some(next)) = (bytes.get(..n), bytes.get(end..)) else {
             return Err(bad("chunk cut off"));
         };
         out.extend_from_slice(chunk);
-        b = next;
+        bytes = next;
     }
 }
 

@@ -201,13 +201,13 @@ impl Rollup {
 
 /// `user` fits a rollup: 1 to 64 of `A-Za-z0-9_.@-`, the first a letter or digit (never an option).
 pub fn is_rollup_user(user: &str) -> bool {
-    let chars_ok = user
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '@' | '-'));
+    let chars_ok = user.chars().all(|character| {
+        character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '@' | '-')
+    });
     let first_ok = user
         .chars()
         .next()
-        .is_some_and(|c| c.is_ascii_alphanumeric());
+        .is_some_and(|character| character.is_ascii_alphanumeric());
     (1..=64).contains(&user.len()) && chars_ok && first_ok
 }
 
@@ -216,7 +216,7 @@ pub fn is_snapshot_topic(topic: &str) -> bool {
     (1..=60).contains(&topic.len())
         && topic
             .chars()
-            .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+            .all(|character| matches!(character, 'a'..='z' | '0'..='9' | '-'))
 }
 
 /// What the core writes to a service.

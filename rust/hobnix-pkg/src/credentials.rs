@@ -18,8 +18,11 @@ fn credentials_dir() -> Option<PathBuf> {
     std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from)
 }
 
-fn valid_name(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+fn valid_name(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|character| matches!(character, 'a'..='z' | '0'..='9' | '-'))
 }
 
 /// [`credential_for`] from the folder `dir`.
@@ -44,7 +47,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("integration-media-jellyfin"), "JELLY\n").unwrap();
         std::fs::write(dir.join("integration-media-radarr"), "RADAR \n").unwrap();
-        let read = |n: &str, p: &str| credential_in(&dir, n, p).map(|s| s.expose().to_owned());
+        let read = |name: &str, provider: &str| {
+            credential_in(&dir, name, provider).map(|secret| secret.expose().to_owned())
+        };
 
         assert_eq!(read("media", "jellyfin").as_deref(), Some("JELLY"));
         assert_eq!(read("media", "radarr").as_deref(), Some("RADAR"));
@@ -56,7 +61,7 @@ mod tests {
             "radarr\tmedia\trecipe\thttp://x\t/k\t-\tX-Api-Key\nsonarr\tmedia\trecipe\t-\t-\t-\t-\n",
         );
         assert_eq!(rows[0].credential_name(), "integration-media-radarr");
-        let of = |r: &Integration| read(&r.integration, &r.package);
+        let of = |row: &Integration| read(&row.integration, &row.package);
         assert_eq!(of(&rows[0]).as_deref(), Some("RADAR"));
         assert!(of(&rows[1]).is_none());
         std::fs::remove_dir_all(&dir).unwrap();

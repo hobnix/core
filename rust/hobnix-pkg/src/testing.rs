@@ -43,7 +43,7 @@ impl std::fmt::Debug for FakeCtx {
         let credentials: Vec<(&str, &str)> = state
             .credentials
             .iter()
-            .map(|(n, p, _)| (n.as_str(), p.as_str()))
+            .map(|(name, provider, _)| (name.as_str(), provider.as_str()))
             .collect();
         f.debug_struct("FakeCtx")
             .field("calls", &state.calls)
@@ -97,7 +97,9 @@ impl Ctx for FakeCtx {
         let hit = state
             .credentials
             .iter()
-            .find(|(n, p, _)| n == name && p == provider);
+            .find(|(stored_name, stored_provider, _)| {
+                stored_name == name && stored_provider == provider
+            });
         hit.map(|(_, _, key)| Secret::new(key.as_str()))
     }
     fn integrations(&self) -> &[Integration] {
@@ -152,8 +154,8 @@ mod tests {
     #[test]
     fn debug_does_not_show_a_credential() {
         let ctx = FakeCtx::new().with_credential("media", "jf", "key-4f1c9a");
-        let d = format!("{ctx:?}");
-        assert!(!d.contains("key-4f1c9a"), "{d}");
-        assert!(d.contains("media") && d.contains("jf"), "{d}");
+        let debug = format!("{ctx:?}");
+        assert!(!debug.contains("key-4f1c9a"), "{debug}");
+        assert!(debug.contains("media") && debug.contains("jf"), "{debug}");
     }
 }
