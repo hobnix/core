@@ -146,3 +146,57 @@ fn receive<T: DeserializeOwned>(reader: &mut BufReader<&UnixStream>) -> Result<T
         .ok_or_else(|| DaemonError::Away(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
     serde_json::from_slice(&line).map_err(DaemonError::Unreadable)
 }
+
+/// How long the web side waits for the next line of a stream: the daemon beats every 15 s, so a longer silence is a daemon that is gone.
+pub const STREAM_SILENCE: Duration = Duration::from_mins(1);
+
+/// A connection that stays open for many lines (the event stream).
+#[derive(Debug)]
+pub struct Lines {
+    reader: BufReader<UnixStream>,
+}
+
+impl Lines {
+    /// The next line as a [`Reply::Ok`] value of type `T`; None when the daemon closed the stream.
+    ///
+    /// # Errors
+    /// [`DaemonError`] for a connection that broke, a line that is too long or not understood, or a refusal.
+    pub fn read<T: DeserializeOwned>(&mut self) -> Result<Option<T>, DaemonError> {
+        let line = match codec::read_line(&mut self.reader) {
+            Ok(Some(line)) => line,
+            Ok(None) => return Ok(None),
+            Err(error) => return Err(DaemonError::from(error)),
+        };
+        match serde_json::from_slice::<Reply>(&line).map_err(DaemonError::Unreadable)? {
+            Reply::Ok { value } => serde_json::from_value(value)
+                .map(Some)
+                .map_err(DaemonError::Unreadable),
+            Reply::Error { code, error } => Err(DaemonError::Refused { code, error }),
+        }
+    }
+}
+
+/// Opens a stream: both hellos, the request written; the first line is read with [`Lines::read`]. Blocking.
+///
+/// # Errors
+/// [`DaemonError`]: away, another protocol, or a request line that is too long.
+pub fn open_lines(path: &Path, request: &Request) -> Result<Lines, DaemonError> {
+    let stream = socket::connect(path).map_err(DaemonError::Away)?;
+    stream
+        .set_read_timeout(Some(STREAM_SILENCE))
+        .map_err(DaemonError::Away)?;
+    stream
+        .set_write_timeout(Some(ASK_TIMEOUT))
+        .map_err(DaemonError::Away)?;
+    send(&stream, &Hello::new())?;
+    send_request(&stream, request)?;
+    let reader = BufReader::new(stream);
+    let mut lines = Lines { reader };
+    let hello: Hello = {
+        let line = codec::read_line(&mut lines.reader)?
+            .ok_or_else(|| DaemonError::Away(io::Error::from(io::ErrorKind::UnexpectedEof)))?;
+        serde_json::from_slice(&line).map_err(DaemonError::Unreadable)?
+    };
+    hello.check().map_err(|_reply| DaemonError::Protocol)?;
+    Ok(lines)
+}
