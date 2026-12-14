@@ -53,7 +53,7 @@ impl ServiceRun {
     /// The event kind globs of `init.subscribe`.
     #[must_use]
     pub fn subscribe(mut self, globs: &[&str]) -> Self {
-        self.init.subscribe = globs.iter().map(|g| (*g).to_owned()).collect();
+        self.init.subscribe = globs.iter().map(|glob| (*glob).to_owned()).collect();
         self
     }
 
@@ -90,15 +90,14 @@ impl ServiceRun {
         lines.extend(self.events.into_iter().map(FromCore::Event));
         lines.push(FromCore::Shutdown(Shutdown::new(0)));
         // every line ends with a newline; a message that cannot be encoded is left out and the service then sees fewer lines
-        let text =
-            lines
-                .iter()
-                .filter_map(|l| encode(l).ok())
-                .fold(String::new(), |mut acc, line| {
-                    acc.push_str(&line);
-                    acc.push('\n');
-                    acc
-                });
+        let text = lines
+            .iter()
+            .filter_map(|message| encode(message).ok())
+            .fold(String::new(), |mut acc, line| {
+                acc.push_str(&line);
+                acc.push('\n');
+                acc
+            });
         let buffer = Buffer::default();
         let answers: Arc<dyn Ctx> = Arc::new(self.answers);
         let code = run_answered(
@@ -135,7 +134,7 @@ impl ServiceReport {
     fn of_type<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Value> {
         self.lines
             .iter()
-            .filter(move |l| l.get("type").and_then(Value::as_str) == Some(kind))
+            .filter(move |line| line.get("type").and_then(Value::as_str) == Some(kind))
     }
 
     /// Whether the service sent `ready`.
@@ -146,7 +145,7 @@ impl ServiceReport {
     /// The ids the service acknowledged, in order.
     pub fn acks(&self) -> Vec<u64> {
         self.of_type("ack")
-            .filter_map(|l| l.get("id").and_then(Value::as_u64))
+            .filter_map(|line| line.get("id").and_then(Value::as_u64))
             .collect()
     }
 
