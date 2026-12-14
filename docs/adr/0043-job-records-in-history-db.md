@@ -1,10 +1,10 @@
 # 0043: Job records move into history.db in steps: finished jobs first, then the readers, then the files
 
-Status: Proposed
+Status: Accepted (2026-12-13) by the owner, as written ("lets go with the recommendations"), including the answers proposed to the two open points: the files of ended jobs are renamed to `.json.moved`, not removed, and the web interface keeps reading `sys jobs records` through `hs`.
 Issue: hobnix/core#1340 (the last open item of it). Related: ADR 0004 (decision 1: one JSON file per job), 0034 (Decided 3), 0038 (JR1, JR4, JR20),
 0041, 0042 (item 3a to 3c). Not built, measured or run on a server. Not tested on hardware yet.
 
-This record is a proposal for the owner. It changes no rule of an accepted record; where it touches one it says so. The steps are small pull
+This record was a proposal for the owner and is accepted now. It changes no rule of an accepted record; where it touches one it says so. The steps are small pull
 requests and none of them sets `historyStore`.
 
 ## Context
