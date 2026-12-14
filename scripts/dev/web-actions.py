@@ -4,7 +4,8 @@
   web-actions.py [--root DIR] [--baseline FILE] [--update] [--files]
 
 An action row is a `{#snippet actions()}` block (PageHeader, Section, ...) or an element whose class is `actions`, `acts` or ends in
-`-actions`. Visible buttons are the `<Button` tags in the row; a `<Menu` inside it is not counted. A file's number is its largest row.
+`-actions`. Visible buttons are the `<Button` tags in the row that can be shown at the same time: the branches of one `{#if}`/`{:else}` are alternatives,
+so only the largest branch counts; a `<Menu` inside the row is not counted. A file's number is its largest row.
 --files prints `file<TAB>buttons` for the files over the limit; the baseline (tests/web-actions.tsv) holds exactly those.
 Exit 1 if a file is over three and not in the baseline, rose above its baseline, or fell without the baseline being lowered.
 --update rewrites the baseline from the tree (use it only to lower numbers).
@@ -19,7 +20,8 @@ LIMIT = 3
 VOID = ("input", "br", "img", "hr")
 TAG = re.compile(
     r"""<(/?)([a-zA-Z][\w.-]*)((?:"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\}|[^>"'{])*)>"""
-    r"""|\{(#snippet\s+\w+|/snippet)[^}]*\}""",
+    r"""|\{(#snippet\s+\w+|/snippet)[^}]*\}"""
+    r"""|\{(\#if|:else|/if)(?:[^{}]|\{[^{}]*\})*\}""",
     re.S,
 )
 ROWCLASS = re.compile(r'class\s*=\s*"([^"]*)"')
@@ -37,7 +39,21 @@ def rows(text):
         text = re.sub(r"<%s\b.*?</%s>" % (tag, tag), "", text, flags=re.S)
     stack = []      # ("snip", row|None) / ("el", name, row|None) / ("menu", "Menu", None)
     live = []       # rows that are open
+    ifs = []        # open {#if}: [row it counts into, count at its start, largest finished branch]; the branches are alternatives
     for m in TAG.finditer(text):
+        if m.group(5):
+            kw = m.group(5)
+            if kw == "#if":
+                ifs.append([live[-1] if live else None, live[-1]["n"] if live else 0, 0])
+            elif ifs and ifs[-1][0] is not None and ifs[-1][0] in live:
+                f = ifs[-1]
+                f[2] = max(f[2], f[0]["n"] - f[1])
+                f[0]["n"] = f[1] if kw == ":else" else f[1] + f[2]
+                if kw == "/if":
+                    ifs.pop()
+            elif kw == "/if" and ifs:
+                ifs.pop()
+            continue
         if m.group(4):
             if m.group(4) == "/snippet":
                 while stack and stack[-1][0] != "snip":
