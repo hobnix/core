@@ -45,13 +45,18 @@ fn host_and_port(authority: &str) -> Option<(&str, u16)> {
 fn redact_url(url: &str) -> String {
     let (head, rest) = match url.rsplit_once('@') {
         Some((before, after)) => {
-            let scheme = before.split_once("://").map(|(s, _)| s).filter(|s| {
-                !s.is_empty()
-                    && s.chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-            });
+            let scheme = before
+                .split_once("://")
+                .map(|(scheme, _)| scheme)
+                .filter(|scheme| {
+                    !scheme.is_empty()
+                        && scheme.chars().all(|character| {
+                            character.is_ascii_alphanumeric()
+                                || matches!(character, '+' | '-' | '.')
+                        })
+                });
             (
-                scheme.map_or_else(|| "***@".to_string(), |s| format!("{s}://***@")),
+                scheme.map_or_else(|| "***@".to_string(), |scheme| format!("{scheme}://***@")),
                 after,
             )
         }
@@ -110,8 +115,8 @@ mod tests {
             "pw-9d2e@h?api_key=key-4f1c9a",
             "http://h:notaport/?token=key-4f1c9a",
         ] {
-            let e = parse_url(url).unwrap_err();
-            for shown in [e.to_string(), format!("{e:?}")] {
+            let error = parse_url(url).unwrap_err();
+            for shown in [error.to_string(), format!("{error:?}")] {
                 assert!(!shown.contains("key-4f1c9a"), "{shown}");
                 assert!(!shown.contains("pw-9d2e"), "{shown}");
             }
@@ -131,8 +136,8 @@ mod tests {
             "ftp://u:pa?ss-9d2e@h",
             "u@x://pa?ss-9d2e@h",
         ] {
-            let e = parse_url(url).unwrap_err();
-            for shown in [e.to_string(), format!("{e:?}")] {
+            let error = parse_url(url).unwrap_err();
+            for shown in [error.to_string(), format!("{error:?}")] {
                 assert!(!shown.contains("pa"), "{url}: {shown}");
                 assert!(!shown.contains("9d2e"), "{url}: {shown}");
             }

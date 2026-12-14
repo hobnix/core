@@ -122,14 +122,14 @@ impl ResultCode {
             ResultCode::Cancelled => "cancelled",
             ResultCode::Timeout => "timeout",
             ResultCode::ProtocolError => "protocol_error",
-            ResultCode::Other(s) => s,
+            ResultCode::Other(text) => text,
         }
     }
 }
 
 impl From<String> for ResultCode {
-    fn from(s: String) -> Self {
-        match s.as_str() {
+    fn from(text: String) -> Self {
+        match text.as_str() {
             "failed" => ResultCode::Failed,
             "not_found" => ResultCode::NotFound,
             "bad_request" => ResultCode::BadRequest,
@@ -137,14 +137,14 @@ impl From<String> for ResultCode {
             "cancelled" => ResultCode::Cancelled,
             "timeout" => ResultCode::Timeout,
             "protocol_error" => ResultCode::ProtocolError,
-            _ => ResultCode::Other(s),
+            _ => ResultCode::Other(text),
         }
     }
 }
 
 impl From<ResultCode> for String {
-    fn from(c: ResultCode) -> Self {
-        c.as_str().to_owned()
+    fn from(code: ResultCode) -> Self {
+        code.as_str().to_owned()
     }
 }
 
@@ -210,24 +210,24 @@ struct RawResult {
 }
 
 /// A field that is there is `Some`, also when it is `null`.
-fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(d).map(Some)
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
 }
 
 impl From<Outcome> for RawResult {
-    fn from(o: Outcome) -> Self {
-        match o {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
             Outcome::Ok { data, text } => RawResult {
                 ok: true,
                 data,
                 text,
                 error: None,
             },
-            Outcome::Err(e) => RawResult {
+            Outcome::Err(error) => RawResult {
                 ok: false,
                 data: None,
                 text: None,
-                error: Some(e),
+                error: Some(error),
             },
         }
     }
@@ -235,13 +235,13 @@ impl From<Outcome> for RawResult {
 
 impl TryFrom<RawResult> for Outcome {
     type Error = &'static str;
-    fn try_from(r: RawResult) -> Result<Self, Self::Error> {
-        match (r.ok, r.error) {
+    fn try_from(raw: RawResult) -> Result<Self, Self::Error> {
+        match (raw.ok, raw.error) {
             (true, None) => Ok(Outcome::Ok {
-                data: r.data,
-                text: r.text,
+                data: raw.data,
+                text: raw.text,
             }),
-            (false, Some(e)) => Ok(Outcome::Err(e)),
+            (false, Some(error)) => Ok(Outcome::Err(error)),
             (true, Some(_)) => Err("a result with ok true has no error"),
             (false, None) => Err("a result with ok false needs an error"),
         }

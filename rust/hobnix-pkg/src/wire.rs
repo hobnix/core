@@ -155,10 +155,10 @@ impl fmt::Display for ProtocolError {
 impl std::error::Error for ProtocolError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            ProtocolError::NotJson(e)
-            | ProtocolError::Encode(e)
-            | ProtocolError::Invalid { source: e, .. } => Some(e),
-            ProtocolError::Io(e) => Some(e),
+            ProtocolError::NotJson(error)
+            | ProtocolError::Encode(error)
+            | ProtocolError::Invalid { source: error, .. } => Some(error),
+            ProtocolError::Io(error) => Some(error),
             ProtocolError::UnsupportedVersion(_)
             | ProtocolError::MissingType
             | ProtocolError::TooLong => None,
@@ -173,8 +173,8 @@ impl std::error::Error for ProtocolError {
 /// a value (such as [`Lang::Other`]).
 pub fn encode<M: Message>(msg: &M) -> Result<String, ProtocolError> {
     let mut value = serde_json::to_value(msg).map_err(ProtocolError::Encode)?;
-    if let Value::Object(m) = &mut value {
-        m.insert("v".into(), Value::from(VERSION));
+    if let Value::Object(map) = &mut value {
+        map.insert("v".into(), Value::from(VERSION));
     }
     let line = serde_json::to_string(&Sorted(&value)).map_err(ProtocolError::Encode)?;
     if line.len() >= MAX_LINE {
@@ -202,7 +202,7 @@ pub fn decode<M: Message>(line: &str) -> Result<Decoded<M>, ProtocolError> {
         return Err(ProtocolError::MissingType);
     };
     Ok(match M::from_typed(&ty, value)? {
-        Some(m) => Decoded::Message(m),
+        Some(message) => Decoded::Message(message),
         None => Decoded::Unknown(ty),
     })
 }
@@ -257,9 +257,9 @@ impl Writer {
 /// # Errors
 /// [`ProtocolError::TooLong`] when the line is longer than [`MAX_LINE`] (what was not read of it stays in the input),
 /// [`ProtocolError::Io`] when reading fails.
-pub fn read_line(r: &mut impl BufRead) -> Result<Option<String>, ProtocolError> {
+pub fn read_line(reader: &mut impl BufRead) -> Result<Option<String>, ProtocolError> {
     let mut buf = Vec::new();
-    let n = r
+    let n = reader
         .by_ref()
         .take(MAX_LINE as u64 + 1)
         .read_until(b'\n', &mut buf)
@@ -286,16 +286,16 @@ impl Serialize for Sorted<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         match self.0 {
-            Value::Object(m) => {
-                let mut entries: Vec<(&String, &Value)> = m.iter().collect();
-                entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+            Value::Object(map_values) => {
+                let mut entries: Vec<(&String, &Value)> = map_values.iter().collect();
+                entries.sort_unstable_by(|left, right| left.0.cmp(right.0));
                 let mut map = serializer.serialize_map(Some(entries.len()))?;
-                for (k, v) in entries {
-                    map.serialize_entry(k, &Sorted(v))?;
+                for (key, value) in entries {
+                    map.serialize_entry(key, &Sorted(value))?;
                 }
                 map.end()
             }
-            Value::Array(a) => serializer.collect_seq(a.iter().map(Sorted)),
+            Value::Array(items) => serializer.collect_seq(items.iter().map(Sorted)),
             scalar @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
                 scalar.serialize(serializer)
             }
@@ -304,15 +304,15 @@ impl Serialize for Sorted<'_> {
 }
 
 /// `s` cut to at most `max` characters (the schemas' `maxLength` counts characters).
-pub fn truncate(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
+pub fn truncate(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
 }
 
 /// One line of text: line breaks become spaces, blank parts go.
-pub fn one_line(s: &str) -> String {
-    s.split(['\n', '\r'])
+pub fn one_line(text: &str) -> String {
+    text.split(['\n', '\r'])
         .map(str::trim)
-        .filter(|p| !p.is_empty())
+        .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -320,12 +320,13 @@ pub fn one_line(s: &str) -> String {
 /// `kind` has the shape of a package event kind: `^pkg\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`.
 pub fn is_event_kind(kind: &str) -> bool {
     let mut parts = kind.split('.');
-    let ok = |p: &str| {
-        let mut c = p.chars();
-        matches!(c.next(), Some('a'..='z')) && c.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+    let ok = |part: &str| {
+        let mut chars = part.chars();
+        matches!(chars.next(), Some('a'..='z'))
+            && chars.all(|character| matches!(character, 'a'..='z' | '0'..='9' | '-'))
     };
     matches!((parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some("pkg"), Some(a), Some(b), None) if ok(a) && ok(b))
+        (Some("pkg"), Some(first), Some(second), None) if ok(first) && ok(second))
 }
 
 #[cfg(test)]

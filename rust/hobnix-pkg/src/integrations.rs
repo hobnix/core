@@ -66,10 +66,10 @@ impl Integration {
 /// Rows of `hs pkg integrations`. Lines with fewer than 6 fields are skipped (the listing had 6 columns before `key_header` was added,
 /// so a 6-field line is accepted with `key_header` `None`); blank lines too.
 pub fn parse(text: &str) -> Vec<Integration> {
-    let opt = |s: &str| (s != "-" && !s.is_empty()).then(|| s.to_string());
+    let opt = |field: &str| (field != "-" && !field.is_empty()).then(|| field.to_string());
     text.lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split('\t').collect();
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
             let [
                 package,
                 integration,
@@ -78,15 +78,15 @@ pub fn parse(text: &str) -> Vec<Integration> {
                 key_file,
                 extras,
                 rest @ ..,
-            ] = f.as_slice()
+            ] = fields.as_slice()
             else {
                 return None;
             };
             let extras = opt(extras)
-                .map(|e| {
-                    e.split(',')
+                .map(|list| {
+                    list.split(',')
                         .filter_map(|kv| kv.split_once('='))
-                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .map(|(key, value)| (key.to_string(), value.to_string()))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -97,7 +97,7 @@ pub fn parse(text: &str) -> Vec<Integration> {
                 api_url: opt(api_url),
                 key_file: opt(key_file),
                 extras,
-                key_header: rest.first().and_then(|h| opt(h)),
+                key_header: rest.first().and_then(|header| opt(header)),
             })
         })
         .collect()
@@ -109,16 +109,16 @@ mod tests {
 
     #[test]
     fn rows() {
-        let t = "media-hub\tjellyfin\trecipe\thttp://127.0.0.1:8096\tjellyfin.key\ta=1,b=2\tX-Emby-Token\n\
+        let listing = "media-hub\tjellyfin\trecipe\thttp://127.0.0.1:8096\tjellyfin.key\ta=1,b=2\tX-Emby-Token\n\
                  media-hub\tplex\trecipe\t-\t-\t-\t-\n\nshort\tline\n\
                  old\tx\trecipe\thttp://h\t-\t-\n";
-        let r = parse(t);
-        assert_eq!(r.len(), 3);
-        assert_eq!(r[0].key_header.as_deref(), Some("X-Emby-Token"));
-        assert_eq!(r[0].extras["b"], "2");
-        assert_eq!(r[1].api_url, None);
-        assert!(r[1].extras.is_empty() && r[1].key_header.is_none());
-        assert_eq!(r[2].key_header, None);
+        let rows = parse(listing);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].key_header.as_deref(), Some("X-Emby-Token"));
+        assert_eq!(rows[0].extras["b"], "2");
+        assert_eq!(rows[1].api_url, None);
+        assert!(rows[1].extras.is_empty() && rows[1].key_header.is_none());
+        assert_eq!(rows[2].key_header, None);
     }
 
     #[test]

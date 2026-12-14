@@ -19,11 +19,11 @@ impl Write for Buf {
 
 /// `line` read as `M` and written again gives the same bytes.
 fn round_trip<M: Message + fmt::Debug>(line: &str) -> M {
-    let Decoded::Message(m) = decode::<M>(line).unwrap() else {
+    let Decoded::Message(message) = decode::<M>(line).unwrap() else {
         panic!("not a known message: {line}");
     };
-    assert_eq!(encode(&m).unwrap(), line);
-    m
+    assert_eq!(encode(&message).unwrap(), line);
+    message
 }
 
 /// The bytes on the wire do not depend on `serde_json`'s `preserve_order` (on in the workspace build through hobnix-core, off in an
@@ -90,8 +90,8 @@ fn extension_lines_round_trip_byte_for_byte() {
 #[test]
 fn core_lines_round_trip_with_sorted_keys() {
     let sorted = |line: &str| {
-        let v: Value = serde_json::from_str(line).unwrap();
-        serde_json::to_string(&Sorted(&v)).unwrap()
+        let value: Value = serde_json::from_str(line).unwrap();
+        serde_json::to_string(&Sorted(&value)).unwrap()
     };
     let request = r#"{"v":1,"type":"request","id":"0123456789abcdef","command":["greet"],"argv":["Ada"],"lang":"de","caller":"web","timeout_ms":30000}"#;
     let init = concat!(
@@ -112,40 +112,43 @@ fn core_lines_round_trip_with_sorted_keys() {
 
 #[test]
 fn unknown_types_and_values_are_kept_or_ignored() {
-    let d = decode::<service::FromCore>(r#"{"v":1,"type":"pause","x":1}"#).unwrap();
-    assert_eq!(d, Decoded::Unknown("pause".into()));
+    let decoded = decode::<service::FromCore>(r#"{"v":1,"type":"pause","x":1}"#).unwrap();
+    assert_eq!(decoded, Decoded::Unknown("pause".into()));
     let line = r#"{"v":1,"type":"request","id":"x","command":["a"],"argv":[],"lang":"fr","caller":"job","timeout_ms":1000}"#;
-    let Decoded::Message(command::FromCore::Request(r)) = decode(line).unwrap() else {
+    let Decoded::Message(command::FromCore::Request(request)) = decode(line).unwrap() else {
         panic!("not a request");
     };
-    assert_eq!((r.lang, r.caller), (Lang::Other, command::Caller::Other));
+    assert_eq!(
+        (request.lang, request.caller),
+        (Lang::Other, command::Caller::Other)
+    );
     assert!(matches!(
-        encode(&command::FromCore::Request(r)),
+        encode(&command::FromCore::Request(request)),
         Err(ProtocolError::Encode(_))
     ));
     let code = r#"{"error":{"code":"quota","message":"m"},"ok":false,"type":"result","v":1}"#;
-    let m = round_trip::<command::FromExtension>(code);
-    let command::FromExtension::Result(Outcome::Err(e)) = m else {
+    let message = round_trip::<command::FromExtension>(code);
+    let command::FromExtension::Result(Outcome::Err(error)) = message else {
         panic!("not an error result");
     };
-    assert_eq!(e.code, ResultCode::Other("quota".into()));
+    assert_eq!(error.code, ResultCode::Other("quota".into()));
 }
 
 #[test]
 fn bad_lines_are_typed_errors() {
-    type E = ProtocolError;
+    type Failure = ProtocolError;
     let read = decode::<command::FromCore>;
-    assert!(matches!(read("not json"), Err(E::NotJson(_))));
+    assert!(matches!(read("not json"), Err(Failure::NotJson(_))));
     assert!(matches!(
         read(r#"{"v":2}"#),
-        Err(E::UnsupportedVersion(Some(2)))
+        Err(Failure::UnsupportedVersion(Some(2)))
     ));
     assert!(matches!(
         read(r#"{"type":"request"}"#),
-        Err(E::UnsupportedVersion(None))
+        Err(Failure::UnsupportedVersion(None))
     ));
-    assert!(matches!(read(r#"{"v":1}"#), Err(E::MissingType)));
-    let Err(E::Invalid {
+    assert!(matches!(read(r#"{"v":1}"#), Err(Failure::MissingType)));
+    let Err(Failure::Invalid {
         message_type,
         source,
     }) = read(r#"{"v":1,"type":"request","id":"x"}"#)
@@ -157,19 +160,22 @@ fn bad_lines_are_typed_errors() {
     let both = r#"{"error":{"code":"failed","message":"m"},"ok":true,"type":"result","v":1}"#;
     assert!(matches!(
         decode::<command::FromExtension>(both),
-        Err(E::Invalid { .. })
+        Err(Failure::Invalid { .. })
     ));
     let huge = command::FromExtension::Result(Outcome::Ok {
         data: None,
         text: Some("x".repeat(MAX_LINE)),
     });
-    assert!(matches!(encode(&huge), Err(E::TooLong)));
+    assert!(matches!(encode(&huge), Err(Failure::TooLong)));
 }
 
 #[test]
 fn constructors_apply_the_schema_limits() {
-    let p = Progress::new(Some(7.0), &"p".repeat(500));
-    assert_eq!((p.fraction, p.text.chars().count()), (Some(1.0), 200));
+    let progress = Progress::new(Some(7.0), &"p".repeat(500));
+    assert_eq!(
+        (progress.fraction, progress.text.chars().count()),
+        (Some(1.0), 200)
+    );
     assert_eq!(Progress::new(Some(f64::NAN), "x").fraction, None);
     assert_eq!(
         Log::new(LogLevel::Info, &"é".repeat(2000))
@@ -178,13 +184,13 @@ fn constructors_apply_the_schema_limits() {
             .count(),
         1000
     );
-    let e = ResultError::new(ResultCode::Failed, "no\nsuch\r\n thing").supported(vec![1]);
+    let error = ResultError::new(ResultCode::Failed, "no\nsuch\r\n thing").supported(vec![1]);
     assert_eq!(
-        (e.message.as_str(), e.supported),
+        (error.message.as_str(), error.supported),
         ("no such thing", Some(vec![1]))
     );
-    let r = Request::new("0123456789abcdef", vec!["status".into()], vec![]);
-    assert_eq!(r.words(), ["status"]);
+    let request = Request::new("0123456789abcdef", vec!["status".into()], vec![]);
+    assert_eq!(request.words(), ["status"]);
     let i = Init::new("t", Lang::De, 1.0);
     assert!(i.integrations.is_empty() && i.subscribe.is_empty());
     assert_eq!(EventRow::new(3, "job.done", "j").level, "info");
@@ -201,7 +207,7 @@ fn read_line_limits_the_length() {
     assert!(matches!(read_line(&mut long), Err(ProtocolError::TooLong)));
     let mut exact = io::Cursor::new([vec![b'x'; MAX_LINE], b"\n".to_vec()].concat());
     assert_eq!(
-        read_line(&mut exact).unwrap().map(|l| l.len()),
+        read_line(&mut exact).unwrap().map(|line| line.len()),
         Some(MAX_LINE)
     );
 }

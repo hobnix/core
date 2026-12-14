@@ -42,20 +42,22 @@ pub enum HttpError {
 impl std::fmt::Display for HttpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            HttpError::BadUrl(u) => write!(f, "bad url: {u}"),
-            HttpError::TlsUnsupported => write!(f, "https is not supported by the SDK client"),
-            HttpError::Io(e) => write!(f, "{e}"),
-            HttpError::BadResponse(w) => write!(f, "bad response: {w}"),
-            HttpError::Status(c, b) => write!(f, "http {c}: {b}"),
-            HttpError::Json(e) => write!(f, "not json: {e}"),
+            HttpError::BadUrl(url) => write!(f, "bad url: {url}"),
+            HttpError::TlsUnsupported => {
+                write!(f, "https is not supported by the SDK client")
+            }
+            HttpError::Io(error) => write!(f, "{error}"),
+            HttpError::BadResponse(why) => write!(f, "bad response: {why}"),
+            HttpError::Status(code, body) => write!(f, "http {code}: {body}"),
+            HttpError::Json(error) => write!(f, "not json: {error}"),
         }
     }
 }
 impl std::error::Error for HttpError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            HttpError::Io(e) => Some(e),
-            HttpError::Json(e) => Some(e),
+            HttpError::Io(error) => Some(error),
+            HttpError::Json(error) => Some(error),
             HttpError::BadUrl(_)
             | HttpError::TlsUnsupported
             | HttpError::BadResponse(_)
@@ -64,8 +66,8 @@ impl std::error::Error for HttpError {
     }
 }
 impl From<std::io::Error> for HttpError {
-    fn from(e: std::io::Error) -> Self {
-        HttpError::Io(e)
+    fn from(error: std::io::Error) -> Self {
+        HttpError::Io(error)
     }
 }
 
@@ -86,7 +88,7 @@ impl Response {
     pub fn new(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> Self {
         let headers = headers
             .into_iter()
-            .map(|(k, v)| (k.to_ascii_lowercase(), v))
+            .map(|(name, value)| (name.to_ascii_lowercase(), value))
             .collect();
         Response {
             status,
@@ -96,11 +98,11 @@ impl Response {
     }
     /// The first header called `name` (any case).
     pub fn header(&self, name: &str) -> Option<&str> {
-        let n = name.to_ascii_lowercase();
+        let wanted = name.to_ascii_lowercase();
         self.headers
             .iter()
-            .find(|(k, _)| *k == n)
-            .map(|(_, v)| v.as_str())
+            .find(|(header_name, _)| *header_name == wanted)
+            .map(|(_, value)| value.as_str())
     }
     /// The body as text (invalid UTF-8 is replaced).
     pub fn text(&self) -> String {
@@ -121,8 +123,8 @@ impl Response {
         if (200..300).contains(&self.status) {
             Ok(self)
         } else {
-            let t: String = self.text().chars().take(512).collect();
-            Err(HttpError::Status(self.status, t))
+            let excerpt: String = self.text().chars().take(512).collect();
+            Err(HttpError::Status(self.status, excerpt))
         }
     }
 }
@@ -138,28 +140,28 @@ impl std::fmt::Debug for HeaderValue {
 }
 
 impl From<String> for HeaderValue {
-    fn from(v: String) -> Self {
-        HeaderValue(v)
+    fn from(value: String) -> Self {
+        HeaderValue(value)
     }
 }
 impl From<&String> for HeaderValue {
-    fn from(v: &String) -> Self {
-        HeaderValue(v.clone())
+    fn from(value: &String) -> Self {
+        HeaderValue(value.clone())
     }
 }
 impl From<&str> for HeaderValue {
-    fn from(v: &str) -> Self {
-        HeaderValue(v.to_owned())
+    fn from(value: &str) -> Self {
+        HeaderValue(value.to_owned())
     }
 }
 impl From<Secret> for HeaderValue {
-    fn from(v: Secret) -> Self {
-        HeaderValue(v.expose().to_owned())
+    fn from(value: Secret) -> Self {
+        HeaderValue(value.expose().to_owned())
     }
 }
 impl From<&Secret> for HeaderValue {
-    fn from(v: &Secret) -> Self {
-        HeaderValue(v.expose().to_owned())
+    fn from(value: &Secret) -> Self {
+        HeaderValue(value.expose().to_owned())
     }
 }
 
@@ -173,7 +175,7 @@ pub struct Client {
 /// Header names only: a value can be the integration key.
 impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names: Vec<&str> = self.headers.iter().map(|(k, _)| k.as_str()).collect();
+        let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
         f.debug_struct("Client")
             .field("timeout", &self.timeout)
             .field("headers", &names)
@@ -197,8 +199,8 @@ impl Client {
     }
     /// Timeout for the connect and for each read and write (default 10 s).
     #[must_use]
-    pub fn timeout(mut self, t: Duration) -> Self {
-        self.timeout = t;
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
         self
     }
     /// A header sent with every request, e.g. the key header from the integration listing with the key as a [`Secret`]. A line break in
@@ -221,8 +223,8 @@ impl Client {
     /// # Errors
     /// As [`Client::get_json`]; [`HttpError::Json`] also when `body` cannot be written as JSON.
     pub fn post_json(&self, url: &str, body: &Value) -> Result<Value, HttpError> {
-        let b = serde_json::to_vec(body).map_err(HttpError::Json)?;
-        self.request("POST", url, Some(&b))?.ok()?.json()
+        let bytes = serde_json::to_vec(body).map_err(HttpError::Json)?;
+        self.request("POST", url, Some(&bytes))?.ok()?.json()
     }
     /// GET; any status is an `Ok` response.
     ///
@@ -248,38 +250,42 @@ impl Client {
         json_body: Option<&[u8]>,
     ) -> Result<Response, HttpError> {
         let (host, port, path) = parse_url(url)?;
-        let bad = |s: &str| s.contains(['\r', '\n']);
-        if self.headers.iter().any(|(k, v)| bad(k) || bad(&v.0)) {
+        let bad = |text: &str| text.contains(['\r', '\n']);
+        if self
+            .headers
+            .iter()
+            .any(|(name, value)| bad(name) || bad(&value.0))
+        {
             return Err(HttpError::BadUrl("header with a line break".into()));
         }
         let addr = (host.as_str(), port)
             .to_socket_addrs()?
             .next()
             .ok_or_else(|| HttpError::BadUrl(format!("no address for {host}")))?;
-        let mut s = TcpStream::connect_timeout(&addr, self.timeout)?;
-        s.set_read_timeout(Some(self.timeout))?;
-        s.set_write_timeout(Some(self.timeout))?;
+        let mut stream = TcpStream::connect_timeout(&addr, self.timeout)?;
+        stream.set_read_timeout(Some(self.timeout))?;
+        stream.set_write_timeout(Some(self.timeout))?;
         let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUser-Agent: hobnix-pkg\r\nAccept: application/json\r\nConnection: close\r\n"
         );
-        for (k, v) in &self.headers {
-            head.push_str(k);
+        for (name, value) in &self.headers {
+            head.push_str(name);
             head.push_str(": ");
-            head.push_str(&v.0);
+            head.push_str(&value.0);
             head.push_str("\r\n");
         }
-        if let Some(b) = json_body {
+        if let Some(body) = json_body {
             head.push_str("Content-Type: application/json\r\nContent-Length: ");
-            head.push_str(&b.len().to_string());
+            head.push_str(&body.len().to_string());
             head.push_str("\r\n");
         }
         head.push_str("\r\n");
-        s.write_all(head.as_bytes())?;
-        if let Some(b) = json_body {
-            s.write_all(b)?;
+        stream.write_all(head.as_bytes())?;
+        if let Some(body) = json_body {
+            stream.write_all(body)?;
         }
         let mut raw = Vec::new();
-        s.take(MAX_BODY as u64 + 65536).read_to_end(&mut raw)?;
+        stream.take(MAX_BODY as u64 + 65536).read_to_end(&mut raw)?;
         parse_response(&raw)
     }
 }
@@ -290,13 +296,13 @@ mod tests {
 
     #[test]
     fn debug_does_not_show_header_values() {
-        let c = Client::new()
+        let client = Client::new()
             .header("X-Emby-Token", "key-4f1c9a")
             .header("Accept-Language", "en");
-        let d = format!("{c:?}");
-        assert!(!d.contains("key-4f1c9a"), "{d}");
-        assert!(!d.contains("\"en\""), "{d}");
-        assert!(d.contains("X-Emby-Token"), "{d}");
-        assert!(d.contains("timeout"), "{d}");
+        let debug = format!("{client:?}");
+        assert!(!debug.contains("key-4f1c9a"), "{debug}");
+        assert!(!debug.contains("\"en\""), "{debug}");
+        assert!(debug.contains("X-Emby-Token"), "{debug}");
+        assert!(debug.contains("timeout"), "{debug}");
     }
 }
