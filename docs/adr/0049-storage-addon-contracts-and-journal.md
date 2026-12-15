@@ -29,6 +29,7 @@ What is true today (read on `develop`, 2026-12-15; nothing was run):
 ## Decision (proposed)
 
 ### One shape for all three contracts
+0. **AC0. Precondition: the loader check.** The owner decided (ADR 0048 K2) that addons are `kind = "feature"` capabilities that provide a slot. Before any code builds on that, one read of `scripts/pkg.py` and the capability loader must show that `provides` is valid on a feature capability and what the loader does with `needs` (today every shipped manifest has `needs = []`). Not checked yet. If the loader refuses either, the loader changes first, as its own small issue.
 1. **AC1. Traits in the core, Rust words, typed values** (ADR 0048 ST9). `FilesystemAddon`, `ProtectionAddon`, `AccessAddon` are traits of `hobnix_core::storage`; each is held
    by `Host` as a boxed trait with a fake (SA3), is blocking (SA5), and every method is documented as a **read** or a **change** (SA4). They return the types of ADR 0048 and
    `StorageError`. This depends on the owner's answer to K3 of 0048 (traits, not bash providers); the lists below hold for either, only the carrier differs.
