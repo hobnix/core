@@ -7,6 +7,7 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
+//! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
@@ -30,6 +31,7 @@ mod journal;
 mod kernel;
 mod lookups;
 mod machine;
+mod parts;
 mod process;
 mod program;
 mod scripts;
@@ -50,6 +52,7 @@ pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
 pub use machine::Machine;
+pub use parts::{PartFolder, Parts};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
@@ -67,6 +70,7 @@ pub struct Host {
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
+    parts: Box<dyn Parts>,
     journal: Box<dyn Journal>,
     daemon_socket: Option<PathBuf>,
 }
@@ -81,6 +85,7 @@ impl Host {
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
+            parts: Box::new(parts::PartFiles::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
@@ -119,6 +124,11 @@ impl Host {
         self.lookups.as_ref()
     }
 
+    /// The folders of the optional parts and the capabilities the system was built with.
+    pub fn parts(&self) -> &dyn Parts {
+        self.parts.as_ref()
+    }
+
     /// The settings file of the machine and the login of this session.
     pub fn machine(&self) -> &dyn Machine {
         self.machine.as_ref()
@@ -143,6 +153,7 @@ impl Host {
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
+            parts: Box::new(fake::FakeParts::default()),
             journal: Box::new(fake::FakeJournal::default()),
             daemon_socket: None,
         }
@@ -160,6 +171,13 @@ impl Host {
     #[must_use]
     pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
         Host { lookups, ..self }
+    }
+
+    /// The same bundle with these parts.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_parts(self, parts: Box<dyn Parts>) -> Host {
+        Host { parts, ..self }
     }
 
     /// The same bundle with this machine.

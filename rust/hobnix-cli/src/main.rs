@@ -20,6 +20,7 @@ mod logs;
 mod output;
 mod packages;
 mod pair;
+mod parts;
 mod rebuild;
 mod registry;
 mod resolve;
@@ -55,6 +56,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("rebuild") => rebuild::run(rest, config),
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
+        Some("parts") => parts::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
