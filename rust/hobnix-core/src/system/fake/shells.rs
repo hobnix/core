@@ -36,6 +36,10 @@ impl Shells for FakeShells {
         }))
     }
 
+    fn stop_unit(&self, unit: &str) {
+        held(&self.events).push(format!("stop_unit {unit}"));
+    }
+
     fn run_quietly(&self, argv: &[String], _limit: Duration) {
         held(&self.events).push(format!("run {}", argv.join(" ")));
     }

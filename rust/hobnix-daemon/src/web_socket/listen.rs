@@ -16,6 +16,7 @@ use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
 use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::relay::Relay;
 use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
@@ -57,7 +58,8 @@ pub struct Exchange {
     jobs: Option<JobStreams>,
     logs: Option<LogStreams>,
     netmap: Option<NetmapStreams>,
-    terminal: Option<Tickets>,
+    terminal: Option<Arc<Tickets>>,
+    relay: Option<Relay>,
     line_wait: Duration,
 }
 
@@ -76,6 +78,7 @@ impl Exchange {
             logs: None,
             netmap: None,
             terminal: None,
+            relay: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -157,7 +160,8 @@ impl Exchange {
             Request::Events(_)
             | Request::JobStream(_)
             | Request::LogStream(_)
-            | Request::NetmapStream(_) => {
+            | Request::NetmapStream(_)
+            | Request::TerminalOpen(_) => {
                 return disabled();
             }
             Request::TerminalTicket(request) => match (&self.signin, &self.terminal) {
@@ -210,6 +214,10 @@ impl Exchange {
             }
             Request::NetmapStream(request) => {
                 self.netmap_stream(&mut connection, &request)?;
+                return Ok(op);
+            }
+            Request::TerminalOpen(request) => {
+                self.terminal_open(&mut connection, stream, &request)?;
                 return Ok(op);
             }
             other @ (Request::Page

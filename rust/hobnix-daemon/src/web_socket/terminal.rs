@@ -212,6 +212,7 @@ pub fn terminal_ticket(
 }
 
 pub mod pty;
+pub mod relay;
 
 #[cfg(test)]
 mod tests;

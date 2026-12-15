@@ -147,7 +147,7 @@ impl Exchange {
 }
 
 /// `value` as the reply that carries it.
-fn ok_value(value: &impl serde::Serialize) -> Reply {
+pub(super) fn ok_value(value: &impl serde::Serialize) -> Reply {
     Reply::Ok {
         value: serde_json::to_value(value).unwrap_or_default(),
     }

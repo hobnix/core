@@ -11,11 +11,11 @@ use hobnix_core::system::Config;
 use serde_json::json;
 use std::path::PathBuf;
 
-const NOW: u64 = 1_000_000;
+pub(super) const NOW: u64 = 1_000_000;
 
-struct World {
-    folder: PathBuf,
-    signin: Signin,
+pub(super) struct World {
+    pub(super) folder: PathBuf,
+    pub(super) signin: Signin,
 }
 
 impl Drop for World {
@@ -25,7 +25,7 @@ impl Drop for World {
 }
 
 /// A server with two sessions: `anna-token` an admin, `vera-token` a viewer; the terminal on or off, the storage locked or not.
-fn world(name: &str, terminal: bool, locked: bool) -> World {
+pub(super) fn world(name: &str, terminal: bool, locked: bool) -> World {
     let folder = std::env::temp_dir().join(format!("hobnixd-term-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&folder).unwrap_or_default();
     std::fs::create_dir_all(folder.join("settings")).unwrap();
