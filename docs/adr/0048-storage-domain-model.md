@@ -69,7 +69,7 @@ What is true today (read on `develop`, 2026-12-15; nothing was run):
    | `LogicalPath` / `PhysicalPath` | newtypes; the first is what people and apps use (`/bulk/...`), the second is where bytes are (`/mnt/bulk/pool/...`) | `bulkpath.sh`, `sharepath.sh` |
    | `ProtectionState` | `Available`, `Staged`, `Pending`, `Protected`, `Degraded` | new as one model; today per mechanism (`backup --state`, `share-parity.sh`) |
    | `ProtectionReport` | `{ addon: AddonId, state: ProtectionState, last_ok, detail }`, one per protection addon that covers the dataset; the core shows the list and the worst state, and stores no total | found on paper in record 0049: SnapRAID and restic cover one share at once, so one value per dataset is wrong |
-   | `Capabilities` | flags a filesystem addon states about itself: snapshots, quotas, checksums, redundancy, online resize, encryption | new; today `if kind == ...` |
+   | `Capabilities` | flags a filesystem addon states about itself, each `Yes`, `No` or `Unknown`: snapshots, quotas, checksums, redundancy, online resize, encryption, `id_shift` (container mounts with the shift), `hardlinks_within_dataset` (records 0049 and 0050) | new; today `if kind == ...` |
    | `StorageOperation` | `{ id, kind: OpKind, pool: PoolName, steps: Vec<StepRecord>, state: OpState, job: JobId }` (record 0049) | none; today only the job record |
    | `StorageError` | typed reasons (`NotMounted`, `LockBusy`, `LimitExceeded`, `NeedsRecovery`, `NotSupported`, ...) that map to `Error::{Refused, Missing, Failed}` and to codes in `error-codes.tsv` (ADR 0028) | the refusals in `bulk-sync.sh`, `manage-pool.sh` |
 
