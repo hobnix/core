@@ -61,9 +61,10 @@ What is true today (read on `develop`, 2026-12-15; nothing was run):
    | `MemberRole` | `Data`, `Parity`, `Cache` | `bulk-data-NN`, `bulk-parity-N`, the SSD of the upload cache |
    | `Pool` | `{ name, role, kind, members: Vec<Member>, state: PoolState, root: LogicalPath }` | the `pools` row plus what is found |
    | `PoolState` | `Absent`, `Offline`, `Locked`, `Online { degraded: bool }` | `pool-state.sh`, `/run/hs/storage-locked` |
-   | `DatasetId` | `{ pool: PoolName, path: DatasetPath }` | `bulk/shares/<name>` |
+   | `DatasetId` | `{ node: NodeRef, pool: PoolName, path: DatasetPath }`; `node` is `Local` for every dataset today (record 0051 gives it remote values) | `bulk/shares/<name>` |
    | `Dataset` | `{ id, kind: DatasetKind, locations: Vec<Location>, protection: Vec<ProtectionReport>, exports: Vec<ExportRef> }` | one share (ST5) |
    | `DatasetKind` | `Share { area }`, `Volume`; `Area` is `Shares`, `Sensitive`, `Fast(kind)` | the three trees of `sharepath.sh`; Incus volumes are not modelled yet |
+   | `NodeRef` | `Local` or a node of the registry (`hs node`) | ADR 0013 |
    | `Location` | `{ pool, node: NodeRef, physical: PhysicalPath, logical: LogicalPath, tier: Tier, state: LocationState }` | see ST6 |
    | `Tier` | `Staging`, `Primary`, `Replica` | the upload cache is `Staging`; today's data is `Primary`; `Replica` is new |
    | `LogicalPath` / `PhysicalPath` | newtypes; the first is what people and apps use (`/bulk/...`), the second is where bytes are (`/mnt/bulk/pool/...`) | `bulkpath.sh`, `sharepath.sh` |
