@@ -15,7 +15,7 @@ real server yet: **Not tested on hardware yet.** The script is tested against a 
 | `hotfix/<topic>` | a fix for a released version | `main` | `main` |
 | `feature/<topic>`, `fix/<topic>` | one change | the branch it is for | that branch |
 
-A tag is `vX.Y.Z`, signed, on `main`. Servers follow tags (stable) or `develop` (edge), never a milestone branch. There is no `release/*` branch (owner decision 2026-11-10): `develop` is the release candidate, and the next milestone is built on its own branch so that `develop` holds only what is being released.
+A tag is `vX.Y.Z`, signed, on `main`. Servers follow tags (stable) or `develop` (edge), never a milestone branch. There is no `release/*` branch (owner decision 2026-11-10): `develop` is the release candidate. When development must run ahead of a release, the next milestone may still be built on its own branch so that `develop` holds only what is being released; a beta is cut from `develop` (owner decision 2026-12-15), or from that branch when it exists.
 
 ## A release
 
@@ -23,13 +23,13 @@ A tag is `vX.Y.Z`, signed, on `main`. Servers follow tags (stable) or `develop` 
 where everything stands.
 
 1. **Freeze.** Nothing to cut. While a release is being tested only fixes go into `develop`; the work of the next milestone waits on its
-   milestone branch (`0.2`). `bash scripts/dev/release-core.sh status` shows where everything stands.
+   milestone branch (`0.2`), if there is one. `bash scripts/dev/release-core.sh status` shows where everything stands.
 2. **Release pull request.** `gh pr create --base main --head develop --title "Release 0.1.0" --body-file docs/RELEASE-NOTES-0.1.md`.
    CI runs; because the base is `main` the capability matrix runs too. Merge with `gh pr merge <n> --merge` (**merge commit**, never squash or
    rebase: the earlier releases must stay ancestors of `main`).
 3. **Tag.** On the owner's machine `bash scripts/dev/release-core.sh tag v0.1.0`, or from GitHub with the workflow `release` (section "Release from GitHub"). It checks that `ci-ok` is green on the tip of `origin/main`, signs it, verifies the
    signature against `config/trusted-keys/server.allowed_signers` as `main` has it, asks you to type the tag, and pushes. The push builds the
-   ISO and the GitHub release (the `iso` job of `ci.yml`). A beta tag (`release-core.sh tag v0.2.0-beta.1`) is cut from the milestone branch `origin/0.2`, not `main` (it must contain the newest stable tag and have `docs/RELEASE-NOTES-0.2.md`; the base version is above the newest stable tag, `N` above earlier betas). It builds the ISO like a stable tag, and the `iso` job publishes the GitHub release as a prerelease. A pushed tag is never moved: a bad release gets the next number.
+   ISO and the GitHub release (the `iso` job of `ci.yml`). A beta tag (`release-core.sh tag v0.2.0-beta.1`) is cut from the tip of `origin/develop`, not `main` (owner decision 2026-12-15; from the milestone branch `origin/0.2` instead when that branch exists; it must contain the newest stable tag and have `docs/RELEASE-NOTES-0.2.md`; the base version is above the newest stable tag, `N` above earlier betas). It builds the ISO like a stable tag, and the `iso` job publishes the GitHub release as a prerelease. A pushed tag is never moved: a bad release gets the next number.
 4. **Check.** `gh run watch`, then `bash scripts/dev/release-core.sh verify v0.1.0`.
 5. **Merge back.** `main` carries the release merge commit, which `develop` lacks. Open a pull
    request `main` into `develop` (`git switch -c chore/main-into-develop origin/develop && git merge --no-ff origin/main`, merge commit),
@@ -49,6 +49,11 @@ While a release is being tested and the bug is in the release candidate, fix it 
 
 ## The milestone branch `0.2` after 0.1.0
 
+*Since 2026-12-15 a milestone branch is optional.* The owner: "if 0.15 is old, we can just cut the beta from develop and delete the 0.15 branch. the
+branches were only needed because development proceeded too fast, now we are caught up". A beta is cut from the tip of `develop`. A milestone
+branch `X.Y` may still be used when development must run ahead of a release; while `origin/X.Y` exists the betas of `X.Y.Z` are cut from it (as
+below), and when it is deleted they are cut from `develop`. The milestone branches `0.12` to `0.14` are not touched by this change.
+
 `0.2` is a copy of `develop` that takes the 0.2 work so that fixes for 0.1 can go on landing in `develop` without mixing. The rule: **`0.2`
 never lacks anything `develop` or `main` has.**
 
@@ -61,7 +66,7 @@ never lacks anything `develop` or `main` has.**
   handling as long as `develop` is still an ancestor of `0.2`). Open it from a branch of its own, so that merging it cannot delete `0.2`.
   From then on 0.2 is built on `develop`. One milestone is *released* at a time; the next one may be built on its own long-lived branch
   (`0.3`, cut from `develop` when its work starts while 0.2 is still being stabilised).
-- **Keep `0.2` for its later betas.** `release-core.sh` and the workflow `release` cut a beta only from `origin/0.2`. Before a later beta,
+- **Keep `0.2` for its later betas, if you use it.** While `origin/0.2` exists, `release-core.sh` and the workflow `release` cut a beta from it (without it, from `origin/develop`). Before a later beta,
   sync `develop` into `0.2` (`release-core.sh sync --to 0.2`); the beta then holds everything that is in `develop` at that point. The branch
   is not needed any more once v0.2.0 is released.
 
@@ -72,14 +77,14 @@ pull request, and `main` of `develop` after the merge-back.
 
 The workflow `.github/workflows/release.yml` signs and pushes the tag, so a release needs a browser, not the owner's key file. The git steps
 before it stay the same: release branch, release pull request merged with a merge commit (or a hotfix pull request). Then: Actions, `release`,
-Run workflow, branch `main`, version `v0.1.0` (a release or hotfix) or `v0.2.0-beta.1`.
+Run workflow, branch `main`, version `v0.1.0` (a release or hotfix); or branch `develop`, version `v0.2.0-beta.1` (a beta).
 
 What it does (`scripts/dev/release-gate.sh`, tested by `tests/release-gate.sh`):
 
-1. **`gate`** (no secret, no approval): `check` refuses unless the run is on `main`, the commit is the tip of `origin/main` and a merge commit,
+1. **`gate`** (no secret, no approval): `check` refuses unless the run is on `main` (a beta: on `develop`, or on its milestone branch), the commit is the tip of `origin/main` and a merge commit,
    `ci-ok` is green on it or on its second parent (CI does not run on a push to `main`, the pull request head carries the result),
    `docs/RELEASE-NOTES-X.Y.md` exists and names `X.Y`, the changelog entries validate, the tag does not exist (here or on the remote), the version is
-   above the newest stable tag and `main` contains that tag. A beta must be for a version not released yet, with a higher `N` than the earlier betas; it is checked on the tip of the milestone branch `X.Y` (run the workflow on that branch, not on `main`), which must contain the newest stable tag and hold `docs/RELEASE-NOTES-X.Y.md`.
+   above the newest stable tag and `main` contains that tag. A beta must be for a version not released yet, with a higher `N` than the earlier betas; it is checked on the tip of `origin/develop` (run the workflow on `develop`, not on `main`; when a milestone branch `X.Y` exists, on that branch), which must contain the newest stable tag and hold `docs/RELEASE-NOTES-X.Y.md`.
 2. **`release`** waits for the owner's approval (environment `release`), runs the checks again (main may have moved), then `sign`: the tag is
    made with the private key in the secret, then **the check `hs update` uses** (`uc_verify`: a good signature by a key in
    `config/trusted-keys/server.allowed_signers`, and the signed name equals the tag) runs on it. A tag that fails is deleted and nothing is
@@ -88,8 +93,8 @@ What it does (`scripts/dev/release-gate.sh`, tested by `tests/release-gate.sh`):
    tag with `gh workflow run`: a push made with the workflow's token starts no workflow, so the test jobs and the ISO job would not run
    otherwise. The ISO job attaches the ISO to the release this workflow made. A beta gets the ISO too (owner decision 2026-11-13); its release is a prerelease.
 
-Beta tags are cut from the milestone branch (`0.2` for `v0.2.0-beta.N`, ADR 0007: no `release/*` branch), not from `main` and not from `develop`.
-If the environment `release` restricts deployment branches to `main`, add `0.*` for betas. "The version matches the changelog" is checked as: the notes file for that `X.Y`
+Beta tags are cut from the tip of `develop` (owner decision 2026-12-15, ADR 0007: no `release/*` branch), not from `main`; from the milestone branch (`0.2` for `v0.2.0-beta.N`) only while that branch exists.
+If the environment `release` restricts deployment branches to `main`, add `develop` (and `0.*` if a milestone branch is used) for betas. "The version matches the changelog" is checked as: the notes file for that `X.Y`
 exists, names it, and the changelog entries validate; there is no version field in the entries.
 
 ### One-time setup (the owner; nothing in this repository can do it)

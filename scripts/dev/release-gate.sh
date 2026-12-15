@@ -4,10 +4,10 @@
 #
 #   release-gate.sh check <version> [--sha <commit>]
 #       <version> is vX.Y.Z (stable, hotfix) or vX.Y.Z-beta.N. Refuses unless: the commit (default HEAD) is the tip of origin/main and a merge
-#       commit (the merged release or hotfix pull request); a beta instead: the tip of the milestone branch origin/X.Y (ADR 0007); `ci-ok` is green on it, or on its second parent (the pull request head: CI does
+#       commit (the merged release or hotfix pull request); a beta instead: the tip of origin/develop (owner decision 2026-12-15, ADR 0007), or of the milestone branch origin/X.Y when that branch exists; `ci-ok` is green on it, or on its second parent (the pull request head: CI does
 #       not run on a push to main); docs/RELEASE-NOTES-X.Y.md exists and names X.Y; the changelog entries validate; the tag does not exist;
 #       the version is above the newest stable tag (a beta: above the earlier betas of its version, and its version not released yet);
-#       main (a beta: the milestone branch) contains the newest stable tag.
+#       main (a beta: develop, or the milestone branch) contains the newest stable tag.
 #   release-gate.sh sign <version> [--sha <commit>]
 #       Create the annotated tag, signed with the SSH private key in $RELEASE_SIGNING_KEY (the key text, never a file name, never logged), then
 #       run the very check `hs update` runs (uc_verify of scripts/lib/update-channel.sh: a good signature by a key of
@@ -46,11 +46,15 @@ sha=$(git rev-parse --verify -q "${sha:-HEAD}^{commit}") || fail "That commit is
 case $cmd in
 notes) echo "$notes" ;;
 check)
-  src=main; $beta && src=$mm   # a beta is cut from its milestone branch (X.Y), a release or hotfix from main
+  # a release or hotfix is cut from main; a beta from the tip of develop, or from its milestone branch X.Y when one exists (development ran ahead of a release)
+  src=main
+  if $beta; then
+    src=develop; git rev-parse --verify -q "refs/remotes/$remote/$mm^{commit}" >/dev/null && src=$mm
+  fi
   main=$(git rev-parse --verify -q "refs/remotes/$remote/$src^{commit}") || fail "$remote/$src is not here (fetch it, full history)."
   [ "$sha" = "$main" ] || fail "${sha:0:7} is not the tip of $remote/$src (${main:0:7}): a release is cut from $src as it is now."
   if $beta; then
-    ok "${sha:0:7} is the tip of the milestone branch $src"
+    ok "${sha:0:7} is the tip of $src"
   else
     [ "$(git rev-list --parents -n1 "$sha" | wc -w)" -ge 3 ] || fail "${sha:0:7} is not a merge commit: main must end in the merged release or hotfix pull request (merge commit, no squash)."
     ok "${sha:0:7} is the tip of main and a merge commit"
@@ -72,7 +76,7 @@ check)
     [ -z "$top" ] || [ "$n" -gt "$top" ] || fail "$ver is not above the earlier beta $base_ver-beta.$top."
   fi
   ok "$ver is the next version${last:+ after $last}"
-  git cat-file -e "$sha:$notes" 2>/dev/null || fail "$notes is not on $src: the release has no notes (write them in the release pull request, a beta: on the milestone branch)."
+  git cat-file -e "$sha:$notes" 2>/dev/null || fail "$notes is not on $src: the release has no notes (write them in the release pull request, a beta: on $src)."
   git show "$sha:$notes" | head -n 3 | grep -qF "$mm" || fail "The first lines of $notes do not name $mm: the notes belong to another release."
   ok "$notes names $mm"
   python3 -I "$core/scripts/lib/changelog.py" validate "$repo_dir" >/dev/null 2>&1 || fail "The changelog entries do not validate (python3 -I scripts/lib/changelog.py validate .)."

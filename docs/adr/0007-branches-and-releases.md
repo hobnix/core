@@ -21,7 +21,7 @@ Issue: hobnix/server#213 (epic #207). Records the branch model in CLAUDE.md and 
 4. **A hotfix** branches from `main`, goes into `main` and is tagged; `main` is then merged back into `develop`.
 5. **The primary checkout stays on `main`.** Work happens in worktrees (guard: scripts/dev/guard-primary-checkout.sh).
 6. **Update channels sit on top** (docs/PLAN-channels.md): `stable` follows the newest signed tag on `main`, `beta` a signed prerelease tag cut
-   from the milestone branch `X.Y` (owner decision 2026-11-13; first written as `develop`), `edge` the head of `develop`. Stable is the default.
+   from the milestone branch `X.Y` (owner decision 2026-11-13; first written as `develop`; changed again 2026-12-15, see the note below), `edge` the head of `develop`. Stable is the default.
 
 ## Amendment (issue #233, owner decision 2026-11-10): milestone branch, no release branch
 
@@ -37,6 +37,15 @@ Issue: hobnix/server#213 (epic #207). Records the branch model in CLAUDE.md and 
 - **A hotfix is merged back** into `develop` and the open milestone branch.
 - `main` takes merge commits only; the rulesets for the milestone branches are proposals for the owner.
 - Runbook and script: docs/RELEASE-PROCESS.md, `scripts/dev/release-core.sh`.
+
+## Note, 2026-12-15: betas are cut from `develop` again
+
+Changed by the owner on 2026-12-15: "if 0.15 is old, we can just cut the beta from develop and delete the 0.15 branch. the branches were only needed
+because development proceeded too fast, now we are caught up". A beta `vX.Y.Z-beta.N` is cut from the tip of `develop` (`ci-ok` green on it, the
+newest stable tag an ancestor, `docs/RELEASE-NOTES-X.Y.md` present). Stable releases are unchanged: a release pull request `develop` -> `main`, then a
+signed tag. A milestone branch `X.Y` stays possible for when development must run ahead of a release; while `origin/X.Y` exists the betas of
+that version are cut from it, as before. The milestone branches `0.12` to `0.14` are not touched. This note supersedes the 2026-11-13 and
+2026-11-27 amendments for the case that no milestone branch exists.
 
 ## Consequences
 

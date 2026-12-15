@@ -58,8 +58,8 @@ check_out "a beta for the released version is refused" "released already" rel ta
 git fetch -q origin; git checkout -q -B tmp origin/0.2; git merge -q --no-edit origin/main; git push -q origin tmp:0.2; git checkout -q main
 check_out "a beta without release notes on its milestone branch is refused" "RELEASE-NOTES-0[.]2[.]md is not on 0[.]2" rel tag v0.2.0-beta.1 --yes --key "$WORK/good.pub"
 git fetch -q origin; git checkout -q -B tmp origin/0.2; mkdir -p docs; echo "# 0.2" > docs/RELEASE-NOTES-0.2.md; git add -A; git commit -q -m "notes 0.2"; git push -q origin tmp:0.2; git checkout -q main
-check_out "a beta without a milestone branch is refused" "origin/0[.]9 does not exist" rel tag v0.9.0-beta.1 --yes --key "$WORK/good.pub"
-check_out "a beta is cut from the milestone branch, not main" "v0[.]2[.]0-beta[.]1 pushed" rel tag v0.2.0-beta.1 --yes --key "$WORK/good.pub"
+check_out "a beta without a milestone branch is cut from develop (here: develop lacks the release)" "origin/develop does not contain v0[.]1[.]0" rel tag v0.9.0-beta.1 --yes --key "$WORK/good.pub"
+check_out "a beta is cut from the milestone branch while it exists, not main" "v0[.]2[.]0-beta[.]1 pushed" rel tag v0.2.0-beta.1 --yes --key "$WORK/good.pub"
 check_eq "the beta tag is the tip of 0.2" "$(git rev-parse origin/0.2)" "$(git rev-parse 'v0.2.0-beta.1^{commit}')"
 check_out "the next beta says the ISO job publishes it" "builds the ISO and publishes a prerelease" rel tag v0.2.0-beta.3 --yes --key "$WORK/good.pub"
 check_out "a beta number not above the earlier ones is refused" "not above the earlier beta" rel tag v0.2.0-beta.2 --yes --key "$WORK/good.pub"
@@ -70,6 +70,12 @@ check_out "a tag off main fails verify" "not on main" bash -c "git checkout -q -
 git tag -d v0.1.1 >/dev/null
 check_out "status shows the release" "Newest stable +v0[.]1[.]0" rel status
 check_out "and that main is not on develop yet" "not on develop" rel status
+
+git fetch -q origin; git checkout -q -B tmp origin/develop; git merge -q --no-edit origin/main; echo "# 0.3" > docs/RELEASE-NOTES-0.3.md; git add -A; git commit -q -m "notes 0.3"; git push -q origin tmp:develop; git checkout -q main
+check_out "a beta without a milestone branch and without notes for 0.9 is refused" "RELEASE-NOTES-0[.]9[.]md is not on develop" rel tag v0.9.0-beta.1 --yes --key "$WORK/good.pub"
+check_out "a beta without a milestone branch is cut from the tip of develop" "v0[.]3[.]0-beta[.]1 pushed" rel tag v0.3.0-beta.1 --yes --key "$WORK/good.pub"
+check_eq "the beta tag is the tip of develop" "$(git rev-parse origin/develop)" "$(git rev-parse 'v0.3.0-beta.1^{commit}')"
+check_out "a beta cut from develop verifies and is on develop" "v0[.]3[.]0-beta[.]1 is on develop" rel verify v0.3.0-beta.1 --signers "$WORK/signers"
 
 echo "-- follow-check"
 fake() { printf '#!/bin/sh\nprintf "channel\\t%s\\ninstalled\\t%s\\noffer\\tstable\\t%s\\tupdate\\nref\\t%s\\nstate\\t%s\\nsigned\\t%s\\n"\n' "$1" "$2" "$3" "$3" "$4" "$5" > "$WORK/show"; chmod +x "$WORK/show"; }
