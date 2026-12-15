@@ -11,6 +11,7 @@ use super::reads::{self, Reads};
 use super::reply::{self, Body};
 use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
+use super::streams::{self, Streams};
 use super::text::header_text;
 use crate::journal::Journal;
 use hobnix_core::log::Level;
@@ -71,6 +72,8 @@ pub(crate) struct Context {
     changes: Option<Changes>,
     /// The event stream and the live posts when Rust serves them; None forwards them.
     events: Option<Events>,
+    /// The job, log and network map streams when Rust serves them; None forwards them.
+    streams: Option<Streams>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -93,6 +96,7 @@ impl Context {
             reads: None,
             changes: None,
             events: None,
+            streams: None,
             next_id: AtomicU64::new(1),
         }
     }
@@ -101,6 +105,14 @@ impl Context {
     pub(crate) fn with_events(self, events: Events) -> Context {
         Context {
             events: Some(events),
+            ..self
+        }
+    }
+
+    /// The context with the streams group served by Rust.
+    pub(crate) fn with_streams(self, streams: Streams) -> Context {
+        Context {
+            streams: Some(streams),
             ..self
         }
     }
@@ -296,6 +308,11 @@ async fn handle(
             };
             return live::serve(verb, request, &client, &changes, context.journal, id).await;
         }
+    }
+    if let Some(group) = &context.streams
+        && let Some(route) = streams::route(&request)
+    {
+        return streams::serve(route, &request, &client, group, context.journal, id).await;
     }
     if let Some(changes) = &context.changes
         && let Some(verb) = changes::verb(&request)
