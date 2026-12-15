@@ -52,6 +52,7 @@ pub fn run_with_stdin(
         },
         time_limit: Some(time_limit),
         output_limit: HELPER_OUTPUT_LIMIT,
+        run_as: None,
     };
     let finished = process::run(&call, SystemName::Helper, "run", program)?;
     Ok(HelperOutput {

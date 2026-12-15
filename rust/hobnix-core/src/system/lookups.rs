@@ -137,6 +137,7 @@ impl LookupTool {
             },
             time_limit: Some(TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         let finished = process::run(&call, SystemName::Lookup, "run", name)?;
         Ok(String::from_utf8_lossy(&finished.stdout).into_owned())

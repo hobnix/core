@@ -33,6 +33,7 @@ impl Shell {
             streams: reading(Stdin::Closed),
             time_limit: Some(Duration::from_secs(20)),
             output_limit: 1 << 20,
+            run_as: None,
         }
     }
 }
@@ -85,6 +86,7 @@ fn output_past_the_limit_is_cut_and_marked() {
     let shell = Shell::find();
     let call = Call {
         output_limit: 5,
+        run_as: None,
         ..shell.call(&["-c", "echo 0123456789"])
     };
     let finished = run_it(&call).expect("ran");
@@ -92,6 +94,7 @@ fn output_past_the_limit_is_cut_and_marked() {
     assert!(finished.is_stdout_cut);
     let exact = Call {
         output_limit: 11,
+        run_as: None,
         ..shell.call(&["-c", "echo 0123456789"])
     };
     assert!(!run_it(&exact).expect("ran").is_stdout_cut);

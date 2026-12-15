@@ -60,6 +60,7 @@ impl Journal for JournalTool {
             },
             time_limit: Some(TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         let finished = process::run(&call, SystemName::Journal, "run", "journalctl")?;
         Ok(String::from_utf8_lossy(&finished.stdout).into_owned())

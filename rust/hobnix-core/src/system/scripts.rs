@@ -153,6 +153,7 @@ impl BashScripts {
             streams: run.streams,
             time_limit: run.time_limit,
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         process::run(&call, SystemName::Scripts, run.action, script)
     }
