@@ -30,7 +30,9 @@ pub use streams::{
     JobLine, JobStreamRequest, LogLine, LogStreamRequest, NetmapLine, NetmapStreamRequest,
     StreamOpened,
 };
-pub use terminal::{TicketOutcome, TicketRequest};
+pub use terminal::{
+    TerminalInput, TerminalLine, TerminalOpenRequest, TerminalOpened, TicketOutcome, TicketRequest,
+};
 
 /// The first line of both sides. It does not refuse unknown fields: a peer of another version still learns that the protocols differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +109,10 @@ pub enum Request {
     /// A ticket for the browser terminal ([`TicketRequest`]; hobnixd answers a [`TicketOutcome`]).
     #[serde(rename = "terminal-ticket")]
     TerminalTicket(TicketRequest),
+    /// Open the terminal a ticket was made for ([`TerminalOpenRequest`]; hobnixd answers a [`TerminalOpened`], then [`TerminalLine`]s,
+    /// and reads [`TerminalInput`]s).
+    #[serde(rename = "terminal-open")]
+    TerminalOpen(TerminalOpenRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -130,6 +136,7 @@ impl Request {
             Request::LogStream(_) => "log-stream",
             Request::NetmapStream(_) => "netmap-stream",
             Request::TerminalTicket(_) => "terminal-ticket",
+            Request::TerminalOpen(_) => "terminal-open",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -193,6 +200,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "log-stream" => typed(fields, Request::LogStream),
             "netmap-stream" => typed(fields, Request::NetmapStream),
             "terminal-ticket" => typed(fields, Request::TerminalTicket),
+            "terminal-open" => typed(fields, Request::TerminalOpen),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {

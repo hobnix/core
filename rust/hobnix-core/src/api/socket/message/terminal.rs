@@ -41,3 +41,71 @@ pub enum TicketOutcome {
     /// Too many tickets wait to be used (429).
     TooMany,
 }
+
+/// `GET /api/terminal/ws?ticket=...` (the WebSocket upgrade) : open the terminal the ticket was made for. hobnixd answers a
+/// [`TerminalOpened`], then writes [`TerminalLine`]s and reads [`TerminalInput`]s until one side closes.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerminalOpenRequest {
+    /// The cookie of the session.
+    pub credential: Credential,
+    /// The client address after the proxy rules.
+    pub client: String,
+    /// The ticket of the query, as sent.
+    pub ticket: String,
+}
+
+/// The first line the daemon writes after a [`TerminalOpenRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum TerminalOpened {
+    /// The shell runs: lines follow.
+    Open,
+    /// The browser terminal is switched off (403).
+    Off,
+    /// No session, or no ticket of this session that is still good (403 `ticket`).
+    Ticket,
+    /// The storage is locked and the target is an instance (409).
+    Locked,
+    /// Too many terminals are open (429).
+    TooMany,
+    /// The shell could not be started (500).
+    Failed,
+}
+
+/// One line the daemon writes to an open terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase", deny_unknown_fields)]
+pub enum TerminalLine {
+    /// What the shell printed, as base64.
+    Output {
+        /// The bytes.
+        data: String,
+    },
+    /// The terminal ends: the WebSocket closes with this code and reason (1000 the shell ended, 4001 idle, 4002 time limit, 4003 the
+    /// session ended).
+    End {
+        /// The close code.
+        code: u16,
+        /// The close reason.
+        reason: String,
+    },
+}
+
+/// One line the web role writes to an open terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase", deny_unknown_fields)]
+pub enum TerminalInput {
+    /// What the person typed, as base64.
+    Input {
+        /// The bytes.
+        data: String,
+    },
+    /// The page has a new size; hobnixd checks the bounds.
+    Resize {
+        /// Columns.
+        columns: i64,
+        /// Rows.
+        rows: i64,
+    },
+}

@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// `DEFAULT_ACCENT` of web-serve.py.
 pub(super) const DEFAULT_ACCENT: &str = "#9184d9";
@@ -42,6 +42,10 @@ pub struct PagePlaces {
     pub accent: String,
     /// The terminal when there is no setting (`HS_WEB_TERMINAL` = `1`).
     pub terminal: bool,
+    /// How long a terminal may stay without typing when there is no setting (`HS_WEB_TERM_IDLE_MINUTES`, 30 minutes).
+    pub terminal_idle: Duration,
+    /// How long a terminal may stay open when there is no setting (`HS_WEB_TERM_MAX_HOURS`, 8 hours).
+    pub terminal_max: Duration,
 }
 
 impl PagePlaces {
@@ -64,12 +68,23 @@ impl PagePlaces {
             local_user: var("HS_WEB_LOCAL_USER").unwrap_or_else(|| LOCAL_USER.to_string()),
             accent: set("HS_WEB_ACCENT").unwrap_or_else(|| DEFAULT_ACCENT.to_string()),
             terminal: var("HS_WEB_TERMINAL").is_some_and(|value| value == "1"),
+            terminal_idle: span(var("HS_WEB_TERM_IDLE_MINUTES"), 60).unwrap_or(THIRTY_MINUTES),
+            terminal_max: span(var("HS_WEB_TERM_MAX_HOURS"), 3600).unwrap_or(EIGHT_HOURS),
         }
     }
 
     /// Whether the storage is locked (the marker exists).
     pub fn is_locked(&self) -> bool {
         self.locked_marker.exists()
+    }
+
+    /// How long a terminal may stay without typing and how long it may stay open (`webTerminalIdleMinutes`, `webTerminalMaxHours`).
+    pub fn terminal_times(&self) -> (Duration, Duration) {
+        let setting = |key: &str, unit: u64| span(runtime_setting(&self.settings, key), unit);
+        (
+            setting("webTerminalIdleMinutes", 60).unwrap_or(self.terminal_idle),
+            setting("webTerminalMaxHours", 3600).unwrap_or(self.terminal_max),
+        )
     }
 
     /// Whether the browser terminal is on (setting `webTerminal`, else `HS_WEB_TERMINAL`).
@@ -115,6 +130,19 @@ pub(crate) fn read_text(path: &Path) -> Option<String> {
 
 /// A runtime setting as `runtime_setting` of `scripts/hs_ext.py` reads it: the first line without the white space around it; None when
 /// there is no file.
+/// A time of `unit` seconds times the number above zero that the text holds; None for anything else.
+fn span(text: Option<String>, unit: u64) -> Option<Duration> {
+    let number = text?.trim().parse::<f64>().ok()?;
+    let seconds = number * f64::from(u32::try_from(unit).ok()?);
+    (number > 0.0)
+        .then(|| Duration::try_from_secs_f64(seconds).ok())
+        .flatten()
+}
+
+/// The idle time and the age of a terminal when nothing says another.
+const THIRTY_MINUTES: Duration = Duration::from_mins(30);
+const EIGHT_HOURS: Duration = Duration::from_hours(8);
+
 pub(crate) fn runtime_setting(settings: &Path, key: &str) -> Option<String> {
     let text = read_text(&settings.join(key))?;
     Some(

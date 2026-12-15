@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 /// Where the programs are on a NixOS system when the `PATH` does not have them (as in `scripts/web_terminal.py`).
 const SYSTEM_PROGRAMS: &str = "/run/current-system/sw/bin";
+/// How long stopping a unit may take.
+const STOP_LIMIT: Duration = Duration::from_secs(15);
 /// How often an ending shell is looked at.
 const POLL: Duration = Duration::from_millis(50);
 
@@ -73,6 +75,9 @@ pub trait Shells: fmt::Debug + Send + Sync {
 
     /// Runs `argv` to its end, at most `limit`, and drops what it prints; it fails quietly (the tmux server may run already).
     fn run_quietly(&self, argv: &[String], limit: Duration);
+
+    /// Stops the transient unit `unit` (`<unit>.service`), so that no unit of a closed terminal is left; quietly when it is gone.
+    fn stop_unit(&self, unit: &str);
 }
 
 /// The programs of this machine.
@@ -80,6 +85,7 @@ pub trait Shells: fmt::Debug + Send + Sync {
 pub struct ShellTool {
     search_path: OsString,
     programs: Option<Programs>,
+    systemctl: Option<String>,
 }
 
 impl ShellTool {
@@ -102,6 +108,7 @@ impl ShellTool {
         ShellTool {
             search_path: config.search_path().to_os_string(),
             programs,
+            systemctl: find("systemctl"),
         }
     }
 }
@@ -155,6 +162,17 @@ impl Shells for ShellTool {
             child,
             search_path: self.search_path.clone(),
         }))
+    }
+
+    fn stop_unit(&self, unit: &str) {
+        if let Some(systemctl) = &self.systemctl {
+            let argv = [
+                systemctl.clone(),
+                "stop".to_owned(),
+                format!("{unit}.service"),
+            ];
+            self.run_quietly(&argv, STOP_LIMIT);
+        }
     }
 
     fn run_quietly(&self, argv: &[String], limit: Duration) {

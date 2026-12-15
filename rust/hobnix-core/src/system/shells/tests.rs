@@ -6,6 +6,7 @@ fn tool() -> ShellTool {
     ShellTool {
         search_path: std::env::var_os("PATH").expect("PATH"),
         programs: None,
+        systemctl: None,
     }
 }
 
@@ -102,6 +103,11 @@ fn a_quiet_command_runs_to_its_end_or_to_its_limit() {
     assert!(started.elapsed() < Duration::from_secs(10));
     tool().run_quietly(&[], Duration::from_millis(10));
     tool().run_quietly(&words(&["/no/such/program"]), Duration::from_millis(10));
+}
+
+#[test]
+fn stopping_a_unit_without_systemctl_does_nothing() {
+    tool().stop_unit("hs-web-term-ab12cd34");
 }
 
 #[test]

@@ -11,7 +11,8 @@ pub use message::{
     LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
     NetmapStreamRequest, PageValues, Password, PlanRequest, Presented, ReadOutcome, ReadRequest,
     Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer, SigninRequest,
-    StartRequest, StreamLine, StreamOpened, TicketOutcome, TicketRequest,
+    StartRequest, StreamLine, StreamOpened, TerminalInput, TerminalLine, TerminalOpenRequest,
+    TerminalOpened, TicketOutcome, TicketRequest,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.

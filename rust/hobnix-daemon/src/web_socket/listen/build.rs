@@ -8,10 +8,13 @@ use super::super::facts::Facts;
 use super::super::live::LiveStore;
 use super::super::reads::{ReadSettings, ReadStore};
 use super::super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::super::terminal::relay::{Relay, Timing};
 use super::super::terminal::{Limits, Tickets};
 use super::Exchange;
 use crate::journal::Journal;
 use hobnix_core::system::{Config, Host};
+use std::path::Path;
+use std::sync::Arc;
 
 /// What the socket of `settings` answers, from the environment of this program.
 pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> Exchange {
@@ -28,6 +31,7 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let logs_host = Host::from_config(&config);
     let netmap_host = Host::from_config(&config);
     let terminal_host = Host::from_config(&config);
+    let shell_host = Host::from_config(&config);
     let signin = Signin::start(
         AuthSettings::from_env(),
         settings.page.clone(),
@@ -64,7 +68,7 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let netmap = signin.is_some().then(|| NetmapStreams::new(netmap_host));
     let terminal = signin
         .is_some()
-        .then(|| Tickets::new(terminal_host, Limits::TERMINAL));
+        .then(|| terminal_of(terminal_host, shell_host, &settings.passwd, journal));
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
     Exchange::new(settings.page, facts)
         .with_signin(signin)
@@ -76,4 +80,22 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
         .with_logs(logs)
         .with_netmap(netmap)
         .with_terminal(terminal)
+}
+
+/// The ticket book of the browser terminal and the relay that opens the terminals its tickets are for.
+fn terminal_of(
+    ticket_host: Host,
+    shell_host: Host,
+    passwd: &Path,
+    journal: Journal,
+) -> (Arc<Tickets>, Relay) {
+    let tickets = Arc::new(Tickets::new(ticket_host, Limits::TERMINAL));
+    let relay = Relay::new(
+        Arc::clone(&tickets),
+        shell_host,
+        passwd.to_path_buf(),
+        journal,
+        Timing::SERVER,
+    );
+    (tickets, relay)
 }
