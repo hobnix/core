@@ -36,6 +36,7 @@ impl BashScripts {
             streams: Streams::KeptErrors,
             time_limit: Some(LIVE_READ_TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         match process::run(&call, SystemName::Scripts, "read", "hs sys") {
             Ok(finished) => match whole_text(&finished) {
@@ -87,6 +88,7 @@ impl BashScripts {
             streams: Streams::KeptErrors,
             time_limit: Some(CAPABILITY_TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         process::run(&call, SystemName::Scripts, "ask", "capability_on")
             .is_ok_and(|finished| finished.code == Some(0))

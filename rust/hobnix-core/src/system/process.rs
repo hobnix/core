@@ -94,6 +94,14 @@ impl Streams<'_> {
     }
 }
 
+/// The user and the group a program runs as, instead of those of this process. Only a process that runs as root can ask for it. The
+/// standard library drops the groups this process has when it changes from root, so the program has none beside its own group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RunAs {
+    pub(crate) uid: u32,
+    pub(crate) gid: u32,
+}
+
 /// One start of one program.
 #[derive(Debug)]
 pub(crate) struct Call<'a> {
@@ -108,6 +116,8 @@ pub(crate) struct Call<'a> {
     pub(crate) time_limit: Option<Duration>,
     /// How many bytes of standard output are kept; the rest is read and dropped.
     pub(crate) output_limit: usize,
+    /// None: the program runs as this process does.
+    pub(crate) run_as: Option<RunAs>,
 }
 
 /// A program that ran to its end, whatever its exit code says: callers give the codes their meaning.
@@ -234,6 +244,9 @@ fn command(call: &Call<'_>) -> Command {
         .stdin(call.streams.input())
         .stdout(Stdio::piped())
         .stderr(call.streams.errors());
+    if let Some(run_as) = call.run_as {
+        command.uid(run_as.uid).gid(run_as.gid);
+    }
     if call.time_limit.is_some() {
         // 0: a new group with the id of the program, which can be killed as a whole
         command.process_group(0);

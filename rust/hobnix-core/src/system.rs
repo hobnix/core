@@ -7,6 +7,7 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
+//! - [`Git`]: `git`, read only, as the owner of the checkout.
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
@@ -24,6 +25,7 @@ mod error;
 pub mod fake;
 mod flock;
 mod follow;
+mod git;
 mod handoff;
 mod helper;
 mod incus;
@@ -45,6 +47,7 @@ pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use flock::FlockMode;
 pub use follow::{Followed, LINE_LIMIT, LineFollower};
+pub use git::{Git, Revision};
 pub use handoff::hand_off;
 pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
@@ -73,6 +76,7 @@ pub struct Host {
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
     parts: Box<dyn Parts>,
+    git: Box<dyn Git>,
     shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
     daemon_socket: Option<PathBuf>,
@@ -89,6 +93,7 @@ impl Host {
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
+            git: Box::new(git::GitTool::new(config)),
             shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
@@ -128,6 +133,11 @@ impl Host {
         self.lookups.as_ref()
     }
 
+    /// The Git checkout of the server, read only.
+    pub fn git(&self) -> &dyn Git {
+        self.git.as_ref()
+    }
+
     /// The folders of the optional parts and the capabilities the system was built with.
     pub fn parts(&self) -> &dyn Parts {
         self.parts.as_ref()
@@ -163,6 +173,7 @@ impl Host {
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
             parts: Box::new(fake::FakeParts::default()),
+            git: Box::new(fake::FakeGit::default()),
             shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
             daemon_socket: None,
@@ -181,6 +192,13 @@ impl Host {
     #[must_use]
     pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
         Host { lookups, ..self }
+    }
+
+    /// The same bundle with this Git checkout.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_git(self, git: Box<dyn Git>) -> Host {
+        Host { git, ..self }
     }
 
     /// The same bundle with these parts.

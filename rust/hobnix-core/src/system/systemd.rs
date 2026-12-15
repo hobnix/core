@@ -186,6 +186,7 @@ impl SystemctlTool {
             streams: Streams::KeptErrors,
             time_limit: Some(time_limit),
             output_limit: CHANGE_OUTPUT_LIMIT,
+            run_as: None,
         };
         process::run(&call, SystemName::Systemd, action, object)
     }
@@ -217,6 +218,7 @@ impl SystemctlTool {
             },
             time_limit: Some(READ_TIME_LIMIT),
             output_limit,
+            run_as: None,
         };
         let finished = process::run(&call, SystemName::Systemd, action, object)?;
         if finished.is_stdout_cut {

@@ -231,6 +231,7 @@ impl IncusTool {
             streams: Streams::KeptErrors,
             time_limit: Some(time_limit),
             output_limit: self.output_limit,
+            run_as: None,
         };
         let finished = process::run(&call, SystemName::Incus, action, object)?;
         let failure = |kind| SystemError::new(SystemName::Incus, action, object, kind);

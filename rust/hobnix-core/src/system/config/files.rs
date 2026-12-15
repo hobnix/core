@@ -76,4 +76,14 @@ impl Config {
     pub(crate) fn capabilities_file(&self, standard: &str) -> PathBuf {
         PathBuf::from(self.filled("HS_CAPABILITIES_FILE").unwrap_or(standard))
     }
+
+    /// The Git checkout of the server: `HS_REPO`, else `/etc/nixos` (the test knob of scripts/system-updates.sh and scripts/release-channel.sh).
+    pub(crate) fn repo_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_REPO").unwrap_or("/etc/nixos"))
+    }
+
+    /// The table of the users, for the home folder and the group of the owner of the checkout: `HS_PASSWD_FILE`, else `/etc/passwd`.
+    pub(crate) fn passwd_file(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_PASSWD_FILE").unwrap_or("/etc/passwd"))
+    }
 }

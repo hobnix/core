@@ -16,6 +16,7 @@ mod pyformat;
 pub(crate) mod rebuild;
 mod requester;
 pub(crate) mod ssh_key;
+pub(crate) mod system_updates;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
@@ -279,6 +280,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<parts::PartsList>(),
         Operation::read::<parts::PartsPending>(),
         Operation::read::<rebuild::RebuildPending>(),
+        Operation::read::<system_updates::SystemUpdates>(),
     ]
 }
 
@@ -450,6 +452,7 @@ mod tests {
         ("parts list", "parts list"),
         ("parts pending", "parts pending"),
         ("rebuild pending", "rebuild pending"),
+        ("system updates", "system updates"),
     ];
 
     #[test]

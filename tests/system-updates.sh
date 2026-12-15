@@ -6,7 +6,7 @@ export HS_LANG=en HS_PLAIN=1 HS_CALLER=ui
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 echo "-- registry row"
-check "sys system updates row" grep -q "^sys.sys system updates.system-updates.sh.-." "$SCRIPTS/lib/registry.tsv"
+check "sys system updates row" grep -q "^sys.sys system updates.rust:system.updates." "$SCRIPTS/lib/registry.tsv"
 
 echo "-- no checkout"
 export HS_REPO=$WORK/none

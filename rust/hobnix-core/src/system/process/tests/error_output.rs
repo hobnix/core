@@ -35,6 +35,7 @@ fn captured_error_output_past_the_limit_is_cut_and_marked() {
     let call = Call {
         streams: Streams::KeptErrors,
         output_limit: 5,
+        run_as: None,
         ..shell.call(&args)
     };
     let finished = run_it(&call).expect("ran");

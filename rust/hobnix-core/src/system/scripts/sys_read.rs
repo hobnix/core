@@ -89,6 +89,7 @@ impl BashScripts {
             },
             time_limit: Some(SYS_READ_TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         match process::run(&call, SystemName::Scripts, "read", "hs sys") {
             Ok(finished) => match whole_text(&finished) {

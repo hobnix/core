@@ -147,6 +147,7 @@ impl MachineTool {
             streams: Streams::KeptErrors,
             time_limit: Some(TIME_LIMIT),
             output_limit: OUTPUT_LIMIT,
+            run_as: None,
         };
         let finished = process::run(&call, SystemName::Machine, action, "ssh keys")?;
         Ok((finished.code == Some(0)).then_some(finished.stdout))

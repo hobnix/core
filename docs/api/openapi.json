@@ -16613,8 +16613,8 @@
       "system",
       "updates"
      ],
-     "script": "system-updates.sh",
-     "args": "-",
+     "script": "rust:system",
+     "args": "updates",
      "class": "read",
      "rest": false
     },
