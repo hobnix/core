@@ -62,9 +62,13 @@ design records, a domain model the Rust port is shaped around, and bug work on t
 the operation journal, protection state, events, the API (`sys` rows and web pages), and the contracts below. It does not know ZFS, SnapRAID or
 Samba by name.
 
-**Addons, in three slots** (the repo already has this shape: `kind = "provider"` capabilities with `provides = [...]` and a variant contract in
-`scripts/providers/<capability>/<variant>.sh`, as `docker-manager` and `network`; extension packages in hobnix/extensions, `hs ext`, vendored Nix modules
-with a lock; PLAN-extensions.md, PLAN-capabilities-repo.md):
+**Addons are capabilities, not a new package kind** (owner, 2026-12-15: a fourth kind "addon" was considered and dropped). An addon is a capability
+named `storage-<thing>` (`storage-xfs`, `storage-snapraid`, `storage-nfs`) whose manifest says `requires = ["storage"]` and `provides = ["<slot>"]`.
+Everything needed exists: `kind = "provider"` with `provides` and a variant contract in `scripts/providers/<capability>/<variant>.sh` (as
+`docker-manager` and `network`), `requires` between capabilities (as `samba` and `backup`), and capability packages with a Nix module that `hs pkg`
+vendors under a lock (PLAN-capabilities-repo.md). PLAN-packages.md already moves storage, incus, samba and the rest into `hobnix/official`, so the
+addons go there too and a server works with any subset. A new package kind would need a new loader, lock, registry rule and docs; this needs none.
+Three slots:
 
 | Slot | Contract (what core asks) | Addons |
 | --- | --- | --- |
@@ -77,8 +81,10 @@ Consequences to keep honest:
 - **SnapRAID needs the pool seam first.** Its pieces in core today: mergerfs view, parity timers, the removal limits, `sync -E`, member-by-label mount.
   The first step is to give core a pool-with-members record and a protection hook, then move the SnapRAID code out behind it, with the
   characterization tests above as the safety net. Moving it before that would only relocate the coupling.
-- **ZFS is also an addon by this rule, but it is the default and Incus storage uses it.** Out of the first cut: filesystems are named addons from day
-  one in the contract, but `zfs` ships on by default for `role = homeserver`, so a server's behaviour and `nix-instantiate` store path do not change.
+- **ZFS is an addon like the others (`storage-zfs`), and nothing is on by default.** `role = "minimal"` has no storage at all. `role = "homeserver"`
+  still *names* `storage`, `storage-zfs`, `incus`, `samba`, `backup` (it is a preset of capabilities, as today), so an existing server keeps its
+  behaviour. Incus uses a ZFS pool for container storage today, so `incus` needs a filesystem addon or falls back to `dir`
+  (`incusDefaultPool = "dir"` exists): make that a declared `needs`, not an assumption.
 - **"Off costs nothing" is already the capability rule** (PLAN-modular-core): a server without SnapRAID gets no mergerfs, no snapraid binary, no
   parity timers. This is where the bloat reduction is real, and it is testable with `scripts/dev/nix-matrix.sh`.
 - **A dataset can only ask for what a provider says it can do.** A dataset on a filesystem without snapshots offers none; the web hides the action.
@@ -119,7 +125,7 @@ Consequences to keep honest:
 
 | Id | Question | Recommended |
 | --- | --- | --- |
-| S1 | ~~SnapRAID: extension or layout?~~ **Answered: addon.** Open part: is ZFS an addon in the same slot (on by default)? And which repo holds them: hobnix/extensions, or `capabilities/` in core until the contract is stable? | ZFS yes, on by default; keep in core's `capabilities/` until A2 is proven, then move |
+| S1 | ~~SnapRAID: extension or layout?~~ **Answered: addon, as a capability `storage-<thing>`; no fourth package kind; ZFS is one too; nothing on by default; they live in hobnix/official once the contract is proven.** Left: naming (`storage-snapraid`) and whether `incus` declares a `needs` on a filesystem addon | Names as given; yes, declare it |
 | S2 | Keep the upload cache as the only write-back path and show its state? | Yes |
 | S3 | Does the dataset replace "share" in the user interface, or stay an internal object? | Internal first; the share word stays |
 | S4 | NFS before or after a read-write federation? | NFS as a plain export first (E, G), federation after |
