@@ -67,3 +67,4 @@ Issue: hobnix/server#<n>
 | [0045](0045-package-operations.md) | Package operations: `[[operation]]` in the manifest, one list with the core's operations, package `sys` rows end after one deprecation release | Proposed |
 | [0046](0046-configuration-in-the-core.md) | Configuration in the core: one `Machine` adapter for machine.toml, reads first, writes as core changes, `hs rebuild` stays bash | Accepted |
 | [0047](0047-git-reads-in-the-core.md) | Git reads in the core: one `Git` adapter that runs read-only `git` as the owner of the checkout, no `sudo`, no network | Accepted |
+| [0051](0051-storage-federation-and-authorization.md) | Storage federation: node authentication apart from dataset authorization, one writer per dataset, NFS or SMB for read-write (recommendation), away is never deleted, revocation | Proposed |
