@@ -5,6 +5,7 @@ use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
@@ -29,7 +30,12 @@ const INCUS_ENVIRONMENT: [&str; 6] = [
     "INCUS_SOCKET",
 ];
 /// What restic reads to find its cache.
-const RESTIC_ENVIRONMENT: [&str; 3] = ["HOME", "XDG_CACHE_HOME", "TMPDIR"];
+const RESTIC_ENVIRONMENT: [&str; 4] = [
+    "HOME",
+    "XDG_CACHE_HOME",
+    "TMPDIR",
+    "AWS_SHARED_CREDENTIALS_FILE",
+];
 
 /// One `restic backup`: no secret is given, the password is read from a file.
 #[derive(Debug)]
@@ -44,6 +50,40 @@ pub struct ResticBackup<'a> {
     pub tags: &'a [String],
     /// The directory to back up.
     pub path: &'a Path,
+}
+
+/// Where a restic repository is: a directory, or a file holding its address (`--repository-file`, the off-site repository).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResticRepository<'a> {
+    /// The repository directory.
+    Directory(&'a Path),
+    /// A file holding the repository address.
+    AddressFile(&'a Path),
+}
+
+impl<'a> ResticRepository<'a> {
+    /// The option and its value, as restic takes them.
+    fn arguments(self) -> [Cow<'a, str>; 2] {
+        match self {
+            ResticRepository::Directory(path) => ["-r".into(), path.to_string_lossy()],
+            ResticRepository::AddressFile(path) => {
+                ["--repository-file".into(), path.to_string_lossy()]
+            }
+        }
+    }
+}
+
+/// One `restic restore` of a folder of a snapshot into an existing directory.
+#[derive(Debug)]
+pub struct ResticRestore<'a> {
+    /// The repository to read.
+    pub repository: ResticRepository<'a>,
+    /// The file holding the restic repository password.
+    pub password_file: &'a Path,
+    /// `<snapshot id>:<folder in the snapshot>`.
+    pub source: &'a str,
+    /// The directory to restore into.
+    pub target: &'a Path,
 }
 
 /// A program of the volume backup, as the runner starts it.
@@ -244,30 +284,95 @@ impl VolumeTools {
             args.extend(["--tag", tag.as_str()]);
         }
         args.push(path.as_ref());
+        self.restic_on_terminal(&args, "back up with")
+    }
+
+    /// Runs restic with its standard output passed on to this process's error output (the standard output carries the lines of the
+    /// command) and its error output on the terminal at once. No time limit beyond a day: a big volume is long.
+    fn restic_on_terminal(&self, args: &[&str], action: &'static str) -> Result<(), SystemError> {
         let streams = Streams::Unkept {
             stdin: Stdin::Closed,
             stderr: Stderr::Terminal,
         };
         let finished = self.restic.run(
             &self.search_path,
-            &args,
+            args,
             streams,
             Duration::from_hours(24),
-            "back up with",
+            action,
         )?;
         if std::io::stderr().write_all(&finished.stdout).is_err() {
-            // a lost line of progress does not undo a backup that worked
+            // a lost line of progress does not undo work that was done
         }
         if finished.code == Some(0) {
             Ok(())
         } else {
             Err(SystemError::new(
                 SystemName::Volumes,
-                "back up with",
+                action,
                 "restic",
                 SystemErrorKind::Exited(finished.code),
             ))
         }
+    }
+
+    /// `restic snapshots --json --tag <tag>`: the answer as text.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails.
+    pub fn restic_snapshots(
+        &self,
+        repository: ResticRepository<'_>,
+        password_file: &Path,
+        tag: &str,
+    ) -> Result<Vec<u8>, SystemError> {
+        let [option, value] = repository.arguments();
+        let password_file = password_file.to_string_lossy();
+        let args = [
+            option.as_ref(),
+            value.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "snapshots",
+            "--json",
+            "--tag",
+            tag,
+        ];
+        self.succeeded(&self.restic, "list snapshots with", &args, SHORT_TIME_LIMIT)
+    }
+
+    /// `restic restore <source> --target <target>`; owners are kept as in the snapshot (restic's default, run as root).
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails.
+    pub fn restic_restore(&self, restore: &ResticRestore<'_>) -> Result<(), SystemError> {
+        let [option, value] = restore.repository.arguments();
+        let (password_file, target) = (
+            restore.password_file.to_string_lossy(),
+            restore.target.to_string_lossy(),
+        );
+        let args = [
+            option.as_ref(),
+            value.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "restore",
+            restore.source,
+            "--target",
+            target.as_ref(),
+        ];
+        self.restic_on_terminal(&args, "restore with")
+    }
+
+    /// Mount the ZFS dataset `name` read and write at `dir`.
+    ///
+    /// # Errors
+    /// `NotFound` without `mount`, `Exited` when it fails.
+    pub fn mount_zfs_dataset(&self, name: &str, dir: &Path) -> Result<(), SystemError> {
+        let dir = dir.to_string_lossy();
+        let args = ["-t", "zfs", name, dir.as_ref()];
+        self.succeeded(&self.mount, "mount", &args, SHORT_TIME_LIMIT)
+            .map(|_| ())
     }
 }
 

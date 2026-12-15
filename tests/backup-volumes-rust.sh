@@ -38,7 +38,11 @@ case "$1" in
       *) f="$FIX/$(printf '%s' "$2" | tr '/?=' '___')"
          if [ -f "$f" ]; then cat "$f"; else case "$2" in */snapshots) echo '[]' ;; *) exit 1 ;; esac; fi ;;
     esac ;;
-  storage) case "$3" in snapshot) echo "$4 $5 $6" >> "$FAKE_SNAPS_LOG" ;; esac ;;   # create|delete <pool> <volume>
+  storage) case "$3" in
+             snapshot) echo "$4 $5 $6" >> "$FAKE_SNAPS_LOG" ;;   # create|delete <pool> <volume>
+             create) [ ! -e "$WORK_POOLS/$4/custom/default_$5" ] || exit 1; mkdir -p "$WORK_POOLS/$4/custom/default_$5" ;;   # volume create <pool> <volume>
+             delete) rm -rf "${WORK_POOLS:?}/$4/custom/default_$5" ;;
+           esac ;;
 esac
 exit 0
 F
@@ -68,7 +72,11 @@ case "$1" in
         if [ -n "${FAKE_RESTIC_FAIL:-}" ] && [ "${last#*"$FAKE_RESTIC_FAIL"}" != "$last" ]; then exit 1; fi
         for f in "$last"/*; do [ -e "$f" ] && echo "backed-up-file: ${f##*/} $(cat "$f")" >> "$FAKE_LOG"; done ;;
     esac ;;
-  snapshots) echo '[]' ;;
+  snapshots) if [ -f "$WORK_SNAPSHOTS" ]; then cat "$WORK_SNAPSHOTS"; else echo '[]'; fi ;;
+  restore)   # restore <id>:<folder> --target <dir>
+    last=; for a in "$@"; do [ "$prev" = --target ] && last=$a; prev=$a; done
+    [ ! -f "$WORK_RESTORE_FAIL" ] || exit 1
+    [ -d "$WORK_RESTORE_SRC" ] && cp -r "$WORK_RESTORE_SRC/." "$last/" ;;
 esac
 exit 0
 F
@@ -100,9 +108,11 @@ fi
 have flock || printf '#!/bin/sh\nexit 0\n' > "$BIN/flock"
 chmod +x "$BIN"/*
 export FAKE_LOG=$WORK/log FAKE_SNAPS_LOG=$WORK/snaps FIX WORK_MOUNTS=$WORK/mounts WORK_VMNT=$WORK/vmnt WORK_RESTIC_FAIL=$WORK/restic-fail
+export WORK_POOLS=$WORK/pools WORK_SNAPSHOTS=$WORK/snapshots.json WORK_RESTORE_SRC=$WORK/restore-src WORK_RESTORE_FAIL=$WORK/restore-fail
 # the program runner clears the environment, so the fakes read their paths from a file
 printf '%s=%s\n' FAKE_LOG "$FAKE_LOG" FAKE_SNAPS_LOG "$FAKE_SNAPS_LOG" FIX "$FIX" WORK_MOUNTS "$WORK_MOUNTS" \
-  WORK_VMNT "$WORK_VMNT" WORK_RESTIC_FAIL "$WORK_RESTIC_FAIL" > "$BIN/fake.env"
+  WORK_VMNT "$WORK_VMNT" WORK_RESTIC_FAIL "$WORK_RESTIC_FAIL" WORK_POOLS "$WORK_POOLS" WORK_SNAPSHOTS "$WORK_SNAPSHOTS" \
+  WORK_RESTORE_SRC "$WORK_RESTORE_SRC" WORK_RESTORE_FAIL "$WORK_RESTORE_FAIL" > "$BIN/fake.env"
 for fake in incus mount umount restic; do sed -i "1a . '$BIN/fake.env'" "$BIN/$fake"; done
 : > "$WORK_MOUNTS"; : > "$FAKE_SNAPS_LOG"
 export PATH="$BIN:$PATH" HS_STATE_DIR=$ST HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_REPO=$WORK/mnt/restic HS_BACKUP_NO_MOUNT=1 HS_BULK=$WORK/bulk
@@ -166,6 +176,36 @@ check_match "the output names it gone" "default/data: the volume is gone" "$(cat
 check_out "status: missing" "default/data +missing" hsb status
 vols default/data off >/dev/null 2>&1
 check "switching it off makes the run green" hsb now
+
+echo "-- restore into a new volume"
+mkdir -p "$WORK_RESTORE_SRC"; echo "old data" > "$WORK_RESTORE_SRC/hello.txt"
+cat > "$WORK_SNAPSHOTS" <<J
+[{"id":"aaaa1111bbbb2222","time":"2026-12-10T04:00:00Z","paths":["$WORK/vmnt/default/data"],"tags":["volume","volume:default:data"]},
+ {"id":"cccc3333dddd4444","time":"2026-12-12T04:00:00Z","paths":["$WORK/vmnt/default/data"],"tags":["volume","volume:default:data"]},
+ {"id":"eeee5555ffff6666","time":"2026-12-13T04:00:00Z","paths":["/x"],"tags":["ct:ct1"]}]
+J
+put '/1.0/storage-pools/default/volumes/custom?recursion=1' "$both"
+newdir=$WORK/pools/default/custom/default_data-new
+: > "$FAKE_LOG"
+check_out "a wrong name refuses" "cancelled" bash -c 'echo wrong | bash "$0" volume default/data restore --as data-new' "$SCRIPTS/backup.sh"
+check_eq "nothing was made" "" "$(grep 'volume create' "$FAKE_LOG" || true)"
+check_eq "the new volume does not exist" "no" "$([ -e "$newdir" ] && echo yes || echo no)"
+out=$(echo data-new | hsb volume default/data restore --as data-new 2>&1) && pass "the typed name restores" || fail "the typed name restores: $out"
+check_match "the plan names the new volume" "default/data-new" "$out"
+check_match "the plan names the newest snapshot, not the ct: one" "cccc3333" "$out"
+check_match "the owners note" "File owners are kept as numbers" "$out"
+check_match "it says how to attach" "storage add" "$out"
+check_eq "the file is in the new volume" "old data" "$(cat "$newdir/hello.txt" 2>/dev/null || true)"
+check_match "restic got snapshot:folder and a target" "restic restore cccc3333dddd4444:$WORK/vmnt/default/data --target $newdir" "$(cat "$FAKE_LOG")"
+check_eq "the original volume is untouched" "" "$(ls -A "$WORK/pools/default/custom/default_data" 2>/dev/null || true)"
+check_out "an existing volume is refused" "exists already" bash -c 'bash "$0" volume default/data restore --as data --yes 2>&1; true' "$SCRIPTS/backup.sh"
+: > "$FAKE_LOG"
+check_out "an older snapshot by id" "aaaa1111" bash -c 'bash "$0" volume default/data restore aaaa1111 --as data-old --yes 2>&1' "$SCRIPTS/backup.sh"
+touch "$WORK_RESTORE_FAIL"
+check_out "a failed restore names the step" "failed at the step \"restore\"" bash -c 'bash "$0" volume default/data restore --as data-bad --yes 2>&1; true' "$SCRIPTS/backup.sh"
+check_eq "the partial volume is removed again" "no" "$([ -e "$WORK/pools/default/custom/default_data-bad" ] && echo yes || echo no)"
+rm -f "$WORK_RESTORE_FAIL"
+check_out "an unknown snapshot word is refused" "latest or an id" bash -c 'bash "$0" volume default/data restore zz --yes 2>&1; true' "$SCRIPTS/backup.sh"
 
 echo "-- no hobnix program"
 check "backup now fails, not silent" bash -c '! HOBNIX_BIN=/nonexistent/hobnix bash "$0" now >"$1" 2>&1' "$SCRIPTS/backup.sh" "$WORK/now.out"

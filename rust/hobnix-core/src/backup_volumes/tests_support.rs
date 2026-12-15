@@ -1,6 +1,6 @@
 //! Test helpers: a temp folder for the lists and a fake machine that records its calls.
 
-use super::host::{MountSource, ResticCall, VolumeHost};
+use super::host::{MountSource, Repository, ResticCall, RestoreCall, VolumeHost, WritableSource};
 use super::{ResticTarget, Settings};
 use crate::{Error, Result};
 use serde_json::{Value, json};
@@ -63,6 +63,8 @@ pub(super) struct Fake {
     pub mounted: RefCell<BTreeSet<PathBuf>>,
     /// run this when restic is called (a `set` made during the run)
     pub on_restic: RefCell<Option<Box<dyn Fn()>>>,
+    /// what `restic snapshots --json` answers
+    pub snapshots_json: RefCell<String>,
 }
 
 impl Fake {
@@ -177,4 +179,41 @@ impl VolumeHost for Fake {
             call.path.display()
         ))
     }
+
+    fn mount_writable(&self, source: &WritableSource, dir: &Path) -> Result<()> {
+        let WritableSource::ZfsDataset(dataset) = source;
+        self.check(&format!("mount-rw zfs {dataset} -> {}", dir.display()))?;
+        self.mounted.borrow_mut().insert(dir.to_path_buf());
+        Ok(())
+    }
+
+    fn restic_snapshots(
+        &self,
+        repository: &Repository,
+        password_file: &Path,
+        tag: &str,
+    ) -> Result<String> {
+        self.check(&format!(
+            "restic-snapshots {repository:?} {} {tag}",
+            password_file.display()
+        ))?;
+        Ok(self.snapshots_json.borrow().clone())
+    }
+
+    fn restic_restore(&self, call: &RestoreCall<'_>) -> Result<()> {
+        self.check(&format!(
+            "restic-restore {:?} {} {} -> {}",
+            call.repository,
+            call.password_file.display(),
+            call.source,
+            call.target.display()
+        ))
+    }
 }
+
+/// Two snapshots of `fast/data` and one `ct:` snapshot that is newer than both.
+pub(super) const SNAPSHOTS: &str = r#"[
+  {"id":"aaaa1111bbbb2222","time":"2026-12-10T04:00:00Z","paths":["/run/hs/backup-volumes/fast/data"],"tags":["volume","volume:fast:data"]},
+  {"id":"cccc3333dddd4444","time":"2026-12-12T04:00:00Z","paths":["/run/hs/backup-volumes/fast/data"],"tags":["volume","volume:fast:data"]},
+  {"id":"eeee5555ffff6666","time":"2026-12-13T04:00:00Z","paths":["/var/lib/incus/containers/ct1"],"tags":["ct:ct1"]}
+]"#;

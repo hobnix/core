@@ -1,0 +1,6 @@
+date  = "2026-12-14"
+type  = "change"
+title = "The list of SSH keys is read by the core"
+body  = """`hs sys ssh-key list` (the SSH keys page of the web interface) is now answered by the Rust core, with the same lines as before. The shell script stays as the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

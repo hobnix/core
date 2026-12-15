@@ -12,6 +12,8 @@ use std::path::PathBuf;
 
 /// The `PATH` when none is set: the one the C library searches then.
 const DEFAULT_SEARCH_PATH: &str = "/bin:/usr/bin";
+const DEFAULT_MACHINE_FILE: &str = "/etc/nixos/machine.toml";
+const DEFAULT_PROC_ROOT: &str = "/proc";
 const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
 /// Under `/run`, so that a restart ends every pairing code.
 const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
@@ -218,6 +220,20 @@ impl Config {
         self.variable("CREDENTIALS_DIRECTORY")
             .filter(|value| !value.is_empty())
             .map(std::path::Path::new)
+    }
+
+    /// The file of the machine's settings: `HS_MACHINE_FILE` if set and not empty, else `/etc/nixos/machine.toml`
+    /// (`machine_file` of scripts/lib/machine.sh).
+    pub(crate) fn machine_file(&self) -> PathBuf {
+        PathBuf::from(
+            self.filled("HS_MACHINE_FILE")
+                .unwrap_or(DEFAULT_MACHINE_FILE),
+        )
+    }
+
+    /// The folder of the process files: `HS_PROC_ROOT` if set and not empty, else `/proc` (a test knob of scripts/ssh-key.sh).
+    pub(crate) fn proc_root(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_PROC_ROOT").unwrap_or(DEFAULT_PROC_ROOT))
     }
 
     /// The file with the seconds since boot: `HS_UPTIME_FILE`, else the one of the kernel.
