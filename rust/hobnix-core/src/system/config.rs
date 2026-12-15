@@ -99,6 +99,13 @@ impl Config {
         PathBuf::from(folder).join("api-tokens.json")
     }
 
+    /// The copy of `machine.toml` that `hs rebuild` keeps after a good switch: `machine.toml.built` in `HS_STATE_DIR`, else in `/var/lib/hs`
+    /// (scripts/pending-rebuild.sh).
+    pub(crate) fn machine_built_file(&self) -> PathBuf {
+        let folder = self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR);
+        PathBuf::from(folder).join("machine.toml.built")
+    }
+
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
     ///
     /// # Errors

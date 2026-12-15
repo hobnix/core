@@ -15,6 +15,7 @@ fn folder(name: &str) -> PathBuf {
 
 fn tool_for(file: PathBuf) -> MachineTool {
     MachineTool {
+        built_file: file.with_file_name("machine.toml.built"),
         file,
         proc_root: PathBuf::from("/nonexistent"),
         search_path: OsString::from("/nonexistent"),
@@ -155,4 +156,21 @@ fn a_connection_is_found_in_a_parent_process() {
     tool.proc_root = proc_root.clone();
     assert_eq!(tool.connection(), Some("1.2.3.4 99 5.6.7.8 22".to_string()));
     drop(fs::remove_dir_all(proc_root));
+}
+
+#[test]
+fn the_text_of_the_file_and_of_the_built_copy_is_read_and_a_missing_or_unreadable_one_is_none() {
+    let folder = folder("text");
+    let file = folder.join("machine.toml");
+    let tool = tool_for(file.clone());
+    assert_eq!(tool.current_text().expect("answer"), None);
+    assert_eq!(tool.built_text().expect("answer"), None);
+    fs::write(&file, "hostName = \"hs\"\n").expect("a file");
+    fs::write(folder.join("machine.toml.built"), b"\xff\xfe").expect("a file");
+    assert_eq!(
+        tool.current_text().expect("answer").as_deref(),
+        Some("hostName = \"hs\"\n")
+    );
+    // bytes that are not UTF-8: tomllib refuses them, so nothing waits
+    assert_eq!(tool.built_text().expect("answer"), None);
 }

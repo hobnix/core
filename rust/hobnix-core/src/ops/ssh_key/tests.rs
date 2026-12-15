@@ -29,6 +29,7 @@ fn machine(keys: &[&str], fingerprints: &[(&str, &str)], session: Option<&str>) 
             .map(|(key, fingerprint)| ((*key).to_string(), (*fingerprint).to_string()))
             .collect::<BTreeMap<_, _>>(),
         session: session.map(str::to_string),
+        ..FakeMachine::default()
     }
 }
 

@@ -10,6 +10,7 @@ mod declaration;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
+pub(crate) mod rebuild;
 mod requester;
 pub(crate) mod ssh_key;
 
@@ -271,6 +272,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<ssh_key::SshKeyList>(),
         Operation::read::<logs::LogsUnits>(),
         Operation::read::<logs::LogsShow>(),
+        Operation::read::<rebuild::RebuildPending>(),
     ]
 }
 
@@ -438,6 +440,7 @@ mod tests {
         ("instance stop", "ct start <ct> <action>"),
         ("logs units", "logs units"),
         ("logs show", "logs show"),
+        ("rebuild pending", "rebuild pending"),
     ];
 
     #[test]

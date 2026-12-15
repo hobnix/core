@@ -48,8 +48,9 @@ hyper = { version = "1", default-features = false, features = ["http1", "client"
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = "0.1"
 # machine.toml for `hobnixd web-values` (#1429 step 4): `adDomain.realm`, as tomllib reads it in web-serve.py's local_domain(). Parse and
-# serde only, no writer. Already in Cargo.lock through trybuild.
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+# serde only, no writer. Already in Cargo.lock through trybuild. `preserve_order`: `hs sys rebuild pending` prints a nested table in the order of the
+# file, as tomllib does (a test in hobnix-core ops/rebuild pins it).
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }
 # Compile-fail tests of the macros (docs/CODE-PRACTICES.md "Rust: procedural macros"): a dev-dependency, never in a program.
 trybuild = "1"
 

@@ -13,6 +13,10 @@ pub struct FakeMachine {
     pub fingerprints: BTreeMap<String, String>,
     /// The fingerprint of the key this session logged in with.
     pub session: Option<String>,
+    /// The text of `machine.toml`; None is a file that is not there.
+    pub current: Option<String>,
+    /// The text of the copy `hs rebuild` keeps; None is no copy yet.
+    pub built: Option<String>,
 }
 
 impl Machine for FakeMachine {
@@ -26,5 +30,13 @@ impl Machine for FakeMachine {
 
     fn session_fingerprint(&self) -> Result<Option<String>, SystemError> {
         Ok(self.session.clone())
+    }
+
+    fn current_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.current.clone())
+    }
+
+    fn built_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.built.clone())
     }
 }

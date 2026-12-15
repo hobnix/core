@@ -20,6 +20,7 @@ mod logs;
 mod output;
 mod packages;
 mod pair;
+mod rebuild;
 mod registry;
 mod resolve;
 mod secrets;
@@ -51,6 +52,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
+        Some("rebuild") => rebuild::run(rest, config),
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("poke") => poke(rest, config),
