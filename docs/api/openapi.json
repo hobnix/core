@@ -9624,7 +9624,7 @@
       "parts",
       "list"
      ],
-     "script": "parts.sh",
+     "script": "rust:parts",
      "args": "--list",
      "class": "read",
      "rest": false
