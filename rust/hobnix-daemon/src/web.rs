@@ -26,9 +26,11 @@ mod skeleton;
 mod static_files;
 mod streams;
 mod terminal;
+mod terminal_ws;
 mod text;
 mod theme;
 mod values;
+mod websocket;
 
 pub use values::run as write_start_values;
 
