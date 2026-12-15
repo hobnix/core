@@ -12,11 +12,12 @@
 #       Sign the tip of origin/main as the tag, verify the signature against config/trusted-keys/server.allowed_signers (as it is on
 #       origin/main), push the tag. Refuses a tag that exists, a tag not above the newest stable tag, a main that does not contain the
 #       newest stable tag, a red or missing ci-ok on the commit or its pull request head. The push starts the ISO build.
-#       A beta (vX.Y.Z-beta.N) is cut from the milestone branch origin/X.Y (ADR 0007), not main: X.Y.Z must be above the newest stable
-#       tag (not equal), N above the earlier betas of X.Y.Z, the branch must contain the newest stable tag. The push builds the ISO too and
+#       A beta (vX.Y.Z-beta.N) is cut from the tip of origin/develop (owner decision 2026-12-15, ADR 0007), not main; from the milestone
+#       branch origin/X.Y instead when that branch exists. X.Y.Z must be above the newest stable tag (not equal), N above the earlier betas
+#       of X.Y.Z, the branch must contain the newest stable tag. The push builds the ISO too and
 #       the ISO job publishes the GitHub release as a prerelease with docs/RELEASE-NOTES-X.Y.md.
 #   release-core.sh verify <vX.Y.Z | vX.Y.Z-beta.N>
-#       Fetch tags; check the signature, that the tag is on origin/main (a beta: on origin/X.Y) and that it names itself. Changes nothing.
+#       Fetch tags; check the signature, that the tag is on origin/main (a beta: on origin/develop, or on origin/X.Y when that exists) and that it names itself. Changes nothing.
 #   release-core.sh follow-check [<vX.Y.Z>] [--after]
 #       Run ON A SERVER (it reads `hs sys release show`, changes nothing): is the stable channel set, does it point at the tag, is the
 #       tag signed, has the server installed it. --after also demands that it has.
@@ -46,14 +47,14 @@ while [ $# -gt 0 ]; do
     --signers) shift; signers=${1:-} ;;
     --from) shift; from=${1:-} ;;
     --to) shift; to=${1:-} ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) fail "Unknown argument: $1 (see --help)" ;;
     *) [ -z "$arg" ] || fail "Too many arguments: $1"; arg=$1 ;;
   esac
   shift
 done
-[ -n "$cmd" ] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
-[ "$cmd" = "-h" ] || [ "$cmd" = "--help" ] && { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+[ -n "$cmd" ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ "$cmd" = "-h" ] || [ "$cmd" = "--help" ] && { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
 stable_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 beta_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.[1-9][0-9]*$'
@@ -161,8 +162,9 @@ tag)
   if [[ "$tag" =~ $beta_re ]]; then beta=true; elif [[ ! "$tag" =~ $stable_re ]]; then fail "Name a release tag: vX.Y.Z or vX.Y.Z-beta.N"; fi
   bver=${tag%%-beta.*}   # the version a beta is for (the tag itself for a stable one)
   minor=${bver#v}; minor=${minor%.*}
-  src=$base; $beta && src=$minor   # a stable tag is cut from main, a beta from its milestone branch
   fetch
+  src=$base   # a stable tag is cut from main, a beta from develop, or from its milestone branch when that exists
+  if $beta; then src=develop; ref_ok "$remote/$minor" && src=$minor; fi
   ref_ok "$remote/$src" || fail "$remote/$src does not exist."
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null && fail "$tag exists already: a pushed tag is never moved; cut the next one."
   last=$(newest_stable)
@@ -233,7 +235,10 @@ verify)
   fi
   bad=0
   if git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$signers" tag -v "$tag" >/dev/null 2>&1; then ok "$tag: good signature"; else warn "$tag: the signature does not verify"; bad=1; fi
-  vsrc=$base; [[ "$tag" =~ $beta_re ]] && vsrc=$(printf '%s' "${tag#v}" | cut -d. -f1,2)   # a beta lives on its milestone branch
+  vsrc=$base   # a beta lives on develop, or on its milestone branch when that exists
+  if [[ "$tag" =~ $beta_re ]]; then
+    vsrc=develop; m=$(printf '%s' "${tag#v}" | cut -d. -f1,2); ref_ok "$remote/$m" && vsrc=$m
+  fi
   if git merge-base --is-ancestor "$tag^{commit}" "$remote/$vsrc"; then ok "$tag is on $vsrc"; else warn "$tag is not on $vsrc"; bad=1; fi
   [ "$(git cat-file -t "$tag")" = tag ] && ok "$tag is an annotated tag" || { warn "$tag is not annotated"; bad=1; }
   [ $bad -eq 0 ] || exit 1

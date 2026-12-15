@@ -24,6 +24,7 @@ mod reply;
 mod signin;
 mod skeleton;
 mod static_files;
+mod streams;
 mod text;
 mod theme;
 mod values;
@@ -45,6 +46,7 @@ use signin::Signin;
 use skeleton::Skeleton;
 use std::sync::Arc;
 use std::time::Duration;
+use streams::Streams;
 use tokio::net::TcpListener;
 
 /// The exit code when the web role cannot start (systemd restarts the unit).
@@ -174,6 +176,13 @@ fn with_groups(
     };
     let context = if groups.contains(Group::Events) {
         context.with_events(Events {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Streams) {
+        context.with_streams(Streams {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {
