@@ -99,7 +99,8 @@ Each rule names its test. None of these tests exists yet.
 5. **The way back for the whole server** is the previous NixOS generation or the rollback of `hs update` (bash, ADR 0033 D12). There is no further
    switch. Test: after a rollback from the beta the web interface works and a signed-in browser stays signed in.
 6. **The groups move in the order of #1429 to #1433:** the skeleton (static files, theme, `/api/hello`); sign-in, sessions, roles and API tokens;
-   reads, plan and start, events and live updates; streams, browser terminal and VM console; the remaining routes and background threads.
+   reads, plan and start, events and live updates; streams and the browser terminal; the remaining routes and background threads, and the VM console (its
+   routes `POST /api/vmconsole` and `GET /api/vmconsole/ws` stay with `web-serve.py` until the viewer of ADR 0021 exists, then move with the last group).
 
 ### The socket between hobnix-web and the daemon
 
