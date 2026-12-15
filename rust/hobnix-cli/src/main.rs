@@ -24,6 +24,7 @@ mod pair;
 mod parts;
 mod rebuild;
 mod registry;
+mod release;
 mod resolve;
 mod secrets;
 mod ssh_key;
@@ -57,6 +58,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
         Some("rebuild") => rebuild::run(rest, config),
+        Some("release") => release::run(rest, config),
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("parts") => parts::run(rest, config),
