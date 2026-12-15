@@ -20,6 +20,8 @@ const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
 const DEFAULT_CREDENTIAL_FOLDER: &str = "/run/hs/credentials";
 /// On the system disk, not in the vault: an API token works after a boot before anyone unlocks.
 const DEFAULT_STATE_DIR: &str = "/var/lib/hs";
+/// The options of the schema as the generator writes them, under the checkout.
+const ITEMS_FILE: &str = "config/items.gen.json";
 /// The lock files of scripts/lib/bulklock.sh and scripts/lib/ilock.sh.
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
@@ -28,6 +30,8 @@ const DEFAULT_LOCK_DIR: &str = "/run/hs/lock";
 const DEFAULT_JOBS_FOLDER: &str = "/var/lib/hs/jobs";
 /// The poke socket of `hobnixd` (ADR 0041): under its runtime folder, root only.
 const DEFAULT_DAEMON_SOCKET: &str = "/run/hobnixd/poke.sock";
+
+mod files;
 
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
@@ -97,51 +101,6 @@ impl Config {
             .filter(|value| !value.is_empty())
             .unwrap_or(OsStr::new(DEFAULT_STATE_DIR));
         PathBuf::from(folder).join("api-tokens.json")
-    }
-
-    /// The copy of `machine.toml` that `hs rebuild` keeps after a good switch: `machine.toml.built` in `HS_STATE_DIR`, else in `/var/lib/hs`
-    /// (scripts/pending-rebuild.sh).
-    pub(crate) fn machine_built_file(&self) -> PathBuf {
-        self.state_folder().join("machine.toml.built")
-    }
-
-    /// The state folder: `HS_STATE_DIR`, else `/var/lib/hs`.
-    pub(crate) fn state_folder(&self) -> PathBuf {
-        PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))
-    }
-
-    /// The folder of the runtime settings: `HS_SETTINGS_DIR`, else `settings` in the state folder (`setting_dir` of scripts/lib/setting.sh).
-    pub(crate) fn settings_folder(&self) -> PathBuf {
-        self.filled("HS_SETTINGS_DIR")
-            .map_or_else(|| self.state_folder().join("settings"), PathBuf::from)
-    }
-
-    /// The folder of the old settings files that Nix writes: `HS_ETC_DIR`, else `/etc/hs`.
-    pub(crate) fn etc_folder(&self) -> PathBuf {
-        PathBuf::from(self.filled("HS_ETC_DIR").unwrap_or("/etc/hs"))
-    }
-
-    /// The tables of capabilities, which may not be there: the core table (`HS_CAPABILITIES_TSV`, else `lib/capabilities.tsv` of the scripts) and the
-    /// one of the installed packages (`HS_CAPABILITIES_TSV_OVERLAY`, else `generated/capabilities.tsv` in the state folder).
-    pub(crate) fn capability_tables(&self) -> Vec<PathBuf> {
-        let core = self
-            .script("HS_CAPABILITIES_TSV", "lib/capabilities.tsv")
-            .map(PathBuf::from);
-        let installed = self.filled("HS_CAPABILITIES_TSV_OVERLAY").map_or_else(
-            || {
-                self.state_folder()
-                    .join("generated")
-                    .join("capabilities.tsv")
-            },
-            PathBuf::from,
-        );
-        core.into_iter().chain(std::iter::once(installed)).collect()
-    }
-
-    /// The file of the capabilities the running system was built with: `HS_CAPABILITIES_FILE` if set and not empty, else `standard`
-    /// (`capability_file` of scripts/lib/capability.sh).
-    pub(crate) fn capabilities_file(&self, standard: &str) -> PathBuf {
-        PathBuf::from(self.filled("HS_CAPABILITIES_FILE").unwrap_or(standard))
     }
 
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.

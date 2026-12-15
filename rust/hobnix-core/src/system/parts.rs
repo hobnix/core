@@ -93,6 +93,12 @@ pub trait Parts: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn setting(&self, key: &str) -> Result<Option<String>, SystemError>;
+
+    /// Read. As [`Parts::setting`], with the old file named by the caller (`legacy` of the schema; empty for none) instead of the table.
+    ///
+    /// # Errors
+    /// None today.
+    fn setting_with_legacy(&self, key: &str, legacy: &str) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`Parts`] of this machine.
@@ -231,6 +237,14 @@ impl Parts for PartFiles {
     }
 
     fn setting(&self, key: &str) -> Result<Option<String>, SystemError> {
+        let legacy = LEGACY_SETTINGS
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map_or("", |(_, file)| *file);
+        self.setting_with_legacy(key, legacy)
+    }
+
+    fn setting_with_legacy(&self, key: &str, legacy: &str) -> Result<Option<String>, SystemError> {
         // a key is a file name: one that is a path is not a setting
         if key.is_empty() || key.contains('/') {
             return Ok(None);
@@ -243,9 +257,9 @@ impl Parts for PartFiles {
         if let Some(text) = text_of(&file) {
             return Ok(Some(first_line(&text)));
         }
-        let Some((_, legacy)) = LEGACY_SETTINGS.iter().find(|(name, _)| *name == key) else {
+        if legacy.is_empty() || legacy.contains('/') {
             return Ok(None);
-        };
+        }
         let Some(text) = text_of(&self.etc_folder.join(legacy)) else {
             return Ok(None);
         };

@@ -1,6 +1,7 @@
 //! `rebuild pending`: the `machine.toml` changes that wait for one `hs rebuild`. The lines are those of scripts/pending-rebuild.sh, byte
 //! for byte (tests/pending-rebuild-rust.sh compares them).
 
+use super::pyformat::quoted;
 use crate::Result;
 use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
 use crate::system::Host;
@@ -117,29 +118,4 @@ fn json(value: &Value, out: &mut String) {
             out.push('}');
         }
     }
-}
-
-/// A JSON text: `"` and `\` and the control characters are escaped, as Python does (`\n`, `\t`, `\r`, `\b`, `\f`, else `\u00xx`).
-fn quoted(text: &str, out: &mut String) {
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            control if control < ' ' => {
-                // below 0x20 the code is two hexadecimal digits
-                let code = u32::from(control);
-                out.push_str("\\u00");
-                out.extend(char::from_digit(code / 16, 16));
-                out.extend(char::from_digit(code % 16, 16));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
 }

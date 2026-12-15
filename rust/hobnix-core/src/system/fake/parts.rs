@@ -44,4 +44,8 @@ impl Parts for FakeParts {
     fn setting(&self, key: &str) -> Result<Option<String>, SystemError> {
         Ok(self.settings.get(key).cloned())
     }
+
+    fn setting_with_legacy(&self, key: &str, _legacy: &str) -> Result<Option<String>, SystemError> {
+        Ok(self.settings.get(key).cloned())
+    }
 }

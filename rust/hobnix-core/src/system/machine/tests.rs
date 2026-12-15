@@ -16,6 +16,8 @@ fn folder(name: &str) -> PathBuf {
 fn tool_for(file: PathBuf) -> MachineTool {
     MachineTool {
         built_file: file.with_file_name("machine.toml.built"),
+        items_files: vec![file.with_file_name("items.gen.json")],
+        overlay_file: file.with_file_name("schema.overlay.json"),
         file,
         proc_root: PathBuf::from("/nonexistent"),
         search_path: OsString::from("/nonexistent"),
@@ -173,4 +175,27 @@ fn the_text_of_the_file_and_of_the_built_copy_is_read_and_a_missing_or_unreadabl
     );
     // bytes that are not UTF-8: tomllib refuses them, so nothing waits
     assert_eq!(tool.built_text().expect("answer"), None);
+}
+
+#[test]
+fn the_options_and_the_overlay_are_read_from_the_first_file_that_is_there() {
+    let folder = folder("items");
+    let file = folder.join("machine.toml");
+    let mut tool = tool_for(file);
+    assert_eq!(tool.items_text().expect("answer"), None);
+    assert_eq!(tool.overlay_text().expect("answer"), None);
+    fs::write(folder.join("items.gen.json"), "{\"items\": []}").expect("a file");
+    fs::write(folder.join("schema.overlay.json"), "{}").expect("a file");
+    assert_eq!(
+        tool.items_text().expect("answer").as_deref(),
+        Some("{\"items\": []}")
+    );
+    assert_eq!(tool.overlay_text().expect("answer").as_deref(), Some("{}"));
+    // the first candidate that is a file wins; a folder or a missing name is passed over
+    tool.items_files.insert(0, folder.clone());
+    tool.items_files.insert(0, folder.join("missing.json"));
+    assert_eq!(
+        tool.items_text().expect("answer").as_deref(),
+        Some("{\"items\": []}")
+    );
 }
