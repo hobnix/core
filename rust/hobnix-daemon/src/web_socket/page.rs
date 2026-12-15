@@ -72,14 +72,19 @@ impl PagePlaces {
         self.locked_marker.exists()
     }
 
+    /// Whether the browser terminal is on (setting `webTerminal`, else `HS_WEB_TERMINAL`).
+    pub fn terminal_on(&self) -> bool {
+        runtime_setting(&self.settings, "webTerminal")
+            .map_or(self.terminal, |value| value == "true")
+    }
+
     /// The values of `page` now.
     pub fn values(&self) -> PageValues {
         let locked = self.is_locked();
         let accent = runtime_setting(&self.settings, "webAccent")
             .filter(|accent| !accent.is_empty())
             .unwrap_or_else(|| self.accent.clone());
-        let terminal = runtime_setting(&self.settings, "webTerminal")
-            .map_or(self.terminal, |value| value == "true");
+        let terminal = self.terminal_on();
         let domain = (!self.workgroup.is_empty()).then(|| Domain {
             available: !locked,
             workgroup: self.workgroup.clone(),

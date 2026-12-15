@@ -104,6 +104,16 @@ impl Signin {
         }
     }
 
+    /// Whether the browser terminal is switched on.
+    pub fn terminal_on(&self) -> bool {
+        self.page.terminal_on()
+    }
+
+    /// Whether the storage is locked.
+    pub fn storage_locked(&self) -> bool {
+        self.locked()
+    }
+
     /// Whether the storage is locked.
     pub(super) fn locked(&self) -> bool {
         self.page.is_locked()
