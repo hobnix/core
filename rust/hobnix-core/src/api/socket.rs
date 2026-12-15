@@ -8,9 +8,10 @@ mod message;
 pub use message::{
     AuthOutcome, AuthRequest, ChangeOutcome, Credential, Domain, EventsOpened, EventsRequest,
     EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
-    LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, PageValues,
-    Password, PlanRequest, Presented, ReadOutcome, ReadRequest, Reply, Request, SIGNIN_OPERATIONS,
-    SecretField, SetCookie, SigninAnswer, SigninRequest, StartRequest, StreamLine, StreamOpened,
+    LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
+    NetmapStreamRequest, PageValues, Password, PlanRequest, Presented, ReadOutcome, ReadRequest,
+    Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer, SigninRequest,
+    StartRequest, StreamLine, StreamOpened,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.

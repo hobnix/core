@@ -36,6 +36,16 @@ pub struct LogStreamRequest {
     pub query: Vec<(String, String)>,
 }
 
+/// `GET /api/netmap/stream`: the counters of the network map as they are sampled.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetmapStreamRequest {
+    /// The cookie of the session.
+    pub credential: Credential,
+    /// The client address after the proxy rules.
+    pub client: String,
+}
+
 /// The first line the daemon writes after a follow request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "kebab-case", deny_unknown_fields)]
@@ -82,5 +92,23 @@ pub enum LogLine {
     /// Nothing happened for a while: a sign of life.
     Ping,
     /// The log ended (the program that follows it ended).
+    End,
+}
+
+/// One line of the network map stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase", deny_unknown_fields)]
+pub enum NetmapLine {
+    /// One reading of the counters: when (epoch milliseconds) and the rows `[id, rx, tx]`, totals; `-` is a counter that cannot be read.
+    Sample {
+        /// When the reading started.
+        #[serde(rename = "t")]
+        time: i64,
+        /// The rows.
+        rows: Vec<Vec<String>>,
+    },
+    /// No new reading for a while: a sign of life.
+    Beat,
+    /// The stream is over (it is old): the page opens another.
     End,
 }

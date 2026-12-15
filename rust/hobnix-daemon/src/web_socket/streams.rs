@@ -4,13 +4,16 @@
 
 mod jobs;
 mod logs;
+mod netmap;
 
 pub use jobs::{EVERY, OpenedJob};
 pub use logs::{OpenedLog, TICK};
+pub use netmap::{BEAT, EVERY as NETMAP_EVERY, MAX_NETMAP_STREAMS, Netmap, OpenedNetmap};
 
 use crate::web_socket::auth::Signin;
 use hobnix_core::api::socket::{
-    JobLine, JobStreamRequest, LogLine, LogStreamRequest, StreamOpened,
+    JobLine, JobStreamRequest, LogLine, LogStreamRequest, NetmapLine, NetmapStreamRequest,
+    StreamOpened,
 };
 use hobnix_core::system::Host;
 use std::collections::HashMap;
@@ -65,6 +68,49 @@ impl JobStreams {
     /// How many job streams are open.
     pub fn open_count(&self) -> usize {
         self.slots.taken()
+    }
+}
+
+/// The network map streams of the daemon: the shared sampler.
+#[derive(Debug)]
+pub struct NetmapStreams {
+    netmap: Netmap,
+}
+
+impl NetmapStreams {
+    /// Network map streams that read through `host`.
+    pub fn new(host: Host) -> NetmapStreams {
+        NetmapStreams {
+            netmap: Netmap::new(host, MAX_NETMAP_STREAMS, NETMAP_EVERY),
+        }
+    }
+
+    /// Checks the request and takes a place at the sampler.
+    ///
+    /// # Errors
+    /// The [`StreamOpened`] to answer with instead of `Open`.
+    pub fn open(
+        &self,
+        signin: &Signin,
+        request: &NetmapStreamRequest,
+    ) -> Result<OpenedNetmap, StreamOpened> {
+        netmap::open_netmap(&self.netmap, signin, request)
+    }
+
+    /// Writes the samples until the session is gone, a write fails or the stream is old.
+    pub fn run(
+        &self,
+        opened: &OpenedNetmap,
+        signin: &Signin,
+        request: &NetmapStreamRequest,
+        write: impl FnMut(&NetmapLine) -> io::Result<()>,
+    ) {
+        netmap::run_netmap(&self.netmap, opened, signin, request, BEAT, write);
+    }
+
+    /// Whether the sampler runs.
+    pub fn is_sampling(&self) -> bool {
+        self.netmap.is_sampling()
     }
 }
 
