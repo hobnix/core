@@ -1,0 +1,7 @@
+share	docs	on
+share	media	off
+share	immich	on
+ct	web	on
+ct	jellyfin	on
+always	domain controller dc1	on
+always	host files	on

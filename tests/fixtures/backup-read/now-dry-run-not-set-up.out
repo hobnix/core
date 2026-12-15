@@ -1,0 +1,7 @@
+Shares in the backup:   docs immich
+Shares left out:        media
+Containers:             web jellyfin
+Domain controller:      dc1 (samba-tool domain backup)
+Host files:
+  <WORK>/state
+(dry run, nothing changed)
