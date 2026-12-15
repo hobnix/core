@@ -21,7 +21,7 @@ run() { rc=0; out=$(timeout 30 bash "$SCRIPTS/part-change.sh" "$@" </dev/null 2>
 
 echo "-- registry and allowlist"
 reg=$SCRIPTS/lib/registry.tsv
-for r in "sys${T}sys parts list${T}parts.sh" "sys${T}sys parts pending${T}parts.sh" "sys${T}sys parts plan <action>${T}part-change.sh" "sys${T}sys parts start <action>${T}part-change.sh"; do
+for r in "sys${T}sys parts list${T}parts.sh" "sys${T}sys parts pending${T}rust:parts" "sys${T}sys parts plan <action>${T}part-change.sh" "sys${T}sys parts start <action>${T}part-change.sh"; do
   check "row: ${r//$T/ | }" grep -q "^$r${T}" "$reg"
 done
 check "READS has parts/list" grep -qF -- '("parts", "list")' "$SCRIPTS/web-serve.py"

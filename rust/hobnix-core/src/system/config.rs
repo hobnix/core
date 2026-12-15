@@ -102,8 +102,18 @@ impl Config {
     /// The copy of `machine.toml` that `hs rebuild` keeps after a good switch: `machine.toml.built` in `HS_STATE_DIR`, else in `/var/lib/hs`
     /// (scripts/pending-rebuild.sh).
     pub(crate) fn machine_built_file(&self) -> PathBuf {
-        let folder = self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR);
-        PathBuf::from(folder).join("machine.toml.built")
+        self.state_folder().join("machine.toml.built")
+    }
+
+    /// The state folder: `HS_STATE_DIR`, else `/var/lib/hs`.
+    pub(crate) fn state_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))
+    }
+
+    /// The file of the capabilities the running system was built with: `HS_CAPABILITIES_FILE` if set and not empty, else `standard`
+    /// (`capability_file` of scripts/lib/capability.sh).
+    pub(crate) fn capabilities_file(&self, standard: &str) -> PathBuf {
+        PathBuf::from(self.filled("HS_CAPABILITIES_FILE").unwrap_or(standard))
     }
 
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.

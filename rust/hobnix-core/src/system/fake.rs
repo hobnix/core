@@ -4,11 +4,13 @@
 mod journal;
 mod lookups;
 mod machine;
+mod parts;
 mod scripts;
 
 pub use journal::FakeJournal;
 pub use lookups::FakeLookups;
 pub use machine::FakeMachine;
+pub use parts::FakeParts;
 pub use scripts::FakeScripts;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
