@@ -1,6 +1,6 @@
 # 0046: Configuration in the core: one adapter for machine.toml, reads first, writes as core changes, rebuild stays bash
 
-Status: Proposed. The owner decides; nothing here is accepted, built, measured or run on a server. Not tested on hardware yet.
+Status: Accepted (2026-12-15) by the owner, as written. The reads of this record are built and merged; the writes follow. Not tested on hardware yet.
 Issue: hobnix/core#1441 (step P7; the row "sys `config`, `setup`, `parts`, `rebuild`, `release`, `changes`" of docs/PLAN-core-daemon-migration.md, which asks
 for this design first; docs/PLAN-core-daemon.md section 11, "Configuration"). Related: ADR 0001, 0002 (declarative and runtime state), 0033, 0035
 (item 10), 0036 (OP1 to OP15, SA1 to SA9), 0038 (job runner).
