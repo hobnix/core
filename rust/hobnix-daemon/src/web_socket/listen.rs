@@ -5,6 +5,7 @@ mod build;
 mod deadline;
 mod lines;
 mod stream;
+mod terminal;
 
 use super::auth::Signin;
 use super::changes::ChangeStore;
@@ -15,6 +16,7 @@ use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
 use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -55,6 +57,7 @@ pub struct Exchange {
     jobs: Option<JobStreams>,
     logs: Option<LogStreams>,
     netmap: Option<NetmapStreams>,
+    terminal: Option<Tickets>,
     line_wait: Duration,
 }
 
@@ -72,6 +75,7 @@ impl Exchange {
             jobs: None,
             logs: None,
             netmap: None,
+            terminal: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -156,6 +160,12 @@ impl Exchange {
             | Request::NetmapStream(_) => {
                 return disabled();
             }
+            Request::TerminalTicket(request) => match (&self.signin, &self.terminal) {
+                (Some(signin), Some(tickets)) => {
+                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
+                }
+                _ => return disabled(),
+            },
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -211,6 +221,7 @@ impl Exchange {
             | Request::LiveRefresh(_)
             | Request::LiveSample(_)
             | Request::EventsSubscribe(_)
+            | Request::TerminalTicket(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;

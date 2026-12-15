@@ -16,6 +16,7 @@ mod read;
 mod session_ops;
 mod signin;
 mod streams;
+mod terminal;
 
 pub use change::{ChangeOutcome, PlanRequest, StartRequest};
 pub use events::{EventsOpened, EventsRequest, EventsSubscribeRequest, StreamLine};
@@ -29,6 +30,7 @@ pub use streams::{
     JobLine, JobStreamRequest, LogLine, LogStreamRequest, NetmapLine, NetmapStreamRequest,
     StreamOpened,
 };
+pub use terminal::{TicketOutcome, TicketRequest};
 
 /// The first line of both sides. It does not refuse unknown fields: a peer of another version still learns that the protocols differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +104,9 @@ pub enum Request {
     /// Follow the counters of the network map ([`NetmapStreamRequest`]; hobnixd answers a [`StreamOpened`], then [`NetmapLine`]s).
     #[serde(rename = "netmap-stream")]
     NetmapStream(NetmapStreamRequest),
+    /// A ticket for the browser terminal ([`TicketRequest`]; hobnixd answers a [`TicketOutcome`]).
+    #[serde(rename = "terminal-ticket")]
+    TerminalTicket(TicketRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -124,6 +129,7 @@ impl Request {
             Request::JobStream(_) => "job-stream",
             Request::LogStream(_) => "log-stream",
             Request::NetmapStream(_) => "netmap-stream",
+            Request::TerminalTicket(_) => "terminal-ticket",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -186,6 +192,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "job-stream" => typed(fields, Request::JobStream),
             "log-stream" => typed(fields, Request::LogStream),
             "netmap-stream" => typed(fields, Request::NetmapStream),
+            "terminal-ticket" => typed(fields, Request::TerminalTicket),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {
