@@ -45,12 +45,26 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// # Errors
     /// `TimedOut` when `journalctl` takes too long.
     fn session_fingerprint(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The text of `machine.toml`; None when the file is not there, cannot be read or is not UTF-8 (the shell tests `-r` and Python
+    /// refuses the bytes the same way).
+    ///
+    /// # Errors
+    /// None today; the answer is the text or its absence.
+    fn current_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The text of the copy `hs rebuild` keeps after a good switch (`machine.toml.built`), None as [`Machine::current_text`].
+    ///
+    /// # Errors
+    /// None today.
+    fn built_text(&self) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`Machine`] of this machine.
 #[derive(Debug)]
 pub(crate) struct MachineTool {
     file: PathBuf,
+    built_file: PathBuf,
     proc_root: PathBuf,
     search_path: OsString,
     /// `HS_SSH_CURRENT_FP`, which stands in for the detected key.
@@ -65,6 +79,7 @@ impl MachineTool {
     pub(crate) fn new(config: &Config) -> MachineTool {
         MachineTool {
             file: config.machine_file(),
+            built_file: config.machine_built_file(),
             proc_root: config.proc_root(),
             search_path: config.search_path().to_os_string(),
             session_override: config.filled("HS_SSH_CURRENT_FP").map(str::to_string),
@@ -190,6 +205,14 @@ impl Drop for KeyFile {
 }
 
 impl Machine for MachineTool {
+    fn current_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read_to_string(&self.file).ok())
+    }
+
+    fn built_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read_to_string(&self.built_file).ok())
+    }
+
     fn ssh_keys(&self) -> Result<Option<Vec<String>>, SystemError> {
         let text = fs::read_to_string(&self.file).map_err(|error| {
             self.file_error("read", SystemErrorKind::NotFound)

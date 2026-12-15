@@ -12732,7 +12732,7 @@
       "rebuild",
       "pending"
      ],
-     "script": "pending-rebuild.sh",
+     "script": "rust:rebuild",
      "args": "--list",
      "class": "read",
      "rest": false
