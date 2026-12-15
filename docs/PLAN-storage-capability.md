@@ -1,6 +1,7 @@
 # Plan: storage as a capability with datasets, providers and a maintenance orchestrator (2026-12-15)
 
-Status: **proposal, nothing decided.** Compares an external research handover ("Hobnix Storage Architecture", a planning session, not part of the
+Status: **proposal; one direction set by the owner (2026-12-15): storage is a small core capability, and everything technology-specific is an addon
+(SMB, NFS, SnapRAID, XFS and the other filesystems).** The rest is not decided. Compares an external research handover ("Hobnix Storage Architecture", a planning session, not part of the
 repository) with what the code does on branch `develop` today, and orders the work. Read from the code, nothing was run; Not tested on hardware yet.
 Related: [PLAN-storage-nas.md](PLAN-storage-nas.md) (0.7 epic #189), [PLAN-remote-shares.md](PLAN-remote-shares.md), [PLAN-portable-install.md](PLAN-portable-install.md)
 (epic #459, configurable pool names), [PLAN-core-daemon.md](PLAN-core-daemon.md) (step P7, #1444), ADR 0035 (0.15 is the Rust release), epics #203
@@ -16,10 +17,10 @@ design records, a domain model the Rust port is shaped around, and bug work on t
 
 | Handover idea | Today | Verdict |
 | --- | --- | --- |
-| Storage as a capability | `capabilities/storage` is a NixOS module switch (`role = homeserver`); the logic is `scripts/*.sh` (`manage-pool.sh` 1585 lines, `bulk-mount.sh`, `bulk-sync.sh`, `share-*.sh`, `disk-*.sh`) behind `hs pool`, `hs disk`, `hs share`. `capability.toml` has `provides = []` | Capability in name; no API of its own, no provider or extension contract |
+| Storage as a capability | `capabilities/storage` is a NixOS module switch (`role = homeserver`); the logic is `scripts/*.sh` (`manage-pool.sh` 1585 lines, `bulk-mount.sh`, `bulk-sync.sh`, `share-*.sh`, `disk-*.sh`) behind `hs pool`, `hs disk`, `hs share`. `capability.toml` has `provides = []`. ZFS, SnapRAID, mergerfs, LUKS, restic tools and the share code are all in this one module | One block. The split into addons exists in two places only: `samba` and `backup` are their own capabilities with `requires = ["storage"]` |
 | Arbitrary pool names | `pools = { name = { role = "data"\|"apps", kind = "zfs"\|"snapraid" } }` is in the schema; without it the two classic rows `bulk` and `fast` derive from `bulkType`. Code still names `bulk` and `fast` in 99 files (689 matches, `tests/pool-names-ratchet.tsv`; #1677, epic #459 steps 3 to 7) | **Half built.** Names are configurable on paper, not in code |
 | Pool roles, characteristics, capabilities | Two roles (data, apps), two kinds (zfs, snapraid). No tags, no capability flags; behaviour is `if kind == ...` in scripts | Missing. The `kind` is the nearest thing to a provider |
-| Providers (ZFS, Btrfs, XFS, ext4) | ZFS and SnapRAID+mergerfs are the two layouts. xfs, ext4 and btrfs only exist as member file systems inside SnapRAID (adoption accepts them); the capability's tool list includes `btrfs`, `xfs_admin` | ZFS is a provider; SnapRAID is a **layout**, not an extension on top of provider disks, which is where the handover disagrees (below) |
+| Providers (ZFS, Btrfs, XFS, ext4) | ZFS and SnapRAID+mergerfs are the two layouts. xfs, ext4 and btrfs only exist as member file systems inside SnapRAID (adoption accepts them); the capability's tool list includes `btrfs`, `xfs_admin` | Both are wired into core scripts (`if kind == ...`). Under the split, each becomes an addon behind one contract (see "The split") |
 | Datasets as primary abstraction | The **share** is the unit: one ZFS dataset or folder per share (`bulk/shares/<name>`, `fast/<kind>/<name>`), Samba exports it, `hs share ... rename\|cache\|perm\|snapshot`. Containers get folders through Incus devices (`raw.idmap` on SnapRAID); volumes via `hs ct <name> storage add <pool>` | Share = dataset + export fused. No placement, no protection policy per dataset |
 | Placement tiers | Fixed: shares on data pool, SSD shares on `fast`, per-share upload cache (`hs share cache`, `scripts/cache-mover.sh`) | No selectors, no locality |
 | Stable logical paths | `/bulk/...` for shares (mergerfs view), `/mnt/bulk/pool` for the real disks. Disk paths from `scripts/lib/bulkpath.sh` only | **Good base**: the mergerfs view already is a stable namespace over several disks |
@@ -40,10 +41,10 @@ design records, a domain model the Rust port is shaped around, and bug work on t
 - **Right, and already partly true:** datasets over shares, no hardcoded fast/bulk, protection and availability are different things, SnapRAID is not
   continuous protection, preflight before sync, one orchestrator instead of cron jobs, remote data that is away is never "deleted", every data-moving
   step crash-tested.
-- **Needs a correction.** The handover treats SnapRAID as an *extension over any filesystems*, and ZFS and SnapRAID as different kinds of thing. In the
-  code SnapRAID is a pool layout with mergerfs, and the pool is the unit that owns the lock, the mount and the parity. A model that keeps
-  `pool.kind` as the provider and gives a pool `protection = [snapraid]` is closer to what runs, and still allows ext4 + SnapRAID without ZFS-like
-  pretending. Decide this in the domain-model ADR, not by assumption.
+- **Direction confirmed by the owner: split, to reduce bloat.** My first draft asked whether SnapRAID is an extension or a pool layout; the owner
+  answered: storage is the capability, SMB, NFS, SnapRAID and XFS (and the other filesystems) are addons. The risk is not the split but its
+  seam: today SnapRAID is entangled with the pool (mergerfs view, the bulk lock, `bulk-mount.sh` finding members by label, `sync -E` on removal),
+  so "SnapRAID as an addon" means the core needs a real extension point before the code can leave it (next section).
 - **A conflict.** Handover 7.2 wants no silent write-back cache. The upload cache exists and is used. The ADR must keep it and make its state visible
   ("on SSD, not yet on the pool" is the staged state) rather than remove it.
 - **The hardest claim: dataset across nodes (phase 6).** One logical namespace over disks of two owners, with writes, hardlinks that do not cross
@@ -55,6 +56,35 @@ design records, a domain model the Rust port is shaped around, and bug work on t
   likely trigger (defaults 100 files / 1 %; files moved between disks count as removed; the cache mover and media imports move files). That is a
   hypothesis from reading `bulk-sync.sh`, not a finding. It needs the real `snapraid diff` output of failed runs from the server.
 
+## The split (owner direction, 2026-12-15)
+
+**Core `storage` keeps only what no technology owns:** disk discovery and identity, health and SMART, pool and dataset records, the storage lock,
+the operation journal, protection state, events, the API (`sys` rows and web pages), and the contracts below. It does not know ZFS, SnapRAID or
+Samba by name.
+
+**Addons, in three slots** (the repo already has this shape: `kind = "provider"` capabilities with `provides = [...]` and a variant contract in
+`scripts/providers/<capability>/<variant>.sh`, as `docker-manager` and `network`; extension packages in hobnix/extensions, `hs ext`, vendored Nix modules
+with a lock; PLAN-extensions.md, PLAN-capabilities-repo.md):
+
+| Slot | Contract (what core asks) | Addons |
+| --- | --- | --- |
+| `storage.filesystem` (provider) | discover, inspect, create, mount, unmount, resize, destroy, health, **capabilities** (snapshots, quotas, checksums, redundancy; never guessed from a tag) | `zfs`, `xfs`, `ext4`, `btrfs` |
+| `storage.protection` | status, preflight, execute, verify, recover, **protection state**; declares which operations need the lock and which apps must pause | `snapraid` first; later `replication`, `backup` (restic, already `requires = ["storage"]`) |
+| `storage.access` | export a dataset, permissions mapping, reload, health | `samba` (exists as a capability), `nfs` |
+
+Consequences to keep honest:
+
+- **SnapRAID needs the pool seam first.** Its pieces in core today: mergerfs view, parity timers, the removal limits, `sync -E`, member-by-label mount.
+  The first step is to give core a pool-with-members record and a protection hook, then move the SnapRAID code out behind it, with the
+  characterization tests above as the safety net. Moving it before that would only relocate the coupling.
+- **ZFS is also an addon by this rule, but it is the default and Incus storage uses it.** Out of the first cut: filesystems are named addons from day
+  one in the contract, but `zfs` ships on by default for `role = homeserver`, so a server's behaviour and `nix-instantiate` store path do not change.
+- **"Off costs nothing" is already the capability rule** (PLAN-modular-core): a server without SnapRAID gets no mergerfs, no snapraid binary, no
+  parity timers. This is where the bloat reduction is real, and it is testable with `scripts/dev/nix-matrix.sh`.
+- **A dataset can only ask for what a provider says it can do.** A dataset on a filesystem without snapshots offers none; the web hides the action.
+- **Cost:** a contract that three kinds of addon share is the hard part, and a contract drawn from one implementation (today ZFS and SnapRAID) is
+  usually wrong for the third. Write it against four cases on paper first (zfs, xfs-in-snapraid, nfs export, restic).
+
 ## Proposal
 
 ### 0.15 (no features, ADR 0035)
@@ -63,8 +93,8 @@ design records, a domain model the Rust port is shaped around, and bug work on t
    which rule stopped it and what moved the files. Output: a note and, if the cause is a bug, a fix. Limits are not raised to get green.
 2. **Characterization tests of the SnapRAID safety rules** before the P7 port (missing member, not-mounted member, limit per share, zero-size,
    paused, locked), as ADR 0035 and issue #1444 already require.
-3. **Domain-model ADR** (storage): Pool, Dataset, Location, Provider, Protection, Operation; maps today's `pools` table, `kind`, `role` and the share
-   onto them without changing behaviour. The Rust port of P7 is written against these types (typed errors, a trait for the system as CODE-PRACTICES
+3. **Domain-model ADR** (storage): Pool, Dataset, Location, the three addon slots, Operation; maps today's `pools` table, `kind`, `role` and the share
+   onto them without changing behaviour. It draws the core/addon line and the contracts of "The split". The Rust port of P7 is written against these types (typed errors, a trait for the system as CODE-PRACTICES
    demands), so later features are additions, not a second rewrite.
 4. **ADRs, text only:** provider and protection contract, maintenance operation and journal, dataset and placement, export model (SMB now, NFS
    later), app storage requirements, federation. Each states what is *not* decided and what 0.15 must leave room for.
@@ -74,12 +104,14 @@ design records, a domain model the Rust port is shaped around, and bug work on t
 | Order | Piece | Needs |
 | --- | --- | --- |
 | A | Configurable pool names finished (#459 steps 3 to 7, #1677); then pool `roles` beyond data/apps | domain ADR |
+| A2 | Core extension points (`storage.filesystem`, `.protection`, `.access`): contract, loader, `nix-matrix` cases; `samba` and `backup` declare the slot they fill | domain ADR, A |
+| A3 | Move SnapRAID out behind `storage.protection` (mergerfs, parity timers, limits); a server without it builds without those packages | A2, characterization tests, hardware run |
 | B | SnapRAID preflight classification and reasons (expected, suspicious, uncertain, critical), empty-mount check, change-driven plus maximum-interval schedule; app quiesce before sync via the existing incident pause | diagnosis, characterization tests, hardware run |
 | C | Operation journal: ordered steps, last completed step, `recovery-required`, no blind restart; first user is pool replace/remove and disk move | job records in Rust, P7 |
 | D | Protection state per share and pool (available, staged, pending, protected, degraded) shown in web and `sys` rows (new rows only) | B, C |
 | E | Dataset object over share: placement tiers (staging, primary, replica), exports as child objects; share stays the user word | A, domain ADR |
 | F | App storage requirements in the recipe manifest, bound at install time; lifecycle hooks (quiesce, resume) | E, read of hobnix/recipes, Package-API |
-| G | NFS export as a second access service | E |
+| G | `nfs` addon in the `storage.access` slot, next to `samba` | A2, E |
 | H | Federation: read-write remote dataset, then multiple locations per dataset | G, #203, #421, authorization ADR |
 | I | Advisor | D, history.db |
 
@@ -87,7 +119,7 @@ design records, a domain model the Rust port is shaped around, and bug work on t
 
 | Id | Question | Recommended |
 | --- | --- | --- |
-| S1 | Is SnapRAID an extension over pools of any provider, or a pool layout (`kind`)? | Layout now; model it as a protection mechanism of a pool in the ADR so both fit |
+| S1 | ~~SnapRAID: extension or layout?~~ **Answered: addon.** Open part: is ZFS an addon in the same slot (on by default)? And which repo holds them: hobnix/extensions, or `capabilities/` in core until the contract is stable? | ZFS yes, on by default; keep in core's `capabilities/` until A2 is proven, then move |
 | S2 | Keep the upload cache as the only write-back path and show its state? | Yes |
 | S3 | Does the dataset replace "share" in the user interface, or stay an internal object? | Internal first; the share word stays |
 | S4 | NFS before or after a read-write federation? | NFS as a plain export first (E, G), federation after |
