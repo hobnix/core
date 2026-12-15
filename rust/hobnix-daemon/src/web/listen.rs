@@ -12,6 +12,7 @@ use super::reply::{self, Body};
 use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
 use super::streams::{self, Streams};
+use super::terminal;
 use super::text::header_text;
 use crate::journal::Journal;
 use hobnix_core::log::Level;
@@ -263,6 +264,30 @@ fn is_host_checked(method: &Method) -> bool {
     [Method::GET, Method::HEAD, Method::POST].contains(method)
 }
 
+/// The streams group: the follow streams and the ticket of the terminal. The request comes back when this group does not answer it.
+async fn follow(
+    request: Request<Incoming>,
+    client: &Client,
+    context: &Context,
+    id: u64,
+) -> Result<Response<Body>, Request<Incoming>> {
+    let Some(group) = &context.streams else {
+        return Err(request);
+    };
+    if terminal::is_ticket(&request) {
+        let changes = Changes {
+            daemon_socket: group.daemon_socket.clone(),
+        };
+        return Ok(terminal::serve(request, client, &changes, context.journal, id).await);
+    }
+    match streams::route(&request) {
+        Some(route) => {
+            Ok(streams::serve(route, &request, client, group, context.journal, id).await)
+        }
+        None => Err(request),
+    }
+}
+
 /// One request: refused by the Host check, answered by the skeleton group when Rust serves it, or forwarded.
 async fn handle(
     request: Request<Incoming>,
@@ -309,11 +334,10 @@ async fn handle(
             return live::serve(verb, request, &client, &changes, context.journal, id).await;
         }
     }
-    if let Some(group) = &context.streams
-        && let Some(route) = streams::route(&request)
-    {
-        return streams::serve(route, &request, &client, group, context.journal, id).await;
-    }
+    let request = match follow(request, &client, context, id).await {
+        Ok(response) => return response,
+        Err(request) => request,
+    };
     if let Some(changes) = &context.changes
         && let Some(verb) = changes::verb(&request)
     {
