@@ -2,6 +2,7 @@
 
 use crate::system::error::SystemError;
 use crate::system::git::{Git, Revision};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The fake [`Git`].
 #[derive(Debug, Clone, Default)]
@@ -16,6 +17,20 @@ pub struct FakeGit {
     pub ahead: Option<u64>,
     /// When the refs were fetched.
     pub fetched: Option<u64>,
+    /// What `git describe` says.
+    pub describe: Option<String>,
+    /// The version tags.
+    pub tags: Vec<String>,
+    /// Git cannot list tags (there is no checkout).
+    pub cannot_list_tags: bool,
+    /// The commit of each name the checkout has.
+    pub commits: BTreeMap<String, String>,
+    /// The commit of `HEAD`.
+    pub head: Option<String>,
+    /// The pairs (ancestor, descendant) of commits that are in that order.
+    pub ancestors: BTreeSet<(String, String)>,
+    /// The tags that are signed with a trusted key under their own name.
+    pub signed: BTreeSet<String>,
 }
 
 impl Git for FakeGit {
@@ -37,5 +52,34 @@ impl Git for FakeGit {
 
     fn fetched_at(&self) -> Result<Option<u64>, SystemError> {
         Ok(self.fetched)
+    }
+
+    fn describe(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.describe.clone())
+    }
+
+    fn version_tags(&self) -> Result<Option<Vec<String>>, SystemError> {
+        Ok((!self.cannot_list_tags).then(|| self.tags.clone()))
+    }
+
+    fn commit_of(&self, name: &Revision) -> Result<Option<Revision>, SystemError> {
+        Ok(self
+            .commits
+            .get(name.as_str())
+            .and_then(|hash| Revision::parse(hash)))
+    }
+
+    fn head_commit(&self) -> Result<Option<Revision>, SystemError> {
+        Ok(self.head.as_deref().and_then(Revision::parse))
+    }
+
+    fn is_ancestor(&self, ancestor: &Revision, descendant: &Revision) -> Result<bool, SystemError> {
+        Ok(self
+            .ancestors
+            .contains(&(ancestor.to_string(), descendant.to_string())))
+    }
+
+    fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {
+        Ok(self.signed.contains(tag.as_str()))
     }
 }
