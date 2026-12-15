@@ -13,6 +13,8 @@ update=false
 [ "${1:-}" != --update ] || update=true
 export HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C HS_STATE_DIR=$WORK/state HS_BULK=$WORK/bulk HS_BACKUP_NO_MOUNT=1 HS_BACKUP_NEW_SHARES=on
 export HS_BACKUP_MOUNT=$WORK/mnt HS_BACKUP_REPO=$WORK/repo HS_VAULT_DIR=$WORK/vault HS_AUDIT_OFF=1 HS_LIVE_LOG=$WORK/live.log
+# the host files of this machine (ssh keys, samba, ...) differ from runner to runner: only the state folder is the host here
+export HS_BACKUP_HOST_FILES=$WORK/state
 unset HS_CALLER HS_BACKUP_OFFSITE_MOUNT
 FIX=$ROOT/tests/fixtures/backup-read
 
