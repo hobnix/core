@@ -16,7 +16,7 @@ hobnix/extensions (docs/PLAN-packages.md); the core fetches them with `hs pkg`.
 - **Terminal output only through scripts/lib/ui.sh** (step, ok, note, warn, fail, spin, table, kv ...): no raw `echo`/`printf`, no own colours.
   Machine-readable lines (`hs sys ...`, `--list`, `--dry-run`, `--state`) are a contract with the web interface: never change their shape; an
   empty tab-separated field is written `-`.
-- **Generated files are never edited by hand:** config/defaults.nix, scripts/lib/config-keys.sh, scripts/lib/capabilities.tsv,
+- **Generated files are never edited by hand:** config/defaults.nix, config/items.gen.json, scripts/lib/config-keys.sh, scripts/lib/capabilities.tsv,
   machine.toml.example. Edit config/schema.toml, then `python3 scripts/schema-gen.py write`. Also generated: docs/api/openapi.json (from registry.tsv and
   docs/api/sys.toml: `python3 scripts/openapi-gen.py write` in the same commit as a new or changed `sys` row), and web/src/api/sys.gen.d.ts (TypeScript types from openapi.json:
   `python3 scripts/openapi-ts-gen.py write` in the same commit as an openapi.json change), and the kinds table in docs/events.md (from
