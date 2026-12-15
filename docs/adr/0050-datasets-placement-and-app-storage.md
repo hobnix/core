@@ -32,6 +32,7 @@ What is true today (read on `develop`, 2026-12-15; nothing was run):
 ## Decision (proposed)
 
 ### Dataset and share
+0. **DP0. Precondition: the loader check.** `incus` and the apps' storage needs rest on `needs` and on addons that `provide` a slot as `kind = "feature"` capabilities (owner decision on ADR 0048 K2). One read of `scripts/pkg.py` and the capability loader must first show that `provides` is valid on a feature and what the loader does with `needs` (every shipped manifest has `needs = []`). Not checked yet; see ADR 0049 AC0.
 1. **DP1. The share is the word of the user; `Dataset` is the object of the core** (ADR 0048 ST5, plan question S3). The `sys` rows, the web pages and `hs share` keep their words and shapes. The web may say "dataset"
    only on a page that is new, and not before the owner agrees.
 2. **DP2. A dataset has one `DatasetPolicy`, a small record, and the policy moves from the scattered files into it in steps, reads first.** The fields are what exists today: `backup: On | Off`, `parity_limit`,
