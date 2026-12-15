@@ -1,7 +1,8 @@
 # Cuts a release from GitHub, so the owner's PC is not needed (issue #233, docs/RELEASE-PROCESS.md "Release from GitHub"). Run it by hand:
-# Actions, release, "Run workflow", branch main, version vX.Y.Z (a release or a hotfix); or the milestone branch X.Y (e.g. 0.2), version vX.Y.Z-beta.N.
+# Actions, release, "Run workflow", branch main, version vX.Y.Z (a release or a hotfix); or branch develop, version vX.Y.Z-beta.N (owner decision
+# 2026-12-15, ADR 0007; when a milestone branch X.Y exists, run it on that branch instead).
 #
-# 1. `gate` (no secret, no approval): the checks of scripts/dev/release-gate.sh check: main's tip is a merge commit (a beta: the milestone branch's tip), ci-ok is green, the notes
+# 1. `gate` (no secret, no approval): the checks of scripts/dev/release-gate.sh check: main's tip is a merge commit (a beta: develop's tip, or the milestone branch's when one exists), ci-ok is green, the notes
 #    docs/RELEASE-NOTES-X.Y.md name the release, the tag is new and in order.
 # 2. `release` waits for the owner's approval (the environment `release`), runs the checks again (main may have moved), signs the tag with the
 #    secret RELEASE_SIGNING_KEY, runs the check `hs update` uses against config/trusted-keys/server.allowed_signers (a tag that fails is
@@ -28,7 +29,7 @@ permissions:
 
 jobs:
   gate:
-    if: github.ref == 'refs/heads/main' || contains(inputs.version, '-beta.')
+    if: github.ref == 'refs/heads/main' || (contains(inputs.version, '-beta.') && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/0.')))
     runs-on: ubuntu-latest
     permissions:
       contents: read

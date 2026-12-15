@@ -5,6 +5,7 @@ mod build;
 mod deadline;
 mod lines;
 mod stream;
+mod terminal;
 
 use super::auth::Signin;
 use super::changes::ChangeStore;
@@ -14,7 +15,9 @@ use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
-use super::streams::{JobStreams, LogStreams};
+use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::relay::Relay;
+use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -54,6 +57,9 @@ pub struct Exchange {
     events: Option<Arc<EventHub>>,
     jobs: Option<JobStreams>,
     logs: Option<LogStreams>,
+    netmap: Option<NetmapStreams>,
+    terminal: Option<Arc<Tickets>>,
+    relay: Option<Relay>,
     line_wait: Duration,
 }
 
@@ -70,6 +76,9 @@ impl Exchange {
             events: None,
             jobs: None,
             logs: None,
+            netmap: None,
+            terminal: None,
+            relay: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -99,27 +108,6 @@ impl Exchange {
     #[must_use]
     pub fn with_live(mut self, live: Option<LiveStore>) -> Exchange {
         self.live = live;
-        self
-    }
-
-    /// The same serving the event streams from `events` (None: refused with `daemon.disabled`).
-    #[must_use]
-    pub fn with_events(mut self, events: Option<Arc<EventHub>>) -> Exchange {
-        self.events = events;
-        self
-    }
-
-    /// The same following jobs with `jobs` (None: refused with `daemon.disabled`).
-    #[must_use]
-    pub fn with_jobs(mut self, jobs: Option<JobStreams>) -> Exchange {
-        self.jobs = jobs;
-        self
-    }
-
-    /// The same following logs with `logs` (None: refused with `daemon.disabled`).
-    #[must_use]
-    pub fn with_logs(mut self, logs: Option<LogStreams>) -> Exchange {
-        self.logs = logs;
         self
     }
 
@@ -169,9 +157,19 @@ impl Exchange {
                 _ => return disabled(),
             },
             // a stream is many lines: `serve` writes it, never `answer`
-            Request::Events(_) | Request::JobStream(_) | Request::LogStream(_) => {
+            Request::Events(_)
+            | Request::JobStream(_)
+            | Request::LogStream(_)
+            | Request::NetmapStream(_)
+            | Request::TerminalOpen(_) => {
                 return disabled();
             }
+            Request::TerminalTicket(request) => match (&self.signin, &self.terminal) {
+                (Some(signin), Some(tickets)) => {
+                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
+                }
+                _ => return disabled(),
+            },
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -214,6 +212,14 @@ impl Exchange {
                 self.log_stream(&mut connection, &request)?;
                 return Ok(op);
             }
+            Request::NetmapStream(request) => {
+                self.netmap_stream(&mut connection, &request)?;
+                return Ok(op);
+            }
+            Request::TerminalOpen(request) => {
+                self.terminal_open(&mut connection, stream, &request)?;
+                return Ok(op);
+            }
             other @ (Request::Page
             | Request::Facts
             | Request::Auth(_)
@@ -223,6 +229,7 @@ impl Exchange {
             | Request::LiveRefresh(_)
             | Request::LiveSample(_)
             | Request::EventsSubscribe(_)
+            | Request::TerminalTicket(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;

@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 mod backup_volumes;
 mod complete;
+mod config;
 mod ct;
 mod event_notify;
 mod events;
@@ -20,9 +21,12 @@ mod logs;
 mod output;
 mod packages;
 mod pair;
+mod parts;
+mod rebuild;
 mod registry;
 mod resolve;
 mod secrets;
+mod ssh_key;
 mod token_store;
 mod ui;
 
@@ -35,6 +39,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         }
         Some("backup-volumes") => backup_volumes::run_command(rest),
         Some("complete") => complete::run(rest, config),
+        Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
@@ -46,11 +51,14 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("job-records") => jobs::records(rest),
         Some("logs") => logs::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
+        Some("ssh-key") => ssh_key::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
+        Some("rebuild") => rebuild::run(rest, config),
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
+        Some("parts") => parts::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),

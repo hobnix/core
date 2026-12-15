@@ -12,12 +12,16 @@ use std::path::PathBuf;
 
 /// The `PATH` when none is set: the one the C library searches then.
 const DEFAULT_SEARCH_PATH: &str = "/bin:/usr/bin";
+const DEFAULT_MACHINE_FILE: &str = "/etc/nixos/machine.toml";
+const DEFAULT_PROC_ROOT: &str = "/proc";
 const DEFAULT_UPTIME_FILE: &str = "/proc/uptime";
 /// Under `/run`, so that a restart ends every pairing code.
 const DEFAULT_REMOTE_CODES: &str = "/run/hs/remote-codes.json";
 const DEFAULT_CREDENTIAL_FOLDER: &str = "/run/hs/credentials";
 /// On the system disk, not in the vault: an API token works after a boot before anyone unlocks.
 const DEFAULT_STATE_DIR: &str = "/var/lib/hs";
+/// The options of the schema as the generator writes them, under the checkout.
+const ITEMS_FILE: &str = "config/items.gen.json";
 /// The lock files of scripts/lib/bulklock.sh and scripts/lib/ilock.sh.
 const DEFAULT_STORAGE_LOCK: &str = "/run/hs-bulk.lock";
 const DEFAULT_STORAGE_ADMIN: &str = "/run/hs-bulk.admin";
@@ -26,6 +30,8 @@ const DEFAULT_LOCK_DIR: &str = "/run/hs/lock";
 const DEFAULT_JOBS_FOLDER: &str = "/var/lib/hs/jobs";
 /// The poke socket of `hobnixd` (ADR 0041): under its runtime folder, root only.
 const DEFAULT_DAEMON_SOCKET: &str = "/run/hobnixd/poke.sock";
+
+mod files;
 
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
@@ -218,6 +224,20 @@ impl Config {
         self.variable("CREDENTIALS_DIRECTORY")
             .filter(|value| !value.is_empty())
             .map(std::path::Path::new)
+    }
+
+    /// The file of the machine's settings: `HS_MACHINE_FILE` if set and not empty, else `/etc/nixos/machine.toml`
+    /// (`machine_file` of scripts/lib/machine.sh).
+    pub(crate) fn machine_file(&self) -> PathBuf {
+        PathBuf::from(
+            self.filled("HS_MACHINE_FILE")
+                .unwrap_or(DEFAULT_MACHINE_FILE),
+        )
+    }
+
+    /// The folder of the process files: `HS_PROC_ROOT` if set and not empty, else `/proc` (a test knob of scripts/ssh-key.sh).
+    pub(crate) fn proc_root(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_PROC_ROOT").unwrap_or(DEFAULT_PROC_ROOT))
     }
 
     /// The file with the seconds since boot: `HS_UPTIME_FILE`, else the one of the kernel.

@@ -1,0 +1,6 @@
+date  = "2026-12-15"
+type  = "change"
+title = "The list of changes that wait for a rebuild is read by the core"
+body  = """`hs sys rebuild pending` (the "rebuild pending" banner and the list behind it) is now answered by the Rust core, with the same lines as before, including nested settings in the order of the file. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

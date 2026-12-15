@@ -1,0 +1,6 @@
+date  = "2026-12-15"
+type  = "change"
+title = "The journal lists and the log lines of a unit are read by the core"
+body  = """`hs sys logs units` and `hs sys logs show` (the filters and the lines of the logs page) are now answered by the Rust core, with the same output and exit codes as before. `hs sys logs follow` stays in the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

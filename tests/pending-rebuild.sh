@@ -27,7 +27,7 @@ rm -f "$HS_MACHINE_FILE"; check_eq "no machine.toml: nothing" "" "$($P)"
 
 echo "-- one rebuild applies them all: rebuild.sh keeps the copy"
 check "rebuild.sh copies machine.toml after a good switch" grep -q 'machine.toml.built' "$SCRIPTS/rebuild.sh"
-check "registry row" grep -q "^sys${T}sys rebuild pending${T}pending-rebuild.sh${T}--list${T}" "$SCRIPTS/lib/registry.tsv"
+check "registry row (the core answers, the script is its fallback)" grep -q "^sys${T}sys rebuild pending${T}rust:rebuild${T}--list${T}.*${T}fallback:pending-rebuild.sh\$" "$SCRIPTS/lib/registry.tsv"
 check "READS has rebuild/pending" grep -qF -- '("rebuild", "pending")' "$SCRIPTS/web-serve.py"
 check "smoke probes it" grep -q 'sys rebuild pending' "$SCRIPTS/smoke.sh"
 

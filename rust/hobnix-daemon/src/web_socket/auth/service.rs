@@ -104,6 +104,43 @@ impl Signin {
         }
     }
 
+    /// The local account the shell of a terminal runs as.
+    pub fn local_user(&self) -> &str {
+        &self.page.local_user
+    }
+
+    /// How long a terminal may stay without typing, and how long it may stay open.
+    pub fn terminal_times(&self) -> (Duration, Duration) {
+        self.page.terminal_times()
+    }
+
+    /// Whether the session of `token` is still good at `now`, without moving its `seen` on: an open terminal must not keep a session
+    /// alive (`_term_alive` of web-serve.py).
+    pub fn session_alive(&self, token: &str, now: f64) -> bool {
+        let key = session_hash(token);
+        let locked = self.locked();
+        let state = self.state();
+        let Some(record) = state.sessions.get(&key) else {
+            return false;
+        };
+        let fp_changed = record.realm == "local"
+            && record.fp.as_deref().is_some_and(|fp| {
+                let now_fp = password::fingerprint(&self.settings, &record.user);
+                !now_fp.is_empty() && now_fp != fp
+            });
+        !fp_changed && record.is_live(now, self.settings.idle, self.settings.max_age, locked)
+    }
+
+    /// Whether the browser terminal is switched on.
+    pub fn terminal_on(&self) -> bool {
+        self.page.terminal_on()
+    }
+
+    /// Whether the storage is locked.
+    pub fn storage_locked(&self) -> bool {
+        self.locked()
+    }
+
     /// Whether the storage is locked.
     pub(super) fn locked(&self) -> bool {
         self.page.is_locked()

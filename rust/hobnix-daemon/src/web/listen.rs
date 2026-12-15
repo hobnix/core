@@ -11,6 +11,8 @@ use super::reads::{self, Reads};
 use super::reply::{self, Body};
 use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
+use super::streams::{self, Streams};
+use super::terminal;
 use super::text::header_text;
 use crate::journal::Journal;
 use hobnix_core::log::Level;
@@ -71,6 +73,8 @@ pub(crate) struct Context {
     changes: Option<Changes>,
     /// The event stream and the live posts when Rust serves them; None forwards them.
     events: Option<Events>,
+    /// The job, log and network map streams when Rust serves them; None forwards them.
+    streams: Option<Streams>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -93,6 +97,7 @@ impl Context {
             reads: None,
             changes: None,
             events: None,
+            streams: None,
             next_id: AtomicU64::new(1),
         }
     }
@@ -101,6 +106,14 @@ impl Context {
     pub(crate) fn with_events(self, events: Events) -> Context {
         Context {
             events: Some(events),
+            ..self
+        }
+    }
+
+    /// The context with the streams group served by Rust.
+    pub(crate) fn with_streams(self, streams: Streams) -> Context {
+        Context {
+            streams: Some(streams),
             ..self
         }
     }
@@ -251,6 +264,30 @@ fn is_host_checked(method: &Method) -> bool {
     [Method::GET, Method::HEAD, Method::POST].contains(method)
 }
 
+/// The streams group: the follow streams and the ticket of the terminal. The request comes back when this group does not answer it.
+async fn follow(
+    request: Request<Incoming>,
+    client: &Client,
+    context: &Context,
+    id: u64,
+) -> Result<Response<Body>, Request<Incoming>> {
+    let Some(group) = &context.streams else {
+        return Err(request);
+    };
+    if terminal::is_ticket(&request) {
+        let changes = Changes {
+            daemon_socket: group.daemon_socket.clone(),
+        };
+        return Ok(terminal::serve(request, client, &changes, context.journal, id).await);
+    }
+    match streams::route(&request) {
+        Some(route) => {
+            Ok(streams::serve(route, &request, client, group, context.journal, id).await)
+        }
+        None => Err(request),
+    }
+}
+
 /// One request: refused by the Host check, answered by the skeleton group when Rust serves it, or forwarded.
 async fn handle(
     request: Request<Incoming>,
@@ -297,6 +334,10 @@ async fn handle(
             return live::serve(verb, request, &client, &changes, context.journal, id).await;
         }
     }
+    let request = match follow(request, &client, context, id).await {
+        Ok(response) => return response,
+        Err(request) => request,
+    };
     if let Some(changes) = &context.changes
         && let Some(verb) = changes::verb(&request)
     {

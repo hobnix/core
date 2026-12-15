@@ -22,6 +22,7 @@ Derived files (never edit them by hand):
   scripts/lib/config-keys.sh   CONFIG_SETTABLE / CONFIG_SECRET
   config/defaults.nix          the plain-value defaults, read by the Nix files as `machine = defaults // <machine.toml>`
   scripts/lib/capabilities.tsv the capabilities and the settings that imply them (from capabilities/*/capability.toml)
+  config/items.gen.json        every option as `hs sys config list` shows it (section, key, value, doc, flags): what the core reads
   web/src/settings/layout.gen.json  which Settings subpage shows which key, and the capability pages (from `page` and [settings])
   scripts/web-serve.py     the CONFIG_KEYS allowlist (between the two "schema:" marker comments)
 
@@ -86,6 +87,7 @@ EXAMPLE = os.path.join(ROOT, 'machine.toml.example')
 KEYS_SH = os.path.join(ROOT, 'scripts', 'lib', 'config-keys.sh')
 CAPS_TSV = os.path.join(ROOT, 'scripts', 'lib', 'capabilities.tsv')
 DEFAULTS_NIX = os.path.join(ROOT, 'config', 'defaults.nix')
+ITEMS_JSON = os.path.join(ROOT, 'config', 'items.gen.json')
 # a default that is a plain Nix value (string, number, true/false/null, list of those) can go into config/defaults.nix;
 # one that refers to another binding (siteName: hostName) stays an `or` in configuration.nix
 LITERAL = re.compile(r'^("[^"\\$]*"|-?[0-9]+|true|false|null|\[[ 0-9a-z"-]*\])$')
@@ -844,6 +846,19 @@ def render_settings_layout(items, pages):
     return json.dumps(doc, indent=1, ensure_ascii=False) + '\n'
 
 
+def render_items_json(items):
+    """config/items.gen.json: the options in file order after the includes, each with the section it stands in. `hs sys config list` of the core
+    reads it, so the core does not repeat expand_includes. `value` and `doc` stay the text of the schema: the core formats them."""
+    rows, section = [], ''
+    for it in items:
+        if it.get('kind') == 'section':
+            section = it['title']
+        elif it.get('kind') == 'option':
+            rows.append({'section': section, 'key': it['key'], 'value': it['value'], 'doc': it['doc'], 'settable': it['settable'],
+                         'secret': it['secret'], 'store': it.get('store', 'machine'), 'legacy': it.get('legacy', '')})
+    return json.dumps({'items': rows}, indent=1, ensure_ascii=False) + '\n'
+
+
 def targets(items):
     with open(SCHEMA, 'rb') as f:
         pages = tomllib.load(f).get('page', [])
@@ -853,6 +868,7 @@ def targets(items):
         (CAPS_TSV, render_caps_tsv(items)),
         (LAYOUT_JSON, render_settings_layout(items, pages)),
         (DEFAULTS_NIX, render_defaults_nix(items)),
+        (ITEMS_JSON, render_items_json(items)),
         (WEB, render_web(read(WEB), items)),
     ]
 

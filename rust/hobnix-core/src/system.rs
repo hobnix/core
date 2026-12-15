@@ -7,6 +7,8 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
+//! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
+//! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`Journal`]: `journalctl`, which answers with the lines of the journal.
@@ -28,9 +30,12 @@ mod incus;
 mod journal;
 mod kernel;
 mod lookups;
+mod machine;
+mod parts;
 mod process;
 mod program;
 mod scripts;
+mod shells;
 mod shlex;
 pub mod socket;
 mod systemd;
@@ -47,7 +52,10 @@ pub use journal::Journal;
 pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
+pub use machine::Machine;
+pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
+pub use shells::{Shell, ShellSignal, ShellTool, Shells};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{
@@ -63,6 +71,9 @@ pub struct Host {
     scripts: Box<dyn Scripts>,
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
+    machine: Box<dyn Machine>,
+    parts: Box<dyn Parts>,
+    shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
     daemon_socket: Option<PathBuf>,
 }
@@ -76,6 +87,9 @@ impl Host {
             scripts: Box::new(scripts::BashScripts::new(config)),
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
+            machine: Box::new(machine::MachineTool::new(config)),
+            parts: Box::new(parts::PartFiles::new(config)),
+            shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
@@ -114,6 +128,21 @@ impl Host {
         self.lookups.as_ref()
     }
 
+    /// The folders of the optional parts and the capabilities the system was built with.
+    pub fn parts(&self) -> &dyn Parts {
+        self.parts.as_ref()
+    }
+
+    /// The shell of the browser terminal.
+    pub fn shells(&self) -> &dyn Shells {
+        self.shells.as_ref()
+    }
+
+    /// The settings file of the machine and the login of this session.
+    pub fn machine(&self) -> &dyn Machine {
+        self.machine.as_ref()
+    }
+
     /// The journal.
     pub fn journal(&self) -> &dyn Journal {
         self.journal.as_ref()
@@ -132,6 +161,9 @@ impl Host {
             scripts,
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
+            machine: Box::new(fake::FakeMachine::default()),
+            parts: Box::new(fake::FakeParts::default()),
+            shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
             daemon_socket: None,
         }
@@ -149,6 +181,27 @@ impl Host {
     #[must_use]
     pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
         Host { lookups, ..self }
+    }
+
+    /// The same bundle with these parts.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_parts(self, parts: Box<dyn Parts>) -> Host {
+        Host { parts, ..self }
+    }
+
+    /// The same bundle with these shells.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {
+        Host { shells, ..self }
+    }
+
+    /// The same bundle with this machine.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
+        Host { machine, ..self }
     }
 
     /// The same bundle with this journal.

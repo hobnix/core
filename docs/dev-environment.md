@@ -150,7 +150,7 @@ The same model in hobnix/core, hobnix/recipes and hobnix/extensions.
    ancestor of `main`). Then, on `main`, tag it: core `git tag -s vX.Y.Z`, package repositories `bash <core>/scripts/dev/release.sh`
    (it refuses unless you are on `main`, clean and equal to `origin/main`). The tag on the core builds the installer ISO. The core's tag:
    `scripts/dev/release-core.sh tag vX.Y.Z`. Steps, hotfixes, the milestone branch (`0.2`) and the ruleset proposals: docs/RELEASE-PROCESS.md.
-3. A hotfix branches from `main`, goes into `main` through a pull request and is tagged. Merge `main` back into `develop` (and `develop` into an open milestone branch) right after, so
+3. A hotfix branches from `main`, goes into `main` through a pull request and is tagged. Merge `main` back into `develop` (and `develop` into an open milestone branch, if there is one) right after, so
    the fix is not lost and the next release pull request has no conflict.
 4. `main` is protected: no direct pushes, no force pushes, no deletion. The primary checkout stays on `main` (guard
    scripts/dev/guard-primary-checkout.sh).
@@ -173,7 +173,8 @@ The same model in hobnix/core, hobnix/recipes and hobnix/extensions.
 8. One milestone is *released* at a time, and at most three issues are In Progress. The next milestone may be built on its own long-lived
    branch (now `0.2`; `develop` is merged into it after every change). After the release tag, `main` is merged back into `develop` and the
    milestone branch is merged into `develop`, after its first beta if one is ready; the branch is kept for the later betas
-   (docs/RELEASE-PROCESS.md).
+   (docs/RELEASE-PROCESS.md). Since 2026-12-15 a beta is cut from the tip of `develop`; a milestone branch is only for when development must
+   run ahead of a release, and betas come from it only while it exists.
 9. A pull request opened by an AI session carries the label `agent-pr` from the start (`gh pr create --label agent-pr`). It has no
    sign-off, and the DCO check does not run on it; the DCO applies to commits by people. This scope holds while the owner is the only
    contributor and is reviewed before outside contributions open, planned around 0.17 (CONTRIBUTING.md "Sign your commits (DCO)").

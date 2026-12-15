@@ -1955,7 +1955,7 @@
       "config",
       "list"
      ],
-     "script": "config-read.sh",
+     "script": "rust:config",
      "args": "list",
      "class": "read",
      "rest": false
@@ -9624,7 +9624,7 @@
       "parts",
       "list"
      ],
-     "script": "parts.sh",
+     "script": "rust:parts",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -9664,7 +9664,7 @@
       "parts",
       "pending"
      ],
-     "script": "parts.sh",
+     "script": "rust:parts",
      "args": "--pending",
      "class": "read",
      "rest": false
@@ -12732,7 +12732,7 @@
       "rebuild",
       "pending"
      ],
-     "script": "pending-rebuild.sh",
+     "script": "rust:rebuild",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -15340,7 +15340,7 @@
       "ssh-key",
       "list"
      ],
-     "script": "ssh-key.sh",
+     "script": "rust:ssh-key",
      "args": "--list",
      "class": "read",
      "rest": false
