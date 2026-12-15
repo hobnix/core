@@ -1,6 +1,6 @@
 # 0047: Git reads in the core: one adapter that runs read-only `git` as the owner of the checkout
 
-Status: Proposed. The owner decides; nothing here is accepted, built, measured or run on a server. Not tested on hardware yet.
+Status: Accepted (2026-12-15) by the owner, as written. Not tested on hardware yet.
 Issue: hobnix/core#1441 (P7: `sys system updates`, `sys release show`, `sys changes list`). Related: ADR 0033, 0035 (item 10), 0036 (SA1 to SA9,
 OP1), 0046 (the `Machine` adapter, the same shape), docs/PLAN-core-daemon.md section 4.2 (system access).
 
