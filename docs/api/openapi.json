@@ -9664,7 +9664,7 @@
       "parts",
       "pending"
      ],
-     "script": "parts.sh",
+     "script": "rust:parts",
      "args": "--pending",
      "class": "read",
      "rest": false
