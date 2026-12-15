@@ -51,6 +51,10 @@ http-body-util = "0.1"
 # serde only, no writer. Already in Cargo.lock through trybuild. `preserve_order`: `hs sys rebuild pending` prints a nested table in the order of the
 # file, as tomllib does (a test in hobnix-core ops/rebuild pins it).
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }
+# The pseudo-terminal of the browser terminal in hobnixd (#1432 step 5b-2b, ADR 0036 SA1 holds: the shell itself is started through
+# hobnix_core::system::Shells). rustix gives openpt, grantpt, unlockpt, ptsname and the window size as safe calls, which std does not and
+# `unsafe` is forbidden. Only the features `std`, `pty` and `termios`; the daemon takes it, never hobnix-core.
+rustix = { version = "1", default-features = false, features = ["std", "pty", "termios"] }
 # Compile-fail tests of the macros (docs/CODE-PRACTICES.md "Rust: procedural macros"): a dev-dependency, never in a program.
 trybuild = "1"
 

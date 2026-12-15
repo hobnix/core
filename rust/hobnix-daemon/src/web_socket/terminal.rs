@@ -211,5 +211,7 @@ pub fn terminal_ticket(
     }
 }
 
+pub mod pty;
+
 #[cfg(test)]
 mod tests;
