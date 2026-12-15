@@ -90,6 +90,17 @@ pub trait Git: fmt::Debug + Send + Sync {
     /// As [`Git::upstream`].
     fn is_ancestor(&self, ancestor: &Revision, descendant: &Revision) -> Result<bool, SystemError>;
 
+    /// Read. The paths of the files that were added between two commits below `docs/changelog` (`git diff --name-only --diff-filter=A base
+    /// head -- docs/changelog`), one for each line, as Git prints them (a name with unusual characters comes quoted); None when Git fails.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn changelog_files_added(
+        &self,
+        base: &Revision,
+        head: &Revision,
+    ) -> Result<Option<Vec<String>>, SystemError>;
+
     /// Read. Whether the tag is signed with a key of `config/trusted-keys/server.allowed_signers` of the checkout (the file has to hold a
     /// key) and the signed object carries the very name that was asked for: an old signed tag cannot be passed off under a newer name.
     ///
@@ -250,6 +261,23 @@ impl Git for GitTool {
             descendant.as_str(),
         ])?;
         Ok(printed.is_some())
+    }
+
+    fn changelog_files_added(
+        &self,
+        base: &Revision,
+        head: &Revision,
+    ) -> Result<Option<Vec<String>>, SystemError> {
+        let printed = self.printed(&[
+            "diff",
+            "--name-only",
+            "--diff-filter=A",
+            base.as_str(),
+            head.as_str(),
+            "--",
+            "docs/changelog",
+        ])?;
+        Ok(printed.map(|text| text.split('\n').map(str::to_string).collect()))
     }
 
     fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {

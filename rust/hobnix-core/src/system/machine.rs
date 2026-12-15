@@ -70,6 +70,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn overlay_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. One value of the stamp of the last rebuild, `last-rebuild-rev` in the state folder: the text after `key=` of the first line that
+    /// starts so (`stamp_get` of scripts/lib/stamp.sh); None when there is no such line or no file.
+    ///
+    /// # Errors
+    /// None today.
+    fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`Machine`] of this machine.
@@ -79,6 +86,7 @@ pub(crate) struct MachineTool {
     built_file: PathBuf,
     items_files: Vec<PathBuf>,
     overlay_file: PathBuf,
+    stamp_file: PathBuf,
     proc_root: PathBuf,
     search_path: OsString,
     /// `HS_SSH_CURRENT_FP`, which stands in for the detected key.
@@ -96,6 +104,7 @@ impl MachineTool {
             built_file: config.machine_built_file(),
             items_files: config.items_files(),
             overlay_file: config.schema_overlay_file(),
+            stamp_file: config.rebuild_stamp_file(),
             proc_root: config.proc_root(),
             search_path: config.search_path().to_os_string(),
             session_override: config.filled("HS_SSH_CURRENT_FP").map(str::to_string),
@@ -240,6 +249,15 @@ impl Machine for MachineTool {
 
     fn overlay_text(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.overlay_file).ok())
+    }
+
+    fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
+        let prefix = format!("{key}=");
+        Ok(fs::read_to_string(&self.stamp_file).ok().and_then(|text| {
+            text.split('\n')
+                .find_map(|line| line.strip_prefix(prefix.as_str()))
+                .map(str::to_string)
+        }))
     }
 
     fn ssh_keys(&self) -> Result<Option<Vec<String>>, SystemError> {

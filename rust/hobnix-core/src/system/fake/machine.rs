@@ -21,6 +21,8 @@ pub struct FakeMachine {
     pub items: Option<String>,
     /// The text of `schema.overlay.json`; None is no file.
     pub overlay: Option<String>,
+    /// The values of the stamp of the last rebuild, by key.
+    pub stamp: BTreeMap<String, String>,
 }
 
 impl Machine for FakeMachine {
@@ -50,5 +52,9 @@ impl Machine for FakeMachine {
 
     fn overlay_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.overlay.clone())
+    }
+
+    fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
+        Ok(self.stamp.get(key).cloned())
     }
 }
