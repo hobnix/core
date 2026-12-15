@@ -110,6 +110,34 @@ impl Config {
         PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))
     }
 
+    /// The folder of the runtime settings: `HS_SETTINGS_DIR`, else `settings` in the state folder (`setting_dir` of scripts/lib/setting.sh).
+    pub(crate) fn settings_folder(&self) -> PathBuf {
+        self.filled("HS_SETTINGS_DIR")
+            .map_or_else(|| self.state_folder().join("settings"), PathBuf::from)
+    }
+
+    /// The folder of the old settings files that Nix writes: `HS_ETC_DIR`, else `/etc/hs`.
+    pub(crate) fn etc_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_ETC_DIR").unwrap_or("/etc/hs"))
+    }
+
+    /// The tables of capabilities, which may not be there: the core table (`HS_CAPABILITIES_TSV`, else `lib/capabilities.tsv` of the scripts) and the
+    /// one of the installed packages (`HS_CAPABILITIES_TSV_OVERLAY`, else `generated/capabilities.tsv` in the state folder).
+    pub(crate) fn capability_tables(&self) -> Vec<PathBuf> {
+        let core = self
+            .script("HS_CAPABILITIES_TSV", "lib/capabilities.tsv")
+            .map(PathBuf::from);
+        let installed = self.filled("HS_CAPABILITIES_TSV_OVERLAY").map_or_else(
+            || {
+                self.state_folder()
+                    .join("generated")
+                    .join("capabilities.tsv")
+            },
+            PathBuf::from,
+        );
+        core.into_iter().chain(std::iter::once(installed)).collect()
+    }
+
     /// The file of the capabilities the running system was built with: `HS_CAPABILITIES_FILE` if set and not empty, else `standard`
     /// (`capability_file` of scripts/lib/capability.sh).
     pub(crate) fn capabilities_file(&self, standard: &str) -> PathBuf {

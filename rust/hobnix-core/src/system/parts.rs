@@ -16,6 +16,37 @@ const INSTALLED: &str = "packages/current";
 /// The names of the folders under the checkout that hold packages, in the order they are looked at.
 const KINDS: [&str; 2] = ["capabilities", "packages"];
 
+/// The legacy files of `/etc/hs` that Nix still writes for the runtime settings that have one (`_setting_legacy` of scripts/lib/setting.sh,
+/// which tests/schema.sh keeps equal to the `legacy` fields of config/schema.toml; tests/parts-list-rust.sh reads each of them).
+const LEGACY_SETTINGS: [(&str, &str); 6] = [
+    ("language", "language"),
+    ("icons", "icons"),
+    ("loginMessage", "login-message"),
+    ("backupNewShares", "backup-new-shares"),
+    ("notifyUrl", "notify-url"),
+    ("heartbeatUrl", "heartbeat-url"),
+];
+/// The settings whose old file says `on` or `off` where the setting says `true` or `false`.
+const SWITCH_SETTINGS: [&str; 2] = ["loginMessage", "backupNewShares"];
+
+/// Which of the two lists the user keeps in the state folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlay {
+    /// `capabilities-on`: parts switched on at once, without a rebuild.
+    On,
+    /// `capabilities-off`: parts switched off at once.
+    Off,
+}
+
+/// One row of a table of capabilities: a name and the runtime settings that switch it on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switch {
+    /// The name of the part.
+    pub name: String,
+    /// The settings of the second column, which lists them with commas.
+    pub settings: Vec<String>,
+}
+
 /// One folder of a package, as the files in it say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartFolder {
@@ -43,6 +74,25 @@ pub trait Parts: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn built_capabilities(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The text of `capabilities-on` or `capabilities-off` in the state folder; None when it is not there.
+    ///
+    /// # Errors
+    /// None today.
+    fn overlay(&self, which: Overlay) -> Result<Option<String>, SystemError>;
+
+    /// Read. The rows of the tables of capabilities, the core table first and the one of the installed packages after it; a table that
+    /// cannot be read has none.
+    ///
+    /// # Errors
+    /// None today.
+    fn switches(&self) -> Result<Vec<Switch>, SystemError>;
+
+    /// Read. The value of a runtime setting: the first line of its file, else of its old file in `/etc/hs`; None when it is set nowhere.
+    ///
+    /// # Errors
+    /// None today.
+    fn setting(&self, key: &str) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`Parts`] of this machine.
@@ -50,6 +100,10 @@ pub trait Parts: fmt::Debug + Send + Sync {
 pub(crate) struct PartFiles {
     roots: Vec<PathBuf>,
     capabilities_file: PathBuf,
+    state_folder: PathBuf,
+    settings_folder: PathBuf,
+    etc_folder: PathBuf,
+    tables: Vec<PathBuf>,
 }
 
 impl PartFiles {
@@ -57,6 +111,10 @@ impl PartFiles {
         PartFiles {
             roots: roots(config),
             capabilities_file: config.capabilities_file(DEFAULT_CAPABILITIES_FILE),
+            state_folder: config.state_folder(),
+            settings_folder: config.settings_folder(),
+            etc_folder: config.etc_folder(),
+            tables: config.capability_tables(),
         }
     }
 }
@@ -138,6 +196,73 @@ impl Parts for PartFiles {
     fn built_capabilities(&self) -> Result<Option<String>, SystemError> {
         Ok(text_of(&self.capabilities_file))
     }
+
+    fn overlay(&self, which: Overlay) -> Result<Option<String>, SystemError> {
+        let name = match which {
+            Overlay::On => "capabilities-on",
+            Overlay::Off => "capabilities-off",
+        };
+        Ok(text_of(&self.state_folder.join(name)))
+    }
+
+    fn switches(&self) -> Result<Vec<Switch>, SystemError> {
+        let mut rows = Vec::new();
+        for table in &self.tables {
+            let Some(text) = text_of(table) else {
+                continue;
+            };
+            for line in text.split('\n') {
+                let mut columns = line.split('\t');
+                let (Some(name), second) = (columns.next(), columns.next().unwrap_or_default())
+                else {
+                    continue;
+                };
+                rows.push(Switch {
+                    name: name.to_string(),
+                    settings: second
+                        .replace(',', " ")
+                        .split_whitespace()
+                        .map(str::to_string)
+                        .collect(),
+                });
+            }
+        }
+        Ok(rows)
+    }
+
+    fn setting(&self, key: &str) -> Result<Option<String>, SystemError> {
+        // a key is a file name: one that is a path is not a setting
+        if key.is_empty() || key.contains('/') {
+            return Ok(None);
+        }
+        let file = match key {
+            "notifyUrl" => self.state_folder.join("notify-url"),
+            "heartbeatUrl" => self.state_folder.join("heartbeat-url"),
+            other => self.settings_folder.join(other),
+        };
+        if let Some(text) = text_of(&file) {
+            return Ok(Some(first_line(&text)));
+        }
+        let Some((_, legacy)) = LEGACY_SETTINGS.iter().find(|(name, _)| *name == key) else {
+            return Ok(None);
+        };
+        let Some(text) = text_of(&self.etc_folder.join(legacy)) else {
+            return Ok(None);
+        };
+        let value = first_line(&text);
+        Ok(Some(
+            match (SWITCH_SETTINGS.contains(&key), value.as_str()) {
+                (true, "on") => "true".to_string(),
+                (true, "off") => "false".to_string(),
+                _ => value,
+            },
+        ))
+    }
+}
+
+/// `IFS= read -r v`: what is before the first line break, with nothing taken off.
+fn first_line(text: &str) -> String {
+    text.split('\n').next().unwrap_or_default().to_string()
 }
 
 #[cfg(test)]
