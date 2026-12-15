@@ -1,0 +1,79 @@
+//! Where the files of the machine's settings are: the accessors of [`Config`] for the files that `hs` and the scripts read and write under the
+//! checkout, the state folder and `/etc/hs`.
+
+use super::{Config, DEFAULT_STATE_DIR, ITEMS_FILE};
+use std::path::PathBuf;
+
+impl Config {
+    /// The copy of `machine.toml` that `hs rebuild` keeps after a good switch: `machine.toml.built` in `HS_STATE_DIR`, else in `/var/lib/hs`
+    /// (scripts/pending-rebuild.sh).
+    pub(crate) fn machine_built_file(&self) -> PathBuf {
+        self.state_folder().join("machine.toml.built")
+    }
+
+    /// The files that may hold the options of the schema, the first that is there counts: `HS_ITEMS_FILE`, `config/items.gen.json` next to the
+    /// scripts, and the one of the checkout beside `machine.toml` (the scripts run from a copy in the store that has no `config/` folder, as
+    /// `find_schema` of scripts/schema-gen.py has it).
+    pub(crate) fn items_files(&self) -> Vec<PathBuf> {
+        let next_to_scripts = self
+            .scripts_folder()
+            .map(|folder| PathBuf::from(folder).join("..").join(ITEMS_FILE));
+        let beside_machine = self
+            .machine_file()
+            .parent()
+            .map(|folder| folder.join(ITEMS_FILE));
+        self.filled("HS_ITEMS_FILE")
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(next_to_scripts)
+            .chain(beside_machine)
+            .collect()
+    }
+
+    /// The options of the installed capability packages, as `schema-gen.py overlay write` left them: `schema.overlay.json` in
+    /// `HS_GENERATED_DIR`, else in `generated` of the state folder.
+    pub(crate) fn schema_overlay_file(&self) -> PathBuf {
+        self.filled("HS_GENERATED_DIR")
+            .map_or_else(|| self.state_folder().join("generated"), PathBuf::from)
+            .join("schema.overlay.json")
+    }
+
+    /// The state folder: `HS_STATE_DIR`, else `/var/lib/hs`.
+    pub(crate) fn state_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))
+    }
+
+    /// The folder of the runtime settings: `HS_SETTINGS_DIR`, else `settings` in the state folder (`setting_dir` of scripts/lib/setting.sh).
+    pub(crate) fn settings_folder(&self) -> PathBuf {
+        self.filled("HS_SETTINGS_DIR")
+            .map_or_else(|| self.state_folder().join("settings"), PathBuf::from)
+    }
+
+    /// The folder of the old settings files that Nix writes: `HS_ETC_DIR`, else `/etc/hs`.
+    pub(crate) fn etc_folder(&self) -> PathBuf {
+        PathBuf::from(self.filled("HS_ETC_DIR").unwrap_or("/etc/hs"))
+    }
+
+    /// The tables of capabilities, which may not be there: the core table (`HS_CAPABILITIES_TSV`, else `lib/capabilities.tsv` of the scripts) and the
+    /// one of the installed packages (`HS_CAPABILITIES_TSV_OVERLAY`, else `generated/capabilities.tsv` in the state folder).
+    pub(crate) fn capability_tables(&self) -> Vec<PathBuf> {
+        let core = self
+            .script("HS_CAPABILITIES_TSV", "lib/capabilities.tsv")
+            .map(PathBuf::from);
+        let installed = self.filled("HS_CAPABILITIES_TSV_OVERLAY").map_or_else(
+            || {
+                self.state_folder()
+                    .join("generated")
+                    .join("capabilities.tsv")
+            },
+            PathBuf::from,
+        );
+        core.into_iter().chain(std::iter::once(installed)).collect()
+    }
+
+    /// The file of the capabilities the running system was built with: `HS_CAPABILITIES_FILE` if set and not empty, else `standard`
+    /// (`capability_file` of scripts/lib/capability.sh).
+    pub(crate) fn capabilities_file(&self, standard: &str) -> PathBuf {
+        PathBuf::from(self.filled("HS_CAPABILITIES_FILE").unwrap_or(standard))
+    }
+}

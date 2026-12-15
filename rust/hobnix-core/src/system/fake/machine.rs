@@ -17,6 +17,10 @@ pub struct FakeMachine {
     pub current: Option<String>,
     /// The text of the copy `hs rebuild` keeps; None is no copy yet.
     pub built: Option<String>,
+    /// The text of `config/items.gen.json`; None is no file.
+    pub items: Option<String>,
+    /// The text of `schema.overlay.json`; None is no file.
+    pub overlay: Option<String>,
 }
 
 impl Machine for FakeMachine {
@@ -38,5 +42,13 @@ impl Machine for FakeMachine {
 
     fn built_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.built.clone())
+    }
+
+    fn items_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.items.clone())
+    }
+
+    fn overlay_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.overlay.clone())
     }
 }

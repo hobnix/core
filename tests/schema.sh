@@ -8,7 +8,7 @@ SCHEMA_KEYS=$($GEN list | cut -f1 | sort)
 T=$'\t'
 
 echo "-- derived files"
-check "machine.toml.example, config-keys.sh, defaults.nix and the web allowlist are up to date" $GEN check
+check "machine.toml.example, config-keys.sh, defaults.nix, items.gen.json and the web allowlist are up to date" $GEN check
 check "the example parses" python3 -c "import tomllib,sys; tomllib.load(open(sys.argv[1],'rb'))" "$ROOT/machine.toml.example"
 
 echo "-- every type in the schema matches the value in the example"

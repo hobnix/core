@@ -6,11 +6,13 @@
 //! build.
 
 mod change;
+pub(crate) mod config;
 mod declaration;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
 pub(crate) mod parts;
+mod pyformat;
 pub(crate) mod rebuild;
 mod requester;
 pub(crate) mod ssh_key;
@@ -268,6 +270,7 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
+        Operation::read::<config::ConfigList>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<ssh_key::SshKeyList>(),
@@ -438,6 +441,7 @@ mod tests {
 
     /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
     const SYS_ROWS: &[(&str, &str)] = &[
+        ("config list", "config list"),
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),
         ("instance stop", "ct start <ct> <action>"),

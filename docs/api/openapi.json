@@ -1955,7 +1955,7 @@
       "config",
       "list"
      ],
-     "script": "config-read.sh",
+     "script": "rust:config",
      "args": "list",
      "class": "read",
      "rest": false
