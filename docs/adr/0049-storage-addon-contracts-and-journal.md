@@ -72,7 +72,7 @@ What is true today (read on `develop`, 2026-12-15; nothing was run):
 ### Access (`storage.access`)
 11. **AC11. `AccessAddon`.** Reads: `exports() -> Vec<ExportInfo>`, `plan_mapping(&[Grant]) -> MappingPlan` (who may do what, in the protocol's words), `health() -> AccessHealth`.
     Changes: `export(&Dataset, &ExportSpec)`, `unexport(&ExportRef)`, `apply_mapping(&MappingPlan)`, `reload()`. `Grant { principal: Principal, level: Read | Write }` with
-    `Principal::{User, Group, Host, Network}`. `reload` is `Rerun::Safe`. Samba's rule "permissions are checked when a connection opens, so test with a new connection" is part of
+    `Principal::{User, Group, Host, Network, Node(NodeRef)}` (`Node` is a paired server with a grant; the addon turns it into an account or an address, record 0051). `reload` is `Rerun::Safe`. Samba's rule "permissions are checked when a connection opens, so test with a new connection" is part of
     what `reload` reports (`TakesEffect::{Now, NewConnections}`), not a hidden fact.
 
 ### The operation journal
