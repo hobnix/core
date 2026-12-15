@@ -25,6 +25,7 @@ mod signin;
 mod skeleton;
 mod static_files;
 mod streams;
+mod terminal;
 mod text;
 mod theme;
 mod values;
