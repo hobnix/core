@@ -1,7 +1,7 @@
 # The Rust part of the core (rust/, docs/adr/0001-rust-strangler.md): the `hobnix` program that registry rows named rust:<subcommand> run.
 # Locked dependencies, built offline. After changing a dependency in rust/Cargo.toml refresh rust/Cargo.lock (cargo update, commit it);
 # crates from crates.io need no extra hash here because cargoLock.lockFile pins them by checksum.
-{ rustPlatform, lib, pkg-config, sqlite, util-linux }:
+{ rustPlatform, lib, pkg-config, sqlite, util-linux, git }:
 
 rustPlatform.buildRustPackage {
   pname = "hobnix";
@@ -16,8 +16,8 @@ rustPlatform.buildRustPackage {
   # the SQLite of the system (rusqlite without `bundled`): the one python links, so both writers of state.db use the same library
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ sqlite ];
-  # flock, which the lock libraries run in tests/locks_with_bash.rs
-  nativeCheckInputs = [ util-linux ];
+  # flock, which the lock libraries run in tests/locks_with_bash.rs; git, whose reads the tests of the Git adapter run against repositories they make
+  nativeCheckInputs = [ util-linux git ];
 
   # cargo test of the workspace runs in the check phase. Not the one test of the linked SQLite: a server whose nixpkgs has an older one must
   # still build (the writer refuses it at runtime). The CI job `rust` runs that test against the SQLite of the pin.
