@@ -6,6 +6,7 @@
 use super::changes::{Asked, Changes};
 use super::client::Client;
 use super::daemon::DaemonError;
+use super::reads::query::parse_qs;
 use super::reads::{refusal_response, respond};
 use super::reply;
 use super::reply::Body;
@@ -50,6 +51,8 @@ pub(crate) enum Verb {
     Board,
     /// `GET /api/poster/<file>`: a picture the web interface drew; a session is needed.
     Poster,
+    /// `GET /api/docs/...`: the guides (the index, a page, a search); a session and the capability `docs` are needed.
+    Docs,
     /// `POST /api/remote/claim`: the giving side of a code pairing. No session: the code is the credential.
     PairClaim,
     /// `POST /api/remote/push`: the receiving side of the reverse pairing.
@@ -66,6 +69,9 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
     let posting = request.method() == Method::POST;
     if reading && uri.path().starts_with("/api/poster/") {
         return Some(Verb::Poster);
+    }
+    if reading && uri.path().starts_with("/api/docs/") {
+        return Some(Verb::Docs);
     }
     match uri.path() {
         "/api/settings-layout" if reading => Some(Verb::SettingsLayout),
@@ -125,6 +131,10 @@ where
             );
             file(&asked, headers, FileRoute::Poster { name }, client).await
         }
+        Verb::Docs => {
+            let route = docs_route(parts.uri.path(), parts.uri.query().unwrap_or_default());
+            file(&asked, headers, route, client).await
+        }
         Verb::ChangesSeenSet | Verb::Unlock => post(&asked, verb, headers, incoming, client).await,
         Verb::PairClaim | Verb::PairPush => {
             // no session and no origin: the body is read (4096 bytes at most) and goes to the daemon as it came
@@ -177,7 +187,7 @@ async fn file(
             content_type,
             headers: more,
             data,
-        }) => match (picture_type(&content_type), unb64(&data)) {
+        }) => match (static_type(&content_type), unb64(&data)) {
             (Some(kind), Some(bytes)) => bytes_response(kind, &more, bytes, client),
             _ => respond(
                 502,
@@ -192,10 +202,45 @@ async fn file(
     }
 }
 
-/// The type of a picture the daemon may send; anything else is no picture of this group.
-fn picture_type(name: &str) -> Option<&'static str> {
+/// The route of a path under `/api/docs/`, as `_docs` reads it: `index`, `page/<lang>/<slug>` (each part percent-decoded), `search` with
+/// the first `q` and `lang` of the query; anything else the daemon answers `unknown` after the gates.
+fn docs_route(path: &str, query: &str) -> FileRoute {
+    let rest = path.strip_prefix("/api/docs/").unwrap_or_default();
+    if rest == "index" {
+        return FileRoute::DocsIndex;
+    }
+    let parts: Vec<String> = rest.split('/').map(unquote).collect();
+    if let [page, lang, slug] = parts.as_slice()
+        && page == "page"
+    {
+        return FileRoute::DocsPage {
+            lang: lang.clone(),
+            slug: slug.clone(),
+        };
+    }
+    if rest == "search" {
+        let pairs = parse_qs(query);
+        let first = |name: &str| {
+            pairs
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+                .unwrap_or_default()
+        };
+        return FileRoute::DocsSearch {
+            text: first("q"),
+            lang: first("lang"),
+        };
+    }
+    FileRoute::DocsUnknown
+}
+
+/// The type of a file the daemon may send; anything else is no file of this group.
+fn static_type(name: &str) -> Option<&'static str> {
     match name {
         "image/png" => Some("image/png"),
+        "application/json" => Some("application/json"),
+        "text/markdown; charset=utf-8" => Some("text/markdown; charset=utf-8"),
         _ => None,
     }
 }

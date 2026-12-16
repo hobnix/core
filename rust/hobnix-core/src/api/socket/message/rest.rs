@@ -74,6 +74,24 @@ pub enum FileRoute {
         /// The file name; the daemon checks it.
         name: String,
     },
+    /// `GET /api/docs/index`: the index of the guides (needs the capability `docs`).
+    DocsIndex,
+    /// `GET /api/docs/page/<lang>/<slug>`: one guide as Markdown; the daemon checks both names.
+    DocsPage {
+        /// The language as sent.
+        lang: String,
+        /// The page name as sent.
+        slug: String,
+    },
+    /// `GET /api/docs/search?q=&lang=`: the answer is `{"hits": [...]}` as a JSON `Answer`.
+    DocsSearch {
+        /// The first `q` of the query, or empty.
+        text: String,
+        /// The first `lang` of the query, or empty.
+        lang: String,
+    },
+    /// Any other path under `/api/docs/`: the same gates, then `{"error": "unknown"}`.
+    DocsUnknown,
 }
 
 /// A [`FileRoute`] with the cookie of the session.
