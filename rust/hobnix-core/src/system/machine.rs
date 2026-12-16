@@ -78,6 +78,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// None today.
     fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError>;
 
+    /// Read. The seconds the last good rebuild took, as the file `last-rebuild-seconds` holds them; None when it is not there. The text is
+    /// not checked: `rebuild_took` of scripts/lib/effect.sh falls back to its placeholder for anything but digits.
+    ///
+    /// # Errors
+    /// None today.
+    fn rebuild_seconds(&self) -> Result<Option<String>, SystemError>;
+
     /// Change. Sets `key` to the TOML value `raw` in `machine.toml`, as `machine_set` does: the line of the option changes (or is added), the
     /// comments stay, the file as it was is copied to `machine.toml.before-<tag>` in the state folder, and the file is replaced whole.
     /// The caller holds the lock of the file (ADR 0046 C2).
@@ -102,6 +109,7 @@ pub(crate) struct MachineTool {
     items_files: Vec<PathBuf>,
     overlay_file: PathBuf,
     stamp_file: PathBuf,
+    seconds_file: PathBuf,
     proc_root: PathBuf,
     search_path: OsString,
     /// `HS_SSH_CURRENT_FP`, which stands in for the detected key.
@@ -121,6 +129,7 @@ impl MachineTool {
             items_files: config.items_files(),
             overlay_file: config.schema_overlay_file(),
             stamp_file: config.rebuild_stamp_file(),
+            seconds_file: config.rebuild_seconds_file(),
             proc_root: config.proc_root(),
             search_path: config.search_path().to_os_string(),
             session_override: config.filled("HS_SSH_CURRENT_FP").map(str::to_string),
@@ -129,7 +138,7 @@ impl MachineTool {
             journalctl: config.program("journalctl"),
             places: write::Places {
                 file: config.machine_file(),
-                state: config.state_dir(),
+                state: config.state_folder(),
                 cache: config.machine_cache_dir(),
             },
         }
@@ -270,6 +279,10 @@ impl Machine for MachineTool {
 
     fn overlay_text(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.overlay_file).ok())
+    }
+
+    fn rebuild_seconds(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read_to_string(&self.seconds_file).ok())
     }
 
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {

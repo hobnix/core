@@ -19,6 +19,7 @@ pub(super) fn tool_for(file: PathBuf) -> MachineTool {
         items_files: vec![file.with_file_name("items.gen.json")],
         overlay_file: file.with_file_name("schema.overlay.json"),
         stamp_file: file.with_file_name("last-rebuild-rev"),
+        seconds_file: file.with_file_name("last-rebuild-seconds"),
         file,
         proc_root: PathBuf::from("/nonexistent"),
         search_path: OsString::from("/nonexistent"),

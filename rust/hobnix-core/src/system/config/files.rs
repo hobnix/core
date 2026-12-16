@@ -92,6 +92,11 @@ impl Config {
         self.state_folder().join("last-rebuild-rev")
     }
 
+    /// How long the last good rebuild took: `last-rebuild-seconds` in the state folder (`rebuild_took` of scripts/lib/effect.sh).
+    pub(crate) fn rebuild_seconds_file(&self) -> PathBuf {
+        self.state_folder().join("last-rebuild-seconds")
+    }
+
     /// The folder of the changelog entries: `HS_CHANGELOG_DIR` (a test knob of scripts/lib/changelog.py), else `docs/changelog` of the checkout.
     pub(crate) fn changelog_folder(&self) -> PathBuf {
         self.filled("HS_CHANGELOG_DIR").map_or_else(
