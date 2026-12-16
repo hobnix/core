@@ -19,8 +19,8 @@ use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
 use super::rest::RestStore;
 use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::Tickets;
 use super::terminal::relay::Relay;
-use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -157,22 +157,10 @@ impl Exchange {
             | Request::JobStream(_)
             | Request::LogStream(_)
             | Request::NetmapStream(_)
-            | Request::TerminalOpen(_)) => return self.answer_later(other),
-            Request::Rest(request) => {
-                return self.within(self.rest.as_ref(), |signin, rest| {
-                    serde_json::to_value(rest.answer(signin, &request))
-                });
-            }
-            Request::Pair(request) => {
-                return self.within(self.pair.as_ref(), |_signin, pair| {
-                    serde_json::to_value(pair.answer(&request))
-                });
-            }
-            Request::TerminalTicket(request) => {
-                return self.within(self.terminal.as_deref(), |signin, tickets| {
-                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
-                });
-            }
+            | Request::TerminalOpen(_)
+            | Request::TerminalTicket(_)
+            | Request::Rest(_)
+            | Request::Pair(_)) => return self.answer_later(other),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
