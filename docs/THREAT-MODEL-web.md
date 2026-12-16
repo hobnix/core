@@ -11,7 +11,7 @@ processes share the work:
 
 | Process | Unit, user | What it does |
 | --- | --- | --- |
-| `hobnixd web` | `hobnix-web`, user `hobnix-web`, no root, no capabilities | owns the web port (`HS_WEB_BIND:HS_WEB_PORT`, IPv4 only), checks the Host and serves the route groups of `webRustRoutes`: with `skeleton` (the shipped default where `hobnixd` runs) the frontend files, `/theme.css`, `/favicon.svg` and `/api/hello`. Everything else it passes on to `hs-web` |
+| `hobnixd web` | `hobnix-web`, user `hobnix-web`, no root, no capabilities | owns the web port (`HS_WEB_BIND:HS_WEB_PORT`, IPv4 only), checks the Host and serves the route groups of `webRustRoutes`: with `skeleton` (the shipped default where `hobnixd` runs) the frontend files, `/theme.css`, `/favicon.svg` and `/api/hello`. the other groups, once switched on, are listed in ADR 0037 rule 6. Everything else it passes on to `hs-web` |
 | `web-serve.py` | `hs-web`, root | every other route: sign-in, reads, changes, the terminal; it no longer listens on TCP |
 | `hobnixd` | `hobnixd`, root | answers `page` (accent, terminal, sign-in page values) and `facts` (the status lines next to the sign-in form) for `hobnix-web` |
 

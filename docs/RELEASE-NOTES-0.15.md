@@ -98,17 +98,17 @@ lock yet, so a bash writer and the core can still overlap.
   `/etc/nixos`. By default it serves the frontend files, the theme and the icon and passes every other request to the old web backend `hs-web`,
   which listens only on a local socket. Address, port and firewall stay as they were (IPv4 only); signed-in browsers stay signed in.
   `journalctl -u hobnix-web` shows it.
-- **Routes you can switch on, all off by default:** `hs config set webRustRoutes skeleton,signin,reads,changes,events,streams` takes sign-in and
+- **Routes you can switch on, all off by default:** `hs config set webRustRoutes skeleton,signin,reads,changes,events,streams,rest` takes sign-in and
   sessions, the pages' reads (`GET /api/sys/...`), plans and starts of changes (`POST /api/plan`, `/api/start`), the live-update connection
-  (`GET /api/events` and its posts) and the live streams away from `hs-web`. The groups go in this order, each needs the ones before it. The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
+  (`GET /api/events` and its posts) and the live streams and the small routes away from `hs-web`. The groups go in this order, each needs the ones before it. The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
   goes back; the web interface restarts within seconds. Requests with an API token still go to `hs-web`.
 - **The `streams` group** holds the lines of a running job, the logs of the system, an instance or an app, the counters of the network map, and
   the browser terminal (a ticket, then a WebSocket). `hobnixd` decides who may open one, how many and what runs. The terminal's pseudo-terminal is made
   by the daemon with the new dependency `rustix` (safe bindings, only in `hobnixd`; the shell itself is started by the core). The graphical console
   of a virtual machine is not in the group and stays with `hs-web`.
-- **Routes written but not live:** a group `rest` (the settings layout, the "What's new" revision seen, `POST /api/unlock`, the pairing door of
-  remote shares, `GET /api/board` and `GET /api/poster/<file>`) is written route by route, but the group is not built, so `webRustRoutes` does not
-  accept it and nothing changes for a server. `hs-web` keeps answering them.
+- **The `rest` group** holds the settings layout, the "What's new" revision seen, `POST /api/unlock`, the pairing door of remote shares,
+  `GET /api/board`, `GET /api/poster/<file>`, the guides (`GET /api/docs/...`) and the pictures of packages (`GET /api/pkg/asset/...`). The status
+  of the proxy server (`GET /api/proxy/status`) stays with `hs-web`.
 - Without `hobnixd`, the sign-in page still loads with the default colour and `/api/hello` answers 503 with the code `daemon.away`.
 
 ### Fixes
@@ -135,9 +135,8 @@ lock yet, so a bash writer and the core can still overlap.
 ## What is not in this beta
 
 - **Nothing moved to `history.db` as the live store.** `historyStore` is `state`; nothing switches it on its own.
-- **The web routes are off.** `webRustRoutes` is empty. The groups `skeleton`, `signin`, `reads`, `changes`, `events` and `streams` can be switched on
-  one by one; the group `rest` (unlock, pairing, the board, posters, settings layout, "What's new" revision) and the virtual machine console are not
-  built and stay with `hs-web`. A request with an API token stays with `hs-web` too. The Python versions of everything stay until the hardware
+- **The web routes are off.** `webRustRoutes` is empty. The groups `skeleton`, `signin`, `reads`, `changes`, `events`, `streams` and `rest` can be
+  switched on one by one; the virtual machine console and the status of the proxy server are not in a group and stay with `hs-web`. A request with an API token stays with `hs-web` too. The Python versions of everything stay until the hardware
   boxes of #1432 and #1433 are ticked (ADR 0035 item 10).
 - **The Rust front is opt-in** (`HS_FRONT=rust`); `hs` is the shell dispatcher as before. Many commands stay in shell, and the commands named above
   never go through Rust.

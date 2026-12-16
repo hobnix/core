@@ -286,13 +286,13 @@ if [ "$action" = apply ]; then
       if [ "${offs[$i]}" = true ]; then machine_unset "${keys[$i]}" >/dev/null || ok=1
       else machine_set "${keys[$i]}" "${tomls[$i]}" >/dev/null || ok=1; fi
       if [ "$ok" = 1 ]; then
-        cp -p "$keep" "$machine"
+        machine_restore "$keep"
         refuse_code config.write-failed "machine.toml was not changed (${keys[$i]} failed${done_keys:+; written and put back:$done_keys}); no setting was written."
       fi
       done_keys="$done_keys ${keys[$i]}"
     done
     if ! bash "$here/config-read.sh" check >/dev/null 2>&1; then
-      cp -p "$keep" "$machine"
+      machine_restore "$keep"
       refuse_code config.check-failed "machine.toml would have problems after these changes (hs config check); it was put back, no setting was written."
     fi
     # machine_set/machine_unset keep the file as it was before THEIR key; the plan promises the file as it was before all of them
@@ -304,7 +304,7 @@ if [ "$action" = apply ]; then
     ok=0
     if [ "${offs[$i]}" = true ]; then setting_unset "${keys[$i]}" || ok=1; else setting_set "${keys[$i]}" "${vals[$i]}" || ok=1; fi
     if [ "$ok" = 1 ]; then
-      [ "$n_machine" -eq 0 ] || cp -p "$keep" "$machine"
+      [ "$n_machine" -eq 0 ] || machine_restore "$keep"
       refuse_code config.write-failed "${keys[$i]} could not be written${written:+; already written:$written}$([ "$n_machine" -eq 0 ] || echo '; machine.toml was put back')."
     fi
     written="$written ${keys[$i]}"
@@ -352,11 +352,11 @@ fi
 if [ "$verb" = start ]; then
   keep=$(mktemp); trap 'rm -f "$keep"' EXIT
   cp -p "$machine" "$keep"
-  if $off; then machine_unset "$key" >/dev/null || { cp -p "$keep" "$machine"; refuse_code config.write-failed "machine.toml was not changed."; }
-  else machine_set "$key" "$toml" >/dev/null || { cp -p "$keep" "$machine"; refuse_code config.write-failed "machine.toml was not changed."; }
+  if $off; then machine_unset "$key" >/dev/null || { machine_restore "$keep"; refuse_code config.write-failed "machine.toml was not changed."; }
+  else machine_set "$key" "$toml" >/dev/null || { machine_restore "$keep"; refuse_code config.write-failed "machine.toml was not changed."; }
   fi
   if ! bash "$here/config-read.sh" check >/dev/null 2>&1; then
-    cp -p "$keep" "$machine"
+    machine_restore "$keep"
     refuse_code config.check-failed "machine.toml would have problems after that change (hs config check); it was put back."
   fi
   printf 'status\tdone\n'

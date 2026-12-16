@@ -1,0 +1,6 @@
+date  = "2026-12-16"
+type  = "change"
+title = "The small routes of the web interface can be answered by the service without root"
+body  = """`hobnix-web` can now answer the rest of the small routes itself and ask `hobnixd` for what they need: the layout of the Settings pages, the revision of What's new, the unlock of the storage, the dashboard tiles, the code pairing of two servers, the posters, the documentation pages with their search and the pictures of packages; the texts, the limits and the answers are those of `hs-web`. It is off until you switch it on: `hs config set webRustRoutes skeleton,signin,reads,changes,events,streams,rest`. The way back is `hs config set webRustRoutes none`. The graphical console of a virtual machine, the status of the proxy server and every request with an API token still go to `hs-web`.
+
+Not tested on hardware yet."""
