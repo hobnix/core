@@ -23,7 +23,7 @@ pub use change::{ChangeOutcome, PlanRequest, StartRequest};
 pub use events::{EventsOpened, EventsRequest, EventsSubscribeRequest, StreamLine};
 pub use live::{LiveOutcome, LiveRefreshRequest, LiveSampleRequest};
 pub use read::{ReadOutcome, ReadRequest};
-pub use rest::{PairRequest, RestRequest, RestRoute};
+pub use rest::{BoardRequest, PairRequest, RestRequest, RestRoute};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
@@ -121,6 +121,9 @@ pub enum Request {
     /// The door of the code pairing ([`PairRequest`]; hobnixd answers a [`ChangeOutcome`]).
     #[serde(rename = "pair")]
     Pair(PairRequest),
+    /// The tiles of the dashboard ([`BoardRequest`]; hobnixd answers a [`ChangeOutcome`]).
+    #[serde(rename = "board")]
+    Board(BoardRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -147,6 +150,7 @@ impl Request {
             Request::TerminalOpen(_) => "terminal-open",
             Request::Rest(_) => "rest",
             Request::Pair(_) => "pair",
+            Request::Board(_) => "board",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -213,6 +217,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "terminal-open" => typed(fields, Request::TerminalOpen),
             "rest" => typed(fields, Request::Rest),
             "pair" => typed(fields, Request::Pair),
+            "board" => typed(fields, Request::Board),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {

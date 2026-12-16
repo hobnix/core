@@ -95,6 +95,9 @@ fn the_routes_of_the_group() {
                 .unwrap(),
         )
     };
+    assert_eq!(route(Method::GET, "/api/board"), Some(Verb::Board));
+    assert_eq!(route(Method::HEAD, "/api/board"), Some(Verb::Board));
+    assert_eq!(route(Method::POST, "/api/board"), None);
     assert_eq!(
         route(Method::GET, "/api/settings-layout"),
         Some(Verb::SettingsLayout)
@@ -353,5 +356,30 @@ async fn a_body_that_is_too_long_or_no_text_goes_on_as_none() {
     assert!(
         asked.recv().unwrap().contains(r#""body":null"#),
         "not UTF-8"
+    );
+}
+
+#[tokio::test]
+async fn the_board_goes_to_the_daemon_with_or_without_a_session() {
+    let changes = changes("board");
+    let asked = daemon(
+        &changes.daemon_socket,
+        r#"{"result":"answer","code":200,"body":{"schema": 1, "tiles": []}}"#,
+    );
+    let (status, _, body) = with_headers(&changes, get("/api/board", false)).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (200, r#"{"schema": 1, "tiles": []}"#)
+    );
+    let line = asked.recv().unwrap();
+    assert!(
+        line.contains(r#""op":"board""#) && line.contains(r#""credential":null"#),
+        "{line}"
+    );
+    with_headers(&changes, get("/api/board", true)).await;
+    let second = asked.recv().unwrap();
+    assert!(
+        second.contains(r#""kind":"cookie""#) && second.contains(r#""token":"tok""#),
+        "{second}"
     );
 }

@@ -1,6 +1,7 @@
 //! The small routes on the exchange.
 
 use super::super::auth::Signin;
+use super::super::board::Board;
 use super::super::pair::Pair;
 use super::super::rest::RestStore;
 use super::super::terminal::{now, terminal_ticket};
@@ -9,6 +10,13 @@ use hobnix_core::api::socket::{Reply, Request};
 use serde_json::Value;
 
 impl Exchange {
+    /// The same answering the dashboard with `board` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_board(mut self, board: Option<Board>) -> Exchange {
+        self.board = board;
+        self
+    }
+
     /// The same answering the pairing door with `pair` (None: refused with `daemon.disabled`).
     #[must_use]
     pub fn with_pair(mut self, pair: Option<Pair>) -> Exchange {
@@ -52,6 +60,9 @@ impl Exchange {
                 }),
             Request::Rest(request) => self.within(self.rest.as_ref(), |signin, rest| {
                 serde_json::to_value(rest.answer(signin, &request))
+            }),
+            Request::Board(request) => self.within(self.board.as_ref(), |signin, board| {
+                serde_json::to_value(board.answer(signin, &request))
             }),
             Request::Pair(request) => self.within(self.pair.as_ref(), |_signin, pair| {
                 serde_json::to_value(pair.answer(&request))

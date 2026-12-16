@@ -9,6 +9,7 @@ mod stream;
 mod terminal;
 
 use super::auth::Signin;
+use super::board::Board;
 use super::changes::ChangeStore;
 use super::events::{self, EventHub};
 use super::facts::Facts;
@@ -65,6 +66,7 @@ pub struct Exchange {
     relay: Option<Relay>,
     rest: Option<RestStore>,
     pair: Option<Pair>,
+    board: Option<Board>,
     line_wait: Duration,
 }
 
@@ -86,6 +88,7 @@ impl Exchange {
             relay: None,
             rest: None,
             pair: None,
+            board: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -160,7 +163,8 @@ impl Exchange {
             | Request::TerminalOpen(_)
             | Request::TerminalTicket(_)
             | Request::Rest(_)
-            | Request::Pair(_)) => return self.answer_later(other),
+            | Request::Pair(_)
+            | Request::Board(_)) => return self.answer_later(other),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -223,6 +227,7 @@ impl Exchange {
             | Request::TerminalTicket(_)
             | Request::Rest(_)
             | Request::Pair(_)
+            | Request::Board(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;

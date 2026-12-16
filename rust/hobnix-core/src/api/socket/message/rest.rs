@@ -53,3 +53,14 @@ pub struct PairRequest {
     /// The body as it came (it is the associated data of the sealed box); None when it was too long or no text.
     pub body: Option<String>,
 }
+
+/// `GET /api/board`: the tiles of the dashboard. A session works; without one the dashboard answers only when the setting `dashboardOpen`
+/// is on and the client is on the home network or the tailnet. The answer is a [`ChangeOutcome`](super::ChangeOutcome) `Answer`.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardRequest {
+    /// The cookie of the session, when the request had one.
+    pub credential: Option<Credential>,
+    /// The client address after the proxy rules.
+    pub client: String,
+}

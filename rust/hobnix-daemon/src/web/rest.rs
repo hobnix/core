@@ -13,8 +13,8 @@ use super::signin::{csrf, session_cookie};
 use super::text::is_bearer;
 use crate::journal::Journal;
 use hobnix_core::api::socket::{
-    ChangeOutcome, Credential, PairRequest, Presented, Request as DaemonRequest, RestRequest,
-    RestRoute,
+    BoardRequest, ChangeOutcome, Credential, PairRequest, Presented, Request as DaemonRequest,
+    RestRequest, RestRoute,
 };
 use hyper::{Method, Request, Response};
 use serde_json::{Value, json};
@@ -41,6 +41,8 @@ pub(crate) enum Verb {
     ChangesSeenSet,
     /// `POST /api/unlock`.
     Unlock,
+    /// `GET /api/board`: the tiles of the dashboard; a session is not needed (the daemon decides).
+    Board,
     /// `POST /api/remote/claim`: the giving side of a code pairing. No session: the code is the credential.
     PairClaim,
     /// `POST /api/remote/push`: the receiving side of the reverse pairing.
@@ -58,6 +60,7 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
     match uri.path() {
         "/api/settings-layout" if reading => Some(Verb::SettingsLayout),
         "/api/changes/seen" if reading => Some(Verb::ChangesSeen),
+        "/api/board" if reading => Some(Verb::Board),
         "/api/changes/seen" if posting => Some(Verb::ChangesSeenSet),
         "/api/unlock" if posting => Some(Verb::Unlock),
         "/api/remote/claim" if posting => Some(Verb::PairClaim),
@@ -93,6 +96,15 @@ where
     match verb {
         Verb::SettingsLayout => read(&asked, headers, RestRoute::SettingsLayout, client).await,
         Verb::ChangesSeen => read(&asked, headers, RestRoute::ChangesSeen, client).await,
+        Verb::Board => {
+            // with a session or without: the daemon decides, from the setting and the address
+            let board = DaemonRequest::Board(BoardRequest {
+                credential: session_cookie(headers)
+                    .map(|token| Credential::Cookie { token, csrf: None }),
+                client: client.address.clone(),
+            });
+            answered(&asked, board, client).await
+        }
         Verb::ChangesSeenSet | Verb::Unlock => post(&asked, verb, headers, incoming, client).await,
         Verb::PairClaim | Verb::PairPush => {
             // no session and no origin: the body is read (4096 bytes at most) and goes to the daemon as it came
