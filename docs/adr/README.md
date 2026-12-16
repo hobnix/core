@@ -67,3 +67,4 @@ Issue: hobnix/server#<n>
 | [0045](0045-package-operations.md) | Package operations: `[[operation]]` in the manifest, one list with the core's operations, package `sys` rows end after one deprecation release | Proposed |
 | [0046](0046-configuration-in-the-core.md) | Configuration in the core: one `Machine` adapter for machine.toml, reads first, writes as core changes, `hs rebuild` stays bash | Accepted |
 | [0047](0047-git-reads-in-the-core.md) | Git reads in the core: one `Git` adapter that runs read-only `git` as the owner of the checkout, no `sudo`, no network | Accepted |
+| [0048](0048-storage-domain-model.md) | Storage domain model: Disk, Pool, Dataset, Location and StorageOperation as Rust types, the core/addon line, three slots (`storage-<thing>`), no change of behaviour | Proposed |
