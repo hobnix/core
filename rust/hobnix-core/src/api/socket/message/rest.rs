@@ -64,3 +64,53 @@ pub struct BoardRequest {
     /// The client address after the proxy rules.
     pub client: String,
 }
+
+/// A file the browser fetches (`GET /api/poster/<file>`): the bytes come in the reply as base64, so a reply stays one line (ADR 0037).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "file", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum FileRoute {
+    /// A picture the web interface drew (`poster-<name>.png`); the name is as the browser sent it after the percent decoding.
+    Poster {
+        /// The file name; the daemon checks it.
+        name: String,
+    },
+}
+
+/// A [`FileRoute`] with the cookie of the session.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileRequest {
+    /// The cookie of the session.
+    pub credential: Credential,
+    /// The client address after the proxy rules.
+    pub client: String,
+    /// What is asked.
+    pub route: FileRoute,
+}
+
+/// hobnixd's answer to a [`FileRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "lowercase", deny_unknown_fields)]
+pub enum FileOutcome {
+    /// The file: its type, the headers beyond the usual ones, and the bytes as standard base64.
+    File {
+        /// The `Content-Type`.
+        content_type: String,
+        /// More headers, name and value.
+        headers: Vec<(String, String)>,
+        /// The bytes, base64.
+        data: String,
+    },
+    /// No file: the HTTP status and the JSON body.
+    Answer {
+        /// The HTTP status.
+        code: u16,
+        /// The JSON body.
+        body: Value,
+    },
+    /// The credential or the role was refused.
+    Refused {
+        /// The refusal.
+        refusal: super::AuthOutcome,
+    },
+}

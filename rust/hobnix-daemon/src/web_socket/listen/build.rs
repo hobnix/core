@@ -6,6 +6,7 @@ use super::super::board::Board;
 use super::super::changes::ChangeStore;
 use super::super::events::{EventHub, HubSettings};
 use super::super::facts::Facts;
+use super::super::files::Files;
 use super::super::live::LiveStore;
 use super::super::page::PagePlaces;
 use super::super::pair::Pair;
@@ -65,22 +66,20 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let terminal = signin
         .is_some()
         .then(|| terminal_of(&settings.passwd, journal));
-    let (rest, pair, board) =
-        small_routes(signin.is_some(), journal, reads.as_ref(), &settings.page);
+    let small = small_routes(signin.is_some(), journal, reads.as_ref(), &settings.page);
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
-    Exchange::new(settings.page, facts)
-        .with_signin(signin)
-        .with_reads(reads)
-        .with_changes(changes)
-        .with_live(live)
-        .with_events(events)
-        .with_jobs(jobs)
-        .with_logs(logs)
-        .with_netmap(netmap)
-        .with_terminal(terminal)
-        .with_rest(rest)
-        .with_pair(pair)
-        .with_board(board)
+    small.attach(
+        Exchange::new(settings.page, facts)
+            .with_signin(signin)
+            .with_reads(reads)
+            .with_changes(changes)
+            .with_live(live)
+            .with_events(events)
+            .with_jobs(jobs)
+            .with_logs(logs)
+            .with_netmap(netmap)
+            .with_terminal(terminal),
+    )
 }
 
 /// The ticket book of the browser terminal and the relay that opens the terminals its tickets are for.
@@ -97,20 +96,41 @@ fn terminal_of(passwd: &Path, journal: Journal) -> (Arc<Tickets>, Relay) {
     (tickets, relay)
 }
 
-/// The store of the small routes, the door of the code pairing and the dashboard; all need the sign-in group, the dashboard the reads too.
+/// The stores of the small routes.
+struct Small {
+    rest: Option<RestStore>,
+    pair: Option<Pair>,
+    board: Option<Board>,
+    files: Option<Files>,
+}
+
+impl Small {
+    /// `exchange` answering them.
+    fn attach(self, exchange: Exchange) -> Exchange {
+        exchange
+            .with_rest(self.rest)
+            .with_pair(self.pair)
+            .with_board(self.board)
+            .with_files(self.files)
+    }
+}
+
+/// The store of the small routes, the door of the code pairing, the dashboard and the files; all need the sign-in group, the dashboard
+/// the reads too.
 fn small_routes(
     signed_in: bool,
     journal: Journal,
     reads: Option<&ReadStore>,
     page: &PagePlaces,
-) -> (Option<RestStore>, Option<Pair>, Option<Board>) {
-    (
-        signed_in.then(|| RestStore::from_env(journal)),
-        signed_in.then(|| Pair::new(Host::from_config(&Config::from_env()))),
-        reads
+) -> Small {
+    Small {
+        rest: signed_in.then(|| RestStore::from_env(journal)),
+        pair: signed_in.then(|| Pair::new(Host::from_config(&Config::from_env()))),
+        board: reads
             .filter(|_| signed_in)
             .map(|kept| Board::from_env(kept.clone(), page.clone())),
-    )
+        files: signed_in.then(Files::from_env),
+    }
 }
 
 /// The streams that follow a job, a log and the network map; they take the same sign-in as the reads.

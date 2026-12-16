@@ -7,12 +7,13 @@ mod message;
 
 pub use message::{
     AuthOutcome, AuthRequest, BoardRequest, ChangeOutcome, Credential, Domain, EventsOpened,
-    EventsRequest, EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
-    LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
-    NetmapStreamRequest, PageValues, PairRequest, Password, PlanRequest, Presented, ReadOutcome,
-    ReadRequest, Reply, Request, RestRequest, RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie,
-    SigninAnswer, SigninRequest, StartRequest, StreamLine, StreamOpened, TerminalInput,
-    TerminalLine, TerminalOpenRequest, TerminalOpened, TicketOutcome, TicketRequest,
+    EventsRequest, EventsSubscribeRequest, Fact, FileOutcome, FileRequest, FileRoute, Hello,
+    JobLine, JobStreamRequest, LiveOutcome, LiveRefreshRequest, LiveSampleRequest, LogLine,
+    LogStreamRequest, MAX_PRESENTED, NetmapLine, NetmapStreamRequest, PageValues, PairRequest,
+    Password, PlanRequest, Presented, ReadOutcome, ReadRequest, Reply, Request, RestRequest,
+    RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer, SigninRequest,
+    StartRequest, StreamLine, StreamOpened, TerminalInput, TerminalLine, TerminalOpenRequest,
+    TerminalOpened, TicketOutcome, TicketRequest,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.
