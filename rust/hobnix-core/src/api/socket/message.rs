@@ -13,6 +13,7 @@ mod change;
 mod events;
 mod live;
 mod read;
+mod rest;
 mod session_ops;
 mod signin;
 mod streams;
@@ -22,6 +23,7 @@ pub use change::{ChangeOutcome, PlanRequest, StartRequest};
 pub use events::{EventsOpened, EventsRequest, EventsSubscribeRequest, StreamLine};
 pub use live::{LiveOutcome, LiveRefreshRequest, LiveSampleRequest};
 pub use read::{ReadOutcome, ReadRequest};
+pub use rest::{RestRequest, RestRoute};
 pub use session_ops::{SIGNIN_OPERATIONS, SetCookie, SigninAnswer, SigninRequest};
 pub use signin::{
     AuthOutcome, AuthRequest, Credential, MAX_PRESENTED, Password, Presented, SecretField,
@@ -113,6 +115,9 @@ pub enum Request {
     /// and reads [`TerminalInput`]s).
     #[serde(rename = "terminal-open")]
     TerminalOpen(TerminalOpenRequest),
+    /// One of the small routes that are left ([`RestRequest`]; hobnixd answers a [`ChangeOutcome`]).
+    #[serde(rename = "rest")]
+    Rest(RestRequest),
     /// A session operation ([`SigninRequest`]); it writes its own `op`.
     #[serde(untagged)]
     Signin(SigninRequest),
@@ -137,6 +142,7 @@ impl Request {
             Request::NetmapStream(_) => "netmap-stream",
             Request::TerminalTicket(_) => "terminal-ticket",
             Request::TerminalOpen(_) => "terminal-open",
+            Request::Rest(_) => "rest",
             Request::EventsSubscribe(_) => "events-subscribe",
         }
     }
@@ -201,6 +207,7 @@ impl<'de> Visitor<'de> for RequestVisitor {
             "netmap-stream" => typed(fields, Request::NetmapStream),
             "terminal-ticket" => typed(fields, Request::TerminalTicket),
             "terminal-open" => typed(fields, Request::TerminalOpen),
+            "rest" => typed(fields, Request::Rest),
             "events-subscribe" => typed(fields, Request::EventsSubscribe),
             // the error of a session operation never quotes a value: a secret field says only how long it may be
             other if SIGNIN_OPERATIONS.contains(&other) => {

@@ -9,6 +9,7 @@ use super::host::HostNames;
 use super::live;
 use super::reads::{self, Reads};
 use super::reply::{self, Body};
+use super::rest::{self, Rest};
 use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
 use super::streams::{self, Streams};
@@ -76,6 +77,8 @@ pub(crate) struct Context {
     events: Option<Events>,
     /// The job, log and network map streams when Rust serves them; None forwards them.
     streams: Option<Streams>,
+    /// The small routes that are left when Rust serves them; None forwards them.
+    rest: Option<Rest>,
     /// The number of the next request, for the journal.
     next_id: AtomicU64,
 }
@@ -99,6 +102,7 @@ impl Context {
             changes: None,
             events: None,
             streams: None,
+            rest: None,
             next_id: AtomicU64::new(1),
         }
     }
@@ -107,6 +111,14 @@ impl Context {
     pub(crate) fn with_events(self, events: Events) -> Context {
         Context {
             events: Some(events),
+            ..self
+        }
+    }
+
+    /// The context with the rest group served by Rust.
+    pub(crate) fn with_rest(self, rest: Rest) -> Context {
+        Context {
+            rest: Some(rest),
             ..self
         }
     }
@@ -272,6 +284,11 @@ async fn follow(
     context: &Context,
     id: u64,
 ) -> Result<Response<Body>, Request<Incoming>> {
+    if let Some(group) = &context.rest
+        && let Some(verb) = rest::verb(&request)
+    {
+        return Ok(rest::serve(verb, request, client, group, context.journal, id).await);
+    }
     let Some(group) = &context.streams else {
         return Err(request);
     };
