@@ -106,8 +106,8 @@ for d in 2026-12-02 2026-12-06 2024-02-29 0001-01-01 9999-12-31; do same "since 
 
 echo "-- the words of the call"
 for bad in "--since" "--since 2026-02-30" "--since 26-1-1" "--since 2026-13-01" "--since x" "--from" "--from xyz" "--from abc12" "--from ABCDEF1" "--bogus" "extra"; do
-  # shellcheck disable=SC2086
-  same_code "refused" $bad
+  read -ra words <<<"$bad"
+  same_code "refused" "${words[@]}"
 done
 same "an option twice, the last counts" --since 2026-12-01 --since 2026-12-05
 same "since beats all" --all --since 2026-12-05
