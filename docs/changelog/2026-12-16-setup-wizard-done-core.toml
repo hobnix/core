@@ -1,0 +1,6 @@
+date  = "2026-12-16"
+type  = "change"
+title = "Closing the first-run wizard runs in the core"
+body  = """`hs sys setup plan|start wizard-done` runs in the Rust core as a quick change of the first-run file: it takes the lock `first-run` (waiting up to 10 seconds for a holder), shows the same plan and refusals as before, and starts no job. It writes no history record yet. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
