@@ -1,6 +1,6 @@
 # 0048: Storage domain model and the core/addon line
 
-Status: Proposed. Not accepted: only the owner accepts. Not built, run or tested on hardware yet. Not tested on hardware yet.
+Status: Accepted (2026-12-16) by the owner with the recommended answer to each conflict: K1 (a), K2 (a), K3 (a), K4 as written, K5 (a). The conflicts table below keeps the options. Precondition of K2: the check that `provides` is valid on a `kind = "feature"` capability and what the loader does with `needs` (AC0 in record 0049, DP0 in record 0050). Nothing is built, run or tested on hardware yet. Not tested on hardware yet.
 Issue: hobnix/core#1728 (epic #1725, milestone "Storage model"). Related: docs/PLAN-storage-capability.md (the plan this record follows), ADR 0002, 0008, 0009,
 0035 (items 1, 4 and 5), 0036 (SA1 to SA8), 0038 (JR6, JR10), 0046, docs/PLAN-core-daemon.md (step P7, #1444), docs/PLAN-portable-install.md (#459, #1677).
 Next records: 0049 (addon contracts and the operation journal), 0050 (datasets, placement, app requirements), 0051 (federation and authorization).
