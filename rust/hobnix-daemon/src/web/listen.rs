@@ -13,6 +13,7 @@ use super::signin::{self, Signin};
 use super::skeleton::{self, Skeleton};
 use super::streams::{self, Streams};
 use super::terminal;
+use super::terminal_ws::{self, TerminalWs};
 use super::text::header_text;
 use crate::journal::Journal;
 use hobnix_core::log::Level;
@@ -274,6 +275,12 @@ async fn follow(
     let Some(group) = &context.streams else {
         return Err(request);
     };
+    if terminal_ws::is_terminal_ws(&request) {
+        let group = TerminalWs {
+            daemon_socket: group.daemon_socket.clone(),
+        };
+        return Ok(terminal_ws::serve(request, client, &group, context.journal, id).await);
+    }
     if terminal::is_ticket(&request) {
         let changes = Changes {
             daemon_socket: group.daemon_socket.clone(),

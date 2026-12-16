@@ -13212,8 +13212,8 @@
       "release",
       "show"
      ],
-     "script": "release-channel.sh",
-     "args": "--show",
+     "script": "rust:release",
+     "args": "show",
      "class": "read",
      "rest": false
     },
