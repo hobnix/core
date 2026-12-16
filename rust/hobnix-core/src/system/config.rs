@@ -115,6 +115,22 @@ impl Config {
             .map(PathBuf::from)
     }
 
+    /// The file of the first setup (`first-run.json`): `HS_FIRST_RUN_FILE` when it is set (set empty = no file, as in `first_run.py`), else
+    /// `first-run.json` in `HS_STATE_DIR` (default `/var/lib/hs`).
+    pub fn first_run_file(&self) -> Option<PathBuf> {
+        match self.variable("HS_FIRST_RUN_FILE") {
+            Some(path) if path.is_empty() => None,
+            Some(path) => Some(PathBuf::from(path)),
+            None => {
+                let folder = self
+                    .variable("HS_STATE_DIR")
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(OsStr::new(DEFAULT_STATE_DIR));
+                Some(PathBuf::from(folder).join("first-run.json"))
+            }
+        }
+    }
+
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
     ///
     /// # Errors

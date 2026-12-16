@@ -17,6 +17,7 @@ mod pyformat;
 pub(crate) mod rebuild;
 pub(crate) mod release;
 mod requester;
+pub(crate) mod setup;
 pub(crate) mod ssh_key;
 pub(crate) mod system_updates;
 
@@ -338,6 +339,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<rebuild::RebuildPending>(),
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
+        Operation::of_change::<setup::SetupWizardDone>(),
     ]
 }
 
@@ -511,6 +513,7 @@ mod tests {
         ("parts pending", "parts pending"),
         ("rebuild pending", "rebuild pending"),
         ("release show", "release show"),
+        ("setup wizard-done", "setup plan <action>"),
         ("system updates", "system updates"),
     ];
 

@@ -6,6 +6,7 @@ use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, ORIGIN};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
+mod poster;
 use std::sync::mpsc::{Receiver, channel};
 
 /// A daemon on `socket` that answers every request with `value` and tells what it was asked.
