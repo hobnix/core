@@ -44,7 +44,7 @@ the model keeps them apart. This is ADR 0051 FA1 and FA2 in wider words.
 ## Tracks
 
 ### Track 0: records (now, no code)
-1. Owner decides P1 to P5 above (see "Questions").
+1. Decided by the owner on 2026-12-16 (see "Decisions of the owner").
 2. A Status note on ADR 0051 (or a short ADR) with the terms table: node, peer, trust, grant, attach, delegation, and the rule "connected is not
    trusted". Terms are used the same way in the web interface, the API and the guides.
 3. Decide whether the registry of paired servers (`remote.sh`) and the node registry (`hs node`) become one (open point of ADR 0051, plan D2).
@@ -94,12 +94,23 @@ Track D (names, addresses) is independent of A to C.
 - A node link or a grant never carries a secret in argv or the environment (`scripts/lib/secret.sh`).
 - Every step of a track that was not run on two real servers says "Not tested on hardware yet." The hardware-test boxes go in the milestone tracker.
 
-## Questions for the owner
-1. P1: keep one account per grant (recommended), or plan per-user and per-app federation?
-2. P4: confirm that protection from the remote node's administrator is out of scope.
-3. P3: Tailscale only for 0.19, WireGuard as a later provider?
-4. P5: Track D as its own plan, in 0.19 or after?
-5. Track 0 item 3: merge the paired-server registry and the node registry in 0.19?
+## Decisions of the owner (2026-12-16)
+
+The owner took the recommendations of this plan as written. Each answer, with what it keeps open:
+
+1. **Identity (P1): one account per grant (ADR 0051 FA4).** `NodeGrant` carries a `subject` field that holds only a node today, so a user or an app
+   can be added later without a migration. A federation ADR is written only when a second person on a second server needs per-person control.
+2. **Administrator of the other node (P4): out of scope for 0.19.** The sharing page and the guide say that the administrator of the server that
+   mounts a dataset can read it. Dataset sharing stays behind a transport abstraction, so a variant with owner-held keys is possible later.
+3. **Transport (P3): Tailscale only for 0.19.** Sharing code asks for "a private interface to peer X" (`private-access`) and never names Tailscale.
+   A second provider (Headscale or WireGuard) is considered only if the dependency becomes a problem.
+4. **Names and addresses (P5): Track D is its own plan,** written after the sharing tracks; if 0.19 is crowded, Track D moves to 0.20 and Tracks A to C stay in 0.19. DNS stays
+   independent of the gateway; Hobnix wraps an existing engine; AD zones are never shadowed; UniFi keeps DHCP.
+5. **Registries: merge the paired-server registry and the node registry,** as the first work of Track A and before any grant code. The old commands
+   stay as thin wrappers and the old data stays readable for one release (ADR 0035).
+
+What this changes in the tracks: Track 0 item 3 is decided (merge); Track A starts with the merge; Track B builds `NodeGrant` with the open
+`subject` field; Track E keeps per-user and per-app grants, WireGuard and owner-held keys as later records.
 
 ## Not tested on hardware yet
 Nothing was run. Every box above that involves two servers needs two real servers on one tunnel.
