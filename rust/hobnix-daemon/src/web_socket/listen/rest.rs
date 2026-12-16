@@ -1,12 +1,20 @@
 //! The small routes on the exchange.
 
 use super::super::auth::Signin;
+use super::super::pair::Pair;
 use super::super::rest::RestStore;
 use super::{Exchange, disabled, events};
 use hobnix_core::api::socket::{Reply, Request};
 use serde_json::Value;
 
 impl Exchange {
+    /// The same answering the pairing door with `pair` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_pair(mut self, pair: Option<Pair>) -> Exchange {
+        self.pair = pair;
+        self
+    }
+
     /// The same answering the small routes (`GET /api/settings-layout`, `/api/changes/seen`) with `rest` (None: refused with `daemon.disabled`).
     #[must_use]
     pub fn with_rest(mut self, rest: Option<RestStore>) -> Exchange {
@@ -54,6 +62,7 @@ impl Exchange {
             | Request::Start(_)
             | Request::TerminalTicket(_)
             | Request::Rest(_)
+            | Request::Pair(_)
             | Request::Signin(_) => disabled(),
         }
     }
