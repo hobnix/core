@@ -8,10 +8,15 @@ use std::collections::BTreeSet;
 use toml::{Table, Value};
 
 mod list;
+mod switch;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_switch;
 
 pub(crate) use list::{PartsList, is_on as capability_is_on};
+pub(crate) use switch::PartsSwitch;
+pub use switch::{SwitchAction, SwitchRefusal};
 
 /// The operation `parts pending`.
 pub(crate) struct PartsPending;
@@ -119,7 +124,8 @@ pub(super) fn assigns(line: &str, key: &str, value_start: &str) -> bool {
 }
 
 /// `^[a-z][a-z0-9-]{0,30}$`.
-pub(super) fn is_part_name(name: &str) -> bool {
+/// `^[a-z][a-z0-9-]{0,30}$`: the name of a part.
+pub fn is_part_name(name: &str) -> bool {
     let mut letters = name.chars();
     letters
         .next()
@@ -129,10 +135,10 @@ pub(super) fn is_part_name(name: &str) -> bool {
             .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '-')
 }
 
-/// The lines `machine_get capabilities` prints: each text of the list, a single text as it is, and `true` or `false` for a flag. No file,
-/// a file that does not parse and no such key give none.
-fn switched_on(text: Option<&str>) -> BTreeSet<String> {
-    let mut lines = BTreeSet::new();
+/// The lines `machine_get capabilities` prints, in the order of the file: each text of the list, a single text as it is, and `true` or
+/// `false` for a flag. No file, a file that does not parse and no such key give none.
+pub(super) fn capability_lines(text: Option<&str>) -> Vec<String> {
+    let mut lines = Vec::new();
     // a file saved on Windows
     let Some(table) = text.and_then(|text| text.replace("\r\n", "\n").parse::<Table>().ok()) else {
         return lines;
@@ -145,12 +151,14 @@ fn switched_on(text: Option<&str>) -> BTreeSet<String> {
     lines
 }
 
-fn add_lines(value: &Value, lines: &mut BTreeSet<String>) {
+fn switched_on(text: Option<&str>) -> BTreeSet<String> {
+    capability_lines(text).into_iter().collect()
+}
+
+fn add_lines(value: &Value, lines: &mut Vec<String>) {
     match value {
         Value::String(text) => lines.extend(text.split('\n').map(str::to_string)),
-        Value::Boolean(flag) => {
-            lines.insert(flag.to_string());
-        }
+        Value::Boolean(flag) => lines.push(flag.to_string()),
         Value::Integer(_)
         | Value::Float(_)
         | Value::Datetime(_)

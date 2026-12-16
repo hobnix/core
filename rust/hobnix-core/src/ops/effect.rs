@@ -1,5 +1,8 @@
-//! When a change takes effect (ADR 0002 rule 4): the sentence of scripts/lib/effect.sh that every plan of a change of the configuration that
-//! needs a rebuild says before the Apply button.
+//! When a change takes effect (ADR 0002 rule 4): the two sentences of scripts/lib/effect.sh that every plan of a change of the configuration says
+//! before the Apply button.
+
+/// `effect_now`.
+pub(crate) const NOW: &str = "This takes effect at once; no rebuild is needed.";
 
 /// `effect_rebuild`: the sentence and how long the last rebuild took, as `rebuild_took` says it. `seconds` is the text of
 /// `last-rebuild-seconds`; anything but digits is no time.

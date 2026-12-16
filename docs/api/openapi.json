@@ -9705,7 +9705,7 @@
       "plan",
       "<action>"
      ],
-     "script": "part-change.sh",
+     "script": "rust:parts",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -9766,7 +9766,7 @@
       "start",
       "<action>"
      ],
-     "script": "part-change.sh",
+     "script": "rust:parts",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
