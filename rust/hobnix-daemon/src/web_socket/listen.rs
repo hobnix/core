@@ -14,6 +14,7 @@ use super::events::{self, EventHub};
 use super::facts::Facts;
 use super::live::LiveStore;
 use super::page::PagePlaces;
+use super::pair::Pair;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
 use super::rest::RestStore;
@@ -63,6 +64,7 @@ pub struct Exchange {
     terminal: Option<Arc<Tickets>>,
     relay: Option<Relay>,
     rest: Option<RestStore>,
+    pair: Option<Pair>,
     line_wait: Duration,
 }
 
@@ -83,6 +85,7 @@ impl Exchange {
             terminal: None,
             relay: None,
             rest: None,
+            pair: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -160,6 +163,11 @@ impl Exchange {
                     serde_json::to_value(rest.answer(signin, &request))
                 });
             }
+            Request::Pair(request) => {
+                return self.within(self.pair.as_ref(), |_signin, pair| {
+                    serde_json::to_value(pair.answer(&request))
+                });
+            }
             Request::TerminalTicket(request) => {
                 return self.within(self.terminal.as_deref(), |signin, tickets| {
                     serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
@@ -226,6 +234,7 @@ impl Exchange {
             | Request::EventsSubscribe(_)
             | Request::TerminalTicket(_)
             | Request::Rest(_)
+            | Request::Pair(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;
