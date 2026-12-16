@@ -14,12 +14,13 @@ use super::events::{self, EventHub};
 use super::facts::Facts;
 use super::live::LiveStore;
 use super::page::PagePlaces;
+use super::pair::Pair;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
 use super::rest::RestStore;
 use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::Tickets;
 use super::terminal::relay::Relay;
-use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -63,6 +64,7 @@ pub struct Exchange {
     terminal: Option<Arc<Tickets>>,
     relay: Option<Relay>,
     rest: Option<RestStore>,
+    pair: Option<Pair>,
     line_wait: Duration,
 }
 
@@ -83,6 +85,7 @@ impl Exchange {
             terminal: None,
             relay: None,
             rest: None,
+            pair: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -154,17 +157,10 @@ impl Exchange {
             | Request::JobStream(_)
             | Request::LogStream(_)
             | Request::NetmapStream(_)
-            | Request::TerminalOpen(_)) => return self.answer_later(other),
-            Request::Rest(request) => {
-                return self.within(self.rest.as_ref(), |signin, rest| {
-                    serde_json::to_value(rest.answer(signin, &request))
-                });
-            }
-            Request::TerminalTicket(request) => {
-                return self.within(self.terminal.as_deref(), |signin, tickets| {
-                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
-                });
-            }
+            | Request::TerminalOpen(_)
+            | Request::TerminalTicket(_)
+            | Request::Rest(_)
+            | Request::Pair(_)) => return self.answer_later(other),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -226,6 +222,7 @@ impl Exchange {
             | Request::EventsSubscribe(_)
             | Request::TerminalTicket(_)
             | Request::Rest(_)
+            | Request::Pair(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;

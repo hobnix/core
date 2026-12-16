@@ -9,8 +9,8 @@ pub use message::{
     AuthOutcome, AuthRequest, ChangeOutcome, Credential, Domain, EventsOpened, EventsRequest,
     EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
     LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
-    NetmapStreamRequest, PageValues, Password, PlanRequest, Presented, ReadOutcome, ReadRequest,
-    Reply, Request, RestRequest, RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie,
+    NetmapStreamRequest, PageValues, PairRequest, Password, PlanRequest, Presented, ReadOutcome,
+    ReadRequest, Reply, Request, RestRequest, RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie,
     SigninAnswer, SigninRequest, StartRequest, StreamLine, StreamOpened, TerminalInput,
     TerminalLine, TerminalOpenRequest, TerminalOpened, TicketOutcome, TicketRequest,
 };

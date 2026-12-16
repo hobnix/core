@@ -6,6 +6,7 @@ use super::super::changes::ChangeStore;
 use super::super::events::{EventHub, HubSettings};
 use super::super::facts::Facts;
 use super::super::live::LiveStore;
+use super::super::pair::Pair;
 use super::super::reads::{ReadSettings, ReadStore};
 use super::super::rest::RestStore;
 use super::super::streams::{JobStreams, LogStreams, NetmapStreams};
@@ -31,8 +32,6 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let jobs_host = Host::from_config(&config);
     let logs_host = Host::from_config(&config);
     let netmap_host = Host::from_config(&config);
-    let terminal_host = Host::from_config(&config);
-    let shell_host = Host::from_config(&config);
     let signin = Signin::start(
         AuthSettings::from_env(),
         settings.page.clone(),
@@ -69,8 +68,8 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let netmap = signin.is_some().then(|| NetmapStreams::new(netmap_host));
     let terminal = signin
         .is_some()
-        .then(|| terminal_of(terminal_host, shell_host, &settings.passwd, journal));
-    let rest = signin.is_some().then(|| RestStore::from_env(journal));
+        .then(|| terminal_of(&settings.passwd, journal));
+    let (rest, pair) = small_routes(signin.is_some(), journal);
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
     Exchange::new(settings.page, facts)
         .with_signin(signin)
@@ -83,22 +82,27 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
         .with_netmap(netmap)
         .with_terminal(terminal)
         .with_rest(rest)
+        .with_pair(pair)
 }
 
 /// The ticket book of the browser terminal and the relay that opens the terminals its tickets are for.
-fn terminal_of(
-    ticket_host: Host,
-    shell_host: Host,
-    passwd: &Path,
-    journal: Journal,
-) -> (Arc<Tickets>, Relay) {
-    let tickets = Arc::new(Tickets::new(ticket_host, Limits::TERMINAL));
+fn terminal_of(passwd: &Path, journal: Journal) -> (Arc<Tickets>, Relay) {
+    let config = Config::from_env();
+    let tickets = Arc::new(Tickets::new(Host::from_config(&config), Limits::TERMINAL));
     let relay = Relay::new(
         Arc::clone(&tickets),
-        shell_host,
+        Host::from_config(&config),
         passwd.to_path_buf(),
         journal,
         Timing::SERVER,
     );
     (tickets, relay)
+}
+
+/// The store of the small routes and the door of the code pairing; both need the sign-in group.
+fn small_routes(signed_in: bool, journal: Journal) -> (Option<RestStore>, Option<Pair>) {
+    (
+        signed_in.then(|| RestStore::from_env(journal)),
+        signed_in.then(|| Pair::new(Host::from_config(&Config::from_env()))),
+    )
 }

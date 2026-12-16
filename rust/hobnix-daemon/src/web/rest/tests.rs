@@ -298,3 +298,60 @@ async fn an_unlock_follows_the_gates_of_do_post() {
         (401, r#"{"error": "not signed in"}"#)
     );
 }
+
+/// A post to the pairing door: no cookie, no origin, as another server sends it.
+fn pairing(path: &str, body: Vec<u8>) -> Request<Full<Bytes>> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header(HOST, "homebox:8480")
+        .header(CONTENT_TYPE, "application/json")
+        .header(CONTENT_LENGTH, body.len())
+        .body(Full::new(Bytes::from(body)))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_pairing_door_takes_no_session_and_hands_the_body_over_as_it_came() {
+    let changes = changes("pair");
+    let asked = daemon(
+        &changes.daemon_socket,
+        r#"{"result":"answer","code":200,"body":{"v": 1, "ok": true}}"#,
+    );
+    let body = br#"{"v":1,"code":"x"}"#.to_vec();
+    let (status, _, text) = with_headers(&changes, pairing("/api/remote/claim", body)).await;
+    assert_eq!((status, text.as_str()), (200, r#"{"v": 1, "ok": true}"#));
+    let line = asked.recv().unwrap();
+    assert!(
+        line.contains(r#""op":"pair""#) && line.contains(r#""accept":false"#),
+        "{line}"
+    );
+    assert!(line.contains(r#""client":"192.168.1.5""#), "{line}");
+    assert!(
+        line.contains(r#""body":"{\"v\":1,\"code\":\"x\"}""#),
+        "{line}"
+    );
+    with_headers(&changes, pairing("/api/remote/push", b"{}".to_vec())).await;
+    assert!(asked.recv().unwrap().contains(r#""accept":true"#));
+}
+
+#[tokio::test]
+async fn a_body_that_is_too_long_or_no_text_goes_on_as_none() {
+    let changes = changes("pair-none");
+    let asked = daemon(
+        &changes.daemon_socket,
+        r#"{"result":"answer","code":404,"body":{"v": 1, "error": "code.unknown"}}"#,
+    );
+    let (status, _, text) =
+        with_headers(&changes, pairing("/api/remote/claim", vec![b'x'; 4097])).await;
+    assert_eq!(
+        (status, text.as_str()),
+        (404, r#"{"v": 1, "error": "code.unknown"}"#)
+    );
+    assert!(asked.recv().unwrap().contains(r#""body":null"#), "too long");
+    with_headers(&changes, pairing("/api/remote/claim", vec![0xff, 0xfe])).await;
+    assert!(
+        asked.recv().unwrap().contains(r#""body":null"#),
+        "not UTF-8"
+    );
+}

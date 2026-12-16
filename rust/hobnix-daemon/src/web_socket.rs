@@ -13,6 +13,7 @@ mod facts;
 mod listen;
 pub mod live;
 mod page;
+pub mod pair;
 mod peer;
 pub mod reads;
 pub mod rest;

@@ -39,3 +39,17 @@ pub struct RestRequest {
     /// What is asked. (Not flattened: `deny_unknown_fields` does not work with it.)
     pub route: RestRoute,
 }
+
+/// `POST /api/remote/claim` and `POST /api/remote/push`: another server pairs with this one with a code. No session: the code is the
+/// credential. The daemon answers a [`ChangeOutcome`](super::ChangeOutcome) `Answer` with the status and the body of web-serve.py
+/// (`{"v": 1, "error": "code.unknown"}` and its two relatives, or what `hs sys remote claim|accept` printed).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairRequest {
+    /// The client address after the proxy rules; the door is for servers of the same network.
+    pub client: String,
+    /// True for `push` (`hs sys remote accept`), false for `claim`.
+    pub accept: bool,
+    /// The body as it came (it is the associated data of the sealed box); None when it was too long or no text.
+    pub body: Option<String>,
+}

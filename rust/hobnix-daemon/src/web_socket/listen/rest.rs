@@ -1,12 +1,21 @@
 //! The small routes on the exchange.
 
 use super::super::auth::Signin;
+use super::super::pair::Pair;
 use super::super::rest::RestStore;
+use super::super::terminal::{now, terminal_ticket};
 use super::{Exchange, disabled, events};
 use hobnix_core::api::socket::{Reply, Request};
 use serde_json::Value;
 
 impl Exchange {
+    /// The same answering the pairing door with `pair` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_pair(mut self, pair: Option<Pair>) -> Exchange {
+        self.pair = pair;
+        self
+    }
+
     /// The same answering the small routes (`GET /api/settings-layout`, `/api/changes/seen`) with `rest` (None: refused with `daemon.disabled`).
     #[must_use]
     pub fn with_rest(mut self, rest: Option<RestStore>) -> Exchange {
@@ -41,6 +50,17 @@ impl Exchange {
                 .within(self.events.as_deref(), |signin, hub| {
                     serde_json::to_value(events::subscribe(hub, signin, &request))
                 }),
+            Request::Rest(request) => self.within(self.rest.as_ref(), |signin, rest| {
+                serde_json::to_value(rest.answer(signin, &request))
+            }),
+            Request::Pair(request) => self.within(self.pair.as_ref(), |_signin, pair| {
+                serde_json::to_value(pair.answer(&request))
+            }),
+            Request::TerminalTicket(request) => {
+                self.within(self.terminal.as_deref(), |signin, tickets| {
+                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
+                })
+            }
             Request::Events(_)
             | Request::JobStream(_)
             | Request::LogStream(_)
@@ -52,8 +72,6 @@ impl Exchange {
             | Request::Read(_)
             | Request::Plan(_)
             | Request::Start(_)
-            | Request::TerminalTicket(_)
-            | Request::Rest(_)
             | Request::Signin(_) => disabled(),
         }
     }

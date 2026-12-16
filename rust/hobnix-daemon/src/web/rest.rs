@@ -13,7 +13,8 @@ use super::signin::{csrf, session_cookie};
 use super::text::is_bearer;
 use crate::journal::Journal;
 use hobnix_core::api::socket::{
-    ChangeOutcome, Credential, Presented, Request as DaemonRequest, RestRequest, RestRoute,
+    ChangeOutcome, Credential, PairRequest, Presented, Request as DaemonRequest, RestRequest,
+    RestRoute,
 };
 use hyper::{Method, Request, Response};
 use serde_json::{Value, json};
@@ -40,6 +41,10 @@ pub(crate) enum Verb {
     ChangesSeenSet,
     /// `POST /api/unlock`.
     Unlock,
+    /// `POST /api/remote/claim`: the giving side of a code pairing. No session: the code is the credential.
+    PairClaim,
+    /// `POST /api/remote/push`: the receiving side of the reverse pairing.
+    PairPush,
 }
 
 /// The route of `request` when this group answers it.
@@ -55,6 +60,8 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
         "/api/changes/seen" if reading => Some(Verb::ChangesSeen),
         "/api/changes/seen" if posting => Some(Verb::ChangesSeenSet),
         "/api/unlock" if posting => Some(Verb::Unlock),
+        "/api/remote/claim" if posting => Some(Verb::PairClaim),
+        "/api/remote/push" if posting => Some(Verb::PairPush),
         _ => None,
     }
 }
@@ -83,45 +90,76 @@ where
     };
     let (parts, incoming) = request.into_parts();
     let headers = &parts.headers;
-    let route = match verb {
-        Verb::SettingsLayout => RestRoute::SettingsLayout,
-        Verb::ChangesSeen => RestRoute::ChangesSeen,
-        Verb::ChangesSeenSet | Verb::Unlock => {
-            // a post: the order of `do_POST`
+    match verb {
+        Verb::SettingsLayout => read(&asked, headers, RestRoute::SettingsLayout, client).await,
+        Verb::ChangesSeen => read(&asked, headers, RestRoute::ChangesSeen, client).await,
+        Verb::ChangesSeenSet | Verb::Unlock => post(&asked, verb, headers, incoming, client).await,
+        Verb::PairClaim | Verb::PairPush => {
+            // no session and no origin: the body is read (4096 bytes at most) and goes to the daemon as it came
             let raw = read_body(headers, incoming, MAX_BODY).await;
-            if !same_origin(headers) {
-                return respond(403, &json!({"error": "origin"}), &[], client);
-            }
-            let Some(token) = session_cookie(headers) else {
-                return respond(401, &json!({"error": "not signed in"}), &[], client);
-            };
-            let credential = Credential::Cookie {
-                token,
-                csrf: csrf(headers),
-            };
-            let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
-                return asked.after_gate(credential, "need a JSON body").await;
-            };
-            let route = if verb == Verb::Unlock {
-                RestRoute::Unlock {
-                    passphrase: body
-                        .get("passphrase")
-                        .and_then(Value::as_str)
-                        .and_then(Presented::new),
-                }
-            } else {
-                RestRoute::ChangesSeenSet {
-                    rev: body.get("rev").cloned().unwrap_or(Value::Null),
-                }
-            };
-            return answered(&asked, line(credential, client, route), client).await;
+            let pairing = DaemonRequest::Pair(PairRequest {
+                client: client.address.clone(),
+                accept: verb == Verb::PairPush,
+                body: raw.and_then(|bytes| String::from_utf8(bytes.to_vec()).ok()),
+            });
+            answered(&asked, pairing, client).await
         }
-    };
+    }
+}
+
+/// A get: a session cookie, then the daemon.
+async fn read(
+    asked: &Asked<'_>,
+    headers: &hyper::HeaderMap,
+    route: RestRoute,
+    client: &Client,
+) -> Response<Body> {
     let Some(token) = session_cookie(headers) else {
         return respond(401, &json!({"error": "not signed in"}), &[], client);
     };
     let credential = Credential::Cookie { token, csrf: None };
-    answered(&asked, line(credential, client, route), client).await
+    answered(asked, line(credential, client, route), client).await
+}
+
+/// A post with a session, in the order of `do_POST`: the origin, a session cookie, a JSON object (the gate first, even for a bad body).
+async fn post<B>(
+    asked: &Asked<'_>,
+    verb: Verb,
+    headers: &hyper::HeaderMap,
+    incoming: B,
+    client: &Client,
+) -> Response<Body>
+where
+    B: hyper::body::Body + Unpin,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let raw = read_body(headers, incoming, MAX_BODY).await;
+    if !same_origin(headers) {
+        return respond(403, &json!({"error": "origin"}), &[], client);
+    }
+    let Some(token) = session_cookie(headers) else {
+        return respond(401, &json!({"error": "not signed in"}), &[], client);
+    };
+    let credential = Credential::Cookie {
+        token,
+        csrf: csrf(headers),
+    };
+    let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
+        return asked.after_gate(credential, "need a JSON body").await;
+    };
+    let route = if verb == Verb::Unlock {
+        RestRoute::Unlock {
+            passphrase: body
+                .get("passphrase")
+                .and_then(Value::as_str)
+                .and_then(Presented::new),
+        }
+    } else {
+        RestRoute::ChangesSeenSet {
+            rev: body.get("rev").cloned().unwrap_or(Value::Null),
+        }
+    };
+    answered(asked, line(credential, client, route), client).await
 }
 
 /// The answer of the daemon as the page gets it; a 429 of the unlock also says `Retry-After` (it is in the body as `retry_after`).
