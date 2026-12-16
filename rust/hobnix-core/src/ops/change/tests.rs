@@ -18,6 +18,13 @@ pub(crate) fn problems(
     if change.danger == Danger::Destructive && !inspect_first {
         found.push(format!("{name}: a destructive change is inspect-first"));
     }
+    if change.run == RunMode::Inline
+        && (change.cancel != CancelClass::Never || change.push_on_success)
+    {
+        found.push(format!(
+            "{name}: an inline change cannot be cancelled and sends no push"
+        ));
+    }
     let ensure = name.split(' ').next() == Some("ensure");
     if ensure && change.after_interrupt != AfterInterrupt::SafeToRepeat {
         found.push(format!("{name}: an ensure change is safe-to-repeat"));
@@ -55,6 +62,7 @@ impl Change for ProbeChange {
         callers: &[Caller::Cli, Caller::Web],
     };
     const CHANGE: ChangeDeclaration = ChangeDeclaration {
+        run: RunMode::Job,
         danger: Danger::Normal,
         cancel: CancelClass::AtSafePoint,
         push_on_success: false,
@@ -129,6 +137,7 @@ fn declaration(name: &'static str, role: Role) -> Declaration {
 }
 
 const RIGHT: ChangeDeclaration = ChangeDeclaration {
+    run: RunMode::Job,
     danger: Danger::Normal,
     cancel: CancelClass::Now,
     push_on_success: true,
@@ -148,6 +157,7 @@ fn each_rule_names_what_is_wrong() {
         ["pool grow: a change is never for viewers"]
     );
     let destructive = ChangeDeclaration {
+        run: RunMode::Job,
         danger: Danger::Destructive,
         after_interrupt: AfterInterrupt::SafeToRepeat,
         ..RIGHT
@@ -290,4 +300,34 @@ fn the_probe_change_follows_op3() {
             .iter()
             .all(|target| target.access == Access::Changes)
     );
+}
+
+#[test]
+fn an_inline_change_cannot_be_cancelled_and_sends_no_push() {
+    let admin = declaration("config set", Role::Admin);
+    let quick = ChangeDeclaration {
+        run: RunMode::Inline,
+        cancel: CancelClass::Never,
+        push_on_success: false,
+        after_interrupt: AfterInterrupt::SafeToRepeat,
+        ..RIGHT
+    };
+    assert_eq!(problems(&admin, &quick, &[]), Vec::<String>::new());
+    for wrong in [
+        ChangeDeclaration {
+            cancel: CancelClass::Now,
+            ..quick
+        },
+        ChangeDeclaration {
+            push_on_success: true,
+            ..quick
+        },
+    ] {
+        assert_eq!(
+            problems(&admin, &wrong, &[]),
+            ["config set: an inline change cannot be cancelled and sends no push"]
+        );
+    }
+    assert_eq!(RunMode::Inline.word(), "inline");
+    assert_eq!(RunMode::Job.word(), "job");
 }

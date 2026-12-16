@@ -1839,8 +1839,8 @@
       "changes",
       "list"
      ],
-     "script": "changes.sh",
-     "args": "--list {rest}",
+     "script": "rust:changes",
+     "args": "list {rest}",
      "class": "read",
      "rest": true
     },

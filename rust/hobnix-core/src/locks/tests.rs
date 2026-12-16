@@ -12,11 +12,11 @@ fn name(text: &str) -> InstanceName {
     InstanceName::try_from(text.to_string()).expect("a name")
 }
 
-fn instance(text: &str) -> LockKey {
+pub(super) fn instance(text: &str) -> LockKey {
     LockKey::Instance(name(text))
 }
 
-fn paths(folder: &TempDir) -> LockPaths {
+pub(super) fn paths(folder: &TempDir) -> LockPaths {
     LockPaths {
         storage: folder.0.join("bulk.lock"),
         storage_admin: folder.0.join("bulk.admin"),
@@ -32,7 +32,7 @@ fn job() -> Label {
     }
 }
 
-fn take_now(paths: &LockPaths, keys: impl IntoIterator<Item = LockKey>) -> Result<Held> {
+pub(super) fn take_now(paths: &LockPaths, keys: impl IntoIterator<Item = LockKey>) -> Result<Held> {
     take(
         paths,
         &LockSet::new(keys),
@@ -42,7 +42,7 @@ fn take_now(paths: &LockPaths, keys: impl IntoIterator<Item = LockKey>) -> Resul
     )
 }
 
-fn busy_of(error: &Error) -> &Busy {
+pub(super) fn busy_of(error: &Error) -> &Busy {
     error
         .source()
         .and_then(|source| source.downcast_ref::<Busy>())

@@ -6,7 +6,7 @@ use crate::jobs::{
     AfterInterruptNote, Claimed, DETAILS_VERSION, DetailTarget, Details, NewJob, RequestId,
 };
 use crate::locks::{Label, Wait};
-use crate::ops::{Access, AfterInterrupt, Change, CredentialName, Danger, Plan, Target};
+use crate::ops::{Access, AfterInterrupt, Change, CredentialName, Danger, Plan, RunMode, Target};
 use crate::system::{Host, JobUnit, UnitCredential, UnitName};
 use crate::{Error, Result, Secret};
 
@@ -60,6 +60,12 @@ pub fn start_change<C: Change>(
     locker: &dyn Locker,
     events: &dyn JobEvents,
 ) -> Result<Started> {
+    if C::CHANGE.run == RunMode::Inline {
+        return Err(Error::refused(format!(
+            "{}: a quick change runs inline, not as a job",
+            C::DECLARATION.name
+        )));
+    }
     check_credentials::<C>(credentials)?;
     let plan = C::plan(input, host)?;
     let Origin {

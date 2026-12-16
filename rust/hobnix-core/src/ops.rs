@@ -6,6 +6,7 @@
 //! build.
 
 mod change;
+pub(crate) mod changes;
 pub(crate) mod config;
 mod declaration;
 mod input;
@@ -21,13 +22,13 @@ pub(crate) mod system_updates;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
-    Plan, TimeRule,
+    Plan, RunMode, TimeRule,
 };
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use requester::{FrontEnd, Requester, Trigger};
 
-use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, start_change};
+use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, run_inline, start_change};
 use crate::system::Host;
 use crate::{Error, Result};
 use serde::de::DeserializeOwned;
@@ -76,6 +77,9 @@ type PlanOf = fn(&Requester, &Value, &Host) -> Result<Plan<Value>>;
 type StartOf =
     fn(&Requester, &Value, Origin<'_>, &Host, &dyn JobDesk, &dyn Locker) -> Result<Started>;
 
+/// How a change declared inline runs, at once and in the process of the caller.
+type InlineOf = fn(&Requester, &Value, &Host, &dyn Locker) -> Result<()>;
+
 /// One operation of [`all`], with the types of its input and output out of sight.
 #[derive(Debug)]
 pub struct Operation {
@@ -87,6 +91,8 @@ pub struct Operation {
     change: Option<ChangeDeclaration>,
     /// The plan and the start of a change; None for a read.
     job: Option<(PlanOf, StartOf)>,
+    /// How a change declared inline runs; None for a read and for a change that runs as a job.
+    inline: Option<InlineOf>,
     /// The passwords of a change, which the test of OP3 checks; none for a read.
     #[cfg(test)]
     credentials: &'static [CredentialName],
@@ -159,6 +165,32 @@ impl Operation {
         start(requester, input, origin, host, desk, locker)
     }
 
+    /// Whether the change runs inline (ADR 0046 C5) and not as a job: `status done` comes from the call itself.
+    pub fn is_inline(&self) -> bool {
+        self.inline.is_some()
+    }
+
+    /// Checks that `requester` may call the change (OP6), reads `input`, plans it, takes the locks of the files of settings it changes,
+    /// plans again and applies when the facts still hold; no job is recorded.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for a read or a change that runs as a job, when the requester may not call it or `input` is not its input; otherwise
+    /// as [`run_inline`].
+    pub fn run_inline(
+        &self,
+        requester: &Requester,
+        input: &Value,
+        host: &Host,
+        locker: &dyn Locker,
+    ) -> Result<()> {
+        let name = self.declaration.name;
+        let inline = self
+            .inline
+            .ok_or_else(|| Error::refused(format!("{name} does not run inline")))?;
+        inline(requester, input, host, locker)
+    }
+
     fn job(&self) -> Result<(PlanOf, StartOf)> {
         let name = self.declaration.name;
         self.job
@@ -173,6 +205,7 @@ impl Operation {
             targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
             change: None,
             job: None,
+            inline: None,
             #[cfg(test)]
             credentials: &[],
             #[cfg(test)]
@@ -191,6 +224,7 @@ impl Operation {
             targets: |input| Ok(C::targets(&change_input::<C>(input)?)),
             change: Some(C::CHANGE),
             job: Some((plan_change::<C>, start_job::<C>)),
+            inline: inline_of::<C>(),
             #[cfg(test)]
             credentials: C::CREDENTIALS,
             #[cfg(test)]
@@ -234,6 +268,26 @@ fn plan_change<C: Change>(
     })
 }
 
+/// How `C` runs inline; None for a change that runs as a job.
+fn inline_of<C: Change>() -> Option<InlineOf> {
+    if C::CHANGE.run == RunMode::Inline {
+        Some(inline_change::<C>)
+    } else {
+        None
+    }
+}
+
+/// A change that runs inline: the checks of OP6, then the plan, the locks, the facts read again and the apply of the runner.
+fn inline_change<C: Change>(
+    requester: &Requester,
+    input: &Value,
+    host: &Host,
+    locker: &dyn Locker,
+) -> Result<()> {
+    requester::check(requester, &C::DECLARATION)?;
+    run_inline::<C>(&change_input::<C>(input)?, host, locker)
+}
+
 fn start_job<C: Change>(
     requester: &Requester,
     input: &Value,
@@ -272,6 +326,7 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
+        Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
@@ -445,6 +500,7 @@ mod tests {
 
     /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
     const SYS_ROWS: &[(&str, &str)] = &[
+        ("changes list", "changes list"),
         ("config list", "config list"),
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),

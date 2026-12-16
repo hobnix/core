@@ -86,4 +86,17 @@ impl Config {
     pub(crate) fn passwd_file(&self) -> PathBuf {
         PathBuf::from(self.filled("HS_PASSWD_FILE").unwrap_or("/etc/passwd"))
     }
+
+    /// The stamp of the last rebuild: `last-rebuild-rev` in the state folder.
+    pub(crate) fn rebuild_stamp_file(&self) -> PathBuf {
+        self.state_folder().join("last-rebuild-rev")
+    }
+
+    /// The folder of the changelog entries: `HS_CHANGELOG_DIR` (a test knob of scripts/lib/changelog.py), else `docs/changelog` of the checkout.
+    pub(crate) fn changelog_folder(&self) -> PathBuf {
+        self.filled("HS_CHANGELOG_DIR").map_or_else(
+            || self.repo_folder().join("docs").join("changelog"),
+            PathBuf::from,
+        )
+    }
 }

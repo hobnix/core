@@ -17,6 +17,7 @@ mod fake_desk;
 mod fake_events;
 #[cfg(test)]
 mod fake_locker;
+mod inline;
 mod interrupt;
 mod live;
 mod locker;
@@ -36,6 +37,8 @@ mod tests_cut_off;
 #[cfg(test)]
 mod tests_events;
 #[cfg(test)]
+mod tests_inline;
+#[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
 mod tests_push;
@@ -50,6 +53,7 @@ mod unsafe_jobs;
 pub use cancel::{CancelVerdict, verdict};
 pub use credentials::Credentials;
 pub use events::{JobEvent, JobEvents, LogEvents};
+pub use inline::run_inline;
 pub use interrupt::after_interrupt_line;
 pub use live::LiveSignals;
 pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
