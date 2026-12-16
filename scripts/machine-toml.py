@@ -14,16 +14,22 @@
   machine-toml.py unset FILE KEY [--backup PATH]           comment the line out
   machine-toml.py check EXAMPLE FILE     error/warn<TAB>key<TAB>text lines; exit 1 on an error
 
+A change (sync without --check, set, unset) holds /run/hs/lock/machine.toml for its whole read, edit and write (ADR 0046 C2; the file the core's own
+changes lock; HS_ILOCK_DIR moves it, HS_CONFIG_LOCK_WAIT seconds, default 10, is how long it waits); without a lock folder it goes on unlocked.
+
 The layout rule: the file is paragraphs separated by blank lines; a paragraph's option is its LAST
 line that reads "name = ..." or "# name = ..." (exactly one space after the #) and runs to the end
 of the paragraph. A commented option is off. Prose lines must not look like that.
 """
+import contextlib
 import difflib
+import fcntl
 import json
 import os
 import re
 import shutil
 import sys
+import time
 import tomllib
 
 ASSIGN = re.compile(r'^(# )?([A-Za-z][A-Za-z0-9]*) = ')
@@ -62,6 +68,39 @@ def emit(key, v, off=False):
         body = ''.join('  %s,\n' % inline(x) for x in v)
         line = '%s = [\n%s]' % (key, body)
     return ('# ' + line) if off else line
+
+
+# ── the lock ────────────────────────────────────────────────────────────────
+
+@contextlib.contextmanager
+def file_lock():
+    """The lock of machine.toml (ADR 0046 C2): /run/hs/lock/machine.toml, the file the core's own changes lock, held for a whole change (read,
+    edit, write). Waits up to HS_CONFIG_LOCK_WAIT seconds (default 10), then refuses. Without a lock folder (not root, a test) the change
+    goes on unlocked, as before."""
+    folder = os.environ.get('HS_ILOCK_DIR') or '/run/hs/lock'
+    fd = None
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        fd = os.open(os.path.join(folder, 'machine.toml'), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    except OSError:
+        pass
+    if fd is not None:
+        wait = float(os.environ.get('HS_CONFIG_LOCK_WAIT') or 10)
+        until = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    os.close(fd)
+                    die('machine-toml: machine.toml is being changed by another command; try again in a moment')
+                time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)   # the lock goes with the descriptor
 
 
 # ── reading the layout ──────────────────────────────────────────────────────
@@ -363,7 +402,11 @@ def main(argv):
     cmds = {'sync': cmd_sync, 'get': cmd_get, 'set': cmd_set, 'unset': cmd_unset, 'check': cmd_check}
     if len(argv) < 2 or argv[1] not in cmds:
         die(__doc__.split('\n\n')[0] + '\n(see the top of this file)')
-    return cmds[argv[1]](argv[2:])
+    args = argv[2:]
+    if argv[1] in ('set', 'unset') or (argv[1] == 'sync' and '--check' not in args):
+        with file_lock():
+            return cmds[argv[1]](args)
+    return cmds[argv[1]](args)
 
 
 if __name__ == '__main__':
