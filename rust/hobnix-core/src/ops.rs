@@ -27,6 +27,7 @@ pub use change::{
 };
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
+pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 
 use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, run_inline, start_change};
@@ -336,6 +337,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<logs::LogsShow>(),
         Operation::read::<parts::PartsList>(),
         Operation::read::<parts::PartsPending>(),
+        Operation::of_change::<parts::PartsSwitch>(),
         Operation::read::<rebuild::RebuildPending>(),
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
@@ -511,6 +513,7 @@ mod tests {
         ("logs show", "logs show"),
         ("parts list", "parts list"),
         ("parts pending", "parts pending"),
+        ("parts switch", "parts plan <action>"),
         ("rebuild pending", "rebuild pending"),
         ("release show", "release show"),
         ("setup wizard-done", "setup plan <action>"),

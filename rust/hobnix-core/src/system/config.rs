@@ -103,11 +103,6 @@ impl Config {
         PathBuf::from(folder).join("api-tokens.json")
     }
 
-    /// The state folder: `HS_STATE_DIR` if set and not empty, else `/var/lib/hs`.
-    pub(crate) fn state_dir(&self) -> PathBuf {
-        PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))
-    }
-
     /// The folder in which the services keep their answers about `machine.toml` (`HS_MACHINE_CACHE`); None when it is not set, empty or `off`.
     pub(crate) fn machine_cache_dir(&self) -> Option<PathBuf> {
         self.filled("HS_MACHINE_CACHE")

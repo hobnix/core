@@ -27,6 +27,8 @@ pub struct FakeMachine {
     pub overlay: Option<String>,
     /// The values of the stamp of the last rebuild, by key.
     pub stamp: BTreeMap<String, String>,
+    /// The text of `last-rebuild-seconds`; None is no file.
+    pub seconds: Option<String>,
     /// The text of the file after a change; clones share it, so a test sees what a change wrote. [`Machine::current_text`] gives it once it is there.
     pub written: Arc<Mutex<Option<String>>>,
     /// The copies the changes made, as `<tag>` in the order of the changes.
@@ -65,6 +67,10 @@ impl Machine for FakeMachine {
 
     fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
         Ok(self.stamp.get(key).cloned())
+    }
+
+    fn rebuild_seconds(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.seconds.clone())
     }
 
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
