@@ -77,6 +77,21 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError>;
+
+    /// Change. Sets `key` to the TOML value `raw` in `machine.toml`, as `machine_set` does: the line of the option changes (or is added), the
+    /// comments stay, the file as it was is copied to `machine.toml.before-<tag>` in the state folder, and the file is replaced whole.
+    /// The caller holds the lock of the file (ADR 0046 C2).
+    ///
+    /// # Errors
+    /// `NotFound` when the file cannot be read, `Unparsable` when it is not UTF-8, `Refused` when the key or the value is wrong, the file or
+    /// the result does not parse, or it cannot be written.
+    fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError>;
+
+    /// Change. Comments the line of `key` out, as `machine_unset` does; nothing changes (no copy either) when the file has no such option.
+    ///
+    /// # Errors
+    /// As [`Machine::set_value`].
+    fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError>;
 }
 
 /// The [`Machine`] of this machine.
@@ -95,6 +110,7 @@ pub(crate) struct MachineTool {
     connection: Option<String>,
     ssh_keygen: Option<Program>,
     journalctl: Option<Program>,
+    places: write::Places,
 }
 
 impl MachineTool {
@@ -111,6 +127,11 @@ impl MachineTool {
             connection: config.filled("SSH_CONNECTION").map(str::to_string),
             ssh_keygen: config.program("ssh-keygen"),
             journalctl: config.program("journalctl"),
+            places: write::Places {
+                file: config.machine_file(),
+                state: config.state_dir(),
+                cache: config.machine_cache_dir(),
+            },
         }
     }
 
@@ -251,6 +272,16 @@ impl Machine for MachineTool {
         Ok(fs::read_to_string(&self.overlay_file).ok())
     }
 
+    fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |text| {
+            edit::set_text(text, key, raw).map(Some)
+        })
+    }
+
+    fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |text| edit::unset_text(text, key))
+    }
+
     fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
         let prefix = format!("{key}=");
         Ok(fs::read_to_string(&self.stamp_file).ok().and_then(|text| {
@@ -327,5 +358,9 @@ impl Machine for MachineTool {
     }
 }
 
+pub(crate) mod edit;
 #[cfg(test)]
 mod tests;
+mod write;
+#[cfg(test)]
+mod write_tests;
