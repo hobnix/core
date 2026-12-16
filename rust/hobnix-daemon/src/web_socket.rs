@@ -11,6 +11,7 @@ pub mod board;
 pub mod changes;
 pub mod events;
 mod facts;
+pub mod files;
 mod listen;
 pub mod live;
 mod page;

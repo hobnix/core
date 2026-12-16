@@ -7,16 +7,21 @@ use super::changes::{Asked, Changes};
 use super::client::Client;
 use super::daemon::DaemonError;
 use super::reads::{refusal_response, respond};
+use super::reply;
 use super::reply::Body;
 use super::signin::body::{Parsed, json_body, read_body, same_origin};
 use super::signin::{csrf, session_cookie};
+use super::static_files::unquote;
 use super::text::is_bearer;
 use crate::journal::Journal;
 use hobnix_core::api::socket::{
-    BoardRequest, ChangeOutcome, Credential, PairRequest, Presented, Request as DaemonRequest,
-    RestRequest, RestRoute,
+    BoardRequest, ChangeOutcome, Credential, FileOutcome, FileRequest, FileRoute, PairRequest,
+    Presented, Request as DaemonRequest, RestRequest, RestRoute,
 };
-use hyper::{Method, Request, Response};
+use hobnix_core::pair::unb64;
+use hyper::body::Bytes;
+use hyper::header::{HeaderName, HeaderValue};
+use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -43,6 +48,8 @@ pub(crate) enum Verb {
     Unlock,
     /// `GET /api/board`: the tiles of the dashboard; a session is not needed (the daemon decides).
     Board,
+    /// `GET /api/poster/<file>`: a picture the web interface drew; a session is needed.
+    Poster,
     /// `POST /api/remote/claim`: the giving side of a code pairing. No session: the code is the credential.
     PairClaim,
     /// `POST /api/remote/push`: the receiving side of the reverse pairing.
@@ -57,6 +64,9 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
     }
     let reading = [Method::GET, Method::HEAD].contains(request.method());
     let posting = request.method() == Method::POST;
+    if reading && uri.path().starts_with("/api/poster/") {
+        return Some(Verb::Poster);
+    }
     match uri.path() {
         "/api/settings-layout" if reading => Some(Verb::SettingsLayout),
         "/api/changes/seen" if reading => Some(Verb::ChangesSeen),
@@ -105,6 +115,16 @@ where
             });
             answered(&asked, board, client).await
         }
+        Verb::Poster => {
+            let name = unquote(
+                parts
+                    .uri
+                    .path()
+                    .strip_prefix("/api/poster/")
+                    .unwrap_or_default(),
+            );
+            file(&asked, headers, FileRoute::Poster { name }, client).await
+        }
         Verb::ChangesSeenSet | Verb::Unlock => post(&asked, verb, headers, incoming, client).await,
         Verb::PairClaim | Verb::PairPush => {
             // no session and no origin: the body is read (4096 bytes at most) and goes to the daemon as it came
@@ -131,6 +151,78 @@ async fn read(
     };
     let credential = Credential::Cookie { token, csrf: None };
     answered(asked, line(credential, client, route), client).await
+}
+
+/// A file: a session cookie (401), then the daemon, whose bytes come as base64 in the reply.
+async fn file(
+    asked: &Asked<'_>,
+    headers: &hyper::HeaderMap,
+    route: FileRoute,
+    client: &Client,
+) -> Response<Body> {
+    let Some(token) = session_cookie(headers) else {
+        return respond(401, &json!({"error": "not signed in"}), &[], client);
+    };
+    let request = DaemonRequest::File(FileRequest {
+        credential: Credential::Cookie { token, csrf: None },
+        client: client.address.clone(),
+        route,
+    });
+    let answer = asked
+        .ask(request)
+        .await
+        .and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
+    match answer {
+        Ok(FileOutcome::File {
+            content_type,
+            headers: more,
+            data,
+        }) => match (picture_type(&content_type), unb64(&data)) {
+            (Some(kind), Some(bytes)) => bytes_response(kind, &more, bytes, client),
+            _ => respond(
+                502,
+                &json!({"error": "the file is not readable"}),
+                &[],
+                client,
+            ),
+        },
+        Ok(FileOutcome::Answer { code, body }) => respond(code, &body, &[], client),
+        Ok(FileOutcome::Refused { refusal }) => refusal_response(refusal, client),
+        Err(error) => asked.failed(&error),
+    }
+}
+
+/// The type of a picture the daemon may send; anything else is no picture of this group.
+fn picture_type(name: &str) -> Option<&'static str> {
+    match name {
+        "image/png" => Some("image/png"),
+        _ => None,
+    }
+}
+
+/// A 200 with `bytes`; the headers of the daemon come after the usual ones, as `_headers` sends its `extra`.
+fn bytes_response(
+    kind: &'static str,
+    extra: &[(String, String)],
+    bytes: Vec<u8>,
+    client: &Client,
+) -> Response<Body> {
+    let mut response = reply::answer(
+        StatusCode::OK,
+        kind,
+        Bytes::from(bytes),
+        HeaderValue::from_static(reply::CSP),
+        client.is_https,
+    );
+    for (name, value) in extra {
+        if let (Ok(name), Ok(value)) = (
+            HeaderName::from_bytes(name.as_bytes()),
+            HeaderValue::from_str(value),
+        ) {
+            response.headers_mut().append(name, value);
+        }
+    }
+    response
 }
 
 /// A post with a session, in the order of `do_POST`: the origin, a session cookie, a JSON object (the gate first, even for a bad body).

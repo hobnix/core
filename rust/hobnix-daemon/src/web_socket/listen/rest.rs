@@ -2,6 +2,7 @@
 
 use super::super::auth::Signin;
 use super::super::board::Board;
+use super::super::files::Files;
 use super::super::pair::Pair;
 use super::super::rest::RestStore;
 use super::super::terminal::{now, terminal_ticket};
@@ -14,6 +15,13 @@ impl Exchange {
     #[must_use]
     pub fn with_board(mut self, board: Option<Board>) -> Exchange {
         self.board = board;
+        self
+    }
+
+    /// The same answering the files with `files` (None: refused with `daemon.disabled`).
+    #[must_use]
+    pub fn with_files(mut self, files: Option<Files>) -> Exchange {
+        self.files = files;
         self
     }
 
@@ -63,6 +71,9 @@ impl Exchange {
             }),
             Request::Board(request) => self.within(self.board.as_ref(), |signin, board| {
                 serde_json::to_value(board.answer(signin, &request))
+            }),
+            Request::File(request) => self.within(self.files.as_ref(), |signin, files| {
+                serde_json::to_value(files.answer(signin, &request))
             }),
             Request::Pair(request) => self.within(self.pair.as_ref(), |_signin, pair| {
                 serde_json::to_value(pair.answer(&request))

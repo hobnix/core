@@ -13,6 +13,7 @@ use super::board::Board;
 use super::changes::ChangeStore;
 use super::events::{self, EventHub};
 use super::facts::Facts;
+use super::files::Files;
 use super::live::LiveStore;
 use super::page::PagePlaces;
 use super::pair::Pair;
@@ -67,6 +68,7 @@ pub struct Exchange {
     rest: Option<RestStore>,
     pair: Option<Pair>,
     board: Option<Board>,
+    files: Option<Files>,
     line_wait: Duration,
 }
 
@@ -89,6 +91,7 @@ impl Exchange {
             rest: None,
             pair: None,
             board: None,
+            files: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -164,7 +167,8 @@ impl Exchange {
             | Request::TerminalTicket(_)
             | Request::Rest(_)
             | Request::Pair(_)
-            | Request::Board(_)) => return self.answer_later(other),
+            | Request::Board(_)
+            | Request::File(_)) => return self.answer_later(other),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -228,6 +232,7 @@ impl Exchange {
             | Request::Rest(_)
             | Request::Pair(_)
             | Request::Board(_)
+            | Request::File(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;
