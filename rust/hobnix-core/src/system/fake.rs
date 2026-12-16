@@ -2,6 +2,7 @@
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
 mod changelog;
+mod first_run;
 mod git;
 mod journal;
 mod lookups;
@@ -11,6 +12,7 @@ mod scripts;
 mod shells;
 
 pub use changelog::FakeChangelog;
+pub use first_run::FakeFirstRun;
 pub use git::FakeGit;
 pub use journal::FakeJournal;
 pub use lookups::FakeLookups;
