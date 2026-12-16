@@ -2,10 +2,12 @@
 
 use super::super::Settings;
 use super::super::auth::{AuthSettings, Signin};
+use super::super::board::Board;
 use super::super::changes::ChangeStore;
 use super::super::events::{EventHub, HubSettings};
 use super::super::facts::Facts;
 use super::super::live::LiveStore;
+use super::super::page::PagePlaces;
 use super::super::pair::Pair;
 use super::super::reads::{ReadSettings, ReadStore};
 use super::super::rest::RestStore;
@@ -29,9 +31,6 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
     let change_host = Host::from_config(&config);
     let live_host = Host::from_config(&config);
     let events_host = Host::from_config(&config);
-    let jobs_host = Host::from_config(&config);
-    let logs_host = Host::from_config(&config);
-    let netmap_host = Host::from_config(&config);
     let signin = Signin::start(
         AuthSettings::from_env(),
         settings.page.clone(),
@@ -62,14 +61,12 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
         hub.start(events_host);
         hub
     });
-    // the streams that follow a job take the same sign-in as the reads
-    let jobs = signin.is_some().then(|| JobStreams::new(jobs_host));
-    let logs = signin.is_some().then(|| LogStreams::new(logs_host));
-    let netmap = signin.is_some().then(|| NetmapStreams::new(netmap_host));
+    let (jobs, logs, netmap) = follow_streams(signin.is_some());
     let terminal = signin
         .is_some()
         .then(|| terminal_of(&settings.passwd, journal));
-    let (rest, pair) = small_routes(signin.is_some(), journal);
+    let (rest, pair, board) =
+        small_routes(signin.is_some(), journal, reads.as_ref(), &settings.page);
     let facts = Facts::new(settings.state_db, settings.facts_ttl, host);
     Exchange::new(settings.page, facts)
         .with_signin(signin)
@@ -83,6 +80,7 @@ pub(super) fn exchange_of(settings: Settings, host: Host, journal: Journal) -> E
         .with_terminal(terminal)
         .with_rest(rest)
         .with_pair(pair)
+        .with_board(board)
 }
 
 /// The ticket book of the browser terminal and the relay that opens the terminals its tickets are for.
@@ -99,10 +97,34 @@ fn terminal_of(passwd: &Path, journal: Journal) -> (Arc<Tickets>, Relay) {
     (tickets, relay)
 }
 
-/// The store of the small routes and the door of the code pairing; both need the sign-in group.
-fn small_routes(signed_in: bool, journal: Journal) -> (Option<RestStore>, Option<Pair>) {
+/// The store of the small routes, the door of the code pairing and the dashboard; all need the sign-in group, the dashboard the reads too.
+fn small_routes(
+    signed_in: bool,
+    journal: Journal,
+    reads: Option<&ReadStore>,
+    page: &PagePlaces,
+) -> (Option<RestStore>, Option<Pair>, Option<Board>) {
     (
         signed_in.then(|| RestStore::from_env(journal)),
         signed_in.then(|| Pair::new(Host::from_config(&Config::from_env()))),
+        reads
+            .filter(|_| signed_in)
+            .map(|kept| Board::from_env(kept.clone(), page.clone())),
+    )
+}
+
+/// The streams that follow a job, a log and the network map; they take the same sign-in as the reads.
+fn follow_streams(
+    signed_in: bool,
+) -> (
+    Option<JobStreams>,
+    Option<LogStreams>,
+    Option<NetmapStreams>,
+) {
+    let config = Config::from_env();
+    (
+        signed_in.then(|| JobStreams::new(Host::from_config(&config))),
+        signed_in.then(|| LogStreams::new(Host::from_config(&config))),
+        signed_in.then(|| NetmapStreams::new(Host::from_config(&config))),
     )
 }

@@ -6,8 +6,8 @@ pub mod codec;
 mod message;
 
 pub use message::{
-    AuthOutcome, AuthRequest, ChangeOutcome, Credential, Domain, EventsOpened, EventsRequest,
-    EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
+    AuthOutcome, AuthRequest, BoardRequest, ChangeOutcome, Credential, Domain, EventsOpened,
+    EventsRequest, EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
     LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
     NetmapStreamRequest, PageValues, PairRequest, Password, PlanRequest, Presented, ReadOutcome,
     ReadRequest, Reply, Request, RestRequest, RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie,

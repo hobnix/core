@@ -7,6 +7,38 @@ use hobnix_core::api::socket::{ReadOutcome, ReadRequest};
 use hobnix_core::auth::{Role, actor_name};
 
 impl ReadStore {
+    /// The rows of the read named by `words` for the house itself, with nobody asking: the dashboard shows them to a visitor with no
+    /// session. Empty when there is no such read or it did not answer 200 with rows; the age of the answer in seconds.
+    pub fn rows_of(&self, words: &[&str]) -> (Vec<Vec<String>>, Option<u64>) {
+        let Some((read, argv)) = self.inner.reads.resolve(words, &[]) else {
+            return (Vec::new(), None);
+        };
+        let fetched = self.get(read, &argv, "", false);
+        let rows = (fetched.code == 200)
+            .then(|| {
+                fetched
+                    .body
+                    .get("rows")
+                    .and_then(serde_json::Value::as_array)
+                    .cloned()
+            })
+            .flatten()
+            .unwrap_or_default()
+            .iter()
+            .map(|row| {
+                row.as_array()
+                    .map(|cells| {
+                        cells
+                            .iter()
+                            .map(|cell| cell.as_str().unwrap_or_default().to_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
+        (rows, fetched.age)
+    }
+
     /// The answer to `request`. `signin` decides who asks and whether the role of the row may read it; this store decides what is a read.
     pub fn answer(&self, signin: &Signin, request: &ReadRequest) -> ReadOutcome {
         let principal = match signin.authenticate(&request.credential, &request.client, false) {
