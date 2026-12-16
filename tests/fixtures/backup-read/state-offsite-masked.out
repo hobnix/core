@@ -1,0 +1,19 @@
+configured	yes
+last_ok	1699990000
+last_try	1699999000
+status	ok
+used_pct	41
+snapshots	12
+repo_size	88G
+disk	present
+browse	off
+offsite	rest:https://bob:***@nas.example:8000/repo
+offsite_ok	
+last_drill	
+drill_ok	
+drill_ct_ok	
+drill_ct_name	
+next	
+used_bytes	1000
+size_bytes	2000
+drill_ct_partial	

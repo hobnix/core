@@ -1,0 +1,5 @@
+shares	docs	on	5000000
+shares	media	on	1200000000000
+sensitive	immich	on	-
+always	domain controller	on	-
+always	host files	on	-

@@ -27,6 +27,7 @@ fn a_checkout_behind_its_upstream_has_four_rows() {
         behind: Some(2),
         ahead: Some(1),
         fetched: Some(1_700_000_000),
+        ..FakeGit::default()
     };
     assert_eq!(
         lines(git),

@@ -1,0 +1,25 @@
+  Last backup: never !
+
+── Shares ──
+Share   Backup
+docs    in the backup
+media   left out
+immich  in the backup
+
+── Containers (opt in with: hs backup ct <name> on) ──
+  web
+  jellyfin
+  Always: domain controller dc1, host files
+
+── Volumes (leave one out: hs backup volume <pool>/<volume> off) ──
+  (none)
+
+── Backup ──
+    Last try         16 min ago, ok
+    Disk used        41% (as of the last run)
+    Restore drill    never   (try: hs backup drill)
+    Container drill  never   (try: hs backup drill ct)
+    Shares size      about 4.8M plus 1 share(s) of unknown size (measured overnight)
+    Backup disk      466G in total, the backup needs about 1.2x the data
+    Snapshots        2
+    Repository       85G
