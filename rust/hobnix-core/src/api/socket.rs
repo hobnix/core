@@ -10,9 +10,9 @@ pub use message::{
     EventsSubscribeRequest, Fact, Hello, JobLine, JobStreamRequest, LiveOutcome,
     LiveRefreshRequest, LiveSampleRequest, LogLine, LogStreamRequest, MAX_PRESENTED, NetmapLine,
     NetmapStreamRequest, PageValues, Password, PlanRequest, Presented, ReadOutcome, ReadRequest,
-    Reply, Request, SIGNIN_OPERATIONS, SecretField, SetCookie, SigninAnswer, SigninRequest,
-    StartRequest, StreamLine, StreamOpened, TerminalInput, TerminalLine, TerminalOpenRequest,
-    TerminalOpened, TicketOutcome, TicketRequest,
+    Reply, Request, RestRequest, RestRoute, SIGNIN_OPERATIONS, SecretField, SetCookie,
+    SigninAnswer, SigninRequest, StartRequest, StreamLine, StreamOpened, TerminalInput,
+    TerminalLine, TerminalOpenRequest, TerminalOpened, TicketOutcome, TicketRequest,
 };
 
 /// The protocol number both sides send in [`Hello`]; a change that an old peer cannot read raises it.

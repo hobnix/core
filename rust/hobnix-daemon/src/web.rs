@@ -21,6 +21,7 @@ mod listen;
 mod live;
 mod reads;
 mod reply;
+mod rest;
 mod signin;
 mod skeleton;
 mod static_files;
@@ -186,6 +187,13 @@ fn with_groups(
     };
     let context = if groups.contains(Group::Streams) {
         context.with_streams(Streams {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Rest) {
+        context.with_rest(rest::Rest {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {
