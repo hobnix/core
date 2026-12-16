@@ -53,7 +53,7 @@ before=$state/gateway-setup.before
 restore_before() {
   local k
   [ -d "$before" ] || return 0
-  [ ! -f "$before/machine.toml" ] || cp -p "$before/machine.toml" "$machine"
+  [ ! -f "$before/machine.toml" ] || machine_restore "$before/machine.toml"
   for k in $GW_KEYS; do
     if [ -f "$before/settings/$k" ]; then cp -p "$before/settings/$k" "$(setting_path "$k")"
     elif [ -f "$before/settings-absent/$k" ]; then rm -f "$(setting_path "$k")"; fi
