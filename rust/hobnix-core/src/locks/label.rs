@@ -98,6 +98,9 @@ impl fmt::Display for Busy {
                 write!(f, "all instances are being changed by {holder}")
             }
             (LockKey::Instance(name), _) => write!(f, "'{name}' is being changed by {holder}"),
+            (LockKey::Config(file), _) => {
+                write!(f, "{} is being changed by {holder}", file.name())
+            }
         }?;
         f.write_str("; try again when it is done.")
     }

@@ -1,6 +1,6 @@
 # 0036: Operations are plain Rust with one list, and one layer reaches the system
 
-Status: Accepted (2026-11-28) by the owner. All rules (OP1 to OP15, SA1 to SA12, the allowed dependencies) are decided. They confirm P-a and P-b of Later (2026-11-29): ADR 0038 (job runner, #1339, accepted) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written.
+Status: Accepted (2026-11-28) by the owner. All rules (OP1 to OP15, SA1 to SA12, the allowed dependencies) are decided. They confirm P-a and P-b of Later (2026-11-29): ADR 0038 (job runner, #1339, accepted) changes parts of this record, see "What changes in older records on acceptance" there. Until a step is built, this record applies as written. Note of 2026-12-16 (#1441): OP1 says a change always runs as a job. ADR 0046 C5 (accepted 2026-12-15) allows an exception: a change declared `run = Inline` in its `ChangeDeclaration` runs in the process of its caller, with the same plan, the same locks and the same facts read again (OP7, OP10), no job record and no unit, and answers `status done`; it may change files of settings only (`Resource::Config`, checked by the runner), has no cancel (`never`) and sends no push. Every other change is a job, as OP1 says.
 ADR 0033 in the form written here.
 Issue: hobnix/core#1338. Related: ADR 0001, 0028, 0032, 0033 (D1, D3, D11, P-a, P-b), 0034, 0035, 0037 (web server), docs/PLAN-core-daemon.md
 (sections 4 and 14), docs/PLAN-game-servers.md (C1 to C12), docs/CODE-PRACTICES.md.

@@ -5,7 +5,7 @@ use super::{JobBook, Outcome, Signals};
 use crate::locks::Wait;
 use crate::ops::{
     Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, CredentialName, Danger,
-    Declaration, Field, JobContext, NoInput, Plan, Resource, Role, Target, TimeRule,
+    Declaration, Field, JobContext, NoInput, Plan, Resource, Role, RunMode, Target, TimeRule,
 };
 use crate::system::Host;
 use crate::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
@@ -173,6 +173,7 @@ const fn declaration(name: &'static str) -> Declaration {
 }
 
 const CHANGE: ChangeDeclaration = ChangeDeclaration {
+    run: RunMode::Job,
     danger: Danger::Normal,
     cancel: CancelClass::AtSafePoint,
     push_on_success: false,

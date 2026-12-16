@@ -85,9 +85,32 @@ impl AfterInterrupt {
     }
 }
 
+/// How a change runs (ADR 0046 C5, the exception to OP1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunMode {
+    /// As a core job: a record, a unit of systemd, the cancel and the push (OP1).
+    Job,
+    /// In the process of the caller, at once: the same plan, the same facts read again and the same locks, but no record and no unit.
+    /// For a quick change of a file of settings, which answers `status done`; it may change nothing but files of settings, which the
+    /// runner checks.
+    Inline,
+}
+
+impl RunMode {
+    /// The word of the declaration.
+    pub fn word(self) -> &'static str {
+        match self {
+            RunMode::Job => "job",
+            RunMode::Inline => "inline",
+        }
+    }
+}
+
 /// The facts of a change that hold for every call (OP3), beside its [`Declaration`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeDeclaration {
+    /// How it runs.
+    pub run: RunMode,
     /// How much it can destroy.
     pub danger: Danger,
     /// The class of every step that does not name its own.
