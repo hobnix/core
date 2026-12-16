@@ -106,4 +106,33 @@ impl BashScripts {
             Err(_) => (NOT_RUN, String::new()),
         }
     }
+
+    /// The bytes of `hs sys <argv>` for `actor`: at most `limit`, from a run that ended in time with 0 (`Scripts::sys_bytes`).
+    pub(super) fn run_sys_bytes(
+        &self,
+        argv: &[String],
+        actor: &str,
+        limit: usize,
+    ) -> Option<Vec<u8>> {
+        let program = self.sys.program.as_ref()?;
+        let mut words: Vec<&str> = vec!["sys"];
+        words.extend(argv.iter().map(String::as_str));
+        let env = self.sys_environment(actor);
+        let call = Call {
+            program,
+            args: &words,
+            search_path: &self.search_path,
+            env: &env,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(SYS_READ_TIME_LIMIT),
+            output_limit: limit.saturating_add(1),
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Scripts, "read", "hs sys").ok()?;
+        (finished.code == Some(0) && !finished.stdout.is_empty() && finished.stdout.len() <= limit)
+            .then_some(finished.stdout)
+    }
 }

@@ -3,6 +3,7 @@
 //! session, the names and that the real path stays in the folder, and answers the bytes as base64 in one line. A file over [`MAX_BYTES`] is
 //! answered as if it were not there (the page's own 404); the pictures and the guides are small.
 
+mod asset;
 mod docs;
 
 use super::auth::Signin;
@@ -10,6 +11,7 @@ use super::auth::features::FeatureSettings;
 use super::page::PagePlaces;
 use hobnix_core::api::socket::{FileOutcome, FileRequest, FileRoute};
 use hobnix_core::pair::b64;
+use hobnix_core::system::Host;
 use serde_json::{Value, json};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -22,7 +24,7 @@ pub const MAX_BYTES: u64 = 700 * 1024;
 const MAX_STEM: usize = 120;
 
 /// Where the files are.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Files {
     /// The folder of the posters (`HS_POSTER_DIR`).
     posters: PathBuf,
@@ -30,6 +32,9 @@ pub struct Files {
     docs: PathBuf,
     features: FeatureSettings,
     page: PagePlaces,
+    /// Where `hs sys pkg asset` runs.
+    host: Host,
+    assets: asset::Assets,
 }
 
 fn answer(code: u16, error: &str) -> FileOutcome {
@@ -88,6 +93,7 @@ impl Files {
         var: impl Fn(&str) -> Option<String>,
         features: FeatureSettings,
         page: PagePlaces,
+        host: Host,
     ) -> Files {
         let state = var("HS_STATE_DIR")
             .filter(|dir| !dir.is_empty())
@@ -102,22 +108,40 @@ impl Files {
             docs: place("HS_DOCS_OUT", "docs-site"),
             features,
             page,
+            host,
+            assets: asset::Assets::default(),
         }
     }
 
     /// The files of this installation.
-    pub fn from_env(page: PagePlaces) -> Files {
+    pub fn from_env(page: PagePlaces, host: Host) -> Files {
         let var = |name: &str| std::env::var(name).ok();
-        Files::from_vars(var, FeatureSettings::from_vars(var), page)
+        Files::from_vars(var, FeatureSettings::from_vars(var), page, host)
     }
 
     /// The answer to one request.
     pub fn answer(&self, signin: &Signin, request: &FileRequest) -> FileOutcome {
-        if let Err(refusal) = signin.authenticate(&request.credential, &request.client, false) {
-            return FileOutcome::Refused { refusal };
-        }
+        let principal = match signin.authenticate(&request.credential, &request.client, false) {
+            Ok(principal) => principal,
+            Err(refusal) => return FileOutcome::Refused { refusal },
+        };
         match &request.route {
             FileRoute::Poster { name } => self.poster(name),
+            FileRoute::PkgAsset {
+                repo,
+                name,
+                picture,
+            } => {
+                if !(asset::is_name(repo) && asset::is_name(name) && asset::is_file(picture)) {
+                    return answer(404, "no such picture");
+                }
+                if let Err(refusal) =
+                    signin.allowed(&principal, &["pkg", "asset", name, picture], false, &[])
+                {
+                    return FileOutcome::Refused { refusal };
+                }
+                self.picture(&principal.actor(), (repo, name, picture))
+            }
             guide @ (FileRoute::DocsIndex
             | FileRoute::DocsPage { .. }
             | FileRoute::DocsSearch { .. }
@@ -152,6 +176,25 @@ impl Files {
         }
     }
 
+    /// A picture of a package, from the memory or from `hs sys pkg asset`.
+    fn picture(&self, actor: &str, key: (&str, &str, &str)) -> FileOutcome {
+        let Some((kind, bytes)) = self.assets.get(&self.host, actor, key) else {
+            return answer(404, "no such picture");
+        };
+        let leaf = key.2.rsplit('/').next().unwrap_or_default();
+        file(
+            kind,
+            &[
+                ("Content-Security-Policy", asset::POLICY),
+                (
+                    "Content-Disposition",
+                    &format!("inline; filename=\"{leaf}\""),
+                ),
+            ],
+            &bytes,
+        )
+    }
+
     /// The guides: the index, one page, a search. The capability is checked.
     fn guide(&self, route: &FileRoute) -> FileOutcome {
         let no_cache = [("Cache-Control", "no-cache")];
@@ -176,9 +219,10 @@ impl Files {
                     body: json!({ "hits": Value::Array(docs::search(&self.docs, text, lang)) }),
                 }
             }
-            FileRoute::DocsPage { .. } | FileRoute::DocsUnknown | FileRoute::Poster { .. } => {
-                answer(404, "unknown")
-            }
+            FileRoute::DocsPage { .. }
+            | FileRoute::DocsUnknown
+            | FileRoute::Poster { .. }
+            | FileRoute::PkgAsset { .. } => answer(404, "unknown"),
         }
     }
 }

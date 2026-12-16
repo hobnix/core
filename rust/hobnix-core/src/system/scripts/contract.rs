@@ -150,6 +150,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
 
+    /// Read. The bytes `hs sys <argv>` prints (a picture of a package), run for `actor` as `sys_read` runs, in 30 s at most. None when it
+    /// cannot run, does not end in time, does not exit with 0, prints nothing or prints more than `limit` bytes; at most `limit + 1` bytes
+    /// are ever held. `argv` is an argument list of a row the allowlist took, never a command line.
+    fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>>;
+
     /// Read. The lines of `hs sys <argv>` as they come (a log that is followed): the program runs in a process group of its own, which is
     /// killed when the handle is dropped, so what `hs` started goes with it. `argv` is an argument list of a row the allowlist took,
     /// never a command line; `actor` is `HS_ACTOR`. `Followed::Ended` when the program ends.
