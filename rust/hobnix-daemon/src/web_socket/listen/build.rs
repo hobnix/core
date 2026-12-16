@@ -129,7 +129,7 @@ fn small_routes(
         board: reads
             .filter(|_| signed_in)
             .map(|kept| Board::from_env(kept.clone(), page.clone())),
-        files: signed_in.then(Files::from_env),
+        files: signed_in.then(|| Files::from_env(page.clone())),
     }
 }
 

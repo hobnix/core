@@ -3,7 +3,7 @@
 use super::*;
 use hobnix_core::pair::b64;
 
-async fn fetched(changes: &Changes, request: Request<Full<Bytes>>) -> Response<Bytes> {
+pub(super) async fn fetched(changes: &Changes, request: Request<Full<Bytes>>) -> Response<Bytes> {
     let client = Client {
         address: "192.168.1.5".to_string(),
         is_https: false,
