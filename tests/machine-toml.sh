@@ -291,6 +291,16 @@ time.sleep(float(sys.argv[2]) or 3600)' "$f" "$secs" "$WORK/held" &
   check_eq "a change waits for a holder that lets go" "0" "$(HS_CONFIG_LOCK_WAIT=10 python3 "$SCRIPTS/machine-toml.py" set "$WORK/lk.toml" a 4 >/dev/null 2>&1; echo $?)"
   wait "$holder" 2>/dev/null || true
   check_eq "and writes after it" "a = 4" "$(cat "$WORK/lk.toml")"
+  restore() { HS_MACHINE_FILE="$WORK/lk.toml" bash -c '. "$1/lib/machine.sh"; machine_restore "$2"' _ "$SCRIPTS" "$1"; }
+  printf 'a = 1\n' >"$WORK/lk.copy"; chmod 640 "$WORK/lk.copy"
+  restore "$WORK/lk.copy"
+  check_eq "a restore puts the copy back" "a = 1" "$(cat "$WORK/lk.toml")"
+  check_eq "with the mode of the copy" "640" "$(stat -c %a "$WORK/lk.toml")"
+  hold_lock "$HS_ILOCK_DIR/machine.toml"
+  printf 'a = 9\n' >"$WORK/lk.copy"
+  check_eq "a restore under a busy lock fails with 75" "75" "$(HS_CONFIG_LOCK_WAIT=0 restore "$WORK/lk.copy" >/dev/null 2>&1; echo $?)"
+  check_eq "and leaves the file" "a = 1" "$(cat "$WORK/lk.toml")"
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 }
 unset HS_ILOCK_DIR
 
