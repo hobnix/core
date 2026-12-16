@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """scripts/first_run.py (token, flag, expiry, burn) and POST /api/setup in scripts/web-serve.py (real HTTP server, fake helpers)."""
+import fcntl
 import http.client
 import importlib.util
 import json
@@ -298,6 +299,63 @@ class Web(unittest.TestCase):
         out = buf.getvalue()
         for s in (t, "secret password", "BBBBB"):
             self.assertNotIn(s, out)
+
+
+class Locks(unittest.TestCase):
+    """A change of first-run.json holds the lock of the core and the one beside the file (ADR 0046 C2); a busy lock refuses it."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path = os.path.join(self.tmp, "first-run.json")
+        self.locks = os.path.join(self.tmp, "locks")
+        self.env = {k: os.environ.get(k) for k in ("HS_ILOCK_DIR", "HS_CONFIG_LOCK_WAIT")}
+        os.environ["HS_ILOCK_DIR"], os.environ["HS_CONFIG_LOCK_WAIT"] = self.locks, "0"
+        self.fr = fr.FirstRun(self.path)
+        with open(self.path, "w") as f:
+            json.dump({"state": "done", "user": "adminuser", "done": 1, "wizard": "open"}, f)
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def hold(self, path):
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.addCleanup(os.close, fd)
+
+    def test_a_change_makes_both_lock_files(self):
+        self.assertTrue(self.fr.finish_wizard())
+        self.assertTrue(os.path.exists(os.path.join(self.locks, "first-run")))
+        self.assertTrue(os.path.exists(self.path + ".lock"))
+        self.assertEqual(self.fr.wizard(), "done")
+
+    def test_the_lock_of_the_core_holds_a_change_back(self):
+        os.makedirs(self.locks)
+        self.hold(os.path.join(self.locks, "first-run"))
+        with self.assertRaises(TimeoutError):
+            self.fr.finish_wizard()
+        self.assertEqual(self.fr.wizard(), "open")
+
+    def test_the_lock_beside_the_file_holds_a_change_back(self):
+        self.hold(self.path + ".lock")
+        with self.assertRaises(TimeoutError):
+            self.fr.finish_wizard()
+        self.assertEqual(self.fr.wizard(), "open")
+
+    def test_a_read_is_not_held_up(self):
+        os.makedirs(self.locks)
+        self.hold(os.path.join(self.locks, "first-run"))
+        self.assertEqual(self.fr.wizard(), "open")
+        self.assertEqual(self.fr.status(), {"state": "done", "user": "adminuser"})
+
+    def test_the_file_beside_a_name_without_an_extension_is_the_daemons(self):
+        # the daemon names it with_extension("json.lock"): first-run -> first-run.json.lock
+        other = fr.FirstRun(os.path.join(self.tmp, "flag"))
+        other.arm()
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "flag.json.lock")))
 
 
 if __name__ == "__main__":
