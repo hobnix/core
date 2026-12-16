@@ -848,14 +848,19 @@ def render_settings_layout(items, pages):
 
 def render_items_json(items):
     """config/items.gen.json: the options in file order after the includes, each with the section it stands in. `hs sys config list` of the core
-    reads it, so the core does not repeat expand_includes. `value` and `doc` stay the text of the schema: the core formats them."""
+    reads it, so the core does not repeat expand_includes. `value` and `doc` stay the text of the schema: the core formats them. `choices`, `min`,
+    `pattern` and `hint` are there when the option has them: the rule `hs config set` checks a value against."""
     rows, section = [], ''
     for it in items:
         if it.get('kind') == 'section':
             section = it['title']
         elif it.get('kind') == 'option':
-            rows.append({'section': section, 'key': it['key'], 'value': it['value'], 'doc': it['doc'], 'settable': it['settable'],
-                         'secret': it['secret'], 'store': it.get('store', 'machine'), 'legacy': it.get('legacy', '')})
+            row = {'section': section, 'key': it['key'], 'value': it['value'], 'doc': it['doc'], 'settable': it['settable'],
+                   'secret': it['secret'], 'store': it.get('store', 'machine'), 'legacy': it.get('legacy', '')}
+            for rule in ('choices', 'min', 'pattern', 'hint'):   # what `hs config set` checks a value against (`rule` below)
+                if rule in it:
+                    row[rule] = it[rule]
+            rows.append(row)
     return json.dumps({'items': rows}, indent=1, ensure_ascii=False) + '\n'
 
 

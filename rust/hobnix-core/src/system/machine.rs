@@ -8,12 +8,11 @@ use super::process::{self, Call, Streams};
 use super::program::Program;
 use std::ffi::OsString;
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
+
+use self::ssh::{KeyFile, connection_in, fingerprint_in_log, fingerprint_of, parent_of};
 
 /// A read has a time limit; the shell it replaces had none, a hung tool must not hang the list.
 const TIME_LIMIT: Duration = Duration::from_secs(20);
@@ -85,6 +84,26 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// None today.
     fn rebuild_seconds(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The name of the admin account: the first line of its file, `adminuser` when the file is missing or its first line is empty
+    /// (`admin_user` of scripts/lib/admin.sh).
+    ///
+    /// # Errors
+    /// None today.
+    fn admin_user(&self) -> Result<String, SystemError>;
+
+    /// Read. The text of the file Nix writes `siteName` to (`cat`: without the line ends at its end); None when it cannot be read.
+    ///
+    /// # Errors
+    /// None today.
+    fn site_name_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. Whether `name` is a time zone: a file of that name in the zone folder (`hs config set timeZone`). A name with a `..`, or that
+    /// starts with `/`, is none.
+    ///
+    /// # Errors
+    /// None today.
+    fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError>;
+
     /// Change. Sets `key` to the TOML value `raw` in `machine.toml`, as `machine_set` does: the line of the option changes (or is added), the
     /// comments stay, the file as it was is copied to `machine.toml.before-<tag>` in the state folder, and the file is replaced whole.
     /// The caller holds the lock of the file (ADR 0046 C2).
@@ -93,6 +112,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// `NotFound` when the file cannot be read, `Unparsable` when it is not UTF-8, `Refused` when the key or the value is wrong, the file or
     /// the result does not parse, or it cannot be written.
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError>;
+
+    /// Change. Puts `text`, what `machine.toml` held before a change, back over it, with the mode and owner of the file as they are now. No
+    /// copy is made. The caller holds the lock of the file.
+    ///
+    /// # Errors
+    /// `Refused` when the file cannot be written.
+    fn put_back(&self, text: &str) -> Result<(), SystemError>;
 
     /// Change. Comments the line of `key` out, as `machine_unset` does; nothing changes (no copy either) when the file has no such option.
     ///
@@ -110,6 +136,9 @@ pub(crate) struct MachineTool {
     overlay_file: PathBuf,
     stamp_file: PathBuf,
     seconds_file: PathBuf,
+    admin_user_file: PathBuf,
+    site_name_file: PathBuf,
+    zoneinfo: Vec<PathBuf>,
     proc_root: PathBuf,
     search_path: OsString,
     /// `HS_SSH_CURRENT_FP`, which stands in for the detected key.
@@ -130,6 +159,9 @@ impl MachineTool {
             overlay_file: config.schema_overlay_file(),
             stamp_file: config.rebuild_stamp_file(),
             seconds_file: config.rebuild_seconds_file(),
+            admin_user_file: config.admin_user_file(),
+            site_name_file: config.site_name_file(),
+            zoneinfo: config.zoneinfo_folders(),
             proc_root: config.proc_root(),
             search_path: config.search_path().to_os_string(),
             session_override: config.filled("HS_SSH_CURRENT_FP").map(str::to_string),
@@ -193,73 +225,6 @@ impl MachineTool {
     }
 }
 
-/// The value of `SSH_CONNECTION` in the text of `/proc/<pid>/environ` (names and values ended by NUL).
-fn connection_in(environ: &[u8]) -> Option<String> {
-    environ
-        .split(|byte| *byte == 0)
-        .find_map(|entry| entry.strip_prefix(b"SSH_CONNECTION="))
-        .map(|value| String::from_utf8_lossy(value).into_owned())
-        .filter(|value| !value.is_empty())
-}
-
-/// The parent: the fourth word of `/proc/<pid>/stat`, as `awk '{ print $4 }'` takes it.
-fn parent_of(stat: &str) -> Option<u32> {
-    stat.split_whitespace().nth(3)?.parse().ok()
-}
-
-/// The fingerprint of the last public-key login from `ip` and `port` in the log: the last word that starts with `SHA256:` of the
-/// last line `Accepted publickey ... from <ip> port <port> ...`.
-fn fingerprint_in_log(log: &str, ip: &str, port: &str) -> Option<String> {
-    let origin = format!("from {ip} port {port} ");
-    let line = log
-        .lines()
-        .rfind(|line| line.contains("Accepted publickey") && line.contains(&origin))?;
-    let (_, after_space) = line.rsplit_once(" SHA256:")?;
-    let word = after_space.split(' ').next()?;
-    Some(format!("SHA256:{word}"))
-}
-
-/// The first word of the first line `ssh-keygen -l` writes after the bits: `256 SHA256:... comment (ED25519)`.
-fn fingerprint_of(listing: &str) -> Option<String> {
-    let word = listing.lines().next()?.split_whitespace().nth(1)?;
-    Some(word.to_string())
-}
-
-static TEMPORARY_FILES: AtomicU32 = AtomicU32::new(0);
-
-/// A file of the owner alone, with `text`, removed when it goes out of scope. `ssh-keygen` reads a key from a file.
-struct KeyFile(PathBuf);
-
-impl KeyFile {
-    fn with(text: &str) -> std::io::Result<KeyFile> {
-        let name = format!(
-            "hobnix-key-{}-{}",
-            std::process::id(),
-            TEMPORARY_FILES.fetch_add(1, Ordering::Relaxed)
-        );
-        let path = std::env::temp_dir().join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        let file_of = KeyFile(path);
-        writeln!(file, "{text}")?;
-        Ok(file_of)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for KeyFile {
-    fn drop(&mut self) {
-        // a file that cannot be removed holds only a public key
-        drop(fs::remove_file(&self.0));
-    }
-}
-
 impl Machine for MachineTool {
     fn current_text(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.file).ok())
@@ -285,10 +250,45 @@ impl Machine for MachineTool {
         Ok(fs::read_to_string(&self.seconds_file).ok())
     }
 
+    fn admin_user(&self) -> Result<String, SystemError> {
+        let first = fs::read_to_string(&self.admin_user_file)
+            .ok()
+            .and_then(|text| text.split('\n').next().map(str::to_string))
+            .unwrap_or_default();
+        Ok(if first.is_empty() {
+            "adminuser".to_string()
+        } else {
+            first
+        })
+    }
+
+    fn site_name_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read_to_string(&self.site_name_file)
+            .ok()
+            .map(|text| text.trim_end_matches('\n').to_string()))
+    }
+
+    fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError> {
+        if name.starts_with('/') || name.contains("..") {
+            return Ok(false);
+        }
+        // `for zi in a b c; do [ -d "$zi" ] && break; done`: the last one when none is a folder
+        let folder = self
+            .zoneinfo
+            .iter()
+            .find(|folder| folder.is_dir())
+            .or_else(|| self.zoneinfo.last());
+        Ok(folder.is_some_and(|folder| folder.join(name).is_file()))
+    }
+
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
         write::change(&self.places, tag, |text| {
             edit::set_text(text, key, raw).map(Some)
         })
+    }
+
+    fn put_back(&self, text: &str) -> Result<(), SystemError> {
+        write::put_back(&self.places, text)
     }
 
     fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError> {
@@ -372,6 +372,7 @@ impl Machine for MachineTool {
 }
 
 pub(crate) mod edit;
+mod ssh;
 #[cfg(test)]
 mod tests;
 mod write;

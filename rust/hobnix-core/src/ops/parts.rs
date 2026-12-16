@@ -14,7 +14,7 @@ mod tests;
 #[cfg(test)]
 mod tests_switch;
 
-pub(crate) use list::PartsList;
+pub(crate) use list::{PartsList, is_on as capability_is_on};
 pub(crate) use switch::PartsSwitch;
 pub use switch::{SwitchAction, SwitchRefusal};
 

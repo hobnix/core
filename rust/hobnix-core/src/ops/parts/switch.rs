@@ -5,6 +5,7 @@
 use super::list::{PartKind, PartRow, part_rows};
 use super::{CAPABILITIES, capability_lines, is_part_name};
 use crate::locks::ConfigFile;
+use crate::ops::effect::{NOW, rebuild_sentence};
 use crate::ops::{
     Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, Danger, Declaration,
     Field, FieldKind, JobContext, Plan, Resource, Role, RunMode, Target, TimeRule,
@@ -115,30 +116,6 @@ impl SwitchRefusal {
 
 fn refuse(reason: SwitchRefusal, text: String) -> Error {
     Error::refused(text).because(reason)
-}
-
-/// `This takes effect at once; no rebuild is needed.` (`effect_now`).
-const NOW: &str = "This takes effect at once; no rebuild is needed.";
-
-/// `effect_rebuild` of scripts/lib/effect.sh: the sentence and how long the last rebuild took, when a rebuild was timed.
-fn rebuild_sentence(seconds: Option<&str>) -> String {
-    let took = seconds
-        .map(|text| text.trim_end_matches('\n'))
-        .filter(|text| !text.is_empty() && text.chars().all(|digit| digit.is_ascii_digit()))
-        .and_then(|text| text.parse::<u64>().ok())
-        .map_or_else(
-            || {
-                " A rebuild takes several minutes; none has been timed on this server yet."
-                    .to_string()
-            },
-            |seconds| {
-                format!(
-                    " The last rebuild took about {} min.",
-                    seconds.saturating_add(59) / 60
-                )
-            },
-        );
-    format!("This takes effect with hs rebuild.{took}")
 }
 
 fn capabilities_of(host: &Host) -> Result<Vec<String>> {

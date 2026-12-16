@@ -9,6 +9,7 @@ mod change;
 pub(crate) mod changes;
 pub(crate) mod config;
 mod declaration;
+mod effect;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
@@ -25,6 +26,7 @@ pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
     Plan, RunMode, TimeRule,
 };
+pub use config::ConfigRefusal;
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
@@ -330,6 +332,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
+        Operation::of_change::<config::ConfigSet>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<ssh_key::SshKeyList>(),
@@ -506,6 +509,7 @@ mod tests {
     const SYS_ROWS: &[(&str, &str)] = &[
         ("changes list", "changes list"),
         ("config list", "config list"),
+        ("config set", "config plan <action>"),
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),
         ("instance stop", "ct start <ct> <action>"),

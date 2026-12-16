@@ -29,6 +29,12 @@ pub struct FakeMachine {
     pub stamp: BTreeMap<String, String>,
     /// The text of `last-rebuild-seconds`; None is no file.
     pub seconds: Option<String>,
+    /// The first line of the file of the admin account; None is none.
+    pub admin_user: Option<String>,
+    /// The text of the file `siteName` is written to; None is none.
+    pub site_name: Option<String>,
+    /// The names of the time zones.
+    pub zones: Vec<String>,
     /// The text of the file after a change; clones share it, so a test sees what a change wrote. [`Machine::current_text`] gives it once it is there.
     pub written: Arc<Mutex<Option<String>>>,
     /// The copies the changes made, as `<tag>` in the order of the changes.
@@ -73,8 +79,31 @@ impl Machine for FakeMachine {
         Ok(self.seconds.clone())
     }
 
+    fn admin_user(&self) -> Result<String, SystemError> {
+        Ok(self
+            .admin_user
+            .clone()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "adminuser".to_string()))
+    }
+
+    fn site_name_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.site_name.clone())
+    }
+
+    fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError> {
+        Ok(!name.starts_with('/')
+            && !name.contains("..")
+            && self.zones.iter().any(|zone| zone == name))
+    }
+
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
         self.change(tag, |text| edit::set_text(text, key, raw).map(Some))
+    }
+
+    fn put_back(&self, text: &str) -> Result<(), SystemError> {
+        *self.written.lock().unwrap_or_else(PoisonError::into_inner) = Some(text.to_string());
+        Ok(())
     }
 
     fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError> {

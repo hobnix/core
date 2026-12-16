@@ -11,6 +11,7 @@
 //! - [`Git`]: `git`, read only, as the owner of the checkout.
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`FirstRun`]: `first-run.json`, the state of the first setup and the wizard after it.
+//! - [`NetCards`]: `/sys/class/net` and `ip`, which say which network cards there are and which address `br0` has.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
@@ -37,6 +38,7 @@ mod journal;
 mod kernel;
 mod lookups;
 mod machine;
+mod net_cards;
 mod parts;
 mod process;
 mod program;
@@ -62,6 +64,8 @@ pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
 pub use machine::Machine;
+pub(crate) use machine::edit::float_of;
+pub use net_cards::NetCards;
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
@@ -82,6 +86,7 @@ pub struct Host {
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
     first_run: Box<dyn FirstRun>,
+    net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
@@ -101,6 +106,7 @@ impl Host {
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
             first_run: Box::new(first_run::FirstRunFile::new(config)),
+            net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
@@ -168,6 +174,11 @@ impl Host {
         self.machine.as_ref()
     }
 
+    /// The network cards.
+    pub fn net_cards(&self) -> &dyn NetCards {
+        self.net_cards.as_ref()
+    }
+
     /// The state of the first setup.
     pub fn first_run(&self) -> &dyn FirstRun {
         self.first_run.as_ref()
@@ -193,6 +204,7 @@ impl Host {
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
             first_run: Box::new(fake::FakeFirstRun::default()),
+            net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
@@ -249,6 +261,13 @@ impl Host {
     #[must_use]
     pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
         Host { machine, ..self }
+    }
+
+    /// The same bundle with these network cards.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_net_cards(self, net_cards: Box<dyn NetCards>) -> Host {
+        Host { net_cards, ..self }
     }
 
     /// The same bundle with this state of the first setup.

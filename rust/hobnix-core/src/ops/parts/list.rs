@@ -151,7 +151,7 @@ fn title_of(manifest: &str) -> Option<String> {
 
 /// `capability_on` of scripts/lib/capability.sh: switched off at once wins; then the file of the built system and the list switched on at
 /// once; then a runtime setting that implies it and is neither empty nor `false` nor `0`.
-fn is_on(name: &str, host: &Host) -> Result<bool> {
+pub(crate) fn is_on(name: &str, host: &Host) -> Result<bool> {
     let parts = host.parts();
     let lists =
         |text: Option<String>| text.is_some_and(|text| text.split('\n').any(|line| line == name));

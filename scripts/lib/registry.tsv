@@ -285,8 +285,8 @@ sys	sys preset plan <action>	preset-change.sh	plan {1} {rest}	what applying a pr
 sys	sys preset start <action>	preset-change.sh	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-
 sys	sys config list	rust:config	list	every option of machine.toml.example: section, key, current value, default, type, help, settable (secrets only as (set))	-	fallback:config-read.sh
 sys	sys config check	config-read.sh	check	the result of hs config check as plain text	-
-sys	sys config plan <action>	config-change.sh	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
-sys	sys config start <action>	config-change.sh	start {1} {rest}	do it (hs sys config start set <key> <value>); the file is checked and put back when the check fails	-
+sys	sys config plan <action>	rust:config	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:config-change.sh
+sys	sys config start <action>	rust:config	start {1} {rest}	do it (hs sys config start set <key> <value>); the file is checked and put back when the check fails	-	fallback:config-change.sh
 sys	sys logs units	rust:logs	units	what the journal can be filtered by (key and label)	-	fallback:logs.sh
 sys	sys logs show	rust:logs	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-	fallback:logs.sh
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-

@@ -361,7 +361,7 @@ impl Config {
         self.text(name).filter(|value| !value.is_empty())
     }
 
-    fn text(&self, name: &str) -> Option<&str> {
+    pub(crate) fn text(&self, name: &str) -> Option<&str> {
         self.variable(name).and_then(OsStr::to_str)
     }
 
