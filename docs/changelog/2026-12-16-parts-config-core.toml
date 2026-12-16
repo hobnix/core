@@ -1,0 +1,6 @@
+date  = "2026-12-16"
+type  = "change"
+title = "The lists of optional parts and of settings are read by the core"
+body  = """`hs sys parts list`, `hs sys parts pending` (the parts page) and `hs sys config list` (every option of `machine.toml.example` with its value) are now answered by the Rust core, with the same lines as before. The shell scripts are the way back and run when the program is missing.
+
+Not tested on hardware yet."""

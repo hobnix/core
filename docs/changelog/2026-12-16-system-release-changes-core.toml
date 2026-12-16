@@ -1,0 +1,6 @@
+date  = "2026-12-16"
+type  = "change"
+title = "Update state, release channel and the changelog are read by the core"
+body  = """`hs sys system updates` (how many commits the checkout is behind), `hs sys release show` (the update channel and what the next update does) and `hs sys changes list` (the changelog as data) are now answered by the Rust core, with the same lines as before. Reading the checkout uses a read-only `git`. The shell scripts are the way back and run when the program is missing.
+
+Not tested on hardware yet."""
