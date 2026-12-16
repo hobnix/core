@@ -18,7 +18,12 @@
    "settable": false,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "homeserver",
+    "edge",
+    "minimal"
+   ]
   },
   {
    "section": "Server",
@@ -38,7 +43,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9_+/-]{1,64}$",
+   "hint": "a time zone such as Europe/Vienna"
   },
   {
    "section": "Server",
@@ -68,7 +75,11 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": "language"
+   "legacy": "language",
+   "choices": [
+    "en",
+    "de"
+   ]
   },
   {
    "section": "Interface",
@@ -78,7 +89,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9_-]{1,32}$",
+   "hint": "a keyboard layout such as de or us"
   },
   {
    "section": "Interface",
@@ -88,7 +101,12 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": "icons"
+   "legacy": "icons",
+   "choices": [
+    "unicode",
+    "nerd",
+    "ascii"
+   ]
   },
   {
    "section": "Interface",
@@ -108,7 +126,12 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "stable",
+    "beta",
+    "edge"
+   ]
   },
   {
    "section": "Interface",
@@ -138,7 +161,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^(\\*|[A-Za-z0-9.:\\[\\]-]+(,[A-Za-z0-9.:\\[\\]-]+)*)?$",
+   "hint": "host names separated by commas, or * to switch the check off"
   },
   {
    "section": "Interface",
@@ -148,7 +173,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^(none|(skeleton|signin|reads|changes|events|streams|rest)(,(skeleton|signin|reads|changes|events|streams|rest))*)?$",
+   "hint": "route groups separated by commas: skeleton, signin, reads, changes, events, streams, rest; none for no group"
   },
   {
    "section": "Interface",
@@ -188,7 +215,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+   "hint": "a group name of the domain"
   },
   {
    "section": "Interface",
@@ -198,7 +227,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+   "hint": "a group name of the domain"
   },
   {
    "section": "Interface",
@@ -208,7 +239,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$",
+   "hint": "a colour such as #9184d9"
   },
   {
    "section": "Interface",
@@ -268,7 +301,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of hours, 1 or more"
   },
   {
    "section": "Interface",
@@ -278,7 +313,11 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "state",
+    "history"
+   ]
   },
   {
    "section": "Interface",
@@ -288,7 +327,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of days, 1 or more"
   },
   {
    "section": "Interface",
@@ -298,7 +339,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of gigabytes, 1 or more"
   },
   {
    "section": "Interface",
@@ -308,7 +351,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of minutes, 1 or more"
   },
   {
    "section": "Interface",
@@ -318,7 +363,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of hours, 1 or more"
   },
   {
    "section": "Interface",
@@ -348,7 +395,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9_.-]{1,15}$",
+   "hint": "a network card name such as enp3s0"
   },
   {
    "section": "Network",
@@ -358,7 +407,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[0-9./ ]{7,80}$",
+   "hint": "networks such as 10.10.10.0/24 127.0.0.1, separated by spaces"
   },
   {
    "section": "Network",
@@ -388,7 +439,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$",
+   "hint": "lower case letters, digits and hyphens, such as home"
   },
   {
    "section": "Network",
@@ -408,7 +461,9 @@
    "settable": false,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/29$",
+   "hint": "a private /29 network, e.g. 10.99.0.0/29"
   },
   {
    "section": "Network",
@@ -418,7 +473,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^/[A-Za-z0-9._/-]{1,200}$",
+   "hint": "an absolute folder, e.g. /bulk/data-01/isos"
   },
   {
    "section": "Network",
@@ -478,7 +535,18 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    8,
+    12,
+    24
+   ],
+   "min": 1
   },
   {
    "section": "Storage",
@@ -508,7 +576,8 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "min": 1
   },
   {
    "section": "Storage",
@@ -558,7 +627,8 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 0
   },
   {
    "section": "Backup",
@@ -568,7 +638,8 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 0
   },
   {
    "section": "Backup",
@@ -588,7 +659,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 1,
+   "hint": "a whole number of days, 1 or more"
   },
   {
    "section": "Accounts",
@@ -608,7 +681,9 @@
    "settable": false,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[a-z_][a-z0-9_-]{0,30}$",
+   "hint": "lowercase letters, digits, _ and -; starts with a letter or _"
   },
   {
    "section": "Messages",
@@ -628,7 +703,9 @@
    "settable": false,
    "secret": true,
    "store": "settings",
-   "legacy": "heartbeat-url"
+   "legacy": "heartbeat-url",
+   "pattern": "^https?://[^ ]+$",
+   "hint": "an http:// or https:// address"
   },
   {
    "section": "Messages",
@@ -638,7 +715,9 @@
    "settable": false,
    "secret": true,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^https?://[^ ]+$",
+   "hint": "an http:// or https:// address"
   },
   {
    "section": "Messages",
@@ -648,7 +727,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^(min|low|default|high|urgent)$",
+   "hint": "min, low, default, high or urgent"
   },
   {
    "section": "Messages",
@@ -668,7 +749,9 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[0-2][0-9]:[0-5][0-9]-[0-2][0-9]:[0-5][0-9]$",
+   "hint": "HH:MM-HH:MM, for example 22:00-07:00"
   },
   {
    "section": "Messages",
@@ -718,7 +801,8 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "min": 1
   },
   {
    "section": "History and status",
@@ -728,7 +812,8 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "min": 1
   },
   {
    "section": "History and status",
@@ -748,7 +833,9 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^https?://[^ ]+$",
+   "hint": "an http:// or https:// address"
   },
   {
    "section": "History and status",
@@ -758,7 +845,9 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$",
+   "hint": "a host name or address"
   },
   {
    "section": "History and status",
@@ -768,7 +857,10 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "unifi"
+   ]
   },
   {
    "section": "History and status",
@@ -778,7 +870,10 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "on"
+   ]
   },
   {
    "section": "History and status",
@@ -788,7 +883,13 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "webui",
+    "arcane",
+    "portainer",
+    "none"
+   ]
   },
   {
    "section": "History and status",
@@ -798,7 +899,12 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "s",
+    "m",
+    "l"
+   ]
   },
   {
    "section": "History and status",
@@ -808,7 +914,8 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 0
   },
   {
    "section": "History and status",
@@ -818,7 +925,8 @@
    "settable": true,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "min": 0
   },
   {
    "section": "History and status",
@@ -828,7 +936,11 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "zoraxy",
+    "traefik-public"
+   ]
   },
   {
    "section": "History and status",
@@ -838,7 +950,10 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "web"
+   ]
   },
   {
    "section": "History and status",
@@ -858,7 +973,9 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[a-z0-9.-]+(,[a-z0-9.-]+)*$",
+   "hint": "domain names separated by commas"
   },
   {
    "section": "History and status",
@@ -888,7 +1005,11 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "404",
+    "drop"
+   ]
   },
   {
    "section": "History and status",
@@ -898,7 +1019,11 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "404",
+    "drop"
+   ]
   },
   {
    "section": "History and status",
@@ -928,7 +1053,9 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^$|^[^@ ]+@[^@ ]+\\.[^@ ]+$",
+   "hint": "an e-mail address, or empty for off"
   },
   {
    "section": "History and status",
@@ -948,7 +1075,12 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "tls-alpn",
+    "dns"
+   ],
+   "hint": "tls-alpn or dns"
   },
   {
    "section": "History and status",
@@ -958,7 +1090,11 @@
    "settable": true,
    "secret": false,
    "store": "machine",
-   "legacy": ""
+   "legacy": "",
+   "choices": [
+    "cloudflare"
+   ],
+   "hint": "cloudflare"
   },
   {
    "section": "History and status",
@@ -968,7 +1104,9 @@
    "settable": false,
    "secret": false,
    "store": "settings",
-   "legacy": ""
+   "legacy": "",
+   "pattern": "^[a-z0-9.-]+(,[a-z0-9.-]+)*$",
+   "hint": "domain names separated by commas"
   },
   {
    "section": "Hardware",

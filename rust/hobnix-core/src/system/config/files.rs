@@ -92,6 +92,42 @@ impl Config {
         self.state_folder().join("last-rebuild-rev")
     }
 
+    /// How long the last good rebuild took: `last-rebuild-seconds` in the state folder (`rebuild_took` of scripts/lib/effect.sh).
+    pub(crate) fn rebuild_seconds_file(&self) -> PathBuf {
+        self.state_folder().join("last-rebuild-seconds")
+    }
+
+    /// The file with the name of the admin account (`admin_user` of scripts/lib/admin.sh): `HS_ADMIN_USER_FILE`, else `/etc/hs/admin-user`.
+    pub(crate) fn admin_user_file(&self) -> PathBuf {
+        PathBuf::from(
+            self.filled("HS_ADMIN_USER_FILE")
+                .unwrap_or("/etc/hs/admin-user"),
+        )
+    }
+
+    /// The file Nix writes `siteName` to: `HS_SITE_NAME_FILE`, else `/etc/hs/site-name`.
+    pub(crate) fn site_name_file(&self) -> PathBuf {
+        PathBuf::from(
+            self.filled("HS_SITE_NAME_FILE")
+                .unwrap_or("/etc/hs/site-name"),
+        )
+    }
+
+    /// The folders `hs config set timeZone` looks a zone up in, the first that is a folder counts: `HS_ZONEINFO`, else the three places of the
+    /// script, and the last of them when none is one.
+    pub(crate) fn zoneinfo_folders(&self) -> Vec<PathBuf> {
+        match self.filled("HS_ZONEINFO") {
+            Some(folder) => vec![PathBuf::from(folder)],
+            None => [
+                "/etc/zoneinfo",
+                "/run/current-system/sw/share/zoneinfo",
+                "/usr/share/zoneinfo",
+            ]
+            .map(PathBuf::from)
+            .to_vec(),
+        }
+    }
+
     /// The folder of the changelog entries: `HS_CHANGELOG_DIR` (a test knob of scripts/lib/changelog.py), else `docs/changelog` of the checkout.
     pub(crate) fn changelog_folder(&self) -> PathBuf {
         self.filled("HS_CHANGELOG_DIR").map_or_else(

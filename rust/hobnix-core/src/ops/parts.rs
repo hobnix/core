@@ -11,7 +11,7 @@ mod list;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use list::PartsList;
+pub(crate) use list::{PartsList, is_on as capability_is_on};
 
 /// The operation `parts pending`.
 pub(crate) struct PartsPending;

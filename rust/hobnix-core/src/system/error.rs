@@ -47,6 +47,8 @@ pub enum SystemName {
     Git,
     /// The state of the first setup, `first-run.json`.
     FirstRun,
+    /// The network cards, through `/sys/class/net` and `ip`.
+    NetCards,
 }
 
 impl fmt::Display for SystemName {
@@ -61,6 +63,7 @@ impl fmt::Display for SystemName {
             SystemName::Journal => "journal",
             SystemName::Git => "git",
             SystemName::FirstRun => "first-run",
+            SystemName::NetCards => "net-cards",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

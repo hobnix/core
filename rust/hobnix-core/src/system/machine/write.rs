@@ -63,6 +63,13 @@ pub(super) fn change(
     Ok(())
 }
 
+/// A revert (`machine_restore`): `text`, which is what the file held before a change, goes back over it. No copy is made.
+pub(super) fn put_back(places: &Places, text: &str) -> Result<(), SystemError> {
+    write_over(places, text, None)?;
+    drop_answers(places);
+    Ok(())
+}
+
 fn write_over(places: &Places, text: &str, copy: Option<&Path>) -> Result<(), SystemError> {
     let refused =
         |cause: std::io::Error| error(places, "write", SystemErrorKind::Refused).because(cause);

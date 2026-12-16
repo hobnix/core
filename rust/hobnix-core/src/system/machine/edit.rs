@@ -78,7 +78,7 @@ fn text_of(text: &str) -> String {
 }
 
 /// Python's `repr` of a float: the shortest digits that read back, with an exponent below 1e-4 and from 1e16.
-fn float_of(number: f64) -> String {
+pub(crate) fn float_of(number: f64) -> String {
     if number.is_nan() {
         return "nan".to_string();
     }
