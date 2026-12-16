@@ -135,6 +135,14 @@ fn send_request(mut stream: &UnixStream, request: &Request) -> Result<(), Daemon
     stream.write_all(&line).map_err(DaemonError::Away)
 }
 
+/// Writes `value` as one line of an open connection.
+///
+/// # Errors
+/// [`DaemonError`]: the connection is gone.
+pub fn send_line(stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), DaemonError> {
+    send(stream, value)
+}
+
 fn send(mut stream: &UnixStream, value: &impl serde::Serialize) -> Result<(), DaemonError> {
     let line = codec::write_line(value).map_err(DaemonError::Unreadable)?;
     stream.write_all(&line).map_err(DaemonError::Away)
@@ -157,6 +165,14 @@ pub struct Lines {
 }
 
 impl Lines {
+    /// Another handle to the connection, for a thread that writes lines while this one reads.
+    ///
+    /// # Errors
+    /// No file handle is left.
+    pub fn writer(&self) -> io::Result<UnixStream> {
+        self.reader.get_ref().try_clone()
+    }
+
     /// The next line as a [`Reply::Ok`] value of type `T`; None when the daemon closed the stream.
     ///
     /// # Errors
@@ -181,9 +197,21 @@ impl Lines {
 /// # Errors
 /// [`DaemonError`]: away, another protocol, or a request line that is too long.
 pub fn open_lines(path: &Path, request: &Request) -> Result<Lines, DaemonError> {
+    open_lines_within(path, request, Some(STREAM_SILENCE))
+}
+
+/// [`open_lines`] with its own silence a line may wait for: None waits for ever (a terminal says nothing while nobody types).
+///
+/// # Errors
+/// As [`open_lines`].
+pub fn open_lines_within(
+    path: &Path,
+    request: &Request,
+    silence: Option<Duration>,
+) -> Result<Lines, DaemonError> {
     let stream = socket::connect(path).map_err(DaemonError::Away)?;
     stream
-        .set_read_timeout(Some(STREAM_SILENCE))
+        .set_read_timeout(silence)
         .map_err(DaemonError::Away)?;
     stream
         .set_write_timeout(Some(ASK_TIMEOUT))

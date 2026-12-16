@@ -2,7 +2,7 @@
 //! scripts/web-serve.py `_run` it gets the environment of this program, so that every `sys` row finds what it reads; `HS_ACTOR` names
 //! the person or token the request runs for. The words are an argument list, never a command line.
 
-use super::super::config::Config;
+use super::super::config::{CommandLine, Config};
 use super::super::error::SystemErrorKind;
 use super::super::process::{self, Call, Stderr, Stdin, Streams};
 use super::super::program::Program;
@@ -34,6 +34,10 @@ fn holds_secret(name: &str) -> bool {
 #[derive(Debug)]
 pub(super) struct SysRead {
     pub(super) program: Option<Program>,
+    /// `systemd-run`, for the unlock; None when there is none.
+    pub(super) systemd_run: Option<CommandLine>,
+    /// Whether the unlock runs in a unit of its own (`HS_WEB_UNLOCK_IN_UNIT` is not `0`).
+    pub(super) unlock_in_unit: bool,
     pub(super) variables: Vec<(String, OsString)>,
 }
 
@@ -41,6 +45,8 @@ impl SysRead {
     pub(super) fn of(config: &Config) -> SysRead {
         SysRead {
             program: config.program(config.filled("HS_WEB_HS").unwrap_or("hs")),
+            systemd_run: config.systemd_run(),
+            unlock_in_unit: config.filled("HS_WEB_UNLOCK_IN_UNIT") != Some("0"),
             variables: config
                 .all_text_names()
                 .filter(|(name, _)| {

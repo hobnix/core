@@ -15,6 +15,7 @@ pub mod live;
 mod page;
 mod peer;
 pub mod reads;
+pub mod rest;
 pub mod streams;
 pub mod terminal;
 

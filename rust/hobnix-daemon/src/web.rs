@@ -21,14 +21,17 @@ mod listen;
 mod live;
 mod reads;
 mod reply;
+mod rest;
 mod signin;
 mod skeleton;
 mod static_files;
 mod streams;
 mod terminal;
+mod terminal_ws;
 mod text;
 mod theme;
 mod values;
+mod websocket;
 
 pub use values::run as write_start_values;
 
@@ -184,6 +187,13 @@ fn with_groups(
     };
     let context = if groups.contains(Group::Streams) {
         context.with_streams(Streams {
+            daemon_socket: config.daemon_socket.clone(),
+        })
+    } else {
+        context
+    };
+    let context = if groups.contains(Group::Rest) {
+        context.with_rest(rest::Rest {
             daemon_socket: config.daemon_socket.clone(),
         })
     } else {

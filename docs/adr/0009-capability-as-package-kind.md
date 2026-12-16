@@ -58,3 +58,5 @@ Issue: hobnix/server#219 (epic #217). Extends ADR 0008 (capabilities and package
 - Which candidate moves first, and whether `metrics`, `tailscale` and `vps` ever leave the core (PLAN-packages lists them as core today).
 - Whether `core = true` capability packages are fetched by `hs pkg install --core` at first run, as the five recipes are.
 - The API level for capabilities beyond `requires_core` (for example a level for the `module.nix` option names under `hs.*`).
+
+*Note (2026-12-16, ADR 0048, K1, accepted by the owner): the short list of this record keeps the small storage capability of ADR 0048 (ST8) in the core; technology addons (`storage-<thing>`) are capabilities outside the short list.*
