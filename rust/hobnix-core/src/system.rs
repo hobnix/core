@@ -7,6 +7,7 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
+//! - [`Changelog`]: the entry files of `docs/changelog` and the guides they point to.
 //! - [`Git`]: `git`, read only, as the owner of the checkout.
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
@@ -19,6 +20,7 @@
 //! Every program is started by one runner (SA6, module `process`); a program that is followed line by line has a handle of its own
 //! ([`LineFollower`], SA7).
 
+mod changelog;
 mod config;
 mod error;
 #[cfg(any(test, feature = "fake"))]
@@ -43,6 +45,7 @@ pub mod socket;
 mod systemd;
 mod volumes;
 
+pub use changelog::Changelog;
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use flock::FlockMode;
@@ -77,6 +80,7 @@ pub struct Host {
     machine: Box<dyn Machine>,
     parts: Box<dyn Parts>,
     git: Box<dyn Git>,
+    changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
     daemon_socket: Option<PathBuf>,
@@ -94,6 +98,7 @@ impl Host {
             machine: Box::new(machine::MachineTool::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
+            changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
@@ -131,6 +136,11 @@ impl Host {
     /// The lists of names behind the completion.
     pub fn lookups(&self) -> &dyn Lookups {
         self.lookups.as_ref()
+    }
+
+    /// The changelog of the checkout.
+    pub fn changelog(&self) -> &dyn Changelog {
+        self.changelog.as_ref()
     }
 
     /// The Git checkout of the server, read only.
@@ -174,6 +184,7 @@ impl Host {
             machine: Box::new(fake::FakeMachine::default()),
             parts: Box::new(fake::FakeParts::default()),
             git: Box::new(fake::FakeGit::default()),
+            changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
             daemon_socket: None,
@@ -192,6 +203,13 @@ impl Host {
     #[must_use]
     pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
         Host { lookups, ..self }
+    }
+
+    /// The same bundle with this changelog.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_changelog(self, changelog: Box<dyn Changelog>) -> Host {
+        Host { changelog, ..self }
     }
 
     /// The same bundle with this Git checkout.

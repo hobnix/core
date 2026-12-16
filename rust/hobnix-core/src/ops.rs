@@ -6,6 +6,7 @@
 //! build.
 
 mod change;
+pub(crate) mod changes;
 pub(crate) mod config;
 mod declaration;
 mod input;
@@ -272,6 +273,7 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
+        Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
@@ -445,6 +447,7 @@ mod tests {
 
     /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
     const SYS_ROWS: &[(&str, &str)] = &[
+        ("changes list", "changes list"),
         ("config list", "config list"),
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),

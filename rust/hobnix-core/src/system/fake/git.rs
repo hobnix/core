@@ -31,6 +31,8 @@ pub struct FakeGit {
     pub ancestors: BTreeSet<(String, String)>,
     /// The tags that are signed with a trusted key under their own name.
     pub signed: BTreeSet<String>,
+    /// The changelog files added between two commits, by (base, head); a pair that is not in it fails.
+    pub added: BTreeMap<(String, String), Vec<String>>,
 }
 
 impl Git for FakeGit {
@@ -77,6 +79,17 @@ impl Git for FakeGit {
         Ok(self
             .ancestors
             .contains(&(ancestor.to_string(), descendant.to_string())))
+    }
+
+    fn changelog_files_added(
+        &self,
+        base: &Revision,
+        head: &Revision,
+    ) -> Result<Option<Vec<String>>, SystemError> {
+        Ok(self
+            .added
+            .get(&(base.to_string(), head.to_string()))
+            .cloned())
     }
 
     fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {
