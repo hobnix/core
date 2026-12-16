@@ -1,8 +1,12 @@
 //! A fake of the machine file and the login of this session: what a test puts in is what it gets.
 
 use crate::system::error::SystemError;
+use crate::system::error::SystemErrorKind;
+use crate::system::error::SystemName;
 use crate::system::machine::Machine;
+use crate::system::machine::edit;
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The fake [`Machine`].
 #[derive(Debug, Clone, Default)]
@@ -23,6 +27,10 @@ pub struct FakeMachine {
     pub overlay: Option<String>,
     /// The values of the stamp of the last rebuild, by key.
     pub stamp: BTreeMap<String, String>,
+    /// The text of the file after a change; clones share it, so a test sees what a change wrote. [`Machine::current_text`] gives it once it is there.
+    pub written: Arc<Mutex<Option<String>>>,
+    /// The copies the changes made, as `<tag>` in the order of the changes.
+    pub copies: Arc<Mutex<Vec<String>>>,
 }
 
 impl Machine for FakeMachine {
@@ -39,7 +47,8 @@ impl Machine for FakeMachine {
     }
 
     fn current_text(&self) -> Result<Option<String>, SystemError> {
-        Ok(self.current.clone())
+        let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(written.clone().or_else(|| self.current.clone()))
     }
 
     fn built_text(&self) -> Result<Option<String>, SystemError> {
@@ -56,5 +65,47 @@ impl Machine for FakeMachine {
 
     fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
         Ok(self.stamp.get(key).cloned())
+    }
+
+    fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
+        self.change(tag, |text| edit::set_text(text, key, raw).map(Some))
+    }
+
+    fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError> {
+        self.change(tag, |text| edit::unset_text(text, key))
+    }
+}
+
+impl FakeMachine {
+    fn change(
+        &self,
+        tag: &str,
+        edit: impl FnOnce(&str) -> Result<Option<String>, edit::EditError>,
+    ) -> Result<(), SystemError> {
+        let refused = |error: edit::EditError| {
+            SystemError::new(
+                SystemName::Machine,
+                "edit",
+                "machine.toml",
+                SystemErrorKind::Refused,
+            )
+            .because(error)
+        };
+        let Some(text) = self.current_text()? else {
+            return Err(SystemError::new(
+                SystemName::Machine,
+                "read",
+                "machine.toml",
+                SystemErrorKind::NotFound,
+            ));
+        };
+        if let Some(edited) = edit(&text).map_err(refused)? {
+            *self.written.lock().unwrap_or_else(PoisonError::into_inner) = Some(edited);
+            self.copies
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(tag.to_string());
+        }
+        Ok(())
     }
 }

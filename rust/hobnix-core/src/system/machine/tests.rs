@@ -13,7 +13,7 @@ fn folder(name: &str) -> PathBuf {
     path
 }
 
-fn tool_for(file: PathBuf) -> MachineTool {
+pub(super) fn tool_for(file: PathBuf) -> MachineTool {
     MachineTool {
         built_file: file.with_file_name("machine.toml.built"),
         items_files: vec![file.with_file_name("items.gen.json")],
@@ -26,6 +26,11 @@ fn tool_for(file: PathBuf) -> MachineTool {
         connection: None,
         ssh_keygen: None,
         journalctl: None,
+        places: write::Places {
+            file: PathBuf::from("/nonexistent/machine.toml"),
+            state: PathBuf::from("/nonexistent"),
+            cache: None,
+        },
     }
 }
 
