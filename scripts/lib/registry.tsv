@@ -275,8 +275,8 @@ sys	sys apps policy <instance>	apps-version.sh	policy {1} {rest}	the update poli
 user	apps policy	apps-policy.sh	{rest}	what happens when an app has an update: hs apps policy <instance> [notify|pinned] (no value shows it; pinned = never offered)	was bei einem App-Update passiert: hs apps policy <Instanz> [notify|pinned] (ohne Wert wird sie angezeigt; pinned = wird nie angeboten)	topic:instances,changes,capability:incus
 sys	sys recipes versions	recipes-versions.sh	--list	the app recipes with versions: name, available version, applied version (- = not known), state (current|update|unknown)	-
 sys	sys setup list	setup-list.sh	--list	the first-run checklist: id, state (done|open), label, command, web page; the last line (finished) is done once setupDone is true	-
-sys	sys setup plan <action>	setup-change.sh	plan {1} {rest}	what closing the first-run wizard would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
-sys	sys setup start <action>	setup-change.sh	start {1} {rest}	do it (hs sys setup start wizard-done); answers done	-
+sys	sys setup plan <action>	rust:setup	plan {1} {rest}	what closing the first-run wizard would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:setup-change.sh
+sys	sys setup start <action>	rust:setup	start {1} {rest}	do it (hs sys setup start wizard-done); answers done	-	fallback:setup-change.sh
 sys	sys blueprint list	blueprint.sh	--list	the blueprints: name, repo, version, roles (csv), packages (csv, in order), state (new|applied|update|waits), title; - = empty	-
 sys	sys blueprint plan <action>	blueprint-change.sh	plan {1} {rest}	what applying a blueprint would do, as data: status, blueprint, part lines, step|note|warn, confirm_name (never asks; exit 0 ok, 1 refused)	-
 sys	sys blueprint start <action>	blueprint-change.sh	start {1} {rest}	apply it as one background job (hs sys blueprint start apply <name> [--confirm <name>]...); fills only what is not set; status started, unit, job	-

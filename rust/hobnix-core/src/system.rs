@@ -10,6 +10,7 @@
 //! - [`Changelog`]: the entry files of `docs/changelog` and the guides they point to.
 //! - [`Git`]: `git`, read only, as the owner of the checkout.
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
+//! - [`FirstRun`]: `first-run.json`, the state of the first setup and the wizard after it.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
@@ -25,6 +26,7 @@ mod config;
 mod error;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod first_run;
 mod flock;
 mod follow;
 mod git;
@@ -48,6 +50,7 @@ mod volumes;
 pub use changelog::Changelog;
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use first_run::{FirstRun, Wizard};
 pub use flock::FlockMode;
 pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use git::{Git, Revision};
@@ -78,6 +81,7 @@ pub struct Host {
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
+    first_run: Box<dyn FirstRun>,
     parts: Box<dyn Parts>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
@@ -96,6 +100,7 @@ impl Host {
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
+            first_run: Box::new(first_run::FirstRunFile::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
@@ -163,6 +168,11 @@ impl Host {
         self.machine.as_ref()
     }
 
+    /// The state of the first setup.
+    pub fn first_run(&self) -> &dyn FirstRun {
+        self.first_run.as_ref()
+    }
+
     /// The journal.
     pub fn journal(&self) -> &dyn Journal {
         self.journal.as_ref()
@@ -182,6 +192,7 @@ impl Host {
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
+            first_run: Box::new(fake::FakeFirstRun::default()),
             parts: Box::new(fake::FakeParts::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
@@ -238,6 +249,13 @@ impl Host {
     #[must_use]
     pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
         Host { machine, ..self }
+    }
+
+    /// The same bundle with this state of the first setup.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {
+        Host { first_run, ..self }
     }
 
     /// The same bundle with this journal.

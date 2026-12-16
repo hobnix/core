@@ -45,6 +45,8 @@ pub enum SystemName {
     Journal,
     /// The Git checkout of the server, through `git`.
     Git,
+    /// The state of the first setup, `first-run.json`.
+    FirstRun,
 }
 
 impl fmt::Display for SystemName {
@@ -58,6 +60,7 @@ impl fmt::Display for SystemName {
             SystemName::Helper => "helper",
             SystemName::Journal => "journal",
             SystemName::Git => "git",
+            SystemName::FirstRun => "first-run",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })
