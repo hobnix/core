@@ -69,3 +69,4 @@ Issue: hobnix/server#<n>
 | [0047](0047-git-reads-in-the-core.md) | Git reads in the core: one `Git` adapter that runs read-only `git` as the owner of the checkout, no `sudo`, no network | Accepted |
 | [0048](0048-storage-domain-model.md) | Storage domain model: Disk, Pool, Dataset, Location and StorageOperation as Rust types, the core/addon line, three slots (`storage-<thing>`), no change of behaviour | Accepted |
 | [0049](0049-storage-addon-contracts-and-journal.md) | Storage addon contracts (filesystem, protection, access) checked on paper against zfs, xfs-in-snapraid, nfs and restic; the operation journal with `recovery-required` and no blind restart | Proposed |
+| [0050](0050-datasets-placement-and-app-storage.md) | Datasets over shares, placement tiers (staging, primary, replica), locality, exports as child objects, stable logical paths, `[[app.storage]]` in the manifest and the hooks prepare, quiesce, resume | Proposed |
