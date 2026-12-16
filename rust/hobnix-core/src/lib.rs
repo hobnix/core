@@ -19,6 +19,7 @@ pub mod secret;
 pub mod secrets;
 pub mod system;
 pub mod terminal;
+pub mod unlock;
 
 pub use error::{Cause, EXIT_MISSING, EXIT_OK, EXIT_REFUSED, Error, Reason, Result};
 pub use secret::Secret;

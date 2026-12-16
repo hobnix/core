@@ -206,3 +206,95 @@ async fn a_body_that_is_no_object_still_gets_the_gate_first() {
     let (status, _) = answered(&changes, post("/api/changes/seen", "[1]")).await;
     assert_eq!(status, 401);
 }
+
+async fn with_headers(
+    changes: &Changes,
+    request: Request<Full<Bytes>>,
+) -> (u16, hyper::HeaderMap, String) {
+    let client = Client {
+        address: "192.168.1.5".to_string(),
+        is_https: false,
+    };
+    let verb = verb(&request).unwrap();
+    let response = serve(
+        verb,
+        request,
+        &client,
+        &Rest {
+            daemon_socket: changes.daemon_socket.clone(),
+        },
+        Journal::new(Level::Error),
+        1,
+    )
+    .await;
+    let (head, body) = response.into_parts();
+    let bytes = body.collect().await.unwrap().to_bytes();
+    (
+        head.status.as_u16(),
+        head.headers,
+        String::from_utf8(bytes.to_vec()).unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn an_unlock_hands_the_passphrase_to_the_daemon_and_only_a_string_that_fits() {
+    let changes = changes("unlock");
+    let asked = daemon(
+        &changes.daemon_socket,
+        r#"{"result":"answer","code":200,"body":{"status": "ok", "reason": "Unlocked."}}"#,
+    );
+    let (status, _, body) = with_headers(
+        &changes,
+        post("/api/unlock", r#"{"passphrase": "open sesame"}"#),
+    )
+    .await;
+    assert_eq!(
+        (status, body.as_str()),
+        (200, r#"{"status": "ok", "reason": "Unlocked."}"#)
+    );
+    let line = asked.recv().unwrap();
+    assert!(
+        line.contains(r#""route":"unlock""#) && line.contains(r#""passphrase":"open sesame""#),
+        "{line}"
+    );
+    for not_a_passphrase in [r#"{"passphrase": 5}"#, "{}", r#"{"passphrase": null}"#] {
+        with_headers(&changes, post("/api/unlock", not_a_passphrase)).await;
+        assert!(
+            asked.recv().unwrap().contains(r#""passphrase":null"#),
+            "{not_a_passphrase}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_429_of_the_unlock_says_how_long_to_wait_in_the_header_too() {
+    let changes = changes("unlock429");
+    let _asked = daemon(
+        &changes.daemon_socket,
+        r#"{"result":"answer","code":429,"body":{"status": "failed", "reason": "Too many tries. Wait 30 seconds.", "retry_after": 30}}"#,
+    );
+    let (status, headers, body) =
+        with_headers(&changes, post("/api/unlock", r#"{"passphrase": "x"}"#)).await;
+    assert_eq!(status, 429);
+    assert_eq!(headers["retry-after"], "30");
+    assert!(body.contains(r#""retry_after": 30"#), "{body}");
+}
+
+#[tokio::test]
+async fn an_unlock_follows_the_gates_of_do_post() {
+    let changes = changes("unlock-gates");
+    let (mut foreign, foreign_body) = post("/api/unlock", r#"{"passphrase": "x"}"#).into_parts();
+    foreign
+        .headers
+        .insert(ORIGIN, "http://evil.example".parse().unwrap());
+    let (status, _, body) =
+        with_headers(&changes, Request::from_parts(foreign, foreign_body)).await;
+    assert_eq!((status, body.as_str()), (403, r#"{"error": "origin"}"#));
+    let (mut bare, bare_body) = post("/api/unlock", r#"{"passphrase": "x"}"#).into_parts();
+    bare.headers.remove("cookie");
+    let (code, _, text) = with_headers(&changes, Request::from_parts(bare, bare_body)).await;
+    assert_eq!(
+        (code, text.as_str()),
+        (401, r#"{"error": "not signed in"}"#)
+    );
+}

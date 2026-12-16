@@ -174,6 +174,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
     /// request id of `change`, in 60 s at most.
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
+
+    /// Change. Unlocks the storage: `hs sys unlock stdin` with `line` (the passphrase and its line end) on its input, in 180 s at most, in
+    /// a transient unit of its own (`HS_WEB_UNLOCK_IN_UNIT` is not `0`): a service with a private mount namespace would mount the vault
+    /// for itself alone. The exit code and output as [`Scripts::sys_read`] gives them; the output may repeat the passphrase.
+    fn unlock(&self, line: &Secret) -> (i32, String);
 }
 
 /// What one read of the live collector gave.

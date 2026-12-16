@@ -123,7 +123,10 @@ impl RestStore {
     /// The answer to one of the small routes.
     pub fn answer(&self, signin: &Signin, request: &RestRequest) -> ChangeOutcome {
         // a change needs the CSRF token as well; both come before anything else
-        let change = matches!(request.route, RestRoute::ChangesSeenSet { .. });
+        let change = matches!(
+            request.route,
+            RestRoute::ChangesSeenSet { .. } | RestRoute::Unlock { .. }
+        );
         let principal = match signin.authenticate(&request.credential, &request.client, change) {
             Ok(principal) => principal,
             Err(refusal) => return ChangeOutcome::Refused { refusal },
@@ -137,6 +140,9 @@ impl RestStore {
                     .cloned()
                     .unwrap_or_default();
                 answer(200, json!({ "rev": rev }))
+            }
+            RestRoute::Unlock { passphrase } => {
+                signin.unlock(&principal, passphrase.as_ref(), &request.client)
             }
             RestRoute::ChangesSeenSet { rev } => {
                 match rev.as_str().filter(|rev| is_revision(rev)) {
@@ -190,3 +196,5 @@ impl RestStore {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unlock_tests;
