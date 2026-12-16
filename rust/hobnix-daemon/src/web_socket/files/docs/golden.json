@@ -1,0 +1,170 @@
+{
+ "cases": {
+  "Größe|": [
+   {
+    "anchor": "über-größe--maß",
+    "heading": "Über Größe & Maß",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "Über Größe & Maß",
+    "title": "Sicherung"
+   }
+  ],
+  "a|": [],
+  "backup|": [
+   {
+    "anchor": "backup",
+    "heading": "Backup",
+    "lang": "en",
+    "slug": "backup",
+    "snippet": "Backup",
+    "title": "Backup"
+   },
+   {
+    "anchor": "sicherung-backup",
+    "heading": "Sicherung Backup",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "Sicherung Backup",
+    "title": "Sicherung"
+   },
+   {
+    "anchor": "speicher",
+    "heading": "Speicher",
+    "lang": "de",
+    "slug": "speicher",
+    "snippet": "#kein-leerzeichen Backup",
+    "title": "Backup und Speicher"
+   },
+   {
+    "anchor": "",
+    "heading": "",
+    "lang": "en",
+    "slug": "other",
+    "snippet": "but Backup after a separator",
+    "title": "Other"
+   }
+  ],
+  "backup|en": [
+   {
+    "anchor": "backup",
+    "heading": "Backup",
+    "lang": "en",
+    "slug": "backup",
+    "snippet": "Backup",
+    "title": "Backup"
+   },
+   {
+    "anchor": "",
+    "heading": "",
+    "lang": "en",
+    "slug": "other",
+    "snippet": "but Backup after a separator",
+    "title": "Other"
+   }
+  ],
+  "kein heading|": [
+   {
+    "anchor": "ziele-für-backup",
+    "heading": "Ziele für Backup",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "# kein Heading Backup",
+    "title": "Sicherung"
+   }
+  ],
+  "sicherung|": [
+   {
+    "anchor": "sicherung-backup",
+    "heading": "Sicherung Backup",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "Sicherung Backup",
+    "title": "Sicherung"
+   },
+   {
+    "anchor": "speicher",
+    "heading": "Speicher",
+    "lang": "de",
+    "slug": "speicher",
+    "snippet": "Die Sicherung ist wichtig.",
+    "title": "Backup und Speicher"
+   }
+  ],
+  "ziele|de": [
+   {
+    "anchor": "ziele-für-backup",
+    "heading": "Ziele für Backup",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "Ziele für Backup",
+    "title": "Sicherung"
+   }
+  ],
+  "zitat|xx": [
+   {
+    "anchor": "ziele-für-backup",
+    "heading": "Ziele für Backup",
+    "lang": "de",
+    "slug": "backup",
+    "snippet": "Zitat mit Backup",
+    "title": "Sicherung"
+   }
+  ]
+ },
+ "index": {
+  "langs": {
+   "de": {
+    "groups": [
+     {
+      "pages": [
+       {
+        "slug": "backup",
+        "title": "Sicherung"
+       },
+       {
+        "slug": "speicher",
+        "title": "Backup und Speicher"
+       },
+       {
+        "slug": "BAD",
+        "title": "x"
+       }
+      ]
+     }
+    ]
+   },
+   "en": {
+    "groups": [
+     {
+      "pages": [
+       {
+        "slug": "backup",
+        "title": "Backup"
+       },
+       {
+        "slug": "empty",
+        "title": "Backup empty"
+       },
+       {
+        "slug": "other",
+        "title": "Other"
+       },
+       {
+        "slug": "missing",
+        "title": "Backup missing"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "pages": {
+  "de/backup.md": "# Sicherung `Backup`\r\nText ohne Treffer\r\n\r\n## Ziele für *Backup*  ##\r\n- [x] Backup auf Platte\r\n> Zitat mit Backup\r\n\r\n```\r\n# kein Heading Backup\r\nBackup im Code\r\n```\r\n#### Über Größe & Maß\r\nBackup | a \\| b\r\n",
+  "de/speicher.md": "Einleitung\n# Speicher\nDie Sicherung ist wichtig.\n####### zu viele\n#kein-leerzeichen Backup\nx x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x Backup target y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y end\n",
+  "en/backup.md": "# Backup\n## Backup targets\n* item one Backup\n+ plus Backup\n- [ ] open Backup task\n-nomark Backup\n  indented Backup\n~~~\n## in fence backup\n~~~\n## After   the   fence ##\nDone\n",
+  "en/empty.md": "",
+  "en/other.md": "Nothing here but Backup after a separator\n"
+ }
+}
