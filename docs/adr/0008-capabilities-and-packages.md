@@ -40,3 +40,5 @@ Issue: hobnix/server#213 (epic #207). Records decisions already made in docs/PLA
 
 - The open points and risks of docs/PLAN-packages.md ("Open points", "Risks"), for example when a patch release may apply without showing the diff.
 - Rust and packages: ADR 0001 rule 5 keeps package commands shell and TSV; a protocol for packages is a later decision.
+
+*Note (2026-12-16, ADR 0048, K1, accepted by the owner): "storage" in rule 3 means the small core capability of ADR 0048 (ST8): disks, health, pool and dataset records, the lock, the operation journal, protection state, events and the API. Filesystem, protection and access technology (`storage-zfs`, `storage-snapraid`, ...) are addon capabilities outside the short list. This record is not rewritten; `samba` and `incus` moving out needs its own record.*
