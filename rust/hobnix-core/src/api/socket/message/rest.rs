@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::Credential;
+use super::{Credential, Presented};
 
 /// What a page asks for.
 #[derive(Debug, Serialize, Deserialize)]
@@ -15,6 +15,12 @@ pub enum RestRoute {
     SettingsLayout,
     /// `GET /api/changes/seen`: the last revision of the changelog this user has seen.
     ChangesSeen,
+    /// `POST /api/unlock {passphrase}`: unlock the storage. The answer is a status and a body `{status, reason}`; a 429 carries `retry_after`
+    /// in the body, and hobnix-web writes it as `Retry-After` too.
+    Unlock {
+        /// The `passphrase` of the body when it is a string that fits; anything else is None (the daemon answers 400).
+        passphrase: Option<Presented>,
+    },
     /// `POST /api/changes/seen {rev}`: the user has seen this revision.
     ChangesSeenSet {
         /// The `rev` of the body as sent; the daemon checks that it is 40 hex digits.

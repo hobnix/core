@@ -1,17 +1,20 @@
 //! The small routes of the web interface in Rust (#1433 step 1, `rest` in `webRustRoutes`): `GET /api/settings-layout`, `GET` and
-//! `POST /api/changes/seen` of scripts/web-serve.py. A get needs a session cookie (401); a post follows the order of `do_POST`: the origin,
+//! `POST /api/changes/seen` and `POST /api/unlock` of `scripts/web-serve.py`. A get needs a session cookie (401); a post follows the order of `do_POST`: the origin,
 //! a session cookie, a JSON object, with the 401 or 403 of the gate first even for a bad body. The daemon decides the rest. A request with
 //! `Authorization: Bearer` stays with web-serve.py.
 
 use super::changes::{Asked, Changes};
 use super::client::Client;
-use super::reads::respond;
+use super::daemon::DaemonError;
+use super::reads::{refusal_response, respond};
 use super::reply::Body;
 use super::signin::body::{Parsed, json_body, read_body, same_origin};
 use super::signin::{csrf, session_cookie};
 use super::text::is_bearer;
 use crate::journal::Journal;
-use hobnix_core::api::socket::{Credential, Request as DaemonRequest, RestRequest, RestRoute};
+use hobnix_core::api::socket::{
+    ChangeOutcome, Credential, Presented, Request as DaemonRequest, RestRequest, RestRoute,
+};
 use hyper::{Method, Request, Response};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -35,6 +38,8 @@ pub(crate) enum Verb {
     ChangesSeen,
     /// `POST /api/changes/seen`.
     ChangesSeenSet,
+    /// `POST /api/unlock`.
+    Unlock,
 }
 
 /// The route of `request` when this group answers it.
@@ -44,10 +49,12 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
         return None;
     }
     let reading = [Method::GET, Method::HEAD].contains(request.method());
-    match (uri.path(), reading, request.method() == Method::POST) {
-        ("/api/settings-layout", true, _) => Some(Verb::SettingsLayout),
-        ("/api/changes/seen", true, _) => Some(Verb::ChangesSeen),
-        ("/api/changes/seen", _, true) => Some(Verb::ChangesSeenSet),
+    let posting = request.method() == Method::POST;
+    match uri.path() {
+        "/api/settings-layout" if reading => Some(Verb::SettingsLayout),
+        "/api/changes/seen" if reading => Some(Verb::ChangesSeen),
+        "/api/changes/seen" if posting => Some(Verb::ChangesSeenSet),
+        "/api/unlock" if posting => Some(Verb::Unlock),
         _ => None,
     }
 }
@@ -79,7 +86,8 @@ where
     let route = match verb {
         Verb::SettingsLayout => RestRoute::SettingsLayout,
         Verb::ChangesSeen => RestRoute::ChangesSeen,
-        Verb::ChangesSeenSet => {
+        Verb::ChangesSeenSet | Verb::Unlock => {
+            // a post: the order of `do_POST`
             let raw = read_body(headers, incoming, MAX_BODY).await;
             if !same_origin(headers) {
                 return respond(403, &json!({"error": "origin"}), &[], client);
@@ -94,17 +102,47 @@ where
             let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
                 return asked.after_gate(credential, "need a JSON body").await;
             };
-            let rev = body.get("rev").cloned().unwrap_or(Value::Null);
-            return asked
-                .outcome(line(credential, client, RestRoute::ChangesSeenSet { rev }))
-                .await;
+            let route = if verb == Verb::Unlock {
+                RestRoute::Unlock {
+                    passphrase: body
+                        .get("passphrase")
+                        .and_then(Value::as_str)
+                        .and_then(Presented::new),
+                }
+            } else {
+                RestRoute::ChangesSeenSet {
+                    rev: body.get("rev").cloned().unwrap_or(Value::Null),
+                }
+            };
+            return answered(&asked, line(credential, client, route), client).await;
         }
     };
     let Some(token) = session_cookie(headers) else {
         return respond(401, &json!({"error": "not signed in"}), &[], client);
     };
     let credential = Credential::Cookie { token, csrf: None };
-    asked.outcome(line(credential, client, route)).await
+    answered(&asked, line(credential, client, route), client).await
+}
+
+/// The answer of the daemon as the page gets it; a 429 of the unlock also says `Retry-After` (it is in the body as `retry_after`).
+async fn answered(asked: &Asked<'_>, request: DaemonRequest, client: &Client) -> Response<Body> {
+    let answer = asked
+        .ask(request)
+        .await
+        .and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
+    match answer {
+        Ok(ChangeOutcome::Answer { code, body }) => {
+            let wait = body.get("retry_after").and_then(Value::as_u64);
+            let extra: Vec<(String, String)> = wait
+                .filter(|_| code == 429)
+                .map(|seconds| ("retry-after".to_owned(), seconds.to_string()))
+                .into_iter()
+                .collect();
+            respond(code, &body, &extra, client)
+        }
+        Ok(ChangeOutcome::Refused { refusal }) => refusal_response(refusal, client),
+        Err(error) => asked.failed(&error),
+    }
 }
 
 fn line(credential: Credential, client: &Client, route: RestRoute) -> DaemonRequest {

@@ -45,6 +45,8 @@ pub struct Signin {
     pub(super) table: RoleTable,
     /// The rows of the token file, read again when it changed.
     pub(super) tokens: Mutex<TokenRows>,
+    /// Held while an unlock runs: one at a time.
+    pub(super) unlocking: Mutex<()>,
 }
 
 impl Signin {
@@ -78,6 +80,7 @@ impl Signin {
         Some(Signin {
             table,
             tokens: Mutex::new(TokenRows::new(token_file)),
+            unlocking: Mutex::new(()),
             settings,
             page,
             host: Host::from_config(&config),

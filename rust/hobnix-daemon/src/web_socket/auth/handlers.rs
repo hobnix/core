@@ -11,6 +11,7 @@ use hobnix_core::log::Level;
 use serde_json::{Value, json};
 
 mod ending;
+mod unlock;
 
 /// An answer without a cookie.
 pub(super) fn answer(status: u16, body: Value) -> SigninAnswer {
