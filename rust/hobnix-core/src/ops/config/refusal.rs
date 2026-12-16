@@ -30,14 +30,12 @@ pub enum ConfigRefusal {
     WriteFailed,
     /// The change would break the file (`config.check-failed`).
     CheckFailed,
-    /// The option is a runtime setting, which is not a change of machine.toml: the script that still does those has it.
-    SettingsStore,
 }
 
 impl ConfigRefusal {
-    /// The code of the catalogue; None for [`ConfigRefusal::SettingsStore`], which is no refusal to a person.
-    pub fn code(self) -> Option<&'static str> {
-        Some(match self {
+    /// The code of the catalogue.
+    pub fn code(self) -> &'static str {
+        match self {
             ConfigRefusal::NotSettable => "config.not-settable",
             ConfigRefusal::NoMachineToml => "config.no-machine-toml",
             ConfigRefusal::KeyUnknown => "config.key-unknown",
@@ -49,8 +47,7 @@ impl ConfigRefusal {
             ConfigRefusal::ConfirmMissing => "confirm.missing",
             ConfigRefusal::WriteFailed => "config.write-failed",
             ConfigRefusal::CheckFailed => "config.check-failed",
-            ConfigRefusal::SettingsStore => return None,
-        })
+        }
     }
 
     /// The refusal of `error`, when it is one of these.
@@ -63,7 +60,7 @@ impl ConfigRefusal {
 
 impl fmt::Display for ConfigRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.code().unwrap_or("a runtime setting"))
+        f.write_str(self.code())
     }
 }
 

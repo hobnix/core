@@ -239,6 +239,7 @@ mod list {
                 ("b".to_string(), "false".to_string()),
                 ("c".to_string(), "0".to_string()),
             ]),
+            ..FakeParts::default()
         };
         let states: Vec<String> = rows(parts)
             .lines()

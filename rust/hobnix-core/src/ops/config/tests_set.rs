@@ -35,6 +35,8 @@ pub(super) fn items() -> String {
         item("metricsDays", "metricsDays = 14", json!({"min": 1})),
         item("sshKeys", "sshKeys = [\"ssh-ed25519 AAAA\"]", json!({})),
         item("language", "language = \"en\"", json!({"store": "settings", "choices": ["en", "de"]})),
+        item("webAccent", "webAccent = \"#9184d9\"", json!({"store": "settings", "pattern": "^#[0-9a-fA-F]{6}$", "hint": "a colour such as #9184d9"})),
+        item("loginMessage", "loginMessage = true", json!({"store": "settings", "legacy": "login-message"})),
         item("hostId", "hostId = \"deadbeef\"", json!({"settable": false})),
     ]})
     .to_string()
@@ -151,7 +153,6 @@ fn an_option_that_cannot_be_changed_here_is_refused_by_kind() {
     let cases = [
         ("hostId", "x", ConfigRefusal::NotSettable),
         ("nothing", "x", ConfigRefusal::NotSettable),
-        ("language", "de", ConfigRefusal::SettingsStore),
         ("sshKeys", "x", ConfigRefusal::NotScalar),
         ("timeZone", "a\tb", ConfigRefusal::ValueInvalid),
         ("incusUi", "yes", ConfigRefusal::ValueInvalid),

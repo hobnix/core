@@ -1,7 +1,6 @@
 //! `hobnix config plan|start set <key> <value> [--confirm <name>]`: the operation `config set`, answered as `hs sys config plan|start set`
 //! does (scripts/config-change.sh, which the rows keep as their fallback). It runs inline (ADR 0046 C5): `start` answers `status done` itself.
-//! The other actions (`apply`, `sync`, `migrate`), the options that are runtime settings and any call this does not parse are handed to the
-//! script, which does them as before.
+//! The other actions (`apply`, `sync`, `migrate`) and any call this does not parse are handed to the script, which does them as before.
 
 use crate::ct::requester;
 use crate::output;
@@ -90,9 +89,6 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
             output::answer("status\tdone\n")?;
             Ok(EXIT_OK)
         }
-        Err(error) if ConfigRefusal::of(&error) == Some(ConfigRefusal::SettingsStore) => {
-            Err(hand_off_to_script(config, args).into())
-        }
         Err(error) => failure(&error),
     }
 }
@@ -116,39 +112,60 @@ fn shell_word(text: &str) -> String {
     }
 }
 
-/// The lines of the script, in its order.
+/// The warnings, dangers and notes of the option, each as `kind<TAB>text`.
+fn extra_lines(plan: &Plan<Value>) -> Vec<String> {
+    let extra = plan
+        .facts
+        .get("lines")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    extra
+        .iter()
+        .map(|line| {
+            let text = |name: &str| line.get(name).and_then(Value::as_str).unwrap_or_default();
+            format!("{}\t{}", text("kind"), text("text"))
+        })
+        .collect()
+}
+
+/// The lines of the script, in its order. A line of machine.toml: heading, step, the lines of the option (not for off), command, the check
+/// step. A runtime setting: heading, step, command, the lines of the option (also for off).
 fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> Result<u8> {
     let (key, value) = (request.key, request.value);
     let is_off = value.is_empty();
+    let is_setting = plan.facts.get("is_setting").and_then(Value::as_bool) == Some(true);
     let step = |index: usize| {
         plan.steps
             .get(index)
             .map(|text| format!("step\t{text}"))
             .unwrap_or_default()
     };
-    let mut lines = vec!["status\tok".to_string()];
-    if is_off {
-        lines.push(format!("heading\tswitch off {key}"));
-        lines.push(step(0));
-        lines.push(format!("command\ths sys config start set {key} \"\""));
+    let (heading, command) = if is_off {
+        (
+            format!("switch off {key}"),
+            format!("hs sys config start set {key} \"\""),
+        )
     } else {
-        lines.push(format!("heading\tset {key}"));
-        lines.push(step(0));
-        let extra = plan
-            .facts
-            .get("lines")
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice);
-        for line in extra {
-            let text = |name: &str| line.get(name).and_then(Value::as_str).unwrap_or_default();
-            lines.push(format!("{}\t{}", text("kind"), text("text")));
+        (
+            format!("set {key}"),
+            format!("hs sys config start set {key} {}", shell_word(value)),
+        )
+    };
+    let mut lines = vec![
+        "status\tok".to_string(),
+        format!("heading\t{heading}"),
+        step(0),
+    ];
+    if is_setting {
+        lines.push(format!("command\t{command}"));
+        lines.extend(extra_lines(plan));
+    } else {
+        if !is_off {
+            lines.extend(extra_lines(plan));
         }
-        lines.push(format!(
-            "command\ths sys config start set {key} {}",
-            shell_word(value)
-        ));
+        lines.push(format!("command\t{command}"));
+        lines.push(step(1));
     }
-    lines.push(step(1));
     lines.extend(plan.notes.iter().map(|note| format!("note\t{note}")));
     lines.push("long\tno".to_string());
     output::answer(
@@ -167,8 +184,8 @@ fn failure(error: &Error) -> Result<u8> {
     {
         return refused(error.message(), None);
     }
-    match ConfigRefusal::of(error).and_then(ConfigRefusal::code) {
-        Some(code) => refused(error.message(), Some(code)),
+    match ConfigRefusal::of(error) {
+        Some(reason) => refused(error.message(), Some(reason.code())),
         None => Err(Error::failed(error.message().to_string())),
     }
 }
