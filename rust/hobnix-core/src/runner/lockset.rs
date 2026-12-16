@@ -13,6 +13,7 @@ pub fn lock_set(targets: &[Target]) -> LockSet {
             .map(|target| match &target.resource {
                 Resource::Instances => LockKey::AllInstances(Mode::Exclusive),
                 Resource::Instance(name) => LockKey::Instance(name.clone()),
+                Resource::Config(file) => LockKey::Config(*file),
             }),
     )
 }

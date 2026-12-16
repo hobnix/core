@@ -1,6 +1,6 @@
 //! What goes into an operation: the description of its input fields (ADR 0036 OP4) and what it reads or changes (OP5).
 
-use crate::locks::InstanceName;
+use crate::locks::{ConfigFile, InstanceName};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use std::fmt;
@@ -84,6 +84,8 @@ pub enum Resource {
     Instances,
     /// One instance: `instance:<name>`.
     Instance(InstanceName),
+    /// One file of settings: `config:machine.toml`.
+    Config(ConfigFile),
 }
 
 impl fmt::Display for Resource {
@@ -91,6 +93,7 @@ impl fmt::Display for Resource {
         match self {
             Resource::Instances => f.write_str("instance:*"),
             Resource::Instance(name) => write!(f, "instance:{name}"),
+            Resource::Config(file) => write!(f, "config:{}", file.name()),
         }
     }
 }

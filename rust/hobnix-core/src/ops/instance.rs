@@ -12,7 +12,8 @@ pub(crate) use stop::InstanceStop;
 
 use crate::locks::InstanceName;
 use crate::ops::{
-    Access, AfterInterrupt, CancelClass, ChangeDeclaration, Danger, Resource, Target, TimeRule,
+    Access, AfterInterrupt, CancelClass, ChangeDeclaration, Danger, Resource, RunMode, Target,
+    TimeRule,
 };
 use crate::system::{Host, InstanceType};
 use crate::{Error, Result};
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 /// The change half of start and stop: quick, safe to run again (the state is read from Incus, never from the record), and a push
 /// when it ends (owner answer of 2026-12-04, #1339 step 11b).
 const POWER: ChangeDeclaration = ChangeDeclaration {
+    run: RunMode::Job,
     danger: Danger::Normal,
     cancel: CancelClass::AtSafePoint,
     push_on_success: true,
