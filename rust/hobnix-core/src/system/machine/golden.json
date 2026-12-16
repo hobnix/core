@@ -1,0 +1,442 @@
+[
+ {
+  "name": "sets_an_active_string",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "hostName",
+  "raw": "\"other\"",
+  "rc": 0,
+  "after": "# Server\nhostName = \"other\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "turns_a_commented_option_on",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "gpu",
+  "raw": "[\"nvidia\", \"amd\"]",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\ngpu = [\"nvidia\", \"amd\"]\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "appends_a_missing_key",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "timeZone",
+  "raw": "\"Europe/Vienna\"",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\ntimeZone = \"Europe/Vienna\"\n",
+  "changed": true
+ },
+ {
+  "name": "replaces_a_multi_line_list",
+  "verb": "set",
+  "text": "a = 1\ncapabilities = [\n  \"x\",\n  \"y\",\n]\nb = 2\n",
+  "key": "capabilities",
+  "raw": "[\"z\"]",
+  "rc": 0,
+  "after": "a = 1\ncapabilities = [\"z\"]\nb = 2\n",
+  "changed": true
+ },
+ {
+  "name": "long_strings_make_a_multi_line_list",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "capabilities",
+  "raw": "[\"storage\", \"incus\", \"a-very-long-capability-name-of-more-than-forty-chars\"]",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\n  \"storage\",\n  \"incus\",\n  \"a-very-long-capability-name-of-more-than-forty-chars\",\n]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "a_long_line_of_short_items_goes_multi_line",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "capabilities",
+  "raw": "[\"item00\", \"item01\", \"item02\", \"item03\", \"item04\", \"item05\", \"item06\", \"item07\", \"item08\", \"item09\", \"item10\", \"item11\", \"item12\", \"item13\"]",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\n  \"item00\",\n  \"item01\",\n  \"item02\",\n  \"item03\",\n  \"item04\",\n  \"item05\",\n  \"item06\",\n  \"item07\",\n  \"item08\",\n  \"item09\",\n  \"item10\",\n  \"item11\",\n  \"item12\",\n  \"item13\",\n]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "bool",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "incusUi",
+  "raw": "false",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nincusUi = false\n",
+  "changed": true
+ },
+ {
+  "name": "integer",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "port",
+  "raw": "-42",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nport = -42\n",
+  "changed": true
+ },
+ {
+  "name": "float",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "0.5",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 0.5\n",
+  "changed": true
+ },
+ {
+  "name": "float_whole",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "3.0",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 3.0\n",
+  "changed": true
+ },
+ {
+  "name": "float_exponent_big",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "1e22",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 1e+22\n",
+  "changed": true
+ },
+ {
+  "name": "float_exponent_small",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "1e-7",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 1e-07\n",
+  "changed": true
+ },
+ {
+  "name": "float_just_below_the_exponent",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "123456789012345.0",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 123456789012345.0\n",
+  "changed": true
+ },
+ {
+  "name": "float_at_the_exponent",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "1e16",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = 1e+16\n",
+  "changed": true
+ },
+ {
+  "name": "float_inf",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "inf",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = inf\n",
+  "changed": true
+ },
+ {
+  "name": "float_negative_zero",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "ratio",
+  "raw": "-0.0",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nratio = -0.0\n",
+  "changed": true
+ },
+ {
+  "name": "string_escapes",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "note",
+  "raw": "\"q\\\" b\\\\ n\\n t\\t u\\u00e9 c\\u0001 e\\u20ac\"",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nnote = \"q\\\" b\\\\ n\\n t\\t u\u00e9 c\\u0001 e\u20ac\"\n",
+  "changed": true
+ },
+ {
+  "name": "literal_string",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "note",
+  "raw": "'it is'",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nnote = \"it is\"\n",
+  "changed": true
+ },
+ {
+  "name": "inline_table",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "adDomain",
+  "raw": "{ realm = \"A.B\", workgroup = \"AB\" }",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nadDomain = { realm = \"A.B\", workgroup = \"AB\" }\n",
+  "changed": true
+ },
+ {
+  "name": "inline_table_odd_key",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "adDomain",
+  "raw": "{ \"a b\" = 1, c-d = [1, 2], e = { f = true } }",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nadDomain = { \"a b\" = 1, c-d = [1, 2], e = { f = true } }\n",
+  "changed": true
+ },
+ {
+  "name": "empty_list_and_table",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "adDomain",
+  "raw": "{ a = [], b = {} }",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\nadDomain = { a = [], b = {} }\n",
+  "changed": true
+ },
+ {
+  "name": "empty_list",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "capabilities",
+  "raw": "[]",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = []\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "crlf_file",
+  "verb": "set",
+  "text": "# Server\r\nhostName = \"box\"\r\n# gpu = \"nvidia\"\r\ncapabilities = [\"storage\", \"incus\"]\r\n\r\n# Network\r\nnic = \"eth0\"\r\nvlans = { a = 1 }\r\n",
+  "key": "hostName",
+  "raw": "\"x\"",
+  "rc": 0,
+  "after": "# Server\nhostName = \"x\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "empty_file",
+  "verb": "set",
+  "text": "",
+  "key": "hostName",
+  "raw": "\"x\"",
+  "rc": 0,
+  "after": "\nhostName = \"x\"\n",
+  "changed": true
+ },
+ {
+  "name": "no_trailing_newline",
+  "verb": "set",
+  "text": "a = 1",
+  "key": "a",
+  "raw": "2",
+  "rc": 0,
+  "after": "a = 2\n",
+  "changed": true
+ },
+ {
+  "name": "active_beats_commented",
+  "verb": "set",
+  "text": "# a = 1\na = 2\n",
+  "key": "a",
+  "raw": "3",
+  "rc": 0,
+  "after": "# a = 1\na = 3\n",
+  "changed": true
+ },
+ {
+  "name": "statement_end_ignores_brackets_in_strings",
+  "verb": "set",
+  "text": "a = [\"]\", '[']  # note ]\nb = 1\n",
+  "key": "a",
+  "raw": "[1]",
+  "rc": 0,
+  "after": "a = [1]\nb = 1\n",
+  "changed": true
+ },
+ {
+  "name": "array_end_with_comment_bracket",
+  "verb": "set",
+  "text": "a = [\n  1, # ]\n  2,\n]\nb = 1\n",
+  "key": "a",
+  "raw": "[3]",
+  "rc": 0,
+  "after": "a = [3]\nb = 1\n",
+  "changed": true
+ },
+ {
+  "name": "the_key_must_be_plain",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "a.b",
+  "raw": "1",
+  "rc": 1,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "the_key_must_start_with_a_letter",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "1a",
+  "raw": "1",
+  "rc": 1,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "a_bad_value",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "a",
+  "raw": "oops",
+  "rc": 2,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "an_unparsable_file",
+  "verb": "set",
+  "text": "a = \n",
+  "key": "a",
+  "raw": "1",
+  "rc": 2,
+  "after": "a = \n",
+  "changed": false
+ },
+ {
+  "name": "a_date_cannot_be_written",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "when",
+  "raw": "2026-01-01",
+  "rc": 2,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "a_value_with_a_second_key",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "a",
+  "raw": "1\nb = 2",
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n\na = 1\n",
+  "changed": true
+ },
+ {
+  "name": "a_result_that_does_not_parse",
+  "verb": "set",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "a",
+  "raw": "\"del\u007f\"",
+  "rc": 2,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "a_prefix_key_is_not_the_key",
+  "verb": "set",
+  "text": "hostNameX = 1\n",
+  "key": "hostName",
+  "raw": "2",
+  "rc": 0,
+  "after": "hostNameX = 1\n\nhostName = 2\n",
+  "changed": true
+ },
+ {
+  "name": "unsets_an_active_option",
+  "verb": "unset",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "hostName",
+  "raw": null,
+  "rc": 0,
+  "after": "# Server\n# hostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "unsets_a_list_that_is_one_line",
+  "verb": "unset",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "capabilities",
+  "raw": null,
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\n# capabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "unsets_a_table",
+  "verb": "unset",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "vlans",
+  "raw": null,
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\n# vlans = { a = 1 }\n",
+  "changed": true
+ },
+ {
+  "name": "unset_of_a_missing_key_changes_nothing",
+  "verb": "unset",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "nothing",
+  "raw": null,
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "unset_of_a_commented_key_changes_nothing",
+  "verb": "unset",
+  "text": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "key": "gpu",
+  "raw": null,
+  "rc": 0,
+  "after": "# Server\nhostName = \"box\"\n# gpu = \"nvidia\"\ncapabilities = [\"storage\", \"incus\"]\n\n# Network\nnic = \"eth0\"\nvlans = { a = 1 }\n",
+  "changed": false
+ },
+ {
+  "name": "unsets_a_multi_line_list",
+  "verb": "unset",
+  "text": "a = [\n  1,\n]\n",
+  "key": "a",
+  "raw": null,
+  "rc": 0,
+  "after": "# a = [1]\n",
+  "changed": true
+ },
+ {
+  "name": "unsets_a_long_list",
+  "verb": "unset",
+  "text": "a = [\"storage\", \"incus\", \"a-very-long-capability-name-of-more-than-forty-chars\"]\n",
+  "key": "a",
+  "raw": null,
+  "rc": 2,
+  "after": "a = [\"storage\", \"incus\", \"a-very-long-capability-name-of-more-than-forty-chars\"]\n",
+  "changed": false
+ },
+ {
+  "name": "unset_an_unparsable_file",
+  "verb": "unset",
+  "text": "a = \n",
+  "key": "a",
+  "raw": null,
+  "rc": 2,
+  "after": "a = \n",
+  "changed": false
+ }
+]
