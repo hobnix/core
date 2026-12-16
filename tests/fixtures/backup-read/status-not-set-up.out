@@ -1,0 +1,16 @@
+  Backup: not set up !
+
+── Shares ──
+Share   Backup
+docs    in the backup
+media   left out
+immich  in the backup
+
+── Containers (opt in with: hs backup ct <name> on) ──
+  web
+  jellyfin
+  Always: domain controller dc1, host files
+
+── Volumes (leave one out: hs backup volume <pool>/<volume> off) ──
+  (none)
+  Not set up yet: hs backup init <device>

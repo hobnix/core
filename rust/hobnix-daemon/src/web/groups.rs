@@ -16,7 +16,8 @@ pub(crate) enum Group {
     Changes,
     /// Events and live updates (#1431).
     Events,
-    /// Streams, the browser terminal and the VM console (#1432).
+    /// The streams of jobs, logs and the network map, and the browser terminal (#1432). The VM console stays with web-serve.py until its
+    /// viewer exists (ADR 0037 rule 6).
     Streams,
     /// The remaining routes and background threads (#1433).
     Rest,
@@ -47,11 +48,16 @@ impl Group {
         }
     }
 
-    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6), sign-in (#1430 step 5), the reads (#1431 step 4), the changes (#1431 step 5) and the events with the live posts (#1431 step 6c).
+    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6), sign-in (#1430 step 5), the reads (#1431 step 4), the changes (#1431 step 5), the events with the live posts (#1431 step 6c) and the streams with the terminal (#1432).
     fn is_built(self) -> bool {
         matches!(
             self,
-            Group::Skeleton | Group::Signin | Group::Reads | Group::Changes | Group::Events
+            Group::Skeleton
+                | Group::Signin
+                | Group::Reads
+                | Group::Changes
+                | Group::Events
+                | Group::Streams
         )
     }
 }
@@ -175,14 +181,26 @@ mod tests {
     fn a_group_that_is_not_built_is_refused() {
         assert_eq!(parsed(&["reads"]), Err(GroupError::NeedsSignin("reads")));
         assert_eq!(
-            parsed(&[
-                "skeleton", "signin", "reads", "changes", "events", "streams"
-            ]),
-            Err(GroupError::NotBuilt("streams"))
-        );
-        assert_eq!(
             parsed(&["signin", "rest"]),
             Err(GroupError::NotBuilt("rest"))
+        );
+        assert_eq!(
+            parsed(&[
+                "skeleton", "signin", "reads", "changes", "events", "streams", "rest"
+            ]),
+            Err(GroupError::NotBuilt("rest"))
+        );
+    }
+
+    #[test]
+    fn streams_follow_events_and_need_signin() {
+        let all = [
+            "skeleton", "signin", "reads", "changes", "events", "streams",
+        ];
+        assert_eq!(parsed(&all).unwrap().names(), all.join(","));
+        assert_eq!(
+            parsed(&["streams"]),
+            Err(GroupError::NeedsSignin("streams"))
         );
     }
 

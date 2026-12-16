@@ -1,0 +1,6 @@
+date  = "2026-12-15"
+type  = "change"
+title = "The streams and the browser terminal of the web interface can be answered by the service without root"
+body  = """`hobnix-web` can now hold the live streams of the web interface itself: the lines of a running job, the logs of the system, an instance or an app, the counters of the network map, and the browser terminal (the ticket and the WebSocket); `hobnixd` decides who may, how many and what runs. The texts, the limits and the answers are those of `hs-web`. The graphical console of a virtual machine stays with `hs-web` for now. It is off until you switch it on: `hs config set webRustRoutes skeleton,signin,reads,changes,events,streams`. The way back is `hs config set webRustRoutes none`. Requests with an API token still go to `hs-web`.
+
+Not tested on hardware yet."""

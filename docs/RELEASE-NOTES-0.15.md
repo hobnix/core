@@ -115,8 +115,8 @@ Each one gives the same output and exit codes as the script; a test runs both si
 ## What is not in this beta
 
 - **Nothing moved to `history.db` as the live store.** `historyStore` is `state`; nothing switches it on its own.
-- **The web routes are off.** `webRustRoutes` is empty. The streams of jobs, logs and the network map on the daemon's web socket (#1432) are
-  merged as code but have no route in `hobnix-web` yet, so they change nothing for users.
+- **The web routes are off.** `webRustRoutes` is empty. Each group of routes can be switched on one by one (`hs config set webRustRoutes ...`); the
+  streams of jobs, logs and the network map and the browser terminal (#1432) are the last built group. The VM console stays with `hs-web`.
 - **The Rust front is opt-in** (`HS_FRONT=rust`); `hs` is the shell dispatcher as before. Many commands stay in shell, and the commands named above
   never go through Rust.
 - **Not ported yet** (P7): configuration, setup, parts, release, system, users, groups, the domain controller and the other reads. ADR 0044 (health

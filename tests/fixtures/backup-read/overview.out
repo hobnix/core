@@ -1,0 +1,7 @@
+shares	docs	on	5000000
+shares	media	off	1200000000000
+sensitive	immich	on	-
+ct	web	on	-
+ct	jellyfin	on	-
+always	domain controller	on	-
+always	host files	on	-
