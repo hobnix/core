@@ -87,7 +87,8 @@ Each one gives the same output and exit codes as the script; a test runs both si
   `journalctl -u hobnix-web` shows it.
 - **Routes you can switch on, all off by default:** `hs config set webRustRoutes skeleton,signin,reads,changes,events` takes sign-in and sessions,
   the pages' reads (`GET /api/sys/...`), plans and starts of changes (`POST /api/plan`, `/api/start`) and the live-update connection
-  (`GET /api/events` and its posts) away from `hs-web`. The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
+  (`GET /api/events` and its posts) away from `hs-web`; `streams` adds the live streams and the browser terminal, `rest` the small routes (the
+  unlock, the dashboard, the code pairing, the posters, the guides and the pictures of packages). The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
   goes back; the web interface restarts within seconds. Requests with an API token and job streams still go to `hs-web`.
 - Without `hobnixd`, the sign-in page still loads with the default colour and `/api/hello` answers 503 with the code `daemon.away`.
 
@@ -115,8 +116,8 @@ Each one gives the same output and exit codes as the script; a test runs both si
 ## What is not in this beta
 
 - **Nothing moved to `history.db` as the live store.** `historyStore` is `state`; nothing switches it on its own.
-- **The web routes are off.** `webRustRoutes` is empty. Each group of routes can be switched on one by one (`hs config set webRustRoutes ...`); the
-  streams of jobs, logs and the network map and the browser terminal (#1432) are the last built group. The VM console stays with `hs-web`.
+- **The web routes are off.** `webRustRoutes` is empty. Each group of routes can be switched on one by one (`hs config set webRustRoutes ...`); every
+  group is built now (the last one is `rest`, #1433). The VM console, the status of the proxy server and the requests with an API token stay with `hs-web`.
 - **The Rust front is opt-in** (`HS_FRONT=rust`); `hs` is the shell dispatcher as before. Many commands stay in shell, and the commands named above
   never go through Rust.
 - **Not ported yet** (P7): configuration, setup, parts, release, system, users, groups, the domain controller and the other reads. ADR 0044 (health
