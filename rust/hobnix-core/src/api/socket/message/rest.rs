@@ -74,6 +74,15 @@ pub enum FileRoute {
         /// The file name; the daemon checks it.
         name: String,
     },
+    /// `GET /api/pkg/asset/<repo>/<name>/<file>`: the icon or a screenshot of a package (`hs sys pkg asset`); the daemon checks the names.
+    PkgAsset {
+        /// The repository as sent.
+        repo: String,
+        /// The package as sent.
+        name: String,
+        /// The file as sent: the parts after the name joined by `/`, or empty.
+        picture: String,
+    },
     /// `GET /api/docs/index`: the index of the guides (needs the capability `docs`).
     DocsIndex,
     /// `GET /api/docs/page/<lang>/<slug>`: one guide as Markdown; the daemon checks both names.

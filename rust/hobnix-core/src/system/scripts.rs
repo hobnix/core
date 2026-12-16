@@ -332,6 +332,10 @@ impl Scripts for BashScripts {
         self.run_sys_read(argv, actor)
     }
 
+    fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>> {
+        self.run_sys_bytes(argv, actor, limit)
+    }
+
     fn live_read(&self, words: &[String]) -> LiveRead {
         self.run_live_read(words)
     }

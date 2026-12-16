@@ -51,6 +51,8 @@ pub(crate) enum Verb {
     Board,
     /// `GET /api/poster/<file>`: a picture the web interface drew; a session is needed.
     Poster,
+    /// `GET /api/pkg/asset/<repo>/<name>/<file>`: the icon or a screenshot of a package; a session is needed.
+    PkgAsset,
     /// `GET /api/docs/...`: the guides (the index, a page, a search); a session and the capability `docs` are needed.
     Docs,
     /// `POST /api/remote/claim`: the giving side of a code pairing. No session: the code is the credential.
@@ -69,6 +71,9 @@ pub(crate) fn verb<B>(request: &Request<B>) -> Option<Verb> {
     let posting = request.method() == Method::POST;
     if reading && uri.path().starts_with("/api/poster/") {
         return Some(Verb::Poster);
+    }
+    if reading && uri.path().starts_with("/api/pkg/asset/") {
+        return Some(Verb::PkgAsset);
     }
     if reading && uri.path().starts_with("/api/docs/") {
         return Some(Verb::Docs);
@@ -130,6 +135,10 @@ where
                     .unwrap_or_default(),
             );
             file(&asked, headers, FileRoute::Poster { name }, client).await
+        }
+        Verb::PkgAsset => {
+            let route = asset_route(parts.uri.path());
+            file(&asked, headers, route, client).await
         }
         Verb::Docs => {
             let route = docs_route(parts.uri.path(), parts.uri.query().unwrap_or_default());
@@ -235,10 +244,31 @@ fn docs_route(path: &str, query: &str) -> FileRoute {
     FileRoute::DocsUnknown
 }
 
+/// The route of a path under `/api/pkg/asset/`: the first two parts are the repository and the package, the rest (percent-decoded part by
+/// part) is the file. Fewer than three parts name nothing, and the daemon answers 404.
+fn asset_route(path: &str) -> FileRoute {
+    let rest = path.strip_prefix("/api/pkg/asset/").unwrap_or_default();
+    let parts: Vec<String> = rest.split('/').map(unquote).collect();
+    let ([repo, name, file @ ..], true) = (parts.as_slice(), parts.len() >= 3) else {
+        return FileRoute::PkgAsset {
+            repo: String::new(),
+            name: String::new(),
+            picture: String::new(),
+        };
+    };
+    FileRoute::PkgAsset {
+        repo: repo.clone(),
+        name: name.clone(),
+        picture: file.join("/"),
+    }
+}
+
 /// The type of a file the daemon may send; anything else is no file of this group.
 fn static_type(name: &str) -> Option<&'static str> {
     match name {
         "image/png" => Some("image/png"),
+        "image/webp" => Some("image/webp"),
+        "image/svg+xml" => Some("image/svg+xml"),
         "application/json" => Some("application/json"),
         "text/markdown; charset=utf-8" => Some("text/markdown; charset=utf-8"),
         _ => None,

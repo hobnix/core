@@ -371,6 +371,7 @@ fn without_a_scripts_folder_nothing_runs() {
     assert_eq!(*push.kind(), SystemErrorKind::NotFound);
 }
 
+mod bytes;
 mod follow;
 mod live;
 mod unlock;

@@ -9,12 +9,16 @@ use hobnix_core::api::socket::Credential;
 use hobnix_core::auth::{csrf_for, session_hash};
 use hobnix_core::log::Level;
 use hobnix_core::pair::unb64;
-use hobnix_core::system::Config;
+use hobnix_core::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
+use hobnix_core::system::{Config, Host};
+
+mod asset;
 
 struct World {
     folder: PathBuf,
     signin: Signin,
     files: Files,
+    calls: Changes,
 }
 
 impl Drop for World {
@@ -33,6 +37,7 @@ fn world(name: &str) -> World {
     let now = now_seconds();
     let sessions = serde_json::json!({
         session_hash("anna-token"): {"user": "anna", "realm": "local", "role": "viewer", "created": now, "seen": now},
+        session_hash("root-token"): {"user": "root", "realm": "local", "role": "admin", "created": now, "seen": now},
     });
     std::fs::write(folder.join("sessions.json"), sessions.to_string()).unwrap();
     let vars = |var: &str| -> Option<String> {
@@ -56,8 +61,19 @@ fn world(name: &str) -> World {
         Journal::new(Level::Error),
     )
     .expect("signin");
+    let calls = Changes::default();
+    let host = Host::with(
+        Box::new(FakeSystemd::default()),
+        Box::new(FakeKernel::default()),
+        Box::new(FakeScripts {
+            sys_bytes: asset::PICTURES.to_vec(),
+            changes: calls.clone(),
+            ..FakeScripts::default()
+        }),
+    );
     World {
-        files: Files::from_vars(vars, FeatureSettings::from_vars(vars), page),
+        files: Files::from_vars(vars, FeatureSettings::from_vars(vars), page, host),
+        calls,
         folder,
         signin,
     }
