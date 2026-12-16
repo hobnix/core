@@ -2,7 +2,7 @@
 # hs sys config plan|start set <key> <value>: the Rust operation (rust:config, hobnix_core::ops "config set", an inline change of ADR 0046 C5)
 # and `config-change.sh` side by side, on the same machine.toml (a copy of the example), the same fake network cards, zones and files. The
 # contract of the rows is stdout and the exit code: both must be the same, byte for byte; after a start the machine.toml and the copy
-# `machine.toml.before-config` too. The other actions (apply, sync, migrate) and the runtime settings are handed to the script.
+# `machine.toml.before-config` too, and the files of the runtime settings. The other actions (apply, sync, migrate) are handed to the script.
 # Not compared: the lock itself (a unit test of hobnix-core; a hardware step races it), the text on stderr of a usage error, the time of the
 # files, and the network of the server written by HS_HOST_NET with host bits (the script prints the text, the program the network).
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one, off Linux or without python3, the test is skipped (77).
@@ -130,8 +130,26 @@ for verb in plan start; do
   same "$verb: a secret" "$verb" set notifyUrl https://example.org
   same "$verb: an option that is none" "$verb" set nothing 1
   same "$verb: a list" "$verb" set sshKeys x
-  same "$verb: a runtime setting is the script's" "$verb" set language de
-  same "$verb: a runtime setting off" "$verb" set language ""
+done
+
+echo "-- runtime settings"
+for verb in plan start; do
+  rm -f "$HS_STATE_DIR"/settings/* "$HS_ETC_DIR"/login-message
+  same "$verb: a setting that is not set yet" "$verb" set language de
+  same "$verb: a value that is not one of the choices" "$verb" set language fr
+  same "$verb: off a setting that is not set" "$verb" set language ""
+  same "$verb: a colour" "$verb" set webAccent '#112233'
+  same "$verb: a colour that is none" "$verb" set webAccent red
+  same "$verb: a text with a space" "$verb" set webAccent 'a b'
+  printf 'de\n' > "$HS_STATE_DIR/settings/language"
+  same "$verb: the value it has" "$verb" set language de
+  same "$verb: another value" "$verb" set language en
+  same "$verb: off a setting that is set" "$verb" set language ""
+  printf 'on\n' > "$HS_ETC_DIR/login-message"
+  same "$verb: a value only the old file has: the same" "$verb" set loginMessage true
+  same "$verb: a value only the old file has: another" "$verb" set loginMessage false
+  same "$verb: a value only the old file has: off" "$verb" set loginMessage ""
+  rm -f "$HS_STATE_DIR"/settings/* "$HS_ETC_DIR"/login-message
 done
 
 echo "-- the arguments"

@@ -26,6 +26,8 @@ mod tests;
 mod tests_apply;
 #[cfg(test)]
 mod tests_set;
+#[cfg(test)]
+mod tests_setting;
 
 pub use refusal::ConfigRefusal;
 pub(crate) use set::ConfigSet;
