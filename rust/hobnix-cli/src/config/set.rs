@@ -104,7 +104,7 @@ pub(super) fn hand_off_to_script(config: &Config, args: &[String]) -> SystemErro
 }
 
 /// `shq`: the text as one shell word, in single quotes only when it has a space, a tab or a quote.
-fn shell_word(text: &str) -> String {
+pub(super) fn shell_word(text: &str) -> String {
     if text.contains([' ', '\t', '\'']) {
         format!("'{}'", text.replace('\'', "'\\''"))
     } else {
@@ -177,7 +177,7 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> Result<u8> {
     Ok(EXIT_OK)
 }
 
-fn failure(error: &Error) -> Result<u8> {
+pub(super) fn failure(error: &Error) -> Result<u8> {
     if error
         .source()
         .is_some_and(|cause| cause.downcast_ref::<Busy>().is_some())
@@ -190,7 +190,7 @@ fn failure(error: &Error) -> Result<u8> {
     }
 }
 
-fn refused(reason: &str, code: Option<&str>) -> Result<u8> {
+pub(super) fn refused(reason: &str, code: Option<&str>) -> Result<u8> {
     let code_line = code.map_or_else(String::new, |code| format!("code\t{code}\n"));
     output::answer(&format!("status\trefused\nreason\t{reason}\n{code_line}"))?;
     Ok(EXIT_REFUSED)

@@ -2,7 +2,7 @@
 # hs sys config plan|start set <key> <value>: the Rust operation (rust:config, hobnix_core::ops "config set", an inline change of ADR 0046 C5)
 # and `config-change.sh` side by side, on the same machine.toml (a copy of the example), the same fake network cards, zones and files. The
 # contract of the rows is stdout and the exit code: both must be the same, byte for byte; after a start the machine.toml and the copy
-# `machine.toml.before-config` too, and the files of the runtime settings. The other actions (apply, sync, migrate) are handed to the script.
+# `machine.toml.before-config` too, and the files of the runtime settings. The other actions (sync, migrate) are handed to the script.
 # Not compared: the lock itself (a unit test of hobnix-core; a hardware step races it), the text on stderr of a usage error, the time of the
 # files, and the network of the server written by HS_HOST_NET with host bits (the script prints the text, the program the network).
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one, off Linux or without python3, the test is skipped (77).
@@ -152,6 +152,40 @@ for verb in plan start; do
   rm -f "$HS_STATE_DIR"/settings/* "$HS_ETC_DIR"/login-message
 done
 
+
+echo "-- apply: several options in one plan and one start"
+base; printf '%s\n' 'timeZone = "UTC"' 'syncEveryHours = 12' >> "$HS_MACHINE_FILE"
+rm -f "$HS_STATE_DIR"/settings/* "$HS_ETC_DIR"/login-message
+for verb in plan start; do
+  same "$verb: one option" "$verb" apply --set syncEveryHours=8
+  same "$verb: two options of machine.toml" "$verb" apply --set syncEveryHours=8 --set timeZone=Europe/Vienna
+  same "$verb: a setting and an option" "$verb" apply --set language=de --set syncEveryHours=8
+  same "$verb: settings only" "$verb" apply --set language=de --set webAccent='#112233'
+  same "$verb: an option off and one on" "$verb" apply --set timeZone= --set metricsDays=7
+  same "$verb: the range with its note" "$verb" apply --set dhcpRange="110 120" --set metricsDays=7
+  same "$verb: a value with a space" "$verb" apply --set siteName=newsite --set dhcpRange="110-120"
+  same "$verb: the card with its name" "$verb" apply --set nic=enp4s0 --set metricsDays=7 --confirm enp4s0
+  same "$verb: the card without its name" "$verb" apply --set nic=enp4s0 --set metricsDays=7
+  same "$verb: the card with another name" "$verb" apply --set nic=enp4s0 --confirm enp3s0
+  same "$verb: the list of networks" "$verb" apply --set smbAllow="10.10.10.0/24 127.0.0.1" --set incusUi=false
+  same "$verb: a second option that is refused" "$verb" apply --set metricsDays=7 --set syncEveryHours=5
+  same "$verb: the first option that is refused" "$verb" apply --set metricsDays=0 --set syncEveryHours=8
+  same "$verb: an option twice" "$verb" apply --set metricsDays=7 --set metricsDays=8
+  same "$verb: a pair without an equals sign" "$verb" apply --set metricsDays=7 --set nothing
+  same "$verb: a pair that is refused before a bad argument" "$verb" apply --set metricsDays=0 --bogus
+  same "$verb: a good pair before a bad argument" "$verb" apply --set metricsDays=7 --bogus
+  same "$verb: a bad argument first" "$verb" apply --bogus --set metricsDays=7
+  same "$verb: --set without a pair" "$verb" apply --set metricsDays=7 --set
+  same "$verb: --confirm without a name" "$verb" apply --set metricsDays=7 --confirm
+  same "$verb: nothing to set" "$verb" apply
+  same "$verb: an option that does not change" "$verb" apply --set timeZone=UTC --set metricsDays=7
+  same "$verb: a value with a line end" "$verb" apply --set $'timeZone=a\nmetricsDays=7'
+  same "$verb: a value that is no TOML after another change" "$verb" apply --set timeZone=Europe/Vienna --set metricsDays=012
+  same "$verb: an option that is not settable" "$verb" apply --set hostId=1
+done
+base; printf '%s\n' 'timeZone = "UTC"' 'bogusTypoOption = 1' >> "$HS_MACHINE_FILE"
+same "start: the check fails and settings are not written" start apply --set syncEveryHours=8 --set language=de
+
 echo "-- the arguments"
 for verb in plan start; do
   same "$verb: no key" "$verb" set
@@ -160,7 +194,6 @@ for verb in plan start; do
   same "$verb: confirm without a name" "$verb" set timeZone UTC --confirm
   same "$verb: an action that is none" "$verb" nonsense
   same "$verb: no action" "$verb"
-  same "$verb: apply is the script's" "$verb" apply --set syncEveryHours=8
   same "$verb: sync is the script's" "$verb" sync
   same "$verb: migrate is the script's" "$verb" migrate
 done

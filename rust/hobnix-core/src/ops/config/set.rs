@@ -5,10 +5,9 @@
 //! A runtime setting (an option whose store is `settings`) is a file of its own in the state folder: it is written at once, needs no rebuild,
 //! and neither the copy nor the check of machine.toml take part.
 
-use super::check::{Checked, checked};
 use super::extra::{ExtraLine, extra};
+use super::prepare::prepare;
 use super::refusal::{ConfigRefusal, refuse};
-use super::{ListedOption, all_options, kind, machine_lines, machine_values};
 use crate::Result;
 use crate::locks::ConfigFile;
 use crate::ops::effect::{NOW, rebuild_sentence};
@@ -51,129 +50,6 @@ pub(crate) struct SetFacts {
 const CHECK_STEP: &str =
     "check machine.toml afterwards and put the old file back if the check fails";
 const COPY_NOTE: &str = "The old file is kept as machine.toml.before-config.";
-
-/// The option, found among those of the schema and of the installed packages that the interface may change.
-fn find(key: &str, host: &Host) -> Result<ListedOption> {
-    let option = all_options(host)?
-        .into_iter()
-        .find(|option| option.key == key)
-        .filter(|option| option.settable);
-    let Some(option) = option else {
-        return Err(refuse(
-            ConfigRefusal::NotSettable,
-            format!(
-                "'{key}' can not be changed from the interface (edit machine.toml on the server)."
-            ),
-        ));
-    };
-    Ok(option)
-}
-
-/// What `check_key` reads of the file: whether it has the option and the value as `machine_get` prints it, a list on one line.
-fn current(option: &ListedOption, text: &str) -> (bool, String) {
-    let lines = machine_lines(text, &option.key);
-    let is_set = lines.is_some();
-    let old = lines.unwrap_or_default();
-    if kind(&option.example) == "list" {
-        return (
-            is_set,
-            old.replace('\n', " ").trim_end_matches(' ').to_string(),
-        );
-    }
-    (is_set, old)
-}
-
-/// Everything the plan and the apply both need: the option, the checked value and the state of the file.
-struct Prepared {
-    checked: Checked,
-    is_setting: bool,
-    is_set: bool,
-    old: String,
-}
-
-fn prepare(input: &SetInput, host: &Host) -> Result<Prepared> {
-    let key = input.key.as_str();
-    let option = find(key, host)?;
-    let Some(text) = host.machine().current_text()? else {
-        return Err(refuse(
-            ConfigRefusal::NoMachineToml,
-            "There is no machine.toml on this server.",
-        ));
-    };
-    // the listing of the options fails on a file that does not parse, so the script finds no option
-    if machine_values(Some(&text)).is_err() {
-        return Err(refuse(
-            ConfigRefusal::KeyUnknown,
-            format!("'{key}' is not an option of machine.toml.example."),
-        ));
-    }
-    let value = checked(&option, key, &input.value)?;
-    if option.store == "settings" {
-        return prepare_setting(input, &option, value, host);
-    }
-    let (is_set, old) = current(&option, &text);
-    if value.is_off {
-        if !is_set {
-            return Err(refuse(
-                ConfigRefusal::NotSet,
-                format!("'{key}' is not set already."),
-            ));
-        }
-    } else {
-        // a list is compared as the words of its numbers: `[100, 199]` is `100 199`
-        let wanted = if kind(&option.example) == "list" {
-            value.toml.replace(['[', ']', ','], "")
-        } else {
-            input.value.clone()
-        };
-        if is_set && old == wanted {
-            return Err(refuse(
-                ConfigRefusal::Unchanged,
-                format!("'{key}' is {} already.", input.value),
-            ));
-        }
-    }
-    Ok(Prepared {
-        checked: value,
-        is_setting: false,
-        is_set,
-        old,
-    })
-}
-
-/// The state of a runtime setting: its value (also from the old file of `/etc/hs`) and whether it has a file of its own.
-fn prepare_setting(
-    input: &SetInput,
-    option: &ListedOption,
-    value: Checked,
-    host: &Host,
-) -> Result<Prepared> {
-    let key = input.key.as_str();
-    let parts = host.parts();
-    let is_set = parts.has_setting_file(key)?;
-    let old = parts
-        .setting_with_legacy(key, &option.legacy)?
-        .unwrap_or_default();
-    if value.is_off {
-        if !is_set {
-            return Err(refuse(
-                ConfigRefusal::NotSet,
-                format!("'{key}' is not set already."),
-            ));
-        }
-    } else if is_set && old == input.value {
-        return Err(refuse(
-            ConfigRefusal::Unchanged,
-            format!("'{key}' is {} already.", input.value),
-        ));
-    }
-    Ok(Prepared {
-        checked: value,
-        is_setting: true,
-        is_set,
-        old,
-    })
-}
 
 impl Change for ConfigSet {
     type Input = SetInput;
@@ -228,40 +104,31 @@ impl Change for ConfigSet {
     }
 
     fn plan(input: &SetInput, host: &Host) -> Result<Plan<SetFacts>> {
-        let prepared = prepare(input, host)?;
+        let prepared = prepare(&input.key, &input.value, host)?;
         let (key, value) = (input.key.as_str(), input.value.as_str());
         let lines = extra(key, value, host)?;
-        if prepared.is_setting {
-            return plan_setting(input, &prepared, lines, host);
-        }
-        let step = if prepared.checked.is_off {
-            let was = if prepared.old.is_empty() {
-                "set"
-            } else {
-                &prepared.old
-            };
-            format!("comment {key} out in machine.toml (it was {was}); the default applies again")
-        } else if prepared.is_set {
-            format!(
-                "change {key} in machine.toml from {} to {value}",
-                prepared.old
-            )
-        } else {
-            format!("switch {key} on in machine.toml with the value {value}")
-        };
         let confirm = lines
             .iter()
             .find(|line| line.kind == "confirm_name")
             .map(|line| line.text.clone());
+        let step = prepared.step(key, value, host)?;
+        let (steps, notes) = if prepared.is_setting {
+            (vec![step], vec![NOW.to_string()])
+        } else {
+            (
+                vec![step, CHECK_STEP.to_string()],
+                vec![
+                    rebuild_sentence(host.machine().rebuild_seconds()?.as_deref()),
+                    COPY_NOTE.to_string(),
+                ],
+            )
+        };
         Ok(Plan {
-            steps: vec![step, CHECK_STEP.to_string()],
-            notes: vec![
-                rebuild_sentence(host.machine().rebuild_seconds()?.as_deref()),
-                COPY_NOTE.to_string(),
-            ],
+            steps,
+            notes,
             confirm,
             facts: SetFacts {
-                is_setting: false,
+                is_setting: prepared.is_setting,
                 is_set: prepared.is_set,
                 old: prepared.old,
                 lines,
@@ -277,7 +144,7 @@ impl Change for ConfigSet {
                 format!("type the name of the network card to confirm: {value}"),
             ));
         }
-        let prepared = prepare(input, host)?;
+        let prepared = prepare(&input.key, &input.value, host)?;
         if prepared.is_setting {
             job.step("write the setting", None)?;
             if prepared.checked.is_off {
@@ -319,39 +186,4 @@ impl Change for ConfigSet {
         }
         Ok(())
     }
-}
-
-/// The plan of a runtime setting: one step, and it takes effect at once.
-fn plan_setting(
-    input: &SetInput,
-    prepared: &Prepared,
-    lines: Vec<ExtraLine>,
-    host: &Host,
-) -> Result<Plan<SetFacts>> {
-    let key = input.key.as_str();
-    let step = if prepared.checked.is_off {
-        format!("remove the setting {key}; the default applies again")
-    } else {
-        let path = host
-            .parts()
-            .setting_path(key)?
-            .map(|path| path.display().to_string())
-            .unwrap_or_default();
-        format!("write {key} = {} to {path}", input.value)
-    };
-    let confirm = lines
-        .iter()
-        .find(|line| line.kind == "confirm_name")
-        .map(|line| line.text.clone());
-    Ok(Plan {
-        steps: vec![step],
-        notes: vec![NOW.to_string()],
-        confirm,
-        facts: SetFacts {
-            is_setting: true,
-            is_set: prepared.is_set,
-            old: prepared.old.clone(),
-            lines,
-        },
-    })
 }

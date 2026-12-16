@@ -70,6 +70,21 @@ pub(super) fn put_back(places: &Places, text: &str) -> Result<(), SystemError> {
     Ok(())
 }
 
+/// `cp -p` of a text to `machine.toml.before-<tag>`: the mode of the file, which the answers of the services do not depend on.
+pub(super) fn keep_copy(places: &Places, tag: &str, text: &str) -> Result<(), SystemError> {
+    let refused =
+        |cause: std::io::Error| error(places, "copy", SystemErrorKind::Refused).because(cause);
+    if !is_tag(tag) {
+        return Err(error(places, "copy", SystemErrorKind::Refused));
+    }
+    let mode = fs::metadata(&places.file).map_err(refused)?.mode() & 0o777;
+    fs::create_dir_all(&places.state).map_err(refused)?;
+    let copy = places.state.join(format!("machine.toml.before-{tag}"));
+    fs::write(&copy, text)
+        .and_then(|()| fs::set_permissions(&copy, fs::Permissions::from_mode(mode)))
+        .map_err(refused)
+}
+
 fn write_over(places: &Places, text: &str, copy: Option<&Path>) -> Result<(), SystemError> {
     let refused =
         |cause: std::io::Error| error(places, "write", SystemErrorKind::Refused).because(cause);
