@@ -15,6 +15,7 @@ pub mod log;
 pub mod ops;
 pub mod pair;
 mod pair_host;
+pub mod pools;
 pub mod runner;
 pub mod secret;
 pub mod secrets;
