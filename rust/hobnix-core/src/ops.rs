@@ -26,7 +26,7 @@ pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
     Plan, RunMode, TimeRule,
 };
-pub use config::ConfigRefusal;
+pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
@@ -332,6 +332,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
+        Operation::of_change::<config::ConfigApply>(),
         Operation::of_change::<config::ConfigSet>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
@@ -509,6 +510,7 @@ mod tests {
     const SYS_ROWS: &[(&str, &str)] = &[
         ("changes list", "changes list"),
         ("config list", "config list"),
+        ("config apply", "config plan <action>"),
         ("config set", "config plan <action>"),
         ("instance list", "ct list"),
         ("instance start", "ct start <ct> <action>"),

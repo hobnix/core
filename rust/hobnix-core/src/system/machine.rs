@@ -120,6 +120,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// `Refused` when the file cannot be written.
     fn put_back(&self, text: &str) -> Result<(), SystemError>;
 
+    /// Change. Writes `text`, what `machine.toml` held before a change of several options, as `machine.toml.before-<tag>` in the state folder,
+    /// with the mode of the file (`cp -p`). It replaces the copies the single changes made.
+    ///
+    /// # Errors
+    /// `Refused` when the tag is not one word or the copy cannot be written.
+    fn keep_copy(&self, tag: &str, text: &str) -> Result<(), SystemError>;
+
     /// Change. Comments the line of `key` out, as `machine_unset` does; nothing changes (no copy either) when the file has no such option.
     ///
     /// # Errors
@@ -285,6 +292,10 @@ impl Machine for MachineTool {
         write::change(&self.places, tag, |text| {
             edit::set_text(text, key, raw).map(Some)
         })
+    }
+
+    fn keep_copy(&self, tag: &str, text: &str) -> Result<(), SystemError> {
+        write::keep_copy(&self.places, tag, text)
     }
 
     fn put_back(&self, text: &str) -> Result<(), SystemError> {

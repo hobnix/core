@@ -101,6 +101,14 @@ impl Machine for FakeMachine {
         self.change(tag, |text| edit::set_text(text, key, raw).map(Some))
     }
 
+    fn keep_copy(&self, tag: &str, _text: &str) -> Result<(), SystemError> {
+        self.copies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(format!("kept {tag}"));
+        Ok(())
+    }
+
     fn put_back(&self, text: &str) -> Result<(), SystemError> {
         *self.written.lock().unwrap_or_else(PoisonError::into_inner) = Some(text.to_string());
         Ok(())

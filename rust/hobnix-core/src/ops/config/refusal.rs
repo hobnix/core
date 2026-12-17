@@ -30,6 +30,10 @@ pub enum ConfigRefusal {
     WriteFailed,
     /// The change would break the file (`config.check-failed`).
     CheckFailed,
+    /// The arguments are not keys and values (`config.args-invalid`).
+    ArgsInvalid,
+    /// An option was given twice (`config.key-twice`).
+    KeyTwice,
 }
 
 impl ConfigRefusal {
@@ -47,6 +51,8 @@ impl ConfigRefusal {
             ConfigRefusal::ConfirmMissing => "confirm.missing",
             ConfigRefusal::WriteFailed => "config.write-failed",
             ConfigRefusal::CheckFailed => "config.check-failed",
+            ConfigRefusal::ArgsInvalid => "config.args-invalid",
+            ConfigRefusal::KeyTwice => "config.key-twice",
         }
     }
 

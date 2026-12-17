@@ -12,12 +12,14 @@ use serde::Deserialize;
 use serde_json::Value as Json;
 use toml::{Table, Value};
 
+mod apply;
 mod check;
 mod extra;
 mod ipv4;
 #[cfg(test)]
 mod ipv4_tests;
 mod overlay;
+mod prepare;
 mod refusal;
 mod set;
 #[cfg(test)]
@@ -25,10 +27,14 @@ mod tests;
 #[cfg(test)]
 mod tests_apply;
 #[cfg(test)]
+mod tests_many;
+#[cfg(test)]
 mod tests_set;
 #[cfg(test)]
 mod tests_setting;
 
+pub(crate) use apply::ConfigApply;
+pub use apply::SEPARATOR as APPLY_SEPARATOR;
 pub use refusal::ConfigRefusal;
 pub(crate) use set::ConfigSet;
 
