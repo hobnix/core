@@ -14,4 +14,12 @@ impl NotifyProviders for FakeNotifyProviders {
     fn providers(&self) -> Result<Vec<ProviderInfo>, SystemError> {
         Ok(self.providers.clone())
     }
+
+    fn describe(&self, name: &str) -> Result<Option<ProviderInfo>, SystemError> {
+        Ok(self
+            .providers
+            .iter()
+            .find(|info| info.name == name)
+            .cloned())
+    }
 }

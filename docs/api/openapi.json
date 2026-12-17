@@ -9354,7 +9354,7 @@
       "channel",
       "<name>"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--show {1}",
      "class": "read",
      "rest": false
@@ -9398,7 +9398,7 @@
       "notify",
       "channels"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--list",
      "class": "read",
      "rest": false

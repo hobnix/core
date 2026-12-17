@@ -40,6 +40,7 @@ mod kernel;
 mod lookups;
 mod machine;
 mod net_cards;
+mod notify_channels;
 mod notify_providers;
 mod parts;
 mod process;
@@ -71,6 +72,7 @@ pub use lookups::Lookups;
 pub use machine::Machine;
 pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
+pub use notify_channels::{Channel, ChannelSource, NotifyChannels, ProviderAnswer};
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
@@ -104,6 +106,7 @@ pub struct Host {
     expiry: Box<dyn Expiry>,
     ups: Box<dyn Ups>,
     notify_providers: Box<dyn NotifyProviders>,
+    notify_channels: Box<dyn NotifyChannels>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -128,6 +131,7 @@ impl Host {
             expiry: Box::new(expiry::ExpiryFile::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
             notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
+            notify_channels: Box::new(notify_channels::ChannelFiles::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -225,6 +229,11 @@ impl Host {
         self.notify_providers.as_ref()
     }
 
+    /// The notification channels.
+    pub fn notify_channels(&self) -> &dyn NotifyChannels {
+        self.notify_channels.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -250,6 +259,7 @@ impl Host {
             expiry: Box::new(fake::FakeExpiry::default()),
             ups: Box::new(fake::FakeUps::default()),
             notify_providers: Box::new(fake::FakeNotifyProviders::default()),
+            notify_channels: Box::new(fake::FakeNotifyChannels::default()),
             daemon_socket: None,
         }
     }
@@ -351,6 +361,16 @@ impl Host {
     pub fn with_notify_providers(self, notify_providers: Box<dyn NotifyProviders>) -> Host {
         Host {
             notify_providers,
+            ..self
+        }
+    }
+
+    /// The same bundle with these notification channels.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_notify_channels(self, notify_channels: Box<dyn NotifyChannels>) -> Host {
+        Host {
+            notify_channels,
             ..self
         }
     }

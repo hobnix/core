@@ -5,13 +5,14 @@ use super::config::Config;
 use super::error::{SystemError, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
-use std::ffi::OsString;
+use crate::Secret;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A provider describes itself at once; a hung one is stopped after this.
+/// A provider answers at once; a hung one is stopped after this (`HS_NOTIFY_TIMEOUT` of the script, 20 seconds).
 const TIME_LIMIT: Duration = Duration::from_secs(20);
 const OUTPUT_LIMIT: usize = 1 << 20;
 
@@ -33,6 +34,13 @@ pub trait NotifyProviders: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn providers(&self) -> Result<Vec<ProviderInfo>, SystemError>;
+
+    /// Read. What the provider called `name` says about itself; None when there is no such provider (the name is not `[a-z][a-z0-9-]*` or
+    /// there is no file of it).
+    ///
+    /// # Errors
+    /// None today.
+    fn describe(&self, name: &str) -> Result<Option<ProviderInfo>, SystemError>;
 }
 
 /// The [`NotifyProviders`] of this machine.
@@ -41,6 +49,7 @@ pub(crate) struct ProviderScripts {
     folder: Option<PathBuf>,
     bash: Option<Program>,
     search_path: OsString,
+    time_limit: Duration,
 }
 
 impl ProviderScripts {
@@ -54,6 +63,10 @@ impl ProviderScripts {
             folder,
             bash: config.program("bash"),
             search_path: config.search_path().to_os_string(),
+            time_limit: config
+                .filled("HS_NOTIFY_TIMEOUT")
+                .and_then(|text| text.parse().ok())
+                .map_or(TIME_LIMIT, Duration::from_secs),
         }
     }
 
@@ -80,21 +93,28 @@ impl ProviderScripts {
         names
     }
 
-    /// What the provider printed for `word`, and whether it ended well. None when it cannot run.
-    fn ask(&self, name: &str, word: &str) -> Option<(String, bool)> {
+    /// What the provider printed for `word`, and whether it ended well. None when it cannot run. `settings` are the settings of a channel:
+    /// the provider gets them as lines on its input, never in its environment (`scripts/lib/channel-stdin.sh`).
+    pub(crate) fn ask(
+        &self,
+        name: &str,
+        word: &str,
+        settings: Option<&Secret>,
+    ) -> Option<(String, bool)> {
         let program = self.bash.as_ref()?;
         let script = self.folder.as_ref()?.join(format!("{name}.sh"));
         let script = script.to_str()?;
+        let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
         let call = Call {
             program,
             args: &[script, word],
             search_path: &self.search_path,
-            env: &[],
+            env: if settings.is_some() { &marker } else { &[] },
             streams: Streams::Unkept {
-                stdin: Stdin::Closed,
+                stdin: settings.map_or(Stdin::Closed, Stdin::Secret),
                 stderr: Stderr::Dropped,
             },
-            time_limit: Some(TIME_LIMIT),
+            time_limit: Some(self.time_limit),
             output_limit: OUTPUT_LIMIT,
             run_as: None,
         };
@@ -107,7 +127,7 @@ impl ProviderScripts {
 }
 
 /// `chan_provider_ok`: `^[a-z][a-z0-9-]*$`.
-fn is_provider_name(name: &str) -> bool {
+pub(crate) fn is_provider_name(name: &str) -> bool {
     let mut characters = name.chars();
     characters
         .next()
@@ -122,17 +142,28 @@ impl NotifyProviders for ProviderScripts {
         Ok(self
             .names()
             .into_iter()
-            .map(|name| {
-                let fields = self
-                    .ask(&name, "fields")
-                    .map(|(text, _)| text)
-                    .unwrap_or_default();
-                let caps = self
-                    .ask(&name, "caps")
-                    .filter(|(_, good)| *good)
-                    .map(|(text, _)| text.trim_end_matches('\n').to_string());
-                ProviderInfo { name, fields, caps }
-            })
+            .map(|name| self.info(name))
             .collect())
+    }
+
+    fn describe(&self, name: &str) -> Result<Option<ProviderInfo>, SystemError> {
+        let is_file = self.folder.as_ref().is_some_and(|folder| {
+            fs::metadata(folder.join(format!("{name}.sh"))).is_ok_and(|meta| meta.is_file())
+        });
+        Ok((is_provider_name(name) && is_file).then(|| self.info(name.to_string())))
+    }
+}
+
+impl ProviderScripts {
+    fn info(&self, name: String) -> ProviderInfo {
+        let fields = self
+            .ask(&name, "fields", None)
+            .map(|(text, _)| text)
+            .unwrap_or_default();
+        let caps = self
+            .ask(&name, "caps", None)
+            .filter(|(_, good)| *good)
+            .map(|(text, _)| text.trim_end_matches('\n').to_string());
+        ProviderInfo { name, fields, caps }
     }
 }
