@@ -5,13 +5,16 @@ use super::ShellTool;
 use super::fake;
 use super::{
     Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel, Lookups,
-    Machine, NetCards, NotifyChannels, NotifyProviders, Parts, Scripts, Sensors, Shells, Systemd,
-    Ups, socket,
+    Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts, Sensors,
+    Shells, Systemd, Ups, socket,
 };
 use super::{
     changelog, expiry, first_run, git, health_state, incus, journal, kernel, lookups, machine,
 };
-use super::{net_cards, notify_channels, notify_providers, parts, scripts, sensors, systemd, ups};
+use super::{
+    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors, systemd,
+    ups,
+};
 use std::path::PathBuf;
 
 /// The machine as the core sees it: one adapter per system.
@@ -36,6 +39,7 @@ pub struct Host {
     notify_providers: Box<dyn NotifyProviders>,
     notify_channels: Box<dyn NotifyChannels>,
     health_state: Box<dyn HealthState>,
+    pool_layout: Box<dyn PoolLayout>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -62,6 +66,7 @@ impl Host {
             notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
             notify_channels: Box::new(notify_channels::ChannelFiles::new(config)),
             health_state: Box::new(health_state::HealthFiles::new(config)),
+            pool_layout: Box::new(pool_layout::PoolLayoutFiles::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -169,6 +174,11 @@ impl Host {
         self.health_state.as_ref()
     }
 
+    /// Where the pools are, beside `machine.toml`.
+    pub fn pool_layout(&self) -> &dyn PoolLayout {
+        self.pool_layout.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -196,6 +206,7 @@ impl Host {
             notify_providers: Box::new(fake::FakeNotifyProviders::default()),
             notify_channels: Box::new(fake::FakeNotifyChannels::default()),
             health_state: Box::new(fake::FakeHealthState::default()),
+            pool_layout: Box::new(fake::FakePoolLayout::default()),
             daemon_socket: None,
         }
     }
@@ -317,6 +328,16 @@ impl Host {
     pub fn with_health_state(self, health_state: Box<dyn HealthState>) -> Host {
         Host {
             health_state,
+            ..self
+        }
+    }
+
+    /// The same bundle with this layout of the pools.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_pool_layout(self, pool_layout: Box<dyn PoolLayout>) -> Host {
+        Host {
+            pool_layout,
             ..self
         }
     }
