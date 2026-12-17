@@ -43,6 +43,7 @@ mod parts;
 mod process;
 mod program;
 mod scripts;
+mod sensors;
 mod shells;
 mod shlex;
 pub mod socket;
@@ -68,6 +69,7 @@ pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
+pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
 use std::path::PathBuf;
 pub(crate) use systemd::is_credential_name;
@@ -92,6 +94,7 @@ pub struct Host {
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
+    sensors: Box<dyn Sensors>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -112,6 +115,7 @@ impl Host {
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
+            sensors: Box::new(sensors::SensorFiles::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -189,6 +193,11 @@ impl Host {
         self.journal.as_ref()
     }
 
+    /// The processor and the sensors of the board.
+    pub fn sensors(&self) -> &dyn Sensors {
+        self.sensors.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -210,6 +219,7 @@ impl Host {
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
+            sensors: Box::new(fake::FakeSensors::default()),
             daemon_socket: None,
         }
     }
@@ -282,6 +292,13 @@ impl Host {
     #[must_use]
     pub fn with_journal(self, journal: Box<dyn Journal>) -> Host {
         Host { journal, ..self }
+    }
+
+    /// The same bundle with this processor and these sensors.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_sensors(self, sensors: Box<dyn Sensors>) -> Host {
+        Host { sensors, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.
