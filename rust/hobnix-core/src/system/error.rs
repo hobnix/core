@@ -53,6 +53,8 @@ pub enum SystemName {
     Expiry,
     /// The UPS, through its settings file and `upsc`.
     Ups,
+    /// The providers of the notification channels, `scripts/notify/<provider>.sh`.
+    Notify,
 }
 
 impl fmt::Display for SystemName {
@@ -70,6 +72,7 @@ impl fmt::Display for SystemName {
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
             SystemName::Ups => "ups",
+            SystemName::Notify => "notify",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "The providers of notification channels are listed by the core"
+body  = """`hs sys notify providers` (the providers a notification channel can use, with their settings and the message classes they carry) is now answered by the Rust core, with the same lines as before. The core only asks each provider to describe itself; nothing is sent and no secret is read. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

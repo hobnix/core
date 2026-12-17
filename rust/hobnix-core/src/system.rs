@@ -40,6 +40,7 @@ mod kernel;
 mod lookups;
 mod machine;
 mod net_cards;
+mod notify_providers;
 mod parts;
 mod process;
 mod program;
@@ -70,6 +71,7 @@ pub use lookups::Lookups;
 pub use machine::Machine;
 pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
+pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
@@ -101,6 +103,7 @@ pub struct Host {
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
     ups: Box<dyn Ups>,
+    notify_providers: Box<dyn NotifyProviders>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -124,6 +127,7 @@ impl Host {
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
+            notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -216,6 +220,11 @@ impl Host {
         self.ups.as_ref()
     }
 
+    /// The providers of the notification channels.
+    pub fn notify_providers(&self) -> &dyn NotifyProviders {
+        self.notify_providers.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -240,6 +249,7 @@ impl Host {
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
             ups: Box::new(fake::FakeUps::default()),
+            notify_providers: Box::new(fake::FakeNotifyProviders::default()),
             daemon_socket: None,
         }
     }
@@ -333,6 +343,16 @@ impl Host {
     #[must_use]
     pub fn with_ups(self, ups: Box<dyn Ups>) -> Host {
         Host { ups, ..self }
+    }
+
+    /// The same bundle with these notification providers.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_notify_providers(self, notify_providers: Box<dyn NotifyProviders>) -> Host {
+        Host {
+            notify_providers,
+            ..self
+        }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.
