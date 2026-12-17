@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "The UPS status is read by the core"
+body  = """`hs sys ups status` (state, charge, runtime, load, input voltage and model of the UPS) is now answered by the Rust core, with the same lines as before. It reads `/etc/hs/ups` and asks `upsc`, as the script did. The power-failure messages and the shutdown countdown are unchanged. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
