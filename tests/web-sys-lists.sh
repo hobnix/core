@@ -7,7 +7,7 @@ mkdir -p "$HS_STATE_DIR"
 
 echo "-- registry rows"
 reg=$SCRIPTS/lib/registry.tsv
-check "sys expiry list row" grep -q "^sys.sys expiry list.expiry.sh.--list." "$reg"
+check "sys expiry list row" grep -q "^sys.sys expiry list.rust:expiry.--list." "$reg"
 
 echo "-- expiry --list"
 check_eq "no entry, no rows" "" "$(bash "$SCRIPTS/expiry.sh" --list)"
