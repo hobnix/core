@@ -4,6 +4,7 @@
 
 mod apply;
 mod set;
+mod sync;
 
 use crate::ct::requester;
 use crate::output;
@@ -21,6 +22,9 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         }
         if args.get(1).map(String::as_str) == Some("apply") {
             return apply::run(args, config);
+        }
+        if args.get(1).map(String::as_str) == Some("sync") {
+            return sync::run(args, config);
         }
         // apply, sync, migrate and an action that is none: the script answers them, as it did
         return Err(set::hand_off_to_script(config, args).into());

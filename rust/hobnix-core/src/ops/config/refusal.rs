@@ -30,6 +30,10 @@ pub enum ConfigRefusal {
     WriteFailed,
     /// The change would break the file (`config.check-failed`).
     CheckFailed,
+    /// Nothing is new: the file is in the layout already (`config.nothing-new`).
+    NothingNew,
+    /// The file could not be written in the layout of the example (`config.rewrite-failed`).
+    RewriteFailed,
     /// The arguments are not keys and values (`config.args-invalid`).
     ArgsInvalid,
     /// An option was given twice (`config.key-twice`).
@@ -51,6 +55,8 @@ impl ConfigRefusal {
             ConfigRefusal::ConfirmMissing => "confirm.missing",
             ConfigRefusal::WriteFailed => "config.write-failed",
             ConfigRefusal::CheckFailed => "config.check-failed",
+            ConfigRefusal::NothingNew => "config.nothing-new",
+            ConfigRefusal::RewriteFailed => "config.rewrite-failed",
             ConfigRefusal::ArgsInvalid => "config.args-invalid",
             ConfigRefusal::KeyTwice => "config.key-twice",
         }

@@ -138,7 +138,7 @@ fn inline(value: &Value) -> Result<String, EditError> {
 }
 
 /// `emit`: the lines of the option; a long list goes over several lines. `off` comments the first line out, as the Python tool does.
-fn emit(key: &str, value: &Value, off: bool) -> Result<Vec<String>, EditError> {
+pub(crate) fn emit(key: &str, value: &Value, off: bool) -> Result<Vec<String>, EditError> {
     let mut line = format!("{key} = {}", inline(value)?);
     if let Value::Array(items) = value {
         let long_item = items.iter().any(|item| {

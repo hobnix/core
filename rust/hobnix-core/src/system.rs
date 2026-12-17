@@ -64,7 +64,7 @@ pub(crate) use kernel::os_random;
 pub use kernel::{Kernel, host_name};
 pub use lookups::Lookups;
 pub use machine::Machine;
-pub(crate) use machine::edit::float_of;
+pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};

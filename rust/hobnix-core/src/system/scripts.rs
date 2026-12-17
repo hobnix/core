@@ -332,6 +332,10 @@ impl Scripts for BashScripts {
         self.run_sys_read(argv, actor)
     }
 
+    fn hs_quiet(&self, words: &[&str]) -> i32 {
+        self.run_hs_quiet(words)
+    }
+
     fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>> {
         self.run_sys_bytes(argv, actor, limit)
     }
