@@ -42,33 +42,38 @@ impl Read for ExpiryList {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<ExpiryRows> {
-        let expiry = host.expiry();
-        let Some(text) = expiry.list_text()? else {
-            return Ok(ExpiryRows(String::new()));
-        };
-        // the script cannot count without today; it ends with an arithmetic error
-        let today = expiry
-            .today()?
-            .as_deref()
-            .and_then(day_number)
-            .ok_or_else(|| Error::failed("today's date cannot be told"))?;
-        let mut lines = String::new();
-        for entry in entries(&text) {
-            let (days, state) = match day_number(entry.date) {
-                Some(day) => {
-                    let left = day - today;
-                    (left.to_string(), state_of(left))
-                }
-                None => ("-".to_string(), "invalid"),
-            };
-            for word in [
-                entry.name, "\t", entry.date, "\t", &days, "\t", state, "\t", entry.how, "\n",
-            ] {
-                lines.push_str(word);
-            }
-        }
-        Ok(ExpiryRows(lines))
+        list_lines(host).map(ExpiryRows)
     }
+}
+
+/// The lines of `hs sys expiry list`, each ended by a newline (what `--list` of the script prints); the health check reads them too.
+pub(crate) fn list_lines(host: &Host) -> Result<String> {
+    let expiry = host.expiry();
+    let Some(text) = expiry.list_text()? else {
+        return Ok(String::new());
+    };
+    // the script cannot count without today; it ends with an arithmetic error
+    let today = expiry
+        .today()?
+        .as_deref()
+        .and_then(day_number)
+        .ok_or_else(|| Error::failed("today's date cannot be told"))?;
+    let mut lines = String::new();
+    for entry in entries(&text) {
+        let (days, state) = match day_number(entry.date) {
+            Some(day) => {
+                let left = day - today;
+                (left.to_string(), state_of(left))
+            }
+            None => ("-".to_string(), "invalid"),
+        };
+        for word in [
+            entry.name, "\t", entry.date, "\t", &days, "\t", state, "\t", entry.how, "\n",
+        ] {
+            lines.push_str(word);
+        }
+    }
+    Ok(lines)
 }
 
 fn state_of(days_left: i64) -> &'static str {

@@ -2,11 +2,14 @@
 //! (`hs health ack`), and the clock that decides when an acknowledgement has ended. `health.state` and `health-since` follow with the checks.
 
 use super::config::Config;
-use super::error::SystemError;
+use super::error::{SystemError, SystemName};
+use super::process::{self, Call, Stderr, Stdin, Streams};
+use super::program::Program;
+use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// A marker file holds a number; a longer file is not read further.
 const MARKER_LIMIT: usize = 4096;
@@ -64,6 +67,13 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn recovery_files(&self) -> Result<Vec<MarkerFile>, SystemError>;
+
+    /// Read. The folders in the folder of temporary disks (`/mnt/temp`) that have a disk mounted on them, by name in the order of the bytes,
+    /// each with what is in its `temp-<name>.since` file in the runtime folder (empty when there is none).
+    ///
+    /// # Errors
+    /// None today.
+    fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError>;
 }
 
 /// A file of a folder of markers, as a check reads it.
@@ -86,6 +96,9 @@ pub(crate) struct HealthFiles {
     selftest_state: PathBuf,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
+    temp_folder: PathBuf,
+    mountpoint: Option<Program>,
+    search_path: OsString,
     now: Option<i64>,
 }
 
@@ -112,6 +125,9 @@ impl HealthFiles {
             recovery_folder: config
                 .filled("HS_RECOVER_DIR")
                 .map_or_else(|| state.join("recovering"), PathBuf::from),
+            temp_folder: PathBuf::from(config.filled("HS_TEMP_ROOT").unwrap_or("/mnt/temp")),
+            mountpoint: config.program("mountpoint"),
+            search_path: config.search_path().to_os_string(),
             now: config.filled("HS_NOW").and_then(|text| text.parse().ok()),
         }
     }
@@ -162,6 +178,63 @@ impl HealthState for HealthFiles {
 
     fn recovery_files(&self) -> Result<Vec<MarkerFile>, SystemError> {
         Ok(marker_files(&self.recovery_folder))
+    }
+
+    fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError> {
+        let Ok(entries) = fs::read_dir(&self.temp_folder) else {
+            return Ok(Vec::new());
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(Result::ok)
+            .filter(|entry| fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir()))
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        names.sort();
+        Ok(names
+            .into_iter()
+            .filter(|name| self.is_mountpoint(&self.temp_folder.join(name)))
+            .map(|name| {
+                let since = fs::read(self.run_folder.join(format!("temp-{name}.since")))
+                    .map(|bytes| {
+                        let limited = bytes.get(..MARKER_LIMIT).unwrap_or(&bytes);
+                        String::from_utf8_lossy(limited)
+                            .trim_end_matches('\n')
+                            .to_string()
+                    })
+                    .unwrap_or_default();
+                MarkerFile {
+                    name,
+                    text: since,
+                    changed: None,
+                }
+            })
+            .collect())
+    }
+}
+
+impl HealthFiles {
+    /// `mountpoint -q <folder>/`: whether a disk is mounted on the folder.
+    fn is_mountpoint(&self, folder: &Path) -> bool {
+        let (Some(program), Some(path)) = (self.mountpoint.as_ref(), folder.to_str()) else {
+            return false;
+        };
+        let with_slash = format!("{path}/");
+        let call = Call {
+            program,
+            args: &["-q", &with_slash],
+            search_path: &self.search_path,
+            env: &[],
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(Duration::from_secs(10)),
+            output_limit: 1 << 10,
+            run_as: None,
+        };
+        process::run(&call, SystemName::Health, "run", "mountpoint")
+            .is_ok_and(|finished| finished.code == Some(0))
     }
 }
 

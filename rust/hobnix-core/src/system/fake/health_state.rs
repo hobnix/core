@@ -20,6 +20,8 @@ pub struct FakeHealthState {
     pub detached: Vec<MarkerFile>,
     /// The files of the folder of recoveries.
     pub recovering: Vec<MarkerFile>,
+    /// The temporary disks that are mounted.
+    pub temp: Vec<MarkerFile>,
 }
 
 impl HealthState for FakeHealthState {
@@ -53,5 +55,9 @@ impl HealthState for FakeHealthState {
 
     fn recovery_files(&self) -> Result<Vec<MarkerFile>, SystemError> {
         Ok(self.recovering.clone())
+    }
+
+    fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError> {
+        Ok(self.temp.clone())
     }
 }

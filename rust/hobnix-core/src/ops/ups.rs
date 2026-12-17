@@ -40,40 +40,45 @@ impl Read for UpsStatus {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<UpsRows> {
-        let ups = host.ups();
-        let Some(settings) = ups.settings_text()? else {
-            return Ok(UpsRows("configured\tno\n".to_string()));
-        };
-        let name = value_of(&settings, "name")
-            .filter(|name| !name.is_empty())
-            .unwrap_or(DEFAULT_NAME);
-        let reading = ups
-            .variables(name)?
-            .filter(|text| !text.trim_end_matches('\n').is_empty())
-            .map(|text| Reading::of(&text));
-        let reachable = if reading.is_some() { "yes" } else { "no" };
-        let reading = reading.unwrap_or_default();
-        let fields = [
-            ("configured", "yes"),
-            ("name", name),
-            ("reachable", reachable),
-            ("status", &reading.status),
-            ("state", state_of(&reading.status)),
-            ("charge", &reading.charge),
-            ("runtime", &reading.runtime),
-            ("load", &reading.load),
-            ("input_voltage", &reading.input_voltage),
-            ("model", &reading.model),
-            ("replace", replace_of(&reading.status)),
-        ];
-        let mut lines = String::new();
-        for (key, value) in fields {
-            for word in [key, "\t", value, "\n"] {
-                lines.push_str(word);
-            }
-        }
-        Ok(UpsRows(lines))
+        status_lines(host).map(UpsRows)
     }
+}
+
+/// The lines of `hs sys ups status`, each ended by a newline (what `status` of the script prints); the health check reads them too.
+pub(crate) fn status_lines(host: &Host) -> Result<String> {
+    let ups = host.ups();
+    let Some(settings) = ups.settings_text()? else {
+        return Ok("configured\tno\n".to_string());
+    };
+    let name = value_of(&settings, "name")
+        .filter(|name| !name.is_empty())
+        .unwrap_or(DEFAULT_NAME);
+    let reading = ups
+        .variables(name)?
+        .filter(|text| !text.trim_end_matches('\n').is_empty())
+        .map(|text| Reading::of(&text));
+    let reachable = if reading.is_some() { "yes" } else { "no" };
+    let reading = reading.unwrap_or_default();
+    let fields = [
+        ("configured", "yes"),
+        ("name", name),
+        ("reachable", reachable),
+        ("status", &reading.status),
+        ("state", state_of(&reading.status)),
+        ("charge", &reading.charge),
+        ("runtime", &reading.runtime),
+        ("load", &reading.load),
+        ("input_voltage", &reading.input_voltage),
+        ("model", &reading.model),
+        ("replace", replace_of(&reading.status)),
+    ];
+    let mut lines = String::new();
+    for (key, value) in fields {
+        for word in [key, "\t", value, "\n"] {
+            lines.push_str(word);
+        }
+    }
+    Ok(lines)
 }
 
 /// `sed -n "s/^<key>=//p" file | head -n1`: the rest of the first line that starts with `<key>=`.
