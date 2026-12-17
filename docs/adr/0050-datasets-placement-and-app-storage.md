@@ -1,6 +1,6 @@
 # 0050: Datasets, placement and what an app asks of storage
 
-Status: Proposed. Not accepted: only the owner accepts. Not built, run or tested on hardware yet. Not tested on hardware yet.
+Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision: P1 (a), P2 as written, P3 no change, P4 (a); `DatasetPolicy` lives in a `state.db` table. DP0, the loader check, is the one of record 0049 AC0 (read on 2026-12-17, no change of the loader needed). hobnix/recipes is deprecated (owner, 2026-12-17): the recipes that declare storage are read in hobnix/official, not in hobnix/recipes. Nothing is built or tested on hardware yet. Not tested on hardware yet.
 Issue: hobnix/core#1730 (epic #1725, milestone "Storage model"). Related: ADR 0048 (types: `Dataset`, `Location`, `Tier`, `LogicalPath`), 0049 (contracts, journal, `Needs`), 0002, 0008
 (rule 4, the package API), 0035 (items 1 and 4), docs/Package-API.md, docs/PLAN-storage-capability.md.
 
@@ -157,7 +157,7 @@ None is decided here; each needs the owner.
 - Whether a dataset may move between pools (DP7).
 - Whether `volume` datasets of Incus are modelled as `DatasetKind::Volume` (ADR 0048 open point) or stay Incus's.
 - Whether the cache of transcodes and similar `protect = "none"` data is shown differently in the web.
-- What the hobnix/recipes declare today for storage, and whether any recipe has a storage need this sketch cannot say; **not checked**.
+- What the recipes in hobnix/official (hobnix/recipes is deprecated, owner 2026-12-17) declare today for storage, and whether any recipe has a storage need this sketch cannot say; **not checked**.
 
 ## Not tested on hardware yet
 Nothing was run. The hard-link behaviour of the mergerfs view, the freeze of an app before a sync and the placement of a volume on the fast pool must each be seen on a real server before a step built on this record is called done.

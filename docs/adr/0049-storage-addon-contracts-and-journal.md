@@ -1,6 +1,6 @@
 # 0049: Storage addon contracts (filesystem, protection, access) and the operation journal
 
-Status: Proposed. Not accepted: only the owner accepts. Not built, run or tested on hardware yet. Not tested on hardware yet.
+Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision: J1 (a), J2 (a), J3 as in 0048, J4 as written. AC0, the loader check, was read on 2026-12-17: `provides` is accepted on a capability of either type and `needs` is a validated list of capability names that `pkg_dependents` counts like `requires` (scripts/pkg.py `capability_problems`, scripts/lib/pkg-deps.sh); no rule that one provider of a slot is active was found in scripts/, nix/ or config/, so the loader does not have to change first. Read, not run. Nothing is built or tested on hardware yet. Not tested on hardware yet.
 Issue: hobnix/core#1729 (epic #1725, milestone "Storage model"). Related: ADR 0048 (the types and the slots; this record uses its names and is read with it), 0001, 0010,
 0031, 0035 (items 1 and 4), 0036 (OP3, OP5, SA2 to SA8), 0038 (JR6, JR10, JR11, JR17, JR21), 0043, docs/PLAN-storage-capability.md.
 

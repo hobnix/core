@@ -1,6 +1,6 @@
 # 0044: Health and notifications: checks and delivery in the core, measurements in their own file, alerts without the daemon
 
-Status: Proposed. The owner decides; nothing here is accepted, built, measured or run on a server. Not tested on hardware yet.
+Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision (open decisions 1 to 5: B, yes, yes, yes, yes). Nothing is built, measured or run on a server yet. Not tested on hardware yet.
 Issue: hobnix/core#1380 (gap 5 of docs/PLAN-core-daemon-migration.md; needed before P7 of the health area, #1440). Related: ADR 0002, 0005, 0034
 (Decided 14, Planned 15), 0036, 0038, 0041, 0042, 0043, docs/PLAN-core-daemon.md (5.5, 6.2 "Measurements are not events", 11). #1514 (integrations),
 #1515 (dashboards) and #1513 (Core API) are only read here; nothing for them is built in 0.15.
