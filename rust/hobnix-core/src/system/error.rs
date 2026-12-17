@@ -51,6 +51,8 @@ pub enum SystemName {
     NetCards,
     /// The list of expiry dates and the date of today.
     Expiry,
+    /// The UPS, through its settings file and `upsc`.
+    Ups,
 }
 
 impl fmt::Display for SystemName {
@@ -67,6 +69,7 @@ impl fmt::Display for SystemName {
             SystemName::FirstRun => "first-run",
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
+            SystemName::Ups => "ups",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

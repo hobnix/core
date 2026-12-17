@@ -13,6 +13,7 @@ mod parts;
 mod scripts;
 mod sensors;
 mod shells;
+mod ups;
 
 pub use changelog::FakeChangelog;
 pub use expiry::FakeExpiry;
@@ -26,6 +27,7 @@ pub use parts::FakeParts;
 pub use scripts::FakeScripts;
 pub use sensors::FakeSensors;
 pub use shells::FakeShells;
+pub use ups::FakeUps;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{

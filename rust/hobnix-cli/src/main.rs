@@ -35,6 +35,7 @@ mod ssh_key;
 mod system;
 mod token_store;
 mod ui;
+mod ups;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -72,6 +73,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("parts") => parts::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("system") => system::run(rest, config),
+        Some("ups") => ups::run(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }

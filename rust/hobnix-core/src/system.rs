@@ -49,6 +49,7 @@ mod shells;
 mod shlex;
 pub mod socket;
 mod systemd;
+mod ups;
 mod volumes;
 
 pub use changelog::Changelog;
@@ -78,6 +79,7 @@ pub(crate) use systemd::is_credential_name;
 pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
+pub use ups::Ups;
 pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
 
 /// The machine as the core sees it: one adapter per system.
@@ -98,6 +100,7 @@ pub struct Host {
     journal: Box<dyn Journal>,
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
+    ups: Box<dyn Ups>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -120,6 +123,7 @@ impl Host {
             journal: Box::new(journal::JournalTool::new(config)),
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
+            ups: Box::new(ups::UpsTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -207,6 +211,11 @@ impl Host {
         self.expiry.as_ref()
     }
 
+    /// The UPS (battery backup).
+    pub fn ups(&self) -> &dyn Ups {
+        self.ups.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -230,6 +239,7 @@ impl Host {
             journal: Box::new(fake::FakeJournal::default()),
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
+            ups: Box::new(fake::FakeUps::default()),
             daemon_socket: None,
         }
     }
@@ -316,6 +326,13 @@ impl Host {
     #[must_use]
     pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {
         Host { expiry, ..self }
+    }
+
+    /// The same bundle with this UPS.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_ups(self, ups: Box<dyn Ups>) -> Host {
+        Host { ups, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

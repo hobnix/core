@@ -17374,7 +17374,7 @@
       "ups",
       "status"
      ],
-     "script": "ups.sh",
+     "script": "rust:ups",
      "args": "status",
      "class": "read",
      "rest": false

@@ -23,6 +23,7 @@ mod requester;
 pub(crate) mod setup;
 pub(crate) mod ssh_key;
 pub(crate) mod system_updates;
+pub(crate) mod ups;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
@@ -333,6 +334,7 @@ pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
+        Operation::read::<ups::UpsStatus>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
