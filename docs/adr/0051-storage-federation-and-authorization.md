@@ -1,6 +1,6 @@
 # 0051: Storage federation and authorization
 
-Status: Proposed. Not accepted: only the owner accepts. Not built, run or tested on hardware yet. Not tested on hardware yet.
+Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision: F1 (a) with the Status note on ADR 0013 written in the same change, F2 and F4 as written, F3 as in the note, F6 as written. F5 (NFS bound to the tunnel interface, or SMB read-write) is decided at build time and the owner agrees the firewall change before it is built; the write-grant lifetime is decided then too. Nothing is built or tested on hardware yet. Not tested on hardware yet.
 Issue: hobnix/core#1731 (epic #1725, milestone "Storage model"; builds on epics #203 and #421). Related: ADR 0048 (`Location.node`, `NodeRef`), 0049 (`Principal`, `Needs`, the journal), 0050 (bindings, placement),
 0012 (roles), 0013 (cluster state: one owner per object, partition degrades to stale), 0035 (items 1 and 4), docs/PLAN-remote-shares.md, docs/PLAN-storage-capability.md, plan question S4.
 
