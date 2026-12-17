@@ -211,6 +211,16 @@ impl Scripts for FakeScripts {
             })
     }
 
+    /// Recorded as `hs_quiet <words>`; the answer is the one named in `sys_reads` for the words joined by a space, else 0.
+    fn hs_quiet(&self, words: &[&str]) -> i32 {
+        let line = words.join(" ");
+        self.changes.record(format!("hs_quiet {line}"));
+        self.sys_reads
+            .iter()
+            .find(|(name, _, _)| *name == line)
+            .map_or(0, |(_, code, _)| *code)
+    }
+
     /// Recorded as `sys_bytes <words> as <actor>`; the bytes named for the words joined by a space when they fit `limit`, else None.
     fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>> {
         let words = argv.join(" ");

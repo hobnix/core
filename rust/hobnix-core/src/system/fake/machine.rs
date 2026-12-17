@@ -29,6 +29,8 @@ pub struct FakeMachine {
     pub stamp: BTreeMap<String, String>,
     /// The text of `last-rebuild-seconds`; None is no file.
     pub seconds: Option<String>,
+    /// The text of `machine.toml.example`; None is none.
+    pub example: Option<String>,
     /// The first line of the file of the admin account; None is none.
     pub admin_user: Option<String>,
     /// The text of the file `siteName` is written to; None is none.
@@ -77,6 +79,14 @@ impl Machine for FakeMachine {
 
     fn rebuild_seconds(&self) -> Result<Option<String>, SystemError> {
         Ok(self.seconds.clone())
+    }
+
+    fn example_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.example.clone())
+    }
+
+    fn replace_file(&self, tag: &str, text: &str) -> Result<(), SystemError> {
+        self.change(tag, |_| Ok(Some(text.to_string())))
     }
 
     fn admin_user(&self) -> Result<String, SystemError> {

@@ -38,6 +38,30 @@ impl Config {
             .join("schema.overlay.json")
     }
 
+    /// The folder `schema-gen.py overlay write` fills: `HS_GENERATED_DIR`, else `generated` of the state folder.
+    pub(crate) fn generated_folder(&self) -> PathBuf {
+        self.filled("HS_GENERATED_DIR")
+            .map_or_else(|| self.state_folder().join("generated"), PathBuf::from)
+    }
+
+    /// `machine.toml.example` as `machine_example` of scripts/lib/machine.sh looks for it: the one `HS_MACHINE_EXAMPLE` names, else the one of
+    /// the checkout the scripts are in, else the one beside machine.toml (the scripts run from a copy in the store that has none). The first
+    /// is also the one that counts when the file is not there.
+    pub(crate) fn machine_example_files(&self) -> (Option<PathBuf>, Option<PathBuf>, PathBuf) {
+        let explicit = self.filled("HS_MACHINE_EXAMPLE").map(PathBuf::from);
+        let in_checkout = self.scripts_folder().map(|folder| {
+            PathBuf::from(folder)
+                .join("..")
+                .join("machine.toml.example")
+        });
+        let beside = self
+            .machine_file()
+            .parent()
+            .map_or_else(PathBuf::new, PathBuf::from)
+            .join("machine.toml.example");
+        (explicit, in_checkout, beside)
+    }
+
     /// The state folder: `HS_STATE_DIR`, else `/var/lib/hs`.
     pub(crate) fn state_folder(&self) -> PathBuf {
         PathBuf::from(self.filled("HS_STATE_DIR").unwrap_or(DEFAULT_STATE_DIR))

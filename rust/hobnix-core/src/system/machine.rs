@@ -58,6 +58,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// None today.
     fn built_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The text of `machine.toml.example`, the layout of the file (`machine_example` of scripts/lib/machine.sh): the one of the setup,
+    /// or the one the installed capability packages extend when that starts with it. None when there is none or it is no text.
+    ///
+    /// # Errors
+    /// None today.
+    fn example_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The text of `config/items.gen.json`, the options of the schema as the generator writes them; None when no file is there.
     ///
     /// # Errors
@@ -127,6 +134,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// `Refused` when the tag is not one word or the copy cannot be written.
     fn keep_copy(&self, tag: &str, text: &str) -> Result<(), SystemError>;
 
+    /// Change. Replaces the file by `text` (a sync of the layout): the file as it was is copied to `machine.toml.before-<tag>`, the new text is
+    /// written whole beside it and renamed over it, with the mode and the owner of the old file. The caller holds the lock of the file.
+    ///
+    /// # Errors
+    /// `NotFound` when the file cannot be read, `Refused` when the tag is not one word or the file cannot be written.
+    fn replace_file(&self, tag: &str, text: &str) -> Result<(), SystemError>;
+
     /// Change. Comments the line of `key` out, as `machine_unset` does; nothing changes (no copy either) when the file has no such option.
     ///
     /// # Errors
@@ -155,6 +169,8 @@ pub(crate) struct MachineTool {
     ssh_keygen: Option<Program>,
     journalctl: Option<Program>,
     places: write::Places,
+    example: (Option<PathBuf>, Option<PathBuf>, PathBuf),
+    generated: PathBuf,
 }
 
 impl MachineTool {
@@ -175,6 +191,8 @@ impl MachineTool {
             connection: config.filled("SSH_CONNECTION").map(str::to_string),
             ssh_keygen: config.program("ssh-keygen"),
             journalctl: config.program("journalctl"),
+            example: config.machine_example_files(),
+            generated: config.generated_folder(),
             places: write::Places {
                 file: config.machine_file(),
                 state: config.state_folder(),
@@ -253,39 +271,28 @@ impl Machine for MachineTool {
         Ok(fs::read_to_string(&self.overlay_file).ok())
     }
 
+    fn example_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(files::example_text(&self.example, &self.generated))
+    }
+
+    fn replace_file(&self, tag: &str, text: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |_| Ok(Some(text.to_string())))
+    }
+
     fn rebuild_seconds(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.seconds_file).ok())
     }
 
     fn admin_user(&self) -> Result<String, SystemError> {
-        let first = fs::read_to_string(&self.admin_user_file)
-            .ok()
-            .and_then(|text| text.split('\n').next().map(str::to_string))
-            .unwrap_or_default();
-        Ok(if first.is_empty() {
-            "adminuser".to_string()
-        } else {
-            first
-        })
+        Ok(files::admin_user(&self.admin_user_file))
     }
 
     fn site_name_text(&self) -> Result<Option<String>, SystemError> {
-        Ok(fs::read_to_string(&self.site_name_file)
-            .ok()
-            .map(|text| text.trim_end_matches('\n').to_string()))
+        Ok(files::site_name_text(&self.site_name_file))
     }
 
     fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError> {
-        if name.starts_with('/') || name.contains("..") {
-            return Ok(false);
-        }
-        // `for zi in a b c; do [ -d "$zi" ] && break; done`: the last one when none is a folder
-        let folder = self
-            .zoneinfo
-            .iter()
-            .find(|folder| folder.is_dir())
-            .or_else(|| self.zoneinfo.last());
-        Ok(folder.is_some_and(|folder| folder.join(name).is_file()))
+        Ok(files::time_zone_exists(&self.zoneinfo, name))
     }
 
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
@@ -383,6 +390,7 @@ impl Machine for MachineTool {
 }
 
 pub(crate) mod edit;
+mod files;
 mod ssh;
 #[cfg(test)]
 mod tests;

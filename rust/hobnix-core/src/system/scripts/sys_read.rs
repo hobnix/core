@@ -13,6 +13,8 @@ use std::time::Duration;
 
 /// web-serve.py `Reads.fetch`: a read gets 30 s.
 const SYS_READ_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// What `hs config migrate-settings` may take before `hs sync` goes on.
+const QUIET_TIME_LIMIT: Duration = Duration::from_mins(1);
 /// web-serve.py `RC_TIMEOUT`: the exit code of a run that did not end in time.
 pub(super) const NO_TIME: i32 = 124;
 /// web-serve.py `RC_NOT_RUN`: the exit code of a run that could not start.
@@ -104,6 +106,34 @@ impl BashScripts {
             },
             Err(error) if *error.kind() == SystemErrorKind::TimedOut => (NO_TIME, String::new()),
             Err(_) => (NOT_RUN, String::new()),
+        }
+    }
+
+    /// The exit code of `hs <words>` (a command of a person, not a row of `sys`) with the environment of this program and `HS_QUIET_OK=1`, its
+    /// output dropped; 124 when it did not end in time, 127 when it could not run.
+    pub(super) fn run_hs_quiet(&self, words: &[&str]) -> i32 {
+        let Some(program) = self.sys.program.as_ref() else {
+            return NOT_RUN;
+        };
+        let mut env = self.sys_environment("");
+        env.push(("HS_QUIET_OK", OsStr::new("1")));
+        let call = Call {
+            program,
+            args: words,
+            search_path: &self.search_path,
+            env: &env,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(QUIET_TIME_LIMIT),
+            output_limit: OUTPUT_LIMIT,
+            run_as: None,
+        };
+        match process::run(&call, SystemName::Scripts, "run", "hs") {
+            Ok(finished) => finished.code.unwrap_or(-1),
+            Err(error) if *error.kind() == SystemErrorKind::TimedOut => NO_TIME,
+            Err(_) => NOT_RUN,
         }
     }
 

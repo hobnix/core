@@ -18,10 +18,14 @@ mod extra;
 mod ipv4;
 #[cfg(test)]
 mod ipv4_tests;
+mod layout;
+#[cfg(test)]
+mod layout_tests;
 mod overlay;
 mod prepare;
 mod refusal;
 mod set;
+mod sync;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -32,11 +36,14 @@ mod tests_many;
 mod tests_set;
 #[cfg(test)]
 mod tests_setting;
+#[cfg(test)]
+mod tests_sync;
 
 pub(crate) use apply::ConfigApply;
 pub use apply::SEPARATOR as APPLY_SEPARATOR;
 pub use refusal::ConfigRefusal;
 pub(crate) use set::ConfigSet;
+pub(crate) use sync::ConfigSync;
 
 /// The operation `config list`.
 pub(crate) struct ConfigList;

@@ -30,6 +30,12 @@ pub(super) fn tool_for(file: PathBuf) -> MachineTool {
         connection: None,
         ssh_keygen: None,
         journalctl: None,
+        example: (
+            None,
+            None,
+            PathBuf::from("/nonexistent/machine.toml.example"),
+        ),
+        generated: PathBuf::from("/nonexistent/generated"),
         places: write::Places {
             file: PathBuf::from("/nonexistent/machine.toml"),
             state: PathBuf::from("/nonexistent"),
