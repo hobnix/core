@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "The list of acknowledged problems is read by the core"
+body  = """`hs sys health acks` (the health problems somebody acknowledged and silenced until they clear, with who and until when) is now answered by the Rust core, with the same lines as before. Acknowledging and taking an acknowledgement back are unchanged. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

@@ -6082,7 +6082,7 @@
       "health",
       "acks"
      ],
-     "script": "health-ack.sh",
+     "script": "rust:health",
      "args": "list-acks",
      "class": "read",
      "rest": false
