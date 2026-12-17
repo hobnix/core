@@ -8,6 +8,7 @@
 # security: starttls (default, port 587), ssl (smtps, port 465) or none (port 25, the password would travel in the clear: only on a trusted network).
 # The password never goes into argv: curl reads user:password from a 0600 config file that is deleted at once.
 set -uo pipefail
+. "$(dirname "$0")/../lib/channel-stdin.sh"
 host=${CH_host:-}
 security=${CH_security:-starttls}
 port=${CH_port:-}

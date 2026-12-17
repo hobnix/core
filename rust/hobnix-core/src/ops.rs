@@ -337,6 +337,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
+        Operation::read::<notify::channels::NotifyChannels>(),
+        Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
