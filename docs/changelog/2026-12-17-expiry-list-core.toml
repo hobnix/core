@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "The expiry list is read by the core"
+body  = """`hs sys expiry list` (things that run out on a date, with the days left and their state) is now answered by the Rust core, with the same lines as before. Adding and removing entries is unchanged. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

@@ -4676,7 +4676,7 @@
       "expiry",
       "list"
      ],
-     "script": "expiry.sh",
+     "script": "rust:expiry",
      "args": "--list",
      "class": "read",
      "rest": false

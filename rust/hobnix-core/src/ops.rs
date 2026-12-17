@@ -10,6 +10,7 @@ pub(crate) mod changes;
 pub(crate) mod config;
 mod declaration;
 mod effect;
+pub(crate) mod expiry;
 pub(crate) mod hardware;
 mod input;
 pub(crate) mod instance;
@@ -332,6 +333,7 @@ pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
+        Operation::read::<expiry::ExpiryList>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
         Operation::of_change::<config::ConfigApply>(),
