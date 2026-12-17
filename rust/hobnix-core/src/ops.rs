@@ -12,6 +12,7 @@ mod declaration;
 mod effect;
 pub(crate) mod expiry;
 pub(crate) mod hardware;
+pub(crate) mod health;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
@@ -335,6 +336,7 @@ pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
+        Operation::read::<health::acks::HealthAcks>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),

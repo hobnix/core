@@ -71,7 +71,7 @@ check_eq "the note is kept" "waiting for the new disk" "$(cut -f5 "$HS_ACK_FILE"
 check "until is about 7 days away" test "$(( $(cut -f3 "$HS_ACK_FILE") - $(cut -f2 "$HS_ACK_FILE") ))" -ge 604790
 la=$(HS_PLAIN=1 bash "$SCRIPTS/health-ack.sh" list-acks)
 check_eq "list-acks is one tab row" 1 "$(grep -c '^backup:stale	[0-9]*	[0-9]*	[^	]*	waiting for the new disk$' <<<"$la")"
-check "sys health acks row" grep -q "^sys.sys health acks.health-ack.sh.list-acks" "$reg"
+check "sys health acks row" grep -q "^sys.sys health acks.rust:health.list-acks" "$reg"
 printf 'old:row	100
 ' >> "$HS_ACK_FILE"
 check_eq "a two column row (older file) is listed with - for the rest" 1 "$(HS_PLAIN=1 bash "$SCRIPTS/health-ack.sh" list-acks | grep -c '^old:row	100	-	-	-$')"

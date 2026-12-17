@@ -16,6 +16,7 @@ mod events;
 mod expiry;
 mod front;
 mod hardware;
+mod health;
 mod help;
 mod history;
 mod job;
@@ -55,6 +56,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
+        Some("health") => health::run(rest, config),
         Some("help") => help::run(rest, config),
         Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
