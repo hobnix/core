@@ -11,6 +11,7 @@ fn lines(text: Option<&str>, now: u64) -> String {
     .with_health_state(Box::new(FakeHealthState {
         acknowledgements: text.map(str::to_string),
         now,
+        ..FakeHealthState::default()
     }));
     let requester = Requester::person("admin", Role::Admin, FrontEnd::Cli);
     let operation = find("health acks").expect("the operation");

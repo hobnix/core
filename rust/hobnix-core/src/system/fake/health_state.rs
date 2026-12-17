@@ -1,7 +1,7 @@
 //! A fake of the state of the health check: what a test puts in is what it gets.
 
 use crate::system::error::SystemError;
-use crate::system::health_state::HealthState;
+use crate::system::health_state::{HealthState, MarkerFile};
 
 /// The fake [`HealthState`].
 #[derive(Debug, Clone, Default)]
@@ -10,6 +10,16 @@ pub struct FakeHealthState {
     pub acknowledgements: Option<String>,
     /// Seconds since 1970.
     pub now: u64,
+    /// Whether the storage is locked.
+    pub is_locked: bool,
+    /// The text of `backup.state`; None when there is none.
+    pub backup_state: Option<String>,
+    /// The text of `selftest.state`; None when there is none.
+    pub selftest_state: Option<String>,
+    /// The files of the folder of detached disks.
+    pub detached: Vec<MarkerFile>,
+    /// The files of the folder of recoveries.
+    pub recovering: Vec<MarkerFile>,
 }
 
 impl HealthState for FakeHealthState {
@@ -19,5 +29,29 @@ impl HealthState for FakeHealthState {
 
     fn now_seconds(&self) -> Result<u64, SystemError> {
         Ok(self.now)
+    }
+
+    fn check_seconds(&self) -> Result<i64, SystemError> {
+        Ok(i64::try_from(self.now).unwrap_or(i64::MAX))
+    }
+
+    fn is_storage_locked(&self) -> Result<bool, SystemError> {
+        Ok(self.is_locked)
+    }
+
+    fn backup_state_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.backup_state.clone())
+    }
+
+    fn selftest_state_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.selftest_state.clone())
+    }
+
+    fn detached_files(&self) -> Result<Vec<MarkerFile>, SystemError> {
+        Ok(self.detached.clone())
+    }
+
+    fn recovery_files(&self) -> Result<Vec<MarkerFile>, SystemError> {
+        Ok(self.recovering.clone())
     }
 }
