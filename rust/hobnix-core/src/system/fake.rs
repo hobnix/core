@@ -10,6 +10,7 @@ mod machine;
 mod net_cards;
 mod parts;
 mod scripts;
+mod sensors;
 mod shells;
 
 pub use changelog::FakeChangelog;
@@ -21,6 +22,7 @@ pub use machine::FakeMachine;
 pub use net_cards::FakeNetCards;
 pub use parts::FakeParts;
 pub use scripts::FakeScripts;
+pub use sensors::FakeSensors;
 pub use shells::FakeShells;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};

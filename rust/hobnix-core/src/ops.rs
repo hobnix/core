@@ -10,6 +10,7 @@ pub(crate) mod changes;
 pub(crate) mod config;
 mod declaration;
 mod effect;
+pub(crate) mod hardware;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
@@ -330,6 +331,7 @@ fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
 pub fn all() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
+        Operation::read::<hardware::HardwareShow>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
         Operation::of_change::<config::ConfigApply>(),

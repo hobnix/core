@@ -493,7 +493,7 @@ user	notify channel remove	notify-channel.sh	remove	remove a channel (you type i
 user	notify channel test	notify-channel.sh	test	send one test message to one channel, whatever its minimum priority and the quiet hours: hs notify channel test <name>	eine Testnachricht an einen Kanal schicken, gleich welche kleinste Priorität und Ruhezeit: hs notify channel test <Name>	topic:system,changes,capability:notifications
 user	notify channel migrate	notify-channel.sh	migrate	write the channels derived from notifyUrl and notifyUrlSecond as files (the first change does this by itself; nothing is lost)	die aus notifyUrl und notifyUrlSecond abgeleiteten Kanäle als Dateien schreiben (die erste Änderung macht das von selbst; nichts geht verloren)	topic:system,changes,capability:notifications
 user	notify channel providers	notify-channel.sh	providers	the providers a channel can use and the settings of each	die Anbieter, die ein Kanal nutzen kann, und deren Einstellungen	topic:system,reads,capability:notifications
-sys	sys hardware	hardware.sh	-	the processor and the board's sensors: cpu-model, cpu-cores, cpu-threads, temp and fan rows (read only, no root)	-
+sys	sys hardware	rust:hardware	-	the processor and the board's sensors: cpu-model, cpu-cores, cpu-threads, temp and fan rows (read only, no root)	-	fallback:hardware.sh
 sys	sys encryption list	unlock.sh	--list	the encrypted volumes of this server: type (vault|luks|zfs), device, state (open|locked|unmanaged), size (tab separated; other people's disks are not listed)	-
 sys	sys vault usage	vault.sh	usage	the vault's state, device, size, used and free bytes, age of the header backup (key and value lines)	-
 sys	sys vault uses	vault.sh	uses	who uses each vault item: name, text (tab separated)	-

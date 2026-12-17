@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "Processor and sensors are read by the core"
+body  = """`hs sys hardware` (the CPU model, cores, temperatures and fan speeds) is now answered by the Rust core, with the same lines as before. It reads `/proc/cpuinfo` and `/sys/class/hwmon` only. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

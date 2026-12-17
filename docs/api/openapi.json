@@ -6042,7 +6042,7 @@
      "words": [
       "hardware"
      ],
-     "script": "hardware.sh",
+     "script": "rust:hardware",
      "args": "-",
      "class": "read",
      "rest": false
