@@ -3,6 +3,7 @@
 //! has a stable key (`<area>:<what>[:<target>]`, never translated) and the text a person reads. Nothing is sent and nothing is written here;
 //! the ones the script reports are the ones that are listed here once every area is ported.
 
+mod devices;
 mod files;
 
 use crate::Result;
@@ -52,12 +53,24 @@ pub fn checks() -> Vec<Check> {
             run: files::recovering,
         },
         Check {
+            area: "temp-disks",
+            run: devices::temp_disks,
+        },
+        Check {
             area: "storage-locked",
             run: files::storage_locked,
         },
         Check {
             area: "backup",
             run: files::backup,
+        },
+        Check {
+            area: "ups",
+            run: devices::ups,
+        },
+        Check {
+            area: "expiry",
+            run: devices::expiry,
         },
     ]
 }

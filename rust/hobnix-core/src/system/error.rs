@@ -55,6 +55,8 @@ pub enum SystemName {
     Ups,
     /// The providers of the notification channels, `scripts/notify/<provider>.sh`.
     Notify,
+    /// The state of the health check, through its files and `mountpoint`.
+    Health,
 }
 
 impl fmt::Display for SystemName {
@@ -73,6 +75,7 @@ impl fmt::Display for SystemName {
             SystemName::Expiry => "expiry",
             SystemName::Ups => "ups",
             SystemName::Notify => "notify",
+            SystemName::Health => "health",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The checks of the health check that Rust has taken over (hobnix_core::health, `hobnix health problems`) and scripts/health-check.sh --list side by
-# side, area by area: the disk self-tests, disks taken out by hand, recoveries, locked storage and the backup. Both read the same state files and the
+# side, area by area: the disk self-tests, disks taken out by hand, recoveries, temporary disks, locked storage, the backup, the UPS and the entries that
+# run out on a date. Both read the same state files and the
 # same pretended time (HS_NOW). The script also runs the areas that are not ported; the test makes them silent where it can and compares only the
 # lines of the keys of the areas under test. The contract is the key and the text of each problem, in the same order, byte for byte.
 # Not compared, because the script does not do what it says or the row does not promise it:
@@ -8,7 +9,9 @@
 #   - a key twice in backup.state or selftest.state (the script holds both lines in one text, the program takes the first);
 #   - a marker file with more than one line or more than 4096 bytes, and text that is not UTF-8;
 #   - the order of file names when the locale sorts differently from the bytes (the test runs with LC_ALL=C);
-#   - files that cannot be read as root.
+#   - files that cannot be read as root;
+#   - a tab inside a problem text (an expiry hint with a tab in it): the script's --list splits the text at it, so the comparison cannot hold it;
+#   - a mount that mountpoint(1) sees and the fake of the test does not: the test puts a fake `mountpoint` first on the PATH that says yes for the folders in a list.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one or off Linux the test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${HOBNIX_BIN:-}
@@ -22,12 +25,18 @@ fi
 unset HOBNIX_BIN HOBNIX_LOG HS_CALLER HS_UNIT HS_NOTIFY_URL HS_NOTIFY_URL_SECOND HS_HEARTBEAT_URL
 export HS_LANG=en HS_PLAIN=1 LC_ALL=C HS_NOW=1800000000 HS_CALLER=test
 export HS_STATE_DIR=$WORK/state HS_RUN_DIR=$WORK/run HS_BACKUP_STATE=$WORK/backup.state HS_SELFTEST_STATE=$WORK/selftest.state
+export HS_UPS_CONF=$WORK/ups.conf HS_UPSC=$WORK/upsc HS_EXPIRY_TODAY=2026-10-11 HS_MOUNTED=$WORK/mounted
 export HS_HEALTH_STATE=$WORK/h.state HS_ACK_FILE=$WORK/ack HS_REPO=$WORK/norepo HS_TEMP_ROOT=$WORK/temp HS_SINCE_FILE=$WORK/since
 NOW=$HS_NOW; DAY=86400
-mkdir -p "$HS_STATE_DIR" "$HS_RUN_DIR" "$WORK/temp"
-AREAS='^(selftest|detached|recovering|storage|backup):'
+mkdir -p "$HS_STATE_DIR" "$HS_RUN_DIR" "$WORK/temp" "$WORK/bin"
+# a fake mountpoint: yes for the folders named in the file $HS_MOUNTED (one per line, with the trailing slash the script gives); a fake upsc that prints $WORK/upsc.out
+printf '#!/usr/bin/env bash\n[ "$1" = -q ] && [ -f "%s" ] && grep -qxF -- "$2" "%s"\n' "$HS_MOUNTED" "$HS_MOUNTED" > "$WORK/bin/mountpoint"
+printf '#!/usr/bin/env bash\n[ -f "%s/upsc.out" ] || exit 1\ncat "%s/upsc.out"\n' "$WORK" "$WORK" > "$HS_UPSC"
+chmod +x "$WORK/bin/mountpoint" "$HS_UPSC"
+export PATH=$WORK/bin:$PATH
+AREAS='^(selftest|detached|recovering|temp|storage|backup|ups|expiry):'
 
-reset() { rm -rf "${HS_STATE_DIR:?}" "${HS_RUN_DIR:?}" "$HS_BACKUP_STATE" "$HS_SELFTEST_STATE" "$HS_ACK_FILE" "$HS_HEALTH_STATE"; mkdir -p "$HS_STATE_DIR/detached" "$HS_STATE_DIR/recovering" "$HS_RUN_DIR"; }
+reset() { rm -rf "${HS_STATE_DIR:?}" "${HS_RUN_DIR:?}" "${HS_TEMP_ROOT:?}" "$HS_BACKUP_STATE" "$HS_SELFTEST_STATE" "$HS_ACK_FILE" "$HS_HEALTH_STATE" "$HS_UPS_CONF" "$WORK/upsc.out" "$HS_MOUNTED"; mkdir -p "$HS_TEMP_ROOT"; mkdir -p "$HS_STATE_DIR/detached" "$HS_STATE_DIR/recovering" "$HS_RUN_DIR"; }
 compare() {   # compare <what> <number of problems>
   bash "$SCRIPTS/health-check.sh" --list </dev/null 2>/dev/null | cut -f1,2 | grep -aE "$AREAS" > "$WORK/sh.out" || true
   "$bin" health problems </dev/null 2>"$WORK/rs.err" > "$WORK/rs.out"; echo "$?" > "$WORK/rs.rc"
@@ -120,10 +129,58 @@ b "last_ok=$((NOW - 100 * DAY))\nstatus=failed\ndrill_ok=$((NOW - 50 * DAY))\ndr
 compare "everything at once, in the order of the script" 6
 rm -f "$HS_BACKUP_STATE"
 
+echo "-- temporary disks"
+mkdir -p "$HS_TEMP_ROOT"/{old,edge,fresh,byhand,notmounted,.hidden}; : > "$HS_TEMP_ROOT/afile"
+printf '%s\n' "$HS_TEMP_ROOT/old/" "$HS_TEMP_ROOT/edge/" "$HS_TEMP_ROOT/fresh/" "$HS_TEMP_ROOT/byhand/" "$HS_TEMP_ROOT/.hidden/" > "$HS_MOUNTED"
+printf '%s\n' "$((NOW - 3 * DAY))" > "$HS_RUN_DIR/temp-old.since"
+printf '%s' "$((NOW - 2 * DAY))" > "$HS_RUN_DIR/temp-edge.since"
+printf '%s\n' "$((NOW - 2 * DAY + 1))" > "$HS_RUN_DIR/temp-fresh.since"
+printf '%s\n' "$((NOW - 9 * DAY))" > "$HS_RUN_DIR/temp-notmounted.since"
+compare "mounted for 3 days, exactly 2, just under 2; not by hs, not mounted, hidden, a file" 2
+printf '%s\n' "$((NOW + 5 * DAY))" > "$HS_RUN_DIR/temp-old.since"
+compare "a time in the future" 1
+printf 'a\nb\n' > "$HS_RUN_DIR/temp-old.since"
+compare "a since file with two lines is not a time" 1
+rm -rf "${HS_TEMP_ROOT:?}" "$HS_MOUNTED"; mkdir -p "$HS_TEMP_ROOT"; rm -f "$HS_RUN_DIR"/temp-*
+
+echo "-- the UPS"
+compare "no UPS set up" 0
+printf 'name=ups\n' > "$HS_UPS_CONF"
+compare "set up, the driver is down" 1
+printf 'ups.status: OL\nbattery.charge: 100\n' > "$WORK/upsc.out"
+compare "on mains power" 0
+printf 'ups.status: OB DISCHRG\nbattery.charge: 77\n' > "$WORK/upsc.out"
+compare "on battery with its charge" 1
+printf 'ups.status: OB LB\nbattery.charge: 7\n' > "$WORK/upsc.out"
+compare "low battery" 1
+printf 'ups.status: OL RB\n' > "$WORK/upsc.out"
+compare "replace the battery" 1
+printf 'ups.status: OB DISCHRG LB RB\n' > "$WORK/upsc.out"
+compare "low and replace" 2
+printf 'ups.status: OL\n' > "$WORK/upsc.out"; : > "$HS_UPS_CONF"
+compare "an empty settings file" 0
+rm -f "$HS_UPS_CONF" "$WORK/upsc.out"
+
+echo "-- things that run out on a date"
+printf 'far\t2028-01-01\t\nsoon\t2026-10-25\tmake a new token\ndue\t2026-10-15\t\nold\t2026-10-01\tpay\nbad\t2026-13-45\thow\n' > "$HS_STATE_DIR/expiry"
+compare "each stage, with and without a renew hint" 4
+printf 'edge30\t2026-11-10\t\nedge31\t2026-11-11\t\nedge7\t2026-10-18\t\nedge8\t2026-10-19\t\ntoday\t2026-10-11\t\nyesterday\t2026-10-10\t\n' > "$HS_STATE_DIR/expiry"
+compare "the edges: 30, 31, 7, 8, 0 and -1 days" 5
+printf 'nodate\nempty\t\thow\n# comment\t2026-10-12\t\n\tlead\t2026-10-12\thow\nlast\t2026-10-12\tno newline' > "$HS_STATE_DIR/expiry"
+compare "lines read -r shifts: no date, tabs in front, comments, no final newline" 2
+printf 'name with spaces\t2026-10-12\tnote with spaces\n' > "$HS_STATE_DIR/expiry"
+compare "spaces in the name and in the hint" 1
+: > "$HS_STATE_DIR/expiry"
+compare "an empty list" 0
+rm -f "$HS_STATE_DIR/expiry"
+
 echo "-- the order across areas"
 touch "$HS_RUN_DIR/storage-locked"
 b "last_ok=$((NOW - 200000))\nstatus=failed\n"
 printf 'short=%s\n' "$((NOW - 20 * DAY))" > "$HS_SELFTEST_STATE"
 printf '%s\n' "$((NOW - 99999))" > "$HS_STATE_DIR/detached/sdx"
-compare "selftest, detached, locked, backup in one run" 5
+mkdir -p "$HS_TEMP_ROOT/t1"; echo "$HS_TEMP_ROOT/t1/" > "$HS_MOUNTED"; echo "$((NOW - 5 * DAY))" > "$HS_RUN_DIR/temp-t1.since"
+printf 'name=ups\n' > "$HS_UPS_CONF"; printf 'ups.status: OB LB\n' > "$WORK/upsc.out"
+printf 'old\t2026-10-01\t\n' > "$HS_STATE_DIR/expiry"
+compare "selftest, detached, temp, locked, backup, ups and expiry in one run" 8
 finish
