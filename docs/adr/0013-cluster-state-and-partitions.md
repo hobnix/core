@@ -1,6 +1,7 @@
 # 0013: Cluster state and behaviour during a network partition
 
 Status: Accepted (2026-11-10)
+Status note (2026-12-17, owner, with ADR 0051 F1 and F3): decisions 1 to 10 govern management objects (settings, status, control). File data that another node writes into a dataset under a grant of ADR 0051, by the protocol named there, is the owner's object written by an authorised client; the one-writer rule of that record (FA5) keeps "one owner per object" true. Decision 4 (pulls, not pushes) covers the status pull; a write grant adds a listener on the tunnel interface only, and the firewall change is agreed by the owner before it is built. Decision 3 stands: no field about datasets is added to the status document.
 Issue: hobnix/server#256 (part of #203). The owner decides; nothing here is built beyond what the Context lists.
 
 ## Context
