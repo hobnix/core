@@ -53,6 +53,10 @@ pub fn checks() -> Vec<Check> {
             run: files::recovering,
         },
         Check {
+            area: "services",
+            run: devices::services,
+        },
+        Check {
             area: "temp-disks",
             run: devices::temp_disks,
         },

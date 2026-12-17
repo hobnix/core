@@ -74,6 +74,14 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError>;
+
+    /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
+    /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
+    /// `systemctl`.
+    ///
+    /// # Errors
+    /// None today.
+    fn failed_services(&self) -> Result<Vec<String>, SystemError>;
 }
 
 /// A file of a folder of markers, as a check reads it.
@@ -98,6 +106,7 @@ pub(crate) struct HealthFiles {
     recovery_folder: PathBuf,
     temp_folder: PathBuf,
     mountpoint: Option<Program>,
+    systemctl: Option<Program>,
     search_path: OsString,
     now: Option<i64>,
 }
@@ -127,6 +136,7 @@ impl HealthFiles {
                 .map_or_else(|| state.join("recovering"), PathBuf::from),
             temp_folder: PathBuf::from(config.filled("HS_TEMP_ROOT").unwrap_or("/mnt/temp")),
             mountpoint: config.program("mountpoint"),
+            systemctl: config.program("systemctl"),
             search_path: config.search_path().to_os_string(),
             now: config.filled("HS_NOW").and_then(|text| text.parse().ok()),
         }
@@ -180,6 +190,23 @@ impl HealthState for HealthFiles {
         Ok(marker_files(&self.recovery_folder))
     }
 
+    fn failed_services(&self) -> Result<Vec<String>, SystemError> {
+        if self.systemctl.is_none() {
+            return Ok(Vec::new());
+        }
+        let mut units = self.listed_units(&["hs-*.service"]);
+        units.extend(self.listed_units(&["zfs-import-*.service", "zfs-scrub*.service"]));
+        units.push("bulk-mount.service".to_string());
+        units.push("samba-smbd.service".to_string());
+        Ok(units
+            .into_iter()
+            .filter(|unit| {
+                self.systemctl_output(&["is-failed", "--quiet", unit])
+                    .is_some_and(|(_, failed)| failed)
+            })
+            .collect())
+    }
+
     fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError> {
         let Ok(entries) = fs::read_dir(&self.temp_folder) else {
             return Ok(Vec::new());
@@ -214,6 +241,42 @@ impl HealthState for HealthFiles {
 }
 
 impl HealthFiles {
+    /// What `systemctl <args>` printed and whether it ended with exit code 0; None when it cannot run.
+    fn systemctl_output(&self, args: &[&str]) -> Option<(String, bool)> {
+        let call = Call {
+            program: self.systemctl.as_ref()?,
+            args,
+            search_path: &self.search_path,
+            env: &[],
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(Duration::from_secs(10)),
+            output_limit: 1 << 20,
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Health, "run", "systemctl").ok()?;
+        Some((
+            String::from_utf8_lossy(&finished.stdout).into_owned(),
+            finished.code == Some(0),
+        ))
+    }
+
+    /// `systemctl list-units --all --plain --no-legend <patterns> | awk '{ print $1 }'`.
+    fn listed_units(&self, patterns: &[&str]) -> Vec<String> {
+        let mut args = vec!["list-units", "--all", "--plain", "--no-legend"];
+        args.extend_from_slice(patterns);
+        self.systemctl_output(&args)
+            .map(|(text, _)| {
+                text.split('\n')
+                    .filter_map(|line| line.split_whitespace().next())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// `mountpoint -q <folder>/`: whether a disk is mounted on the folder.
     fn is_mountpoint(&self, folder: &Path) -> bool {
         let (Some(program), Some(path)) = (self.mountpoint.as_ref(), folder.to_str()) else {

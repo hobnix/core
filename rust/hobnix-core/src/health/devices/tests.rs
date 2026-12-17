@@ -117,3 +117,29 @@ fn an_entry_without_a_date_shifts_its_columns_and_is_no_problem() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_failed_service_is_one_problem_named_by_its_unit() {
+    let host = host().with_health_state(Box::new(FakeHealthState {
+        failed: vec![
+            "hs-backup.service".to_string(),
+            "samba-smbd.service".to_string(),
+        ],
+        ..FakeHealthState::default()
+    }));
+    let found = pairs(services(&host, NOW).expect("problems"));
+    assert_eq!(
+        found,
+        [
+            (
+                "unit:hs-backup.service".to_string(),
+                "hs-backup.service failed. Details: journalctl -u hs-backup.service".to_string()
+            ),
+            (
+                "unit:samba-smbd.service".to_string(),
+                "samba-smbd.service failed. Details: journalctl -u samba-smbd.service".to_string()
+            ),
+        ]
+    );
+    assert!(services(&self::host(), NOW).expect("problems").is_empty());
+}

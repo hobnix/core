@@ -9,6 +9,21 @@ use crate::system::Host;
 
 const DAY: i64 = 86_400;
 
+/// The scheduled jobs and what the shares depend on: a service that has failed.
+pub(super) fn services(host: &Host, _now: i64) -> Result<Vec<Problem>> {
+    Ok(host
+        .health_state()
+        .failed_services()?
+        .into_iter()
+        .map(|unit| {
+            Problem::new(
+                format!("unit:{unit}"),
+                format!("{unit} failed. Details: journalctl -u {unit}"),
+            )
+        })
+        .collect())
+}
+
 /// A disk mounted with `hs disk temp` and forgotten: two days or more.
 pub(super) fn temp_disks(host: &Host, now: i64) -> Result<Vec<Problem>> {
     Ok(host
