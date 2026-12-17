@@ -22,6 +22,8 @@ pub struct FakeHealthState {
     pub recovering: Vec<MarkerFile>,
     /// The temporary disks that are mounted.
     pub temp: Vec<MarkerFile>,
+    /// The services that failed.
+    pub failed: Vec<String>,
 }
 
 impl HealthState for FakeHealthState {
@@ -59,5 +61,9 @@ impl HealthState for FakeHealthState {
 
     fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError> {
         Ok(self.temp.clone())
+    }
+
+    fn failed_services(&self) -> Result<Vec<String>, SystemError> {
+        Ok(self.failed.clone())
     }
 }

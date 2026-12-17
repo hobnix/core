@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The checks of the health check that Rust has taken over (hobnix_core::health, `hobnix health problems`) and scripts/health-check.sh --list side by
-# side, area by area: the disk self-tests, disks taken out by hand, recoveries, temporary disks, locked storage, the backup, the UPS and the entries that
+# side, area by area: the disk self-tests, disks taken out by hand, recoveries, failed services, temporary disks, locked storage, the backup, the UPS and the entries that
 # run out on a date. Both read the same state files and the
 # same pretended time (HS_NOW). The script also runs the areas that are not ported; the test makes them silent where it can and compares only the
 # lines of the keys of the areas under test. The contract is the key and the text of each problem, in the same order, byte for byte.
@@ -11,6 +11,7 @@
 #   - the order of file names when the locale sorts differently from the bytes (the test runs with LC_ALL=C);
 #   - files that cannot be read as root;
 #   - a tab inside a problem text (an expiry hint with a tab in it): the script's --list splits the text at it, so the comparison cannot hold it;
+#   - a server without systemctl (the test always has the fake first on the PATH);
 #   - a mount that mountpoint(1) sees and the fake of the test does not: the test puts a fake `mountpoint` first on the PATH that says yes for the folders in a list.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one or off Linux the test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,12 +30,24 @@ export HS_UPS_CONF=$WORK/ups.conf HS_UPSC=$WORK/upsc HS_EXPIRY_TODAY=2026-10-11 
 export HS_HEALTH_STATE=$WORK/h.state HS_ACK_FILE=$WORK/ack HS_REPO=$WORK/norepo HS_TEMP_ROOT=$WORK/temp HS_SINCE_FILE=$WORK/since
 NOW=$HS_NOW; DAY=86400
 mkdir -p "$HS_STATE_DIR" "$HS_RUN_DIR" "$WORK/temp" "$WORK/bin"
+# a fake systemctl: list-units prints the units of $WORK/units (name and state per line) that match a pattern argument, is-failed says yes for the units whose
+# state there is failed (listed or not)
+cat > "$WORK/bin/systemctl" <<FAKE
+#!/usr/bin/env bash
+f="$WORK/units"
+case "\$1" in
+  list-units) shift; pats=(); for a in "\$@"; do case "\$a" in -*) ;; *) pats+=("\$a") ;; esac; done
+    while read -r n st; do [ -n "\$n" ] || continue; for p in "\${pats[@]}"; do [[ \$n == \$p ]] && { printf '%s loaded %s %s Some description\\n' "\$n" "\$st" "\$st"; break; }; done; done < "\$f" ;;
+  is-failed) while read -r n st; do [ "\$n" = "\$3" ] && [ "\$st" = failed ] && exit 0; done < "\$f"; exit 1 ;;
+esac
+FAKE
+chmod +x "$WORK/bin/systemctl"; : > "$WORK/units"
 # a fake mountpoint: yes for the folders named in the file $HS_MOUNTED (one per line, with the trailing slash the script gives); a fake upsc that prints $WORK/upsc.out
 printf '#!/usr/bin/env bash\n[ "$1" = -q ] && [ -f "%s" ] && grep -qxF -- "$2" "%s"\n' "$HS_MOUNTED" "$HS_MOUNTED" > "$WORK/bin/mountpoint"
 printf '#!/usr/bin/env bash\n[ -f "%s/upsc.out" ] || exit 1\ncat "%s/upsc.out"\n' "$WORK" "$WORK" > "$HS_UPSC"
 chmod +x "$WORK/bin/mountpoint" "$HS_UPSC"
 export PATH=$WORK/bin:$PATH
-AREAS='^(selftest|detached|recovering|temp|storage|backup|ups|expiry):'
+AREAS='^(selftest|detached|recovering|unit|temp|storage|backup|ups|expiry):'
 
 reset() { rm -rf "${HS_STATE_DIR:?}" "${HS_RUN_DIR:?}" "${HS_TEMP_ROOT:?}" "$HS_BACKUP_STATE" "$HS_SELFTEST_STATE" "$HS_ACK_FILE" "$HS_HEALTH_STATE" "$HS_UPS_CONF" "$WORK/upsc.out" "$HS_MOUNTED"; mkdir -p "$HS_TEMP_ROOT"; mkdir -p "$HS_STATE_DIR/detached" "$HS_STATE_DIR/recovering" "$HS_RUN_DIR"; }
 compare() {   # compare <what> <number of problems>
@@ -129,6 +142,17 @@ b "last_ok=$((NOW - 100 * DAY))\nstatus=failed\ndrill_ok=$((NOW - 50 * DAY))\ndr
 compare "everything at once, in the order of the script" 6
 rm -f "$HS_BACKUP_STATE"
 
+echo "-- failed services"
+unit() { printf '%b' "$1" > "$WORK/units"; }
+unit "hs-backup.service failed\nhs-health.service active\nhs-sync.service inactive\nzfs-import-tank.service failed\nzfs-scrub.service failed\nzfs-scrub-weekly.service active\nother.service failed\n"
+compare "failed jobs and ZFS services are reported, active and other ones not" 3
+unit "bulk-mount.service failed\nsamba-smbd.service failed\n"
+compare "the two services the shares depend on are asked for even when not listed" 2
+unit "hs-x.service failed\nzfs-import-x.service failed\nbulk-mount.service failed\n"
+compare "the order: jobs, ZFS, bulk-mount" 3
+: > "$WORK/units"
+compare "nothing failed" 0
+
 echo "-- temporary disks"
 mkdir -p "$HS_TEMP_ROOT"/{old,edge,fresh,byhand,notmounted,.hidden}; : > "$HS_TEMP_ROOT/afile"
 printf '%s\n' "$HS_TEMP_ROOT/old/" "$HS_TEMP_ROOT/edge/" "$HS_TEMP_ROOT/fresh/" "$HS_TEMP_ROOT/byhand/" "$HS_TEMP_ROOT/.hidden/" > "$HS_MOUNTED"
@@ -182,5 +206,6 @@ printf '%s\n' "$((NOW - 99999))" > "$HS_STATE_DIR/detached/sdx"
 mkdir -p "$HS_TEMP_ROOT/t1"; echo "$HS_TEMP_ROOT/t1/" > "$HS_MOUNTED"; echo "$((NOW - 5 * DAY))" > "$HS_RUN_DIR/temp-t1.since"
 printf 'name=ups\n' > "$HS_UPS_CONF"; printf 'ups.status: OB LB\n' > "$WORK/upsc.out"
 printf 'old\t2026-10-01\t\n' > "$HS_STATE_DIR/expiry"
-compare "selftest, detached, temp, locked, backup, ups and expiry in one run" 8
+unit "hs-backup.service failed\n"
+compare "selftest, detached, services, temp, locked, backup, ups and expiry in one run" 9
 finish
