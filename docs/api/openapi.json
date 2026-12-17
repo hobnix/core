@@ -9510,7 +9510,7 @@
       "notify",
       "providers"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--providers",
      "class": "read",
      "rest": false
