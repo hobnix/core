@@ -5,6 +5,8 @@
 
 mod devices;
 mod files;
+mod space;
+mod storage;
 
 use crate::Result;
 use crate::system::Host;
@@ -41,8 +43,20 @@ pub struct Check {
 pub fn checks() -> Vec<Check> {
     vec![
         Check {
+            area: "zfs-pools",
+            run: storage::zfs,
+        },
+        Check {
+            area: "snapraid",
+            run: storage::bulk,
+        },
+        Check {
             area: "selftest",
             run: files::selftest,
+        },
+        Check {
+            area: "space",
+            run: space::space,
         },
         Check {
             area: "detached",
