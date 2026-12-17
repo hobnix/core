@@ -49,6 +49,8 @@ pub enum SystemName {
     FirstRun,
     /// The network cards, through `/sys/class/net` and `ip`.
     NetCards,
+    /// The list of expiry dates and the date of today.
+    Expiry,
 }
 
 impl fmt::Display for SystemName {
@@ -64,6 +66,7 @@ impl fmt::Display for SystemName {
             SystemName::Git => "git",
             SystemName::FirstRun => "first-run",
             SystemName::NetCards => "net-cards",
+            SystemName::Expiry => "expiry",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

@@ -519,7 +519,7 @@ sys	sys ups status	ups.sh	status	the UPS as key and value lines (state, charge, 
 user	expiry	expiry.sh	list	things that run out on a date (certificate, token, domain, credentials), with the days left	Dinge, die an einem Datum ablaufen (Zertifikat, Token, Domain, Zugangsdaten), mit den Tagen, die noch bleiben	topic:system,reads
 user	expiry add	expiry.sh	add {rest}	write down something that expires: hs expiry add <name> <YYYY-MM-DD> [how to renew]; the health check warns 30 and 7 days before	Etwas eintragen, das abläuft: hs expiry add <Name> <JJJJ-MM-TT> [wie man es erneuert]; der Health-Check warnt 30 und 7 Tage vorher	topic:system,changes
 user	expiry remove	expiry.sh	remove {rest}	take an entry off the list: hs expiry remove <name>	einen Eintrag von der Liste nehmen: hs expiry remove <Name>	topic:system,changes
-sys	sys expiry list	expiry.sh	--list	entries as name, date, days left, state (ok|soon|due|expired|invalid), how to renew	-
+sys	sys expiry list	rust:expiry	--list	entries as name, date, days left, state (ok|soon|due|expired|invalid), how to renew	-	fallback:expiry.sh
 sys	sys expiry plan <action>	expiry-change.sh	plan {1} {rest}	what adding or removing an expiry entry would do, as data: status, plan lines (never asks; exit 2 = the date is missing)	-
 sys	sys expiry start <action>	expiry-change.sh	start {1} {rest}	do it (hs sys expiry start add <name> --date YYYY-MM-DD [--renew <text>] | remove <name>), answers status done	-
 user	iso	iso.sh	list	the ISO library: install images for virtual machines, with checksum and where they are used	die ISO-Bibliothek: Installationsabbilder für virtuelle Maschinen, mit Prüfsumme und Verwendung	topic:instances,reads,capability:incus

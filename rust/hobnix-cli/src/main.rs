@@ -13,6 +13,7 @@ mod config;
 mod ct;
 mod event_notify;
 mod events;
+mod expiry;
 mod front;
 mod hardware;
 mod help;
@@ -49,6 +50,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
         Some("help") => help::run(rest, config),

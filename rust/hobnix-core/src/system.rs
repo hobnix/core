@@ -25,6 +25,7 @@
 mod changelog;
 mod config;
 mod error;
+mod expiry;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod first_run;
@@ -53,6 +54,7 @@ mod volumes;
 pub use changelog::Changelog;
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
+pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};
 pub use flock::FlockMode;
 pub use follow::{Followed, LINE_LIMIT, LineFollower};
@@ -95,6 +97,7 @@ pub struct Host {
     shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
     sensors: Box<dyn Sensors>,
+    expiry: Box<dyn Expiry>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -116,6 +119,7 @@ impl Host {
             shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
             sensors: Box::new(sensors::SensorFiles::new(config)),
+            expiry: Box::new(expiry::ExpiryFile::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -198,6 +202,11 @@ impl Host {
         self.sensors.as_ref()
     }
 
+    /// The list of things that run out on a date, and today's date.
+    pub fn expiry(&self) -> &dyn Expiry {
+        self.expiry.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -220,6 +229,7 @@ impl Host {
             shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
             sensors: Box::new(fake::FakeSensors::default()),
+            expiry: Box::new(fake::FakeExpiry::default()),
             daemon_socket: None,
         }
     }
@@ -299,6 +309,13 @@ impl Host {
     #[must_use]
     pub fn with_sensors(self, sensors: Box<dyn Sensors>) -> Host {
         Host { sensors, ..self }
+    }
+
+    /// The same bundle with this list of expiry dates.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {
+        Host { expiry, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.
