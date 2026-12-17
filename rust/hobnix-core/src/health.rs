@@ -1,0 +1,89 @@
+//! The checks of the health check (ADR 0044 H1): one hand-written list, each check a read of the host that gives the problems it finds.
+//! Each check is what one area of scripts/health-check.sh does, with the same keys and the same English texts, in the same order. A problem
+//! has a stable key (`<area>:<what>[:<target>]`, never translated) and the text a person reads. Nothing is sent and nothing is written here;
+//! the ones the script reports are the ones that are listed here once every area is ported.
+
+mod files;
+
+use crate::Result;
+use crate::system::Host;
+
+/// One problem: its key and the text a person reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// `<area>:<what>[:<target>]`, without numbers that change all the time.
+    pub key: String,
+    /// The English text with the next step; never translated.
+    pub text: String,
+}
+
+impl Problem {
+    pub(crate) fn new(key: impl Into<String>, text: impl Into<String>) -> Problem {
+        Problem {
+            key: key.into(),
+            text: text.into(),
+        }
+    }
+}
+
+/// One check: what it looks at, and the function that gives its problems. `now` is the time the check counts from.
+#[derive(Debug)]
+pub struct Check {
+    /// The area, as the comment of the area in scripts/health-check.sh calls it.
+    pub area: &'static str,
+    /// Runs the check.
+    pub run: fn(&Host, i64) -> Result<Vec<Problem>>,
+}
+
+/// Every check, in the order of the script.
+#[must_use]
+pub fn checks() -> Vec<Check> {
+    vec![
+        Check {
+            area: "selftest",
+            run: files::selftest,
+        },
+        Check {
+            area: "detached",
+            run: files::detached,
+        },
+        Check {
+            area: "recovering",
+            run: files::recovering,
+        },
+        Check {
+            area: "storage-locked",
+            run: files::storage_locked,
+        },
+        Check {
+            area: "backup",
+            run: files::backup,
+        },
+    ]
+}
+
+/// The problems of every check that is ported, in the order of the script.
+///
+/// # Errors
+/// What a check cannot read.
+pub fn problems(host: &Host) -> Result<Vec<Problem>> {
+    let now = host.health_state().check_seconds()?;
+    let mut found = Vec::new();
+    for check in checks() {
+        found.extend((check.run)(host, now)?);
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn the_areas_are_unique() {
+        let all = checks();
+        let areas: HashSet<_> = all.iter().map(|check| check.area).collect();
+        assert_eq!(areas.len(), all.len());
+    }
+}
