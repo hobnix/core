@@ -17,6 +17,7 @@ mod pool_layout;
 mod scripts;
 mod sensors;
 mod shells;
+mod storage_probe;
 mod ups;
 
 pub use changelog::FakeChangelog;
@@ -35,6 +36,7 @@ pub use pool_layout::FakePoolLayout;
 pub use scripts::FakeScripts;
 pub use sensors::FakeSensors;
 pub use shells::FakeShells;
+pub use storage_probe::FakeStorageProbe;
 pub use ups::FakeUps;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};

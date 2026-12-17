@@ -52,6 +52,7 @@ mod sensors;
 mod shells;
 mod shlex;
 pub mod socket;
+mod storage_probe;
 mod systemd;
 mod ups;
 mod volumes;
@@ -82,6 +83,7 @@ pub use pool_layout::PoolLayout;
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
+pub use storage_probe::{ProbeAnswer, SnapraidFiles, StorageProbe, Tool};
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,

@@ -57,6 +57,8 @@ pub enum SystemName {
     Notify,
     /// The state of the health check, through its files and `mountpoint`.
     Health,
+    /// The storage, through `zpool`, `df`, `mountpoint`, `find` and `date`.
+    Storage,
 }
 
 impl fmt::Display for SystemName {
@@ -76,6 +78,7 @@ impl fmt::Display for SystemName {
             SystemName::Ups => "ups",
             SystemName::Notify => "notify",
             SystemName::Health => "health",
+            SystemName::Storage => "storage",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

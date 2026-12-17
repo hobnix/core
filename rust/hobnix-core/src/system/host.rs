@@ -6,14 +6,14 @@ use super::fake;
 use super::{
     Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel, Lookups,
     Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts, Sensors,
-    Shells, Systemd, Ups, socket,
+    Shells, StorageProbe, Systemd, Ups, socket,
 };
 use super::{
     changelog, expiry, first_run, git, health_state, incus, journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors, systemd,
-    ups,
+    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
+    storage_probe, systemd, ups,
 };
 use std::path::PathBuf;
 
@@ -40,6 +40,7 @@ pub struct Host {
     notify_channels: Box<dyn NotifyChannels>,
     health_state: Box<dyn HealthState>,
     pool_layout: Box<dyn PoolLayout>,
+    storage_probe: Box<dyn StorageProbe>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -67,6 +68,7 @@ impl Host {
             notify_channels: Box::new(notify_channels::ChannelFiles::new(config)),
             health_state: Box::new(health_state::HealthFiles::new(config)),
             pool_layout: Box::new(pool_layout::PoolLayoutFiles::new(config)),
+            storage_probe: Box::new(storage_probe::StorageTools::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -179,6 +181,11 @@ impl Host {
         self.pool_layout.as_ref()
     }
 
+    /// The questions about storage.
+    pub fn storage_probe(&self) -> &dyn StorageProbe {
+        self.storage_probe.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -207,6 +214,7 @@ impl Host {
             notify_channels: Box::new(fake::FakeNotifyChannels::default()),
             health_state: Box::new(fake::FakeHealthState::default()),
             pool_layout: Box::new(fake::FakePoolLayout::default()),
+            storage_probe: Box::new(fake::FakeStorageProbe::default()),
             daemon_socket: None,
         }
     }
@@ -338,6 +346,16 @@ impl Host {
     pub fn with_pool_layout(self, pool_layout: Box<dyn PoolLayout>) -> Host {
         Host {
             pool_layout,
+            ..self
+        }
+    }
+
+    /// The same bundle with these questions about storage.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_storage_probe(self, storage_probe: Box<dyn StorageProbe>) -> Host {
+        Host {
+            storage_probe,
             ..self
         }
     }
