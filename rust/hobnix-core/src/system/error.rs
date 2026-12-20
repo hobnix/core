@@ -45,6 +45,8 @@ pub enum SystemName {
     Journal,
     /// The Git checkout of the server, through `git`.
     Git,
+    /// ZFS, through `zfs`.
+    Zfs,
 }
 
 impl fmt::Display for SystemName {
@@ -58,6 +60,7 @@ impl fmt::Display for SystemName {
             SystemName::Helper => "helper",
             SystemName::Journal => "journal",
             SystemName::Git => "git",
+            SystemName::Zfs => "zfs",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

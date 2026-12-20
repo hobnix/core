@@ -6,6 +6,9 @@
 # `bash tests/backup-read-golden.sh --update` rewrites the fixtures (read the diff before you keep it).
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
+# The 9 cases of "overview and shares" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
+# backup.sh), once with the real hobnix binary (HOBNIX_REAL_BIN, else rust/target/debug|release/hobnix on Linux; pass line ends in " (rust)";
+# without a binary one skip line). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -19,6 +22,13 @@ unset HS_CALLER HS_BACKUP_OFFSITE_MOUNT
 FIX=$ROOT/tests/fixtures/backup-read
 
 if ! have jq; then skip "jq is not installed: tests not run"; finish; exit $?; fi
+
+# the real binary of the Rust pass
+REAL_BIN=${HOBNIX_REAL_BIN:-}
+if [ -z "$REAL_BIN" ] && [ "$(uname -s)" = Linux ]; then
+  for c in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$c" ] && { REAL_BIN=$c; break; }; done
+fi
+[ -n "$REAL_BIN" ] && [ -x "$REAL_BIN" ] || REAL_BIN=
 
 BIN=$WORK/bin; mkdir -p "$BIN"
 cat > "$BIN/date" <<'FAKE'
@@ -57,21 +67,29 @@ fresh() {
 normalize() { sed "s#$WORK#<WORK>#g"; }
 # run_case <name> <backup.sh arguments...>: records or compares stdout, stderr and the exit code
 run_case() {
-  local name=$1 rc=0
+  local name=$1 rc=0 label=${CASE_SUFFIX:-}
   shift
   bash "$SCRIPTS/backup.sh" "$@" > "$WORK/o" 2> "$WORK/e" < /dev/null || rc=$?
   normalize < "$WORK/o" > "$WORK/o.n"; normalize < "$WORK/e" > "$WORK/e.n"; echo "$rc" > "$WORK/r.n"
-  if $update; then
+  if $update && [ -n "$label" ]; then
+    pass "$name$label (not recorded)"
+  elif $update; then
     mkdir -p "$FIX"
     cp "$WORK/o.n" "$FIX/$name.out"; cp "$WORK/e.n" "$FIX/$name.err"; cp "$WORK/r.n" "$FIX/$name.rc"
     pass "recorded $name (rc $rc)"
   elif [ ! -f "$FIX/$name.out" ]; then fail "$name: no fixture (bash tests/backup-read-golden.sh --update)"
-  elif cmp -s "$WORK/o.n" "$FIX/$name.out" && cmp -s "$WORK/e.n" "$FIX/$name.err" && cmp -s "$WORK/r.n" "$FIX/$name.rc"; then pass "$name"
+  elif cmp -s "$WORK/o.n" "$FIX/$name.out" && cmp -s "$WORK/e.n" "$FIX/$name.err" && cmp -s "$WORK/r.n" "$FIX/$name.rc"; then pass "$name$label"
   else
-    fail "$name differs from tests/fixtures/backup-read/$name.*"
+    fail "$name$label differs from tests/fixtures/backup-read/$name.*"
     diff "$FIX/$name.out" "$WORK/o.n" | head -n 8; diff "$FIX/$name.err" "$WORK/e.n" | head -n 4; diff "$FIX/$name.rc" "$WORK/r.n" | head -n 2
   fi
 }
+# both_passes <name> <backup.sh arguments...>: the Bash way back, then the Rust read of the same fixture
+both_passes() {
+  HOBNIX_BIN=$WORK/no-hobnix run_case "$@"
+  if [ -n "$REAL_BIN" ]; then CASE_SUFFIX=" (rust)" HOBNIX_BIN=$REAL_BIN run_case "$@"; else rust_skipped=true; fi
+}
+rust_skipped=false
 
 echo "-- state"
 fresh; run_case state-plain --state
@@ -84,12 +102,13 @@ fresh; rm "$WORK/state/restic-password"; ln -s "$WORK/vault/secrets/restic-passw
 run_case state-vault-locked --state
 
 echo "-- overview and shares"
-fresh; run_case overview --overview
-fresh; rm -f "$WORK/state/backup-off" "$WORK/state/backup-instances"; run_case overview-all-on --overview
-fresh; run_case shares --shares
-fresh; rm -f "$WORK/state/backup-off" "$WORK/state/backup-instances"; run_case shares-all-on --shares
-fresh; HS_BACKUP_NEW_SHARES=off run_case shares-new-off --shares
-fresh; HS_BACKUP_NEW_SHARES=off run_case overview-new-off --overview
+fresh; both_passes overview --overview
+fresh; rm -f "$WORK/state/backup-off" "$WORK/state/backup-instances"; both_passes overview-all-on --overview
+fresh; both_passes shares --shares
+fresh; rm -f "$WORK/state/backup-off" "$WORK/state/backup-instances"; both_passes shares-all-on --shares
+fresh; HS_BACKUP_NEW_SHARES=off both_passes shares-new-off --shares
+fresh; HS_BACKUP_NEW_SHARES=off both_passes overview-new-off --overview
+$rust_skipped && skip "no hobnix binary for the Rust pass (cargo build in rust/, or HOBNIX_REAL_BIN)"
 
 echo "-- snapshots"
 fresh; run_case snapshots --snapshots

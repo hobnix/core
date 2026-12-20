@@ -13,6 +13,7 @@
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
 //! - [`Journal`]: `journalctl`, which answers with the lines of the journal.
+//! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
 //! - [`run_with_stdin`]: the programs the sign-in asks, which read a password on their input and answer with a line or an exit code.
 //! - [`socket`]: the datagrams to the web server, to `hobnixd` and to systemd's notify socket, and the poke socket of `hobnixd`.
 //!
@@ -42,6 +43,7 @@ mod shlex;
 pub mod socket;
 mod systemd;
 mod volumes;
+mod zfs;
 
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};
@@ -65,6 +67,7 @@ pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
 pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
+pub use zfs::Zfs;
 
 /// The machine as the core sees it: one adapter per system.
 #[derive(Debug)]
@@ -79,6 +82,7 @@ pub struct Host {
     git: Box<dyn Git>,
     shells: Box<dyn Shells>,
     journal: Box<dyn Journal>,
+    zfs: Box<dyn Zfs>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -96,6 +100,7 @@ impl Host {
             git: Box::new(git::GitTool::new(config)),
             shells: Box::new(ShellTool::new(config)),
             journal: Box::new(journal::JournalTool::new(config)),
+            zfs: Box::new(zfs::ZfsTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -158,6 +163,11 @@ impl Host {
         self.journal.as_ref()
     }
 
+    /// ZFS.
+    pub fn zfs(&self) -> &dyn Zfs {
+        self.zfs.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -176,6 +186,7 @@ impl Host {
             git: Box::new(fake::FakeGit::default()),
             shells: Box::new(fake::FakeShells::default()),
             journal: Box::new(fake::FakeJournal::default()),
+            zfs: Box::new(fake::FakeZfs::default()),
             daemon_socket: None,
         }
     }
@@ -227,6 +238,13 @@ impl Host {
     #[must_use]
     pub fn with_journal(self, journal: Box<dyn Journal>) -> Host {
         Host { journal, ..self }
+    }
+
+    /// The same bundle with this ZFS.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_zfs(self, zfs: Box<dyn Zfs>) -> Host {
+        Host { zfs, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

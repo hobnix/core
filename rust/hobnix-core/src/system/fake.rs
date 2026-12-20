@@ -8,6 +8,7 @@ mod machine;
 mod parts;
 mod scripts;
 mod shells;
+mod zfs;
 
 pub use git::FakeGit;
 pub use journal::FakeJournal;
@@ -16,6 +17,7 @@ pub use machine::FakeMachine;
 pub use parts::FakeParts;
 pub use scripts::FakeScripts;
 pub use shells::FakeShells;
+pub use zfs::FakeZfs;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{
