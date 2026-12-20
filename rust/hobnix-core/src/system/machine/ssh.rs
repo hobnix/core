@@ -7,6 +7,26 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+impl super::MachineTool {
+    /// The `SSH_CONNECTION` of this process or of the nearest parent that has one, as scripts/ssh-key.sh finds it (sudo drops the
+    /// variable, and root can read the environment of a parent).
+    pub(super) fn connection(&self) -> Option<String> {
+        if self.connection.is_some() {
+            return self.connection.clone();
+        }
+        let mut pid = std::process::id();
+        while pid > 1 {
+            let environment = fs::read(self.proc_root.join(pid.to_string()).join("environ"));
+            if let Some(found) = environment.ok().and_then(|bytes| connection_in(&bytes)) {
+                return Some(found);
+            }
+            let stat = fs::read_to_string(self.proc_root.join(pid.to_string()).join("stat"));
+            pid = stat.ok().and_then(|text| parent_of(&text)).unwrap_or(0);
+        }
+        None
+    }
+}
+
 /// The value of `SSH_CONNECTION` in the text of `/proc/<pid>/environ` (names and values ended by NUL).
 pub(super) fn connection_in(environ: &[u8]) -> Option<String> {
     environ

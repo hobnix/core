@@ -15381,7 +15381,7 @@
       "plan",
       "<action>"
      ],
-     "script": "ssh-key-change.sh",
+     "script": "rust:ssh-key",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -15442,7 +15442,7 @@
       "start",
       "<action>"
      ],
-     "script": "ssh-key-change.sh",
+     "script": "rust:ssh-key",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

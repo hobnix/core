@@ -12,7 +12,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use self::ssh::{KeyFile, connection_in, fingerprint_in_log, fingerprint_of, parent_of};
+use self::ssh::{KeyFile, fingerprint_in_log, fingerprint_of};
 
 /// A read has a time limit; the shell it replaces had none, a hung tool must not hang the list.
 const TIME_LIMIT: Duration = Duration::from_secs(20);
@@ -44,6 +44,12 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// # Errors
     /// `TimedOut` when `journalctl` takes too long.
     fn session_fingerprint(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. Whether `ssh-keygen` is there: without it a key line cannot be checked and has no fingerprint.
+    fn has_key_tool(&self) -> bool;
+
+    /// Read. The path of `machine.toml` as a person reads it in a refusal.
+    fn file_path(&self) -> String;
 
     /// Read. The text of `machine.toml`; None when the file is not there, cannot be read or is not UTF-8 (the shell tests `-r` and Python
     /// refuses the bytes the same way).
@@ -210,24 +216,6 @@ impl MachineTool {
         )
     }
 
-    /// The `SSH_CONNECTION` of this process or of the nearest parent that has one, as scripts/ssh-key.sh finds it (sudo drops the
-    /// variable, and root can read the environment of a parent).
-    fn connection(&self) -> Option<String> {
-        if self.connection.is_some() {
-            return self.connection.clone();
-        }
-        let mut pid = std::process::id();
-        while pid > 1 {
-            let environment = fs::read(self.proc_root.join(pid.to_string()).join("environ"));
-            if let Some(found) = environment.ok().and_then(|bytes| connection_in(&bytes)) {
-                return Some(found);
-            }
-            let stat = fs::read_to_string(self.proc_root.join(pid.to_string()).join("stat"));
-            pid = stat.ok().and_then(|text| parent_of(&text)).unwrap_or(0);
-        }
-        None
-    }
-
     /// Runs `program` and gives its output when it ends with success, None when it does not.
     fn answer(
         &self,
@@ -293,6 +281,14 @@ impl Machine for MachineTool {
 
     fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError> {
         Ok(files::time_zone_exists(&self.zoneinfo, name))
+    }
+
+    fn has_key_tool(&self) -> bool {
+        self.ssh_keygen.is_some()
+    }
+
+    fn file_path(&self) -> String {
+        self.file.display().to_string()
     }
 
     fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {

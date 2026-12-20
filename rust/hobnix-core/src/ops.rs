@@ -36,6 +36,7 @@ pub use declaration::{Caller, Declaration, Role};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
+pub use ssh_key::KeyRefusal;
 
 use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, run_inline, start_change};
 use crate::system::Host;
@@ -350,6 +351,8 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<ssh_key::SshKeyList>(),
+        Operation::of_change::<ssh_key::SshKeyAdd>(),
+        Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),
         Operation::read::<logs::LogsShow>(),
         Operation::read::<parts::PartsList>(),
