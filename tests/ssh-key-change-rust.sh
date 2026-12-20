@@ -25,14 +25,11 @@ ssh-keygen -q -t rsa -b 2048 -N '' -C "old rsa key" -f "$WORK/r" >/dev/null
 keyline() { cat "$WORK/$1.pub"; }
 fp() { ssh-keygen -lf "$WORK/$1.pub" | awk '{ print $2 }'; }
 
-# a side is a copy of the machine file and a state folder of its own, and a job folder and lock folder
-for side in sh rs; do
-  mkdir -p "$WORK/$side/state" "$WORK/$side/jobs" "$WORK/$side/locks"
-  {
-    echo "export HS_MACHINE_FILE=$WORK/$side/machine.toml HS_STATE_DIR=$WORK/$side/state HS_JOBS_DIR=$WORK/$side/jobs HS_ILOCK_DIR=$WORK/$side/locks"
-    echo "export HS_LOCK=$WORK/$side/bulk.lock HS_LOCK_ADMIN=$WORK/$side/bulk.admin HS_PROC_ROOT=$WORK/noproc HS_ADMIN_USER_FILE=$WORK/admin-user"
-  } > "$WORK/$side/env"
-done
+# a side is a copy of the machine file and a state folder of its own, and a lock folder
+for side in sh rs; do mkdir -p "$WORK/$side/state" "$WORK/$side/locks"; done
+side_env() {   # side_env <side>: the settings of that side, as words for env
+  echo "HS_MACHINE_FILE=$WORK/$1/machine.toml HS_STATE_DIR=$WORK/$1/state HS_ILOCK_DIR=$WORK/$1/locks HS_LOCK=$WORK/$1/bulk.lock HS_LOCK_ADMIN=$WORK/$1/bulk.admin"
+}
 echo "adminuser" > "$WORK/admin-user"
 
 reset_sides() {   # reset_sides <machine.toml on stdin>: the same file on both sides, nothing kept from before
@@ -44,9 +41,9 @@ reset_sides() {   # reset_sides <machine.toml on stdin>: the same file on both s
 }
 answer() {   # answer <side> <command...>
   local side=$1 rc=0; shift
-  echo "$WORK/$side" > "$WORK/side"
-  # shellcheck disable=SC1090
-  ( . "$WORK/$side/env"; timeout 60 "$@" </dev/null >"$WORK/$side.out" 2>"$WORK/$side.err" ) || rc=$?
+  local -a settings
+  read -ra settings <<<"$(side_env "$side")"
+  env "${settings[@]}" timeout 60 "$@" </dev/null >"$WORK/$side.out" 2>"$WORK/$side.err" || rc=$?
   echo "$rc" > "$WORK/$side.rc"
 }
 both() {   # both <what> <verb> <action> <argument...>: the same words to the script and the program
