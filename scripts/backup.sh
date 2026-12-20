@@ -304,6 +304,34 @@ share_names() {
     done
   done
 }
+# The Rust read of --shares and --overview (#1443): hobnix backup-read joins the share folders, the on/off lists and the sizes.
+# The Bash functions below (share_names, is_off, share_bytes, cmd_shares_kv, cmd_overview_kv) stay as the way back while the 0.15 beta runs.
+read_bin() {   # the hobnix program for the read modes, or nothing (HOBNIX_BIN, else hobnix on PATH)
+  local b=${HOBNIX_BIN:-}
+  [ -n "$b" ] || b=$(command -v hobnix 2>/dev/null || true)
+  if [ -n "$b" ] && [ -x "$b" ]; then printf '%s\n' "$b"; fi
+}
+# read_args: fills read_argv with the resolved inputs of `hobnix backup-read` (the state folder, new shares, the tier roots)
+read_args() {
+  local tier
+  read_argv=(--state-dir "$STATE" --new-shares "$NEW_SHARES")
+  for tier in $(share_tiers); do read_argv+=(--root "$(share_root "$tier")"); done
+}
+# rust_read <word> <extra args...>: prints what hobnix backup-read answers; fails (the caller runs the Bash code) when there is no
+# program or it fails. migrate_on writes, so it runs here in Bash before the read.
+rust_read() {
+  local bin out
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  [ "$NEW_SHARES" != off ] || migrate_on
+  read_args
+  if out=$("$bin" backup-read "$1" "${read_argv[@]}" "${@:2}"); then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  warn "$(t 'The Rust read of the backup failed; the old code answered.')" >&2
+  return 1
+}
 # The first time the default is "off", the shares that are in the backup today are written to
 # the "on" list, so switching the default does not silently drop anything; shares that appear
 # later start off. (Not writable, e.g. without root: the old rule stays in effect.)
@@ -2252,11 +2280,11 @@ cmd_find_kv() {
 case "$cmd" in
   --find)  cmd_find_kv "$@" ;;
   --snapshots) cmd_snapshots_kv "$@" ;;
-  --overview)  cmd_overview_kv ;;
+  --overview)  rust_read overview --bulk "$BULK" --fast "$FAST" || cmd_overview_kv ;;
   --rules)  cmd_rules_kv "$@" ;;
   --covers) cmd_covers_kv "$@" ;;
   --state)  cmd_state_kv ;;
-  --shares) cmd_shares_kv ;;
+  --shares) rust_read shares --dc "$DC" || cmd_shares_kv ;;
   status)  cmd_status ;;
   now)     cmd_now "$@" ;;
   list)    cmd_list ;;

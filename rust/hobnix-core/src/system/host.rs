@@ -6,7 +6,7 @@ use super::fake;
 use super::{
     CapacityProbe, Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel,
     Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts,
-    Sensors, Shells, StorageProbe, Systemd, Ups, socket,
+    Sensors, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     capacity_probe, changelog, expiry, first_run, git, health_state, incus, journal, kernel,
@@ -14,7 +14,7 @@ use super::{
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
-    storage_probe, systemd, ups,
+    storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -43,6 +43,7 @@ pub struct Host {
     pool_layout: Box<dyn PoolLayout>,
     storage_probe: Box<dyn StorageProbe>,
     capacity_probe: Box<dyn CapacityProbe>,
+    zfs: Box<dyn Zfs>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -72,6 +73,7 @@ impl Host {
             pool_layout: Box::new(pool_layout::PoolLayoutFiles::new(config)),
             storage_probe: Box::new(storage_probe::StorageTools::new(config)),
             capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
+            zfs: Box::new(zfs::ZfsTool::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -194,6 +196,11 @@ impl Host {
         self.capacity_probe.as_ref()
     }
 
+    /// ZFS.
+    pub fn zfs(&self) -> &dyn Zfs {
+        self.zfs.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -224,168 +231,11 @@ impl Host {
             pool_layout: Box::new(fake::FakePoolLayout::default()),
             storage_probe: Box::new(fake::FakeStorageProbe::default()),
             capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
+            zfs: Box::new(fake::FakeZfs::default()),
             daemon_socket: None,
         }
     }
-
-    /// The same bundle with this Incus.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_incus(self, incus: Box<dyn Incus>) -> Host {
-        Host { incus, ..self }
-    }
-
-    /// The same bundle with these lists of names.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
-        Host { lookups, ..self }
-    }
-
-    /// The same bundle with this changelog.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_changelog(self, changelog: Box<dyn Changelog>) -> Host {
-        Host { changelog, ..self }
-    }
-
-    /// The same bundle with this Git checkout.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_git(self, git: Box<dyn Git>) -> Host {
-        Host { git, ..self }
-    }
-
-    /// The same bundle with these parts.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_parts(self, parts: Box<dyn Parts>) -> Host {
-        Host { parts, ..self }
-    }
-
-    /// The same bundle with these shells.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {
-        Host { shells, ..self }
-    }
-
-    /// The same bundle with this machine.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
-        Host { machine, ..self }
-    }
-
-    /// The same bundle with these network cards.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_net_cards(self, net_cards: Box<dyn NetCards>) -> Host {
-        Host { net_cards, ..self }
-    }
-
-    /// The same bundle with this state of the first setup.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {
-        Host { first_run, ..self }
-    }
-
-    /// The same bundle with this journal.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_journal(self, journal: Box<dyn Journal>) -> Host {
-        Host { journal, ..self }
-    }
-
-    /// The same bundle with this processor and these sensors.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_sensors(self, sensors: Box<dyn Sensors>) -> Host {
-        Host { sensors, ..self }
-    }
-
-    /// The same bundle with this list of expiry dates.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {
-        Host { expiry, ..self }
-    }
-
-    /// The same bundle with this UPS.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_ups(self, ups: Box<dyn Ups>) -> Host {
-        Host { ups, ..self }
-    }
-
-    /// The same bundle with these notification providers.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_notify_providers(self, notify_providers: Box<dyn NotifyProviders>) -> Host {
-        Host {
-            notify_providers,
-            ..self
-        }
-    }
-
-    /// The same bundle with these notification channels.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_notify_channels(self, notify_channels: Box<dyn NotifyChannels>) -> Host {
-        Host {
-            notify_channels,
-            ..self
-        }
-    }
-
-    /// The same bundle with this state of the health check.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_health_state(self, health_state: Box<dyn HealthState>) -> Host {
-        Host {
-            health_state,
-            ..self
-        }
-    }
-
-    /// The same bundle with this layout of the pools.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_pool_layout(self, pool_layout: Box<dyn PoolLayout>) -> Host {
-        Host {
-            pool_layout,
-            ..self
-        }
-    }
-
-    /// The same bundle with these questions about storage.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_storage_probe(self, storage_probe: Box<dyn StorageProbe>) -> Host {
-        Host {
-            storage_probe,
-            ..self
-        }
-    }
-
-    /// The same bundle with these capacity questions.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_capacity_probe(self, capacity_probe: Box<dyn CapacityProbe>) -> Host {
-        Host {
-            capacity_probe,
-            ..self
-        }
-    }
-
-    /// The same bundle, poking `hobnixd` at this socket.
-    #[cfg(any(test, feature = "fake"))]
-    #[must_use]
-    pub fn with_daemon_socket(self, path: PathBuf) -> Host {
-        Host {
-            daemon_socket: Some(path),
-            ..self
-        }
-    }
 }
+
+#[cfg(any(test, feature = "fake"))]
+mod builders;

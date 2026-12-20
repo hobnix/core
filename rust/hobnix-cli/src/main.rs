@@ -6,6 +6,7 @@ use hobnix_core::system::socket::{self, PokeWord};
 use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
+mod backup_read;
 mod backup_volumes;
 mod changes;
 mod complete;
@@ -47,6 +48,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
             Ok(output::exit_with(written, EXIT_OK))
         }
+        Some("backup-read") => backup_read::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),

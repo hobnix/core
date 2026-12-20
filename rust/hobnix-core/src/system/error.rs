@@ -45,6 +45,8 @@ pub enum SystemName {
     Journal,
     /// The Git checkout of the server, through `git`.
     Git,
+    /// ZFS, through `zfs`.
+    Zfs,
     /// The state of the first setup, `first-run.json`.
     FirstRun,
     /// The network cards, through `/sys/class/net` and `ip`.
@@ -74,6 +76,7 @@ impl fmt::Display for SystemName {
             SystemName::Helper => "helper",
             SystemName::Journal => "journal",
             SystemName::Git => "git",
+            SystemName::Zfs => "zfs",
             SystemName::FirstRun => "first-run",
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
