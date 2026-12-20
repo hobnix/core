@@ -4,12 +4,13 @@ use super::ShellTool;
 #[cfg(any(test, feature = "fake"))]
 use super::fake;
 use super::{
-    Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel, Lookups,
-    Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts, Sensors,
-    Shells, StorageProbe, Systemd, Ups, socket,
+    CapacityProbe, Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel,
+    Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts,
+    Sensors, Shells, StorageProbe, Systemd, Ups, socket,
 };
 use super::{
-    changelog, expiry, first_run, git, health_state, incus, journal, kernel, lookups, machine,
+    capacity_probe, changelog, expiry, first_run, git, health_state, incus, journal, kernel,
+    lookups, machine,
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
@@ -41,6 +42,7 @@ pub struct Host {
     health_state: Box<dyn HealthState>,
     pool_layout: Box<dyn PoolLayout>,
     storage_probe: Box<dyn StorageProbe>,
+    capacity_probe: Box<dyn CapacityProbe>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -69,6 +71,7 @@ impl Host {
             health_state: Box::new(health_state::HealthFiles::new(config)),
             pool_layout: Box::new(pool_layout::PoolLayoutFiles::new(config)),
             storage_probe: Box::new(storage_probe::StorageTools::new(config)),
+            capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -186,6 +189,11 @@ impl Host {
         self.storage_probe.as_ref()
     }
 
+    /// The questions of the capacity check.
+    pub fn capacity_probe(&self) -> &dyn CapacityProbe {
+        self.capacity_probe.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -215,6 +223,7 @@ impl Host {
             health_state: Box::new(fake::FakeHealthState::default()),
             pool_layout: Box::new(fake::FakePoolLayout::default()),
             storage_probe: Box::new(fake::FakeStorageProbe::default()),
+            capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
             daemon_socket: None,
         }
     }
@@ -356,6 +365,16 @@ impl Host {
     pub fn with_storage_probe(self, storage_probe: Box<dyn StorageProbe>) -> Host {
         Host {
             storage_probe,
+            ..self
+        }
+    }
+
+    /// The same bundle with these capacity questions.
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_capacity_probe(self, capacity_probe: Box<dyn CapacityProbe>) -> Host {
+        Host {
+            capacity_probe,
             ..self
         }
     }
