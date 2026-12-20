@@ -26,13 +26,13 @@ export HS_LANG=en HS_PLAIN=1 LC_ALL=C TZ=UTC HS_NOW=1800000000 HS_CALLER=test
 export HS_STATE_DIR=$WORK/state HS_RUN_DIR=$WORK/run HS_BACKUP_STATE=$WORK/backup.state HS_SELFTEST_STATE=$WORK/none HS_HEALTH_STATE=$WORK/h.state
 export HS_ACK_FILE=$WORK/ack HS_REPO=$WORK/norepo HS_TEMP_ROOT=$WORK/temp HS_UPS_CONF=$WORK/none HS_MACHINE_FILE=$WORK/machine.toml
 export HS_BULK_TYPE_FILE=$WORK/bulk-type HS_SCRUB_STATE=$WORK/scrub.state HS_DISKS_ROOT=$WORK/disks
-NOW=$HS_NOW; DAY=86400
+NOW=$HS_NOW
 ZP=$WORK/zp; DF=$WORK/df; HIST=$WORK/hist; MOUNTED=$WORK/mounted; SMART=$WORK/smart
 mkdir -p "$HS_STATE_DIR" "$HS_RUN_DIR" "$WORK/bin" "$ZP" "$DF" "$HIST" "$SMART" "$WORK/temp"
 AREAS='^(forecast|ssd|space:cache-backlog)'
 
 # the scripts folder with a fake state.sh that serves the readings from $HIST/<key with : as _>, and the real forecast.py
-cp -r "$SCRIPTS" "$WORK/scripts"
+cp -R "$SCRIPTS" "$WORK/scripts"
 cat > "$WORK/scripts/state.sh" <<FAKE
 #!/usr/bin/env bash
 [ "\$1" = usage ] && cat "$HIST/\$(printf '%s' "\$2" | tr ':' '_')" 2>/dev/null
