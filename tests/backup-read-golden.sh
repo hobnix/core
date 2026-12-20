@@ -7,8 +7,8 @@
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
 # The 9 cases of "overview and shares" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
-# backup.sh), once with the real hobnix binary (HOBNIX_REAL_BIN, else rust/target/debug|release/hobnix on Linux; pass line ends in " (rust)";
-# without a binary one skip line). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
+# backup.sh), once with the real hobnix binary when HOBNIX_REAL_BIN names one (the `rust` job of CI does; pass line ends in " (rust)"; without it
+# only the Bash pass runs: the test shards have no built binary and a skip fails there). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -25,10 +25,7 @@ if ! have jq; then skip "jq is not installed: tests not run"; finish; exit $?; f
 
 # the real binary of the Rust pass
 REAL_BIN=${HOBNIX_REAL_BIN:-}
-if [ -z "$REAL_BIN" ] && [ "$(uname -s)" = Linux ]; then
-  for c in "$ROOT/rust/target/debug/hobnix" "$ROOT/rust/target/release/hobnix"; do [ -x "$c" ] && { REAL_BIN=$c; break; }; done
-fi
-[ -n "$REAL_BIN" ] && [ -x "$REAL_BIN" ] || REAL_BIN=
+[ -z "$REAL_BIN" ] || [ -x "$REAL_BIN" ] || { fail "HOBNIX_REAL_BIN is not executable: $REAL_BIN"; REAL_BIN=; }
 
 BIN=$WORK/bin; mkdir -p "$BIN"
 cat > "$BIN/date" <<'FAKE'
@@ -87,9 +84,8 @@ run_case() {
 # both_passes <name> <backup.sh arguments...>: the Bash way back, then the Rust read of the same fixture
 both_passes() {
   HOBNIX_BIN=$WORK/no-hobnix run_case "$@"
-  if [ -n "$REAL_BIN" ]; then CASE_SUFFIX=" (rust)" HOBNIX_BIN=$REAL_BIN run_case "$@"; else rust_skipped=true; fi
+  if [ -n "$REAL_BIN" ]; then CASE_SUFFIX=" (rust)" HOBNIX_BIN=$REAL_BIN run_case "$@"; fi
 }
-rust_skipped=false
 
 echo "-- state"
 fresh; run_case state-plain --state
@@ -108,7 +104,6 @@ fresh; both_passes shares --shares
 fresh; rm -f "$WORK/state/backup-off" "$WORK/state/backup-instances"; both_passes shares-all-on --shares
 fresh; HS_BACKUP_NEW_SHARES=off both_passes shares-new-off --shares
 fresh; HS_BACKUP_NEW_SHARES=off both_passes overview-new-off --overview
-$rust_skipped && skip "no hobnix binary for the Rust pass (cargo build in rust/, or HOBNIX_REAL_BIN)"
 
 echo "-- snapshots"
 fresh; run_case snapshots --snapshots
