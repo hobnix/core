@@ -1,6 +1,7 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod capacity_probe;
 mod changelog;
 mod expiry;
 mod first_run;
@@ -21,6 +22,7 @@ mod storage_probe;
 mod ups;
 mod zfs;
 
+pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
 pub use expiry::FakeExpiry;
 pub use first_run::FakeFirstRun;

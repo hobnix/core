@@ -3,6 +3,7 @@
 //! has a stable key (`<area>:<what>[:<target>]`, never translated) and the text a person reads. Nothing is sent and nothing is written here;
 //! the ones the script reports are the ones that are listed here once every area is ported.
 
+mod capacity;
 mod devices;
 mod files;
 mod space;
@@ -89,6 +90,10 @@ pub fn checks() -> Vec<Check> {
         Check {
             area: "expiry",
             run: devices::expiry,
+        },
+        Check {
+            area: "capacity",
+            run: capacity::capacity,
         },
     ]
 }

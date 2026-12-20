@@ -35,7 +35,7 @@ AREAS='^(zfs|bulk|space):'
 NOT_HERE='^space:cache-backlog'
 
 # the scripts folder with a fake manage-pool.sh: the health check runs bulk --members of the folder it is in
-cp -r "$SCRIPTS" "$WORK/scripts"
+cp -R "$SCRIPTS" "$WORK/scripts"
 printf '#!/usr/bin/env bash\n[ "$1 $2" = "bulk --members" ] && cat "%s/members" 2>/dev/null\nexit 0\n' "$WORK" > "$WORK/scripts/manage-pool.sh"
 export HS_SCRIPTS=$WORK/scripts
 # fakes: zpool and systemctl answer from files in $ZP, df from $DF/<path with slashes as underscores>, mountpoint says yes for the paths in $MOUNTED

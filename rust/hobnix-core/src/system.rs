@@ -23,6 +23,7 @@
 //! Every program is started by one runner (SA6, module `process`); a program that is followed line by line has a handle of its own
 //! ([`LineFollower`], SA7).
 
+mod capacity_probe;
 mod changelog;
 mod config;
 mod error;
@@ -59,6 +60,7 @@ mod ups;
 mod volumes;
 mod zfs;
 
+pub use capacity_probe::{CapacityKnobs, CapacityProbe, WearEntry};
 pub use changelog::Changelog;
 pub use config::Config;
 pub use error::{SystemError, SystemErrorKind, SystemName};

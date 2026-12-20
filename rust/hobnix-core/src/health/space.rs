@@ -25,7 +25,7 @@ fn used_percent(probe: &dyn StorageProbe, path: &str) -> Result<String> {
 }
 
 /// `mountpoint -q <path>`.
-fn is_mounted(probe: &dyn StorageProbe, path: &str) -> Result<bool> {
+pub(super) fn is_mounted(probe: &dyn StorageProbe, path: &str) -> Result<bool> {
     Ok(probe
         .ask(Tool::Mountpoint, &["-q", path])?
         .is_some_and(|answer| answer.is_good))
