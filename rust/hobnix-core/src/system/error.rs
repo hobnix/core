@@ -59,6 +59,8 @@ pub enum SystemName {
     Health,
     /// The storage, through `zpool`, `df`, `mountpoint`, `find` and `date`.
     Storage,
+    /// The capacity check, through `forecast.py`, `smartctl` and `find`.
+    Capacity,
 }
 
 impl fmt::Display for SystemName {
@@ -79,6 +81,7 @@ impl fmt::Display for SystemName {
             SystemName::Notify => "notify",
             SystemName::Health => "health",
             SystemName::Storage => "storage",
+            SystemName::Capacity => "capacity",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })
