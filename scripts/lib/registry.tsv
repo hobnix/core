@@ -258,8 +258,8 @@ sys	sys jobs plan <action>	jobs-change.sh	plan {1} {rest}	what stopping a runnin
 sys	sys jobs start <action>	jobs-change.sh	start {1} {rest}	do it (hs sys jobs start stop <unit> [--confirm stop] | run <unit>); run prints the unit to follow	-
 sys	sys jobs answer <id>	jobs-answer.sh	{1} {rest}	answer the question an interactive recipe run waits for (ADR 0018): hs sys jobs answer <id> --seq N --key K [--by <user> --role <role>], the answer is ONE line on stdin; status done|stale|refused; only the initiator or an admin	-
 sys	sys ssh-key list	rust:ssh-key	--list	the SSH keys of adminuser, one per line: id (fingerprint), type, comment, session (yes = this session's key); never the key itself	-	fallback:ssh-key.sh
-sys	sys ssh-key plan <action>	ssh-key-change.sh	plan {1} {rest}	what adding or removing an SSH key would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
-sys	sys ssh-key start <action>	ssh-key-change.sh	start {1} {rest}	do it (hs sys ssh-key start add <public key line> | remove <id> --confirm remove); takes effect with hs rebuild	-
+sys	sys ssh-key plan <action>	rust:ssh-key	plan {1} {rest}	what adding or removing an SSH key would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:ssh-key-change.sh
+sys	sys ssh-key start <action>	rust:ssh-key	start {1} {rest}	do it (hs sys ssh-key start add <public key line> | remove <id> --confirm remove); takes effect with hs rebuild	-	fallback:ssh-key-change.sh
 sys	sys token list	token.sh	--list {rest}	the API tokens: id, name, owner, realm domain|local, role, created and expires (epoch seconds), state active|expired; never the token; --owner <user> for one person	-	-
 sys	sys token plan <action>	token-change.sh	plan {1} {rest}	what creating or revoking an API token would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	-
 sys	sys token start <action>	token-change.sh	start {1} {rest}	do it (hs sys token start create <name> --role R --days N | revoke <name> --confirm <name>); the web interface adds --by and --cap; create prints the token once as a secret line	-	changes

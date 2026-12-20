@@ -15,6 +15,8 @@ pub struct FakeMachine {
     pub ssh_keys: Option<Vec<String>>,
     /// The fingerprint of each key line; a line that is not in it has none (as `ssh-keygen` refuses it).
     pub fingerprints: BTreeMap<String, String>,
+    /// True when `ssh-keygen` is there.
+    pub has_key_tool: bool,
     /// The fingerprint of the key this session logged in with.
     pub session: Option<String>,
     /// The text of `machine.toml`; None is a file that is not there.
@@ -49,7 +51,18 @@ impl Machine for FakeMachine {
     }
 
     fn fingerprint(&self, key_line: &str) -> Result<Option<String>, SystemError> {
+        if !self.has_key_tool {
+            return Ok(None);
+        }
         Ok(self.fingerprints.get(key_line).cloned())
+    }
+
+    fn has_key_tool(&self) -> bool {
+        self.has_key_tool
+    }
+
+    fn file_path(&self) -> String {
+        "machine.toml".to_string()
     }
 
     fn session_fingerprint(&self) -> Result<Option<String>, SystemError> {

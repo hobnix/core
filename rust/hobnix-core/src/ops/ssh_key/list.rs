@@ -27,47 +27,62 @@ impl Read for SshKeyList {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<SshKeyRows> {
-        let machine = host.machine();
-        let listed = match machine.ssh_keys() {
-            Err(error) if matches!(error.kind(), SystemErrorKind::NotFound) => {
-                return Err(Error::refused("There is no machine.toml."));
-            }
-            found => found?,
-        };
-        let keys =
-            listed.ok_or_else(|| Error::refused("There is no sshKeys list in machine.toml."))?;
-        let session = machine.session_fingerprint()?.unwrap_or_default();
-        let mut rows = Vec::new();
-        for key in keys.iter().filter(|key| !key.is_empty()) {
-            let comment = comment_of(key);
-            let fingerprint = machine.fingerprint(key)?;
-            let id = fingerprint.unwrap_or_else(|| comment.clone());
-            let is_session = !session.is_empty() && id == session;
-            rows.push(SshKeyRow {
-                id,
-                kind: kind_of(key),
-                comment,
-                is_session,
-            });
-        }
-        Ok(SshKeyRows(rows))
+        rows(host)
     }
 }
 
+/// The keys of `machine.toml` as rows, in the order of the file.
+///
+/// # Errors
+/// `Refused` for a machine without `machine.toml` or without the list; what the system reports otherwise.
+pub(super) fn rows(host: &Host) -> Result<SshKeyRows> {
+    let machine = host.machine();
+    let listed = match machine.ssh_keys() {
+        Err(error) if matches!(error.kind(), SystemErrorKind::NotFound) => {
+            return Err(Error::refused(format!("No {}.", machine.file_path())));
+        }
+        found => found?,
+    };
+    let keys = listed.ok_or_else(|| no_list(host))?;
+    let session = machine.session_fingerprint()?.unwrap_or_default();
+    let mut found = Vec::new();
+    for key in keys.iter().filter(|key| !key.is_empty()) {
+        let comment = comment_of(key);
+        let fingerprint = machine.fingerprint(key)?;
+        let id = fingerprint.unwrap_or_else(|| comment.clone());
+        let is_session = !session.is_empty() && id == session;
+        found.push(SshKeyRow {
+            id,
+            kind: kind_of(key),
+            comment,
+            is_session,
+        });
+    }
+    Ok(SshKeyRows(found))
+}
+
+/// The refusal of a machine file without the list, with the words of scripts/ssh-key.sh.
+pub(super) fn no_list(host: &Host) -> Error {
+    Error::refused(format!(
+        "There is no sshKeys list in {}.",
+        host.machine().file_path()
+    ))
+}
+
 /// One key.
-struct SshKeyRow {
+pub(super) struct SshKeyRow {
     /// The fingerprint, or the comment when there is none.
-    id: String,
+    pub(super) id: String,
     /// `ed25519`, `rsa`, `ecdsa-nistp256` and so on.
-    kind: String,
+    pub(super) kind: String,
     /// What follows the key; `-` when there is none.
-    comment: String,
+    pub(super) comment: String,
     /// Whether this SSH session logged in with it.
-    is_session: bool,
+    pub(super) is_session: bool,
 }
 
 /// The keys, in the order of the file.
-pub(crate) struct SshKeyRows(Vec<SshKeyRow>);
+pub(crate) struct SshKeyRows(pub(super) Vec<SshKeyRow>);
 
 impl SysLines for SshKeyRows {
     fn sys_lines(&self) -> String {
@@ -84,7 +99,7 @@ impl SysLines for SshKeyRows {
 
 /// What follows the second space, as `cut -d' ' -f3-` takes it (a line without a space is its own comment, as `cut` prints it);
 /// `-` when that is empty.
-fn comment_of(key: &str) -> String {
+pub(super) fn comment_of(key: &str) -> String {
     let comment = if key.contains(' ') {
         key.splitn(3, ' ').nth(2).unwrap_or_default()
     } else {
@@ -93,8 +108,33 @@ fn comment_of(key: &str) -> String {
     if comment.is_empty() { "-" } else { comment }.to_string()
 }
 
+/// The comment as ssh-key.sh names it when it looks for a key: `(no comment)` when there is none.
+pub(super) fn comment_for_match(key: &str) -> String {
+    let comment = if key.contains(' ') {
+        key.splitn(3, ' ').nth(2).unwrap_or_default()
+    } else {
+        key
+    };
+    if comment.is_empty() {
+        "(no comment)"
+    } else {
+        comment
+    }
+    .to_string()
+}
+
+/// The second word, as `cut -d' ' -f2` takes it: the whole line when it has no space.
+pub(super) fn body_of(key: &str) -> &str {
+    key.split(' ').nth(1).unwrap_or(key)
+}
+
+/// The first word.
+pub(super) fn type_word(key: &str) -> &str {
+    key.split(' ').next().unwrap_or_default()
+}
+
 /// The first word without `ssh-`, and `ecdsa-sha2-` written `ecdsa-`.
-fn kind_of(key: &str) -> String {
+pub(super) fn kind_of(key: &str) -> String {
     let word = key.split(' ').next().unwrap_or_default();
     let word = word.strip_prefix("ssh-").unwrap_or(word);
     match word.strip_prefix("ecdsa-sha2-") {

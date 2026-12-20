@@ -1,0 +1,6 @@
+date  = "2026-12-20"
+type  = "change"
+title = "Adding and removing an SSH key is done by the core"
+body  = """`hs sys ssh-key plan` and `hs sys ssh-key start` (the SSH keys page of the web interface) are now answered by the Rust core, with the same lines as before. The change is made at once under the lock of machine.toml, as the configuration changes are (ADR 0046); the typed word `remove`, the guard for the last key and the guard for the key of your own SSH session are unchanged. The shell script stays as the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
