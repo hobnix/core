@@ -4,20 +4,25 @@
 mod build;
 mod deadline;
 mod lines;
+mod rest;
 mod stream;
 mod terminal;
 
 use super::auth::Signin;
+use super::board::Board;
 use super::changes::ChangeStore;
 use super::events::{self, EventHub};
 use super::facts::Facts;
+use super::files::Files;
 use super::live::LiveStore;
 use super::page::PagePlaces;
+use super::pair::Pair;
 use super::peer::{WebUser, find_user};
 use super::reads::ReadStore;
+use super::rest::RestStore;
 use super::streams::{JobStreams, LogStreams, NetmapStreams};
+use super::terminal::Tickets;
 use super::terminal::relay::Relay;
-use super::terminal::{Tickets, now, terminal_ticket};
 use super::{Settings, WEB_USER};
 use crate::journal::Journal;
 use build::exchange_of;
@@ -60,6 +65,10 @@ pub struct Exchange {
     netmap: Option<NetmapStreams>,
     terminal: Option<Arc<Tickets>>,
     relay: Option<Relay>,
+    rest: Option<RestStore>,
+    pair: Option<Pair>,
+    board: Option<Board>,
+    files: Option<Files>,
     line_wait: Duration,
 }
 
@@ -79,6 +88,10 @@ impl Exchange {
             netmap: None,
             terminal: None,
             relay: None,
+            rest: None,
+            pair: None,
+            board: None,
+            files: None,
             line_wait: LINE_WAIT,
         }
     }
@@ -142,34 +155,20 @@ impl Exchange {
                 }
                 _ => return disabled(),
             },
-            Request::LiveRefresh(request) => match (&self.signin, &self.live) {
-                (Some(signin), Some(live)) => serde_json::to_value(live.refresh(signin, &request)),
-                _ => return disabled(),
-            },
-            Request::LiveSample(request) => match (&self.signin, &self.live) {
-                (Some(signin), Some(live)) => serde_json::to_value(live.sample(signin, &request)),
-                _ => return disabled(),
-            },
-            Request::EventsSubscribe(request) => match (&self.signin, &self.events) {
-                (Some(signin), Some(hub)) => {
-                    serde_json::to_value(events::subscribe(hub, signin, &request))
-                }
-                _ => return disabled(),
-            },
-            // a stream is many lines: `serve` writes it, never `answer`
-            Request::Events(_)
+            // the live state, the events and the streams: `answer_later`
+            other @ (Request::LiveRefresh(_)
+            | Request::LiveSample(_)
+            | Request::EventsSubscribe(_)
+            | Request::Events(_)
             | Request::JobStream(_)
             | Request::LogStream(_)
             | Request::NetmapStream(_)
-            | Request::TerminalOpen(_) => {
-                return disabled();
-            }
-            Request::TerminalTicket(request) => match (&self.signin, &self.terminal) {
-                (Some(signin), Some(tickets)) => {
-                    serde_json::to_value(terminal_ticket(tickets, signin, &request, now()))
-                }
-                _ => return disabled(),
-            },
+            | Request::TerminalOpen(_)
+            | Request::TerminalTicket(_)
+            | Request::Rest(_)
+            | Request::Pair(_)
+            | Request::Board(_)
+            | Request::File(_)) => return self.answer_later(other),
             Request::Start(request) => match (&self.signin, &self.changes) {
                 (Some(signin), Some(changes)) => {
                     serde_json::to_value(changes.start(signin, request))
@@ -230,6 +229,10 @@ impl Exchange {
             | Request::LiveSample(_)
             | Request::EventsSubscribe(_)
             | Request::TerminalTicket(_)
+            | Request::Rest(_)
+            | Request::Pair(_)
+            | Request::Board(_)
+            | Request::File(_)
             | Request::Signin(_)) => other,
         };
         send(&mut connection, &self.answer(request))?;

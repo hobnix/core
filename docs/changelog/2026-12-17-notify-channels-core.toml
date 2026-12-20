@@ -1,0 +1,6 @@
+date  = "2026-12-17"
+type  = "change"
+title = "Notification channels are read by the core"
+body  = """`hs sys notify channels` (the channels with their provider, quiet-hours rule, whether they are outside this server, whether they are ready and the last send) and `hs sys notify channel <name>` (one channel; a secret is only shown as set) are now answered by the Rust core, with the same lines as before. The core hands a channel's settings to its provider on the provider's input, never in its environment; the providers read them from there when the core asks, and from the environment as before when `notify.sh` sends. Sending, quiet hours and `hs-notify-failure@` are unchanged and do not need the daemon. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

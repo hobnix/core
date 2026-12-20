@@ -2,9 +2,11 @@
 //! system was built with. It is what `_ext_roots` of scripts/lib/registry-load.sh and `capability_file` of scripts/lib/capability.sh do.
 
 use super::config::Config;
-use super::error::SystemError;
+use super::error::{SystemError, SystemErrorKind, SystemName};
 use std::fmt;
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The file of the capabilities the running system was built with, when `HS_CAPABILITIES_FILE` does not name another.
@@ -99,6 +101,32 @@ pub trait Parts: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn setting_with_legacy(&self, key: &str, legacy: &str) -> Result<Option<String>, SystemError>;
+
+    /// Read. The file a runtime setting is written to (`setting_path` of scripts/lib/setting.sh): the push addresses keep the files they
+    /// had, every other key is a file of the settings folder. None for a key that is a path.
+    ///
+    /// # Errors
+    /// None today.
+    fn setting_path(&self, key: &str) -> Result<Option<PathBuf>, SystemError>;
+
+    /// Read. Whether the file of the setting can be read (`[ -r file ]`): a setting that is only in the old file of `/etc/hs` has none.
+    ///
+    /// # Errors
+    /// None today.
+    fn has_setting_file(&self, key: &str) -> Result<bool, SystemError>;
+
+    /// Change. Writes the setting (`setting_set`): the line and its end into a temporary file beside the file, readable by all, moved over
+    /// it. An empty value removes the file instead.
+    ///
+    /// # Errors
+    /// `Refused` when the key is a path or the file cannot be written.
+    fn write_setting(&self, key: &str, value: &str) -> Result<(), SystemError>;
+
+    /// Change. Removes the file of the setting (`setting_unset`); a file that is not there is no error.
+    ///
+    /// # Errors
+    /// `Refused` when the key is a path or the file cannot be removed.
+    fn remove_setting(&self, key: &str) -> Result<(), SystemError>;
 }
 
 /// The [`Parts`] of this machine.
@@ -244,6 +272,55 @@ impl Parts for PartFiles {
         self.setting_with_legacy(key, legacy)
     }
 
+    fn setting_path(&self, key: &str) -> Result<Option<PathBuf>, SystemError> {
+        Ok(self.setting_file(key))
+    }
+
+    fn has_setting_file(&self, key: &str) -> Result<bool, SystemError> {
+        Ok(self
+            .setting_file(key)
+            .is_some_and(|file| fs::File::open(file).is_ok()))
+    }
+
+    fn write_setting(&self, key: &str, value: &str) -> Result<(), SystemError> {
+        if value.is_empty() {
+            return self.remove_setting(key);
+        }
+        let refused = |_: std::io::Error| setting_error(key, "write");
+        let file = self
+            .setting_file(key)
+            .ok_or_else(|| setting_error(key, "write"))?;
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder).map_err(refused)?;
+        }
+        let temporary = file.with_file_name(format!(
+            "{}.tmp-{}",
+            file.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            std::process::id()
+        ));
+        let written = fs::File::create(&temporary)
+            .and_then(|mut handle| handle.write_all(format!("{value}\n").as_bytes()))
+            .and_then(|()| fs::set_permissions(&temporary, fs::Permissions::from_mode(0o644)))
+            .and_then(|()| fs::rename(&temporary, &file));
+        written.map_err(|error| {
+            fs::remove_file(&temporary).unwrap_or_default();
+            refused(error)
+        })
+    }
+
+    fn remove_setting(&self, key: &str) -> Result<(), SystemError> {
+        let file = self
+            .setting_file(key)
+            .ok_or_else(|| setting_error(key, "remove"))?;
+        match fs::remove_file(&file) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(setting_error(key, "remove")),
+        }
+    }
+
     fn setting_with_legacy(&self, key: &str, legacy: &str) -> Result<Option<String>, SystemError> {
         // a key is a file name: one that is a path is not a setting
         if key.is_empty() || key.contains('/') {
@@ -271,6 +348,25 @@ impl Parts for PartFiles {
                 _ => value,
             },
         ))
+    }
+}
+
+/// The error of a write of the setting `key`.
+fn setting_error(key: &str, action: &'static str) -> SystemError {
+    SystemError::new(SystemName::Machine, action, key, SystemErrorKind::Refused)
+}
+
+impl PartFiles {
+    /// The file of the setting; None for a key that is a path.
+    fn setting_file(&self, key: &str) -> Option<PathBuf> {
+        if key.is_empty() || key.contains('/') {
+            return None;
+        }
+        Some(match key {
+            "notifyUrl" => self.state_folder.join("notify-url"),
+            "heartbeatUrl" => self.state_folder.join("heartbeat-url"),
+            other => self.settings_folder.join(other),
+        })
     }
 }
 

@@ -1,13 +1,13 @@
 # Hobnix 0.15.0-beta.1 release notes
 
 First beta of "0.15 Core and Jobs", built from the entries of `docs/changelog/` that are new since `v0.14.1` and from the pull requests merged into
-`develop` up to 2026-12-15. Beta tag: `v0.15.0-beta.1`. This is not the release 0.15.0; more betas and the release follow.
+`develop` up to 2026-12-16. Beta tag: `v0.15.0-beta.1`. This is not the release 0.15.0; more betas and the release follow.
 
 ## Read this first
 
 **Nothing of 0.15 has been run on a real server.** Not the daemon, not the job system, not the history database, not the new web service and not
 the Rust command front. The tests ran in CI and on development machines (and a test lab for some parts), not on hardware. The tracker issue
-[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 188 open boxes (64 for the test lab, 124 for a real server) and **none is
+[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 210 open boxes (64 for the test lab, 146 for a real server) and **none is
 ticked**. An unticked box is postponed, not a blocker: it moves on with the next release. The list is at the end of these notes.
 
 What is different on a server that takes this beta:
@@ -16,6 +16,7 @@ What is different on a server that takes this beta:
 - The web port is served by a new service, `hobnix-web`, that runs without root. It passes everything on to the old web backend unless you switch
   routes on.
 - Starting and stopping an instance, and the lock a change takes on an instance, run in the Rust core.
+- Several reads of the pages (`hs sys ...`) and one first write are answered by the Rust core; the shell script of each stays as the way back.
 - Everything else, and everything that is off by default, works as in 0.14.1.
 
 A server on the `stable` update channel does not get this beta. Switch with `hs config set updateChannel beta` only on a server you can lose.
@@ -75,9 +76,21 @@ A server on the `stable` update channel does not get this beta. Switch with `hs 
 - `hs sys ssh-key list` (the SSH keys page).
 - `hs sys logs units` and `hs sys logs show` (the logs page). `hs sys logs follow` stays in the script.
 - `hs sys rebuild pending` (the "rebuild pending" banner), including nested settings in the order of the file.
+- `hs sys parts list` and `hs sys parts pending` (the optional parts).
+- `hs sys config list` (every option of `machine.toml.example` with its value).
+- `hs sys system updates` (how many commits the checkout is behind; it uses a read-only `git` adapter, ADR 0047) and `hs sys release show` (the
+  update channel and what the next update does).
+- `hs sys changes list` (the changelog as data).
 - API tokens are written by the Rust program.
 
 Each one gives the same output and exit codes as the script; a test runs both side by side. The script runs when the program is missing.
+
+**The first write in the core.** `hs sys setup plan|start wizard-done` (closing the first-run wizard) runs in the core as an *inline change*: a quick
+change of a file of settings that runs in the process of its caller, with the same plan, the same locks and the same re-reading of the facts as a
+job, but with no job record and no unit. It takes a lock of its own (`first-run`, waits up to 10 seconds for a holder). The shell script stays as the
+way back. An inline change writes no history record yet, so `hs history` does not show it. This is the exception to "a change always runs as a job"
+that ADR 0046 (accepted 2026-12-15) allows for writes of the configuration. The bash writers of `machine.toml` and `first-run.json` do not take that
+lock yet, so a bash writer and the core can still overlap.
 
 ### `hobnix-web`: the web port without root
 
@@ -85,10 +98,17 @@ Each one gives the same output and exit codes as the script; a test runs both si
   `/etc/nixos`. By default it serves the frontend files, the theme and the icon and passes every other request to the old web backend `hs-web`,
   which listens only on a local socket. Address, port and firewall stay as they were (IPv4 only); signed-in browsers stay signed in.
   `journalctl -u hobnix-web` shows it.
-- **Routes you can switch on, all off by default:** `hs config set webRustRoutes skeleton,signin,reads,changes,events` takes sign-in and sessions,
-  the pages' reads (`GET /api/sys/...`), plans and starts of changes (`POST /api/plan`, `/api/start`) and the live-update connection
-  (`GET /api/events` and its posts) away from `hs-web`. The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
-  goes back; the web interface restarts within seconds. Requests with an API token and job streams still go to `hs-web`.
+- **Routes you can switch on, all off by default:** `hs config set webRustRoutes skeleton,signin,reads,changes,events,streams,rest` takes sign-in and
+  sessions, the pages' reads (`GET /api/sys/...`), plans and starts of changes (`POST /api/plan`, `/api/start`), the live-update connection
+  (`GET /api/events` and its posts) and the live streams and the small routes away from `hs-web`. The groups go in this order, each needs the ones before it. The answers, texts and error codes are those of `hs-web`. `hs config set webRustRoutes none`
+  goes back; the web interface restarts within seconds. Requests with an API token still go to `hs-web`.
+- **The `streams` group** holds the lines of a running job, the logs of the system, an instance or an app, the counters of the network map, and
+  the browser terminal (a ticket, then a WebSocket). `hobnixd` decides who may open one, how many and what runs. The terminal's pseudo-terminal is made
+  by the daemon with the new dependency `rustix` (safe bindings, only in `hobnixd`; the shell itself is started by the core). The graphical console
+  of a virtual machine is not in the group and stays with `hs-web`.
+- **The `rest` group** holds the settings layout, the "What's new" revision seen, `POST /api/unlock`, the pairing door of remote shares,
+  `GET /api/board`, `GET /api/poster/<file>`, the guides (`GET /api/docs/...`) and the pictures of packages (`GET /api/pkg/asset/...`). The status
+  of the proxy server (`GET /api/proxy/status`) stays with `hs-web`.
 - Without `hobnixd`, the sign-in page still loads with the default colour and `/api/hello` answers 503 with the code `daemon.away`.
 
 ### Fixes
@@ -115,12 +135,18 @@ Each one gives the same output and exit codes as the script; a test runs both si
 ## What is not in this beta
 
 - **Nothing moved to `history.db` as the live store.** `historyStore` is `state`; nothing switches it on its own.
-- **The web routes are off.** `webRustRoutes` is empty. The streams of jobs, logs and the network map on the daemon's web socket (#1432) are
-  merged as code but have no route in `hobnix-web` yet, so they change nothing for users.
+- **The web routes are off.** `webRustRoutes` is empty. The groups `skeleton`, `signin`, `reads`, `changes`, `events`, `streams` and `rest` can be
+  switched on one by one; the virtual machine console and the status of the proxy server are not in a group and stay with `hs-web`. A request with an API token stays with `hs-web` too. The Python versions of everything stay until the hardware
+  boxes of #1432 and #1433 are ticked (ADR 0035 item 10).
 - **The Rust front is opt-in** (`HS_FRONT=rust`); `hs` is the shell dispatcher as before. Many commands stay in shell, and the commands named above
   never go through Rust.
-- **Not ported yet** (P7): configuration, setup, parts, release, system, users, groups, the domain controller and the other reads. ADR 0044 (health
-  and notifications), 0045 (package operations), 0046 (configuration in the core) and 0047 (git reads in the core) are proposals, with no code in the beta.
+- **Not ported yet** (P7): the other reads and writes of configuration, setup and parts (only `setup wizard-done` is a write), release actions,
+  system changes, users, groups, the domain controller and every other write. `hs sys logs follow` stays in the script. Most commands still run in
+  shell.
+- **Storage is design only.** ADR 0048 (storage domain model and the core/addon line) was accepted by the owner on 2026-12-16. The only code near it is a test that records how `bulk-sync.sh` behaves today, before any port. ADR 0049 (addon contracts and the operation journal), 0050 (datasets, placement, what an app
+  asks of storage) and 0051 (federation and authorization) are **proposed** and not decided. No storage code of that plan is in the beta.
+- ADR 0044 (health and notifications) and 0045 (package operations) are proposals. ADR 0046 (configuration in the core) and 0047 (git reads in the
+  core) were accepted on 2026-12-15; the beta carries their reads and one write, not the whole of them.
 - Old code and old rows are not removed (ADR 0035 item 10): the shell scripts, `hs-live`, `hs-unit-watch` and `hs-event-notify` stay as the way back
   until the hardware boxes that name them are ticked.
 - No speed numbers. The measurement of `hs sys ct list` in Rust against the script is a hardware box.
@@ -137,8 +163,8 @@ Each one gives the same output and exit codes as the script; a test runs both si
 
 ## Hardware boxes, all unticked
 
-Source: `bash scripts/dev/hwtest.sh list` on 2026-12-15, tracker [#1397](https://github.com/hobnix/core/issues/1397). 188 open boxes in 24 issues;
-64 are for the test lab (`[lab]`), 124 for a real server. Most boxes of the tracker read "[metal]" or "[lab]" at the start; the steps are in the
+Source: `bash scripts/dev/hwtest.sh list` on 2026-12-16, tracker [#1397](https://github.com/hobnix/core/issues/1397). 210 open boxes in 26 issues;
+64 are for the test lab (`[lab]`), 146 for a real server. Most boxes of the tracker read "[metal]" or "[lab]" at the start; the steps are in the
 issue.
 
 | Issue | Subject | Open boxes |
@@ -166,7 +192,9 @@ issue.
 | [#1340](https://github.com/hobnix/core/issues/1340) | `history.db` retention, totals, moved files, backup | 7 |
 | [#1408](https://github.com/hobnix/core/issues/1408) | volumes attached to an instance in the backup; restore into a new volume | 4 |
 | [#1437](https://github.com/hobnix/core/issues/1437) | `hs sys ssh-key list` | 1 |
-| [#1441](https://github.com/hobnix/core/issues/1441) | `hs sys logs units|show`, `hs sys rebuild pending` | 2 |
+| [#1441](https://github.com/hobnix/core/issues/1441) | the ports of P7: `logs`, `rebuild pending`, `parts`, `config list`, `system updates`, `release show`, `changes list`, `setup wizard-done` | 13 |
+| [#1432](https://github.com/hobnix/core/issues/1432) | `hobnix-web` streams, browser terminal | 6 |
+| [#1433](https://github.com/hobnix/core/issues/1433) | `hobnix-web` remaining routes (`rest` group) | 5 |
 
 Older milestones have open boxes too (0.14: [#1366](https://github.com/hobnix/core/issues/1366), 0.13: [#1137](https://github.com/hobnix/core/issues/1137)
 and earlier); `bash scripts/dev/hwtest.sh list` shows them all.

@@ -13,11 +13,16 @@ fn folder(name: &str) -> PathBuf {
     path
 }
 
-fn tool_for(file: PathBuf) -> MachineTool {
+pub(super) fn tool_for(file: PathBuf) -> MachineTool {
     MachineTool {
         built_file: file.with_file_name("machine.toml.built"),
         items_files: vec![file.with_file_name("items.gen.json")],
         overlay_file: file.with_file_name("schema.overlay.json"),
+        stamp_file: file.with_file_name("last-rebuild-rev"),
+        seconds_file: file.with_file_name("last-rebuild-seconds"),
+        admin_user_file: PathBuf::from("/nonexistent/admin-user"),
+        site_name_file: PathBuf::from("/nonexistent/site-name"),
+        zoneinfo: vec![PathBuf::from("/nonexistent/zoneinfo")],
         file,
         proc_root: PathBuf::from("/nonexistent"),
         search_path: OsString::from("/nonexistent"),
@@ -25,6 +30,17 @@ fn tool_for(file: PathBuf) -> MachineTool {
         connection: None,
         ssh_keygen: None,
         journalctl: None,
+        example: (
+            None,
+            None,
+            PathBuf::from("/nonexistent/machine.toml.example"),
+        ),
+        generated: PathBuf::from("/nonexistent/generated"),
+        places: write::Places {
+            file: PathBuf::from("/nonexistent/machine.toml"),
+            state: PathBuf::from("/nonexistent"),
+            cache: None,
+        },
     }
 }
 
@@ -198,4 +214,29 @@ fn the_options_and_the_overlay_are_read_from_the_first_file_that_is_there() {
         tool.items_text().expect("answer").as_deref(),
         Some("{\"items\": []}")
     );
+}
+
+#[test]
+fn a_value_of_the_stamp_is_the_text_after_its_key_in_the_first_line_that_starts_so() {
+    let folder = folder("stamp");
+    let tool = tool_for(folder.join("machine.toml"));
+    assert_eq!(tool.rebuild_stamp("rev").expect("answer"), None);
+    fs::write(
+        folder.join("last-rebuild-rev"),
+        "rev=abc\nprev=def\nrev=second\nrevx=no\ndirty=0\n",
+    )
+    .expect("a file");
+    assert_eq!(
+        tool.rebuild_stamp("rev").expect("answer").as_deref(),
+        Some("abc")
+    );
+    assert_eq!(
+        tool.rebuild_stamp("prev").expect("answer").as_deref(),
+        Some("def")
+    );
+    assert_eq!(
+        tool.rebuild_stamp("dirty").expect("answer").as_deref(),
+        Some("0")
+    );
+    assert_eq!(tool.rebuild_stamp("time").expect("answer"), None);
 }

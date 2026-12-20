@@ -199,7 +199,7 @@ fn push_done<C: Change>(
         .filter(|target| target.access == Access::Changes)
         .filter_map(|target| match &target.resource {
             Resource::Instance(name) => Some(name.as_str()),
-            Resource::Instances => None,
+            Resource::Instances | Resource::Config(_) => None,
         })
         .collect();
     names.sort_unstable();

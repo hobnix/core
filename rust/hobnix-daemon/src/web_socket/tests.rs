@@ -304,6 +304,8 @@ async fn the_event_lines_are_refused_while_signin_is_not_in_the_routes() {
         format!(r#"{{"op":"netmap-stream",{credential}}}"#),
         format!(r#"{{"op":"terminal-ticket",{credential},"target":"host"}}"#),
         format!(r#"{{"op":"terminal-open",{credential},"ticket":"abc"}}"#),
+        format!(r#"{{"op":"rest",{credential},"route":{{"route":"changes-seen"}}}}"#),
+        r#"{"op":"pair","client":"192.168.1.5","accept":false,"body":"{}"}"#.to_owned(),
     ] {
         let answer = raw(
             &served.socket,

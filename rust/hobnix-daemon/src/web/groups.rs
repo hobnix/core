@@ -16,9 +16,12 @@ pub(crate) enum Group {
     Changes,
     /// Events and live updates (#1431).
     Events,
-    /// Streams, the browser terminal and the VM console (#1432).
+    /// The streams of jobs, logs and the network map, and the browser terminal (#1432). The VM console stays with web-serve.py until its
+    /// viewer exists (ADR 0037 rule 6).
     Streams,
-    /// The remaining routes and background threads (#1433).
+    /// The remaining routes that need no stream (#1433): the layout of the Settings pages, the revision of What's new, the unlock, the
+    /// dashboard, the code pairing, the posters, the guides and the pictures of packages. The VM console, the status of the proxy server
+    /// and the requests with an API token stay with web-serve.py (ADR 0037 rule 6).
     Rest,
 }
 
@@ -46,14 +49,6 @@ impl Group {
             Group::Rest => "rest",
         }
     }
-
-    /// True when Rust has the routes of this group in this build: the skeleton (#1429 step 6), sign-in (#1430 step 5), the reads (#1431 step 4), the changes (#1431 step 5) and the events with the live posts (#1431 step 6c).
-    fn is_built(self) -> bool {
-        matches!(
-            self,
-            Group::Skeleton | Group::Signin | Group::Reads | Group::Changes | Group::Events
-        )
-    }
 }
 
 /// Why the setting is refused; `hobnixd web` does not start then.
@@ -63,8 +58,6 @@ pub(crate) enum GroupError {
     Unknown(String),
     /// A group after sign-in, listed without sign-in (rule 4).
     NeedsSignin(&'static str),
-    /// A group whose routes Rust does not have yet.
-    NotBuilt(&'static str),
 }
 
 impl fmt::Display for GroupError {
@@ -77,7 +70,6 @@ impl fmt::Display for GroupError {
                     "{name} is listed without signin; a group after signin needs signin in Rust too"
                 )
             }
-            GroupError::NotBuilt(name) => write!(f, "{name} has no Rust routes in this version"),
         }
     }
 }
@@ -128,9 +120,6 @@ pub(crate) fn parse(names: &[String]) -> Result<Groups, GroupError> {
     {
         return Err(GroupError::NeedsSignin(later.name()));
     }
-    if let Some(missing) = groups.iter().find(|group| !group.is_built()) {
-        return Err(GroupError::NotBuilt(missing.name()));
-    }
     Ok(Groups(groups))
 }
 
@@ -172,17 +161,24 @@ mod tests {
     }
 
     #[test]
-    fn a_group_that_is_not_built_is_refused() {
+    fn every_group_is_taken_in_order_and_each_later_one_needs_signin() {
+        let all = [
+            "skeleton", "signin", "reads", "changes", "events", "streams", "rest",
+        ];
+        assert_eq!(parsed(&all).unwrap().names(), all.join(","));
         assert_eq!(parsed(&["reads"]), Err(GroupError::NeedsSignin("reads")));
+        assert_eq!(parsed(&["signin", "rest"]).unwrap().names(), "signin,rest");
+    }
+
+    #[test]
+    fn streams_follow_events_and_need_signin() {
+        let all = [
+            "skeleton", "signin", "reads", "changes", "events", "streams",
+        ];
+        assert_eq!(parsed(&all).unwrap().names(), all.join(","));
         assert_eq!(
-            parsed(&[
-                "skeleton", "signin", "reads", "changes", "events", "streams"
-            ]),
-            Err(GroupError::NotBuilt("streams"))
-        );
-        assert_eq!(
-            parsed(&["signin", "rest"]),
-            Err(GroupError::NotBuilt("rest"))
+            parsed(&["streams"]),
+            Err(GroupError::NeedsSignin("streams"))
         );
     }
 

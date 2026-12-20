@@ -9,22 +9,25 @@ mod job;
 mod live_read;
 mod notify;
 mod refresh;
+mod run;
 mod sample;
 mod sys_change;
 mod sys_follow;
 mod sys_read;
+mod unlock;
 
 pub use self::contract::{JobSpec, LiveRead, Push, Scripts, SysChange};
 use self::environment::{Caller, Environment};
 use self::finished::{succeeded, whole_text};
+use self::run::Run;
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::follow::LineFollower;
-use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
+use super::process::{Stderr, Stdin, Streams};
 use super::program::Program;
 use crate::locks::InstanceName;
 use crate::{Error, Result, Secret};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::time::Duration;
 
 const VAULT_USAGE_TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -72,18 +75,6 @@ pub(crate) struct BashScripts {
     start_job_time_limit: Duration,
 }
 
-/// One run of one script.
-#[derive(Debug)]
-struct Run<'a> {
-    action: &'static str,
-    /// None when the folder of the scripts is not known.
-    script: Option<&'a str>,
-    args: &'a [&'a str],
-    environment: &'a Environment,
-    streams: Streams<'a>,
-    time_limit: Option<Duration>,
-}
-
 impl BashScripts {
     pub(crate) fn new(config: &Config) -> BashScripts {
         let environment = |lists, caller| Environment::of(config, lists, caller);
@@ -114,48 +105,6 @@ impl BashScripts {
         self.folder
             .as_ref()
             .map(|folder| format!("{folder}/{file}"))
-    }
-
-    fn run(&self, run: Run<'_>) -> std::result::Result<Finished, SystemError> {
-        self.run_with(self.bash.as_ref(), "bash", run)
-    }
-
-    /// `run` with `program` (called `called`) in place of bash.
-    fn run_with(
-        &self,
-        program: Option<&Program>,
-        called: &'static str,
-        run: Run<'_>,
-    ) -> std::result::Result<Finished, SystemError> {
-        let missing = |object| {
-            SystemError::new(
-                SystemName::Scripts,
-                run.action,
-                object,
-                SystemErrorKind::NotFound,
-            )
-        };
-        let script = run.script.ok_or_else(|| missing("HS_SCRIPTS"))?;
-        let program = program.ok_or_else(|| missing(called))?;
-        let mut args = vec![script];
-        args.extend_from_slice(run.args);
-        let environment: Vec<(&str, &OsStr)> = run
-            .environment
-            .variables
-            .iter()
-            .map(|(name, value)| (*name, value.as_os_str()))
-            .collect();
-        let call = Call {
-            program,
-            args: &args,
-            search_path: &self.search_path,
-            env: &environment,
-            streams: run.streams,
-            time_limit: run.time_limit,
-            output_limit: OUTPUT_LIMIT,
-            run_as: None,
-        };
-        process::run(&call, SystemName::Scripts, run.action, script)
     }
 }
 
@@ -383,6 +332,14 @@ impl Scripts for BashScripts {
         self.run_sys_read(argv, actor)
     }
 
+    fn hs_quiet(&self, words: &[&str]) -> i32 {
+        self.run_hs_quiet(words)
+    }
+
+    fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>> {
+        self.run_sys_bytes(argv, actor, limit)
+    }
+
     fn live_read(&self, words: &[String]) -> LiveRead {
         self.run_live_read(words)
     }
@@ -393,6 +350,10 @@ impl Scripts for BashScripts {
 
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
         self.run_sys_change(change)
+    }
+
+    fn unlock(&self, line: &Secret) -> (i32, String) {
+        self.run_unlock(line)
     }
 }
 

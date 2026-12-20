@@ -8,6 +8,7 @@
 #   machine_has <key>            true when the option is set (not commented out)
 #   machine_set <key> <toml> [tag]   change one line, comments stay; copy in $HS_STATE_DIR/machine.toml.before-<tag>
 #   machine_unset <key> [tag]    comment the line out
+#   machine_restore <copy>       put a copy of machine.toml back over it (a revert), under the lock of the file
 #   machine_example              path of machine.toml.example (HS_MACHINE_EXAMPLE), with the sections of installed capability packages when there are some
 #   machine_generated_dir, config_keys_extend   the generated overlay folder (HS_GENERATED_DIR); the keys of capability packages for config-change.sh
 #   config_overlay_key <key>     succeeds when <key> is an option of an installed capability package that lives in machine.toml
@@ -98,6 +99,17 @@ machine_set() {
 machine_unset() {
   local -a bk=(); mapfile -t bk < <(_machine_backup "${2:-config}")
   machine_tool unset "$(machine_file)" "$1" "${bk[@]}"; local rc=$?
+  _machine_cache_clear; return "$rc"
+}
+# A revert: the copy goes back over machine.toml under the same lock machine-toml.py takes for its own writes (/run/hs/lock/machine.toml, ADR 0046 C2),
+# waiting up to HS_CONFIG_LOCK_WAIT seconds (default 10; 75 when it stays busy). Without a lock folder (not root, a test) it copies unlocked.
+machine_restore() {
+  local lock=${HS_ILOCK_DIR:-/run/hs/lock}/machine.toml rc=0
+  if command -v flock >/dev/null 2>&1 && { (umask 077; mkdir -p "${lock%/*}") && : >>"$lock"; } 2>/dev/null; then
+    ( flock -w "${HS_CONFIG_LOCK_WAIT:-10}" 9 || exit 75; cp -p "$1" "$(machine_file)" ) 9>>"$lock" || rc=$?
+  else
+    cp -p "$1" "$(machine_file)" || rc=$?
+  fi
   _machine_cache_clear; return "$rc"
 }
 config_overlay_key() {

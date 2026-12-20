@@ -36,25 +36,73 @@ impl Read for PartsList {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<PartRows> {
-        let mut rows: BTreeMap<String, String> = BTreeMap::new();
-        for folder in host.parts().folders()? {
-            let Some(manifest) = manifest_of(&folder) else {
-                continue;
-            };
-            // the first folder of a name counts
-            if !is_part_name(&folder.name) || rows.contains_key(&folder.name) {
-                continue;
-            }
-            let state = if is_on(&folder.name, host)? {
-                "on"
-            } else {
-                "off"
-            };
-            let row = columns(&folder, manifest, state);
-            rows.insert(folder.name, row);
-        }
-        Ok(PartRows(rows.into_values().collect()))
+        let rows = part_rows(host)?;
+        Ok(PartRows(
+            rows.values().map(PartRow::line).collect::<String>(),
+        ))
     }
+}
+
+/// What switches the part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PartKind {
+    /// An extension: `hs ext` switches it.
+    Extension,
+    /// A part of the core: a line in machine.toml.
+    Part,
+}
+
+/// One part as `parts list` knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PartRow {
+    /// The name of the folder.
+    pub(crate) name: String,
+    /// Whether it is on now.
+    pub(crate) is_on: bool,
+    /// An extension, which `hs ext` switches, or a part of the core.
+    pub(crate) kind: PartKind,
+    /// Whether it brings a NixOS module, so that a switch needs a rebuild.
+    pub(crate) brings_module: bool,
+    /// Whether it is switched by hand (the edge parts follow the role).
+    pub(crate) is_switchable: bool,
+    title: String,
+}
+
+impl PartRow {
+    /// `name state kind nix switch title`, tab separated and ended by a newline.
+    fn line(&self) -> String {
+        let yes_no = |flag: bool| if flag { "yes" } else { "no" };
+        [
+            self.name.as_str(),
+            if self.is_on { "on" } else { "off" },
+            match self.kind {
+                PartKind::Extension => "extension",
+                PartKind::Part => "part",
+            },
+            yes_no(self.brings_module),
+            yes_no(self.is_switchable),
+            &self.title,
+        ]
+        .join("\t")
+            + "\n"
+    }
+}
+
+/// Every part by name: the first folder of a name that has a manifest counts.
+pub(crate) fn part_rows(host: &Host) -> Result<BTreeMap<String, PartRow>> {
+    let mut rows: BTreeMap<String, PartRow> = BTreeMap::new();
+    for folder in host.parts().folders()? {
+        let Some(manifest) = manifest_of(&folder) else {
+            continue;
+        };
+        if !is_part_name(&folder.name) || rows.contains_key(&folder.name) {
+            continue;
+        }
+        let is_on = is_on(&folder.name, host)?;
+        let row = row_of(&folder, manifest, is_on);
+        rows.insert(folder.name, row);
+    }
+    Ok(rows)
 }
 
 /// The text that describes the part: `capability.toml`, else `package.toml` of a capability package; None for any other folder.
@@ -66,26 +114,24 @@ fn manifest_of(folder: &PartFolder) -> Option<&str> {
     }
 }
 
-/// `name state kind nix switch title`, tab separated: the edge parts follow the role, so no switch.
-fn columns(folder: &PartFolder, manifest: &str, state: &str) -> String {
-    let is_extension = has_line(manifest, |line| assigns(line, "extension", "true"));
-    let brings_module =
-        folder.has_module_file || has_line(manifest, |line| assigns(line, "module", ""));
-    let name = folder.name.as_str();
+/// The row of a folder: the edge parts follow the role, so they are not switched by hand.
+fn row_of(folder: &PartFolder, manifest: &str, is_on: bool) -> PartRow {
     let title = title_of(manifest).filter(|text| !text.is_empty());
-    let fields = [
-        name,
-        state,
-        if is_extension { "extension" } else { "part" },
-        if brings_module { "yes" } else { "no" },
-        if name.starts_with("edge-") {
-            "no"
+    PartRow {
+        name: folder.name.clone(),
+        is_on,
+        kind: if has_line(manifest, |line| assigns(line, "extension", "true")) {
+            PartKind::Extension
         } else {
-            "yes"
+            PartKind::Part
         },
-        &title.unwrap_or_else(|| name.to_string()).replace('\t', " "),
-    ];
-    fields.join("\t") + "\n"
+        brings_module: folder.has_module_file
+            || has_line(manifest, |line| assigns(line, "module", "")),
+        is_switchable: !folder.name.starts_with("edge-"),
+        title: title
+            .unwrap_or_else(|| folder.name.clone())
+            .replace('\t', " "),
+    }
 }
 
 /// `sed -n 's/^title[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' | head -n 1`: the text between the first quote and the last one
@@ -105,7 +151,7 @@ fn title_of(manifest: &str) -> Option<String> {
 
 /// `capability_on` of scripts/lib/capability.sh: switched off at once wins; then the file of the built system and the list switched on at
 /// once; then a runtime setting that implies it and is neither empty nor `false` nor `0`.
-fn is_on(name: &str, host: &Host) -> Result<bool> {
+pub(crate) fn is_on(name: &str, host: &Host) -> Result<bool> {
     let parts = host.parts();
     let lists =
         |text: Option<String>| text.is_some_and(|text| text.split('\n').any(|line| line == name));

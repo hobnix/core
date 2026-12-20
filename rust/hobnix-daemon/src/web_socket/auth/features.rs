@@ -97,7 +97,7 @@ impl FeatureSettings {
 
     /// `capabilities()` of `scripts/hs_ext.py`, by the rules of scripts/lib/capability.sh: named in the file of the system, or implied by a
     /// runtime setting, minus what `hs ext disable` switched off; sorted.
-    fn capabilities(&self, page: &PagePlaces) -> Vec<String> {
+    pub fn capabilities(&self, page: &PagePlaces) -> Vec<String> {
         let lines = |path: &Path| -> BTreeSet<String> {
             read_text(path)
                 .map(|text| {

@@ -261,4 +261,47 @@ check_eq "a changed file is read again" "us" "$(cm machine_get keyMap)"
 cm machine_set keyMap '"fr"' >/dev/null
 check_eq "machine_set drops the answers" "fr" "$(cm machine_get keyMap)"
 
+echo "-- machine.toml is changed under /run/hs/lock/machine.toml (ADR 0046 C2)"
+export HS_ILOCK_DIR=$WORK/lock
+printf 'a = 1\n' >"$WORK/lk.toml"
+check "a change takes the lock file of the core" bash -c "python3 '$SCRIPTS/machine-toml.py' set '$WORK/lk.toml' a 2 && test -f '$HS_ILOCK_DIR/machine.toml'"
+# a holder: one python process that holds the lock file until it is killed (or, with a second word, for that many seconds)
+hold_lock() {   # hold_lock <file> [seconds]: returns once the lock is held; the pid is in $holder
+  local f=$1 secs=${2:-0}
+  : >"$WORK/held"
+  python3 -c 'import fcntl, os, signal, sys, time
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+open(sys.argv[3], "w").write("held")
+time.sleep(float(sys.argv[2]) or 3600)' "$f" "$secs" "$WORK/held" &
+  holder=$!
+  until [ -s "$WORK/held" ]; do sleep 0.1; done
+}
+{
+  hold_lock "$HS_ILOCK_DIR/machine.toml"
+  check_eq "a busy lock refuses at once with HS_CONFIG_LOCK_WAIT=0" "1" "$(HS_CONFIG_LOCK_WAIT=0 python3 "$SCRIPTS/machine-toml.py" set "$WORK/lk.toml" a 3 >/dev/null 2>&1; echo $?)"
+  check_eq "and the file stays as it was" "a = 2" "$(cat "$WORK/lk.toml")"
+  check_out "the refusal says why" "being changed by another command" bash -c "HS_CONFIG_LOCK_WAIT=0 python3 '$SCRIPTS/machine-toml.py' set '$WORK/lk.toml' a 3 2>&1"
+  check_eq "a get is not held up" "2" "$(HS_CONFIG_LOCK_WAIT=0 python3 "$SCRIPTS/machine-toml.py" get "$WORK/lk.toml" a)"
+  check_eq "a sync --check is not held up" "0" "$(HS_CONFIG_LOCK_WAIT=0 python3 "$SCRIPTS/machine-toml.py" sync "$EX" "$WORK/lk.toml" --check >/dev/null 2>&1; echo $?)"
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
+  check_eq "when the holder is gone the change goes through" "0" "$(HS_CONFIG_LOCK_WAIT=0 python3 "$SCRIPTS/machine-toml.py" set "$WORK/lk.toml" a 3 >/dev/null 2>&1; echo $?)"
+  check_eq "and the file has the new value" "a = 3" "$(cat "$WORK/lk.toml")"
+  hold_lock "$HS_ILOCK_DIR/machine.toml" 1
+  check_eq "a change waits for a holder that lets go" "0" "$(HS_CONFIG_LOCK_WAIT=10 python3 "$SCRIPTS/machine-toml.py" set "$WORK/lk.toml" a 4 >/dev/null 2>&1; echo $?)"
+  wait "$holder" 2>/dev/null || true
+  check_eq "and writes after it" "a = 4" "$(cat "$WORK/lk.toml")"
+  restore() { HS_MACHINE_FILE="$WORK/lk.toml" bash -c '. "$1/lib/machine.sh"; machine_restore "$2"' _ "$SCRIPTS" "$1"; }
+  printf 'a = 1\n' >"$WORK/lk.copy"; chmod 640 "$WORK/lk.copy"
+  restore "$WORK/lk.copy"
+  check_eq "a restore puts the copy back" "a = 1" "$(cat "$WORK/lk.toml")"
+  check_eq "with the mode of the copy" "640" "$(stat -c %a "$WORK/lk.toml")"
+  hold_lock "$HS_ILOCK_DIR/machine.toml"
+  printf 'a = 9\n' >"$WORK/lk.copy"
+  check_eq "a restore under a busy lock fails with 75" "75" "$(HS_CONFIG_LOCK_WAIT=0 restore "$WORK/lk.copy" >/dev/null 2>&1; echo $?)"
+  check_eq "and leaves the file" "a = 1" "$(cat "$WORK/lk.toml")"
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
+}
+unset HS_ILOCK_DIR
+
 finish

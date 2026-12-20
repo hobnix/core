@@ -9,8 +9,10 @@ mod label;
 mod take;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 
-pub use key::{InstanceName, LockKey, LockSet, Mode};
+pub use key::{ConfigFile, InstanceName, LockKey, LockSet, Mode};
 pub use label::{Busy, Label};
 pub use take::{Held, PoolChange, take};
 

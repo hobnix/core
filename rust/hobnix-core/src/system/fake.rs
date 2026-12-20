@@ -1,22 +1,44 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod changelog;
+mod expiry;
+mod first_run;
 mod git;
+mod health_state;
 mod journal;
 mod lookups;
 mod machine;
+mod net_cards;
+mod notify_channels;
+mod notify_providers;
 mod parts;
+mod pool_layout;
 mod scripts;
+mod sensors;
 mod shells;
+mod storage_probe;
+mod ups;
 mod zfs;
 
+pub use changelog::FakeChangelog;
+pub use expiry::FakeExpiry;
+pub use first_run::FakeFirstRun;
 pub use git::FakeGit;
+pub use health_state::FakeHealthState;
 pub use journal::FakeJournal;
 pub use lookups::FakeLookups;
 pub use machine::FakeMachine;
+pub use net_cards::FakeNetCards;
+pub use notify_channels::FakeNotifyChannels;
+pub use notify_providers::FakeNotifyProviders;
 pub use parts::FakeParts;
+pub use pool_layout::FakePoolLayout;
 pub use scripts::FakeScripts;
+pub use sensors::FakeSensors;
 pub use shells::FakeShells;
+pub use storage_probe::FakeStorageProbe;
+pub use ups::FakeUps;
 pub use zfs::FakeZfs;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};

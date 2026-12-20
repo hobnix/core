@@ -150,6 +150,16 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String);
 
+    /// Read. The bytes `hs sys <argv>` prints (a picture of a package), run for `actor` as `sys_read` runs, in 30 s at most. None when it
+    /// cannot run, does not end in time, does not exit with 0, prints nothing or prints more than `limit` bytes; at most `limit + 1` bytes
+    /// are ever held. `argv` is an argument list of a row the allowlist took, never a command line.
+    fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>>;
+
+    /// Change. The exit code of `hs <words>`, a command of a person that changes files of settings, with the environment of this program and
+    /// `HS_QUIET_OK=1`; its output is dropped. In 60 s at most: 124 when it did not end in time, 127 when it could not run. Not for a
+    /// change that runs under a lock of the core: such a command takes the lock itself.
+    fn hs_quiet(&self, words: &[&str]) -> i32;
+
     /// Read. The lines of `hs sys <argv>` as they come (a log that is followed): the program runs in a process group of its own, which is
     /// killed when the handle is dropped, so what `hs` started goes with it. `argv` is an argument list of a row the allowlist took,
     /// never a command line; `actor` is `HS_ACTOR`. `Followed::Ended` when the program ends.
@@ -174,6 +184,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// Change. What `hs sys <argv>` of a plan or start prints and its exit code, as [`Scripts::sys_read`] but with the input and
     /// request id of `change`, in 60 s at most.
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
+
+    /// Change. Unlocks the storage: `hs sys unlock stdin` with `line` (the passphrase and its line end) on its input, in 180 s at most, in
+    /// a transient unit of its own (`HS_WEB_UNLOCK_IN_UNIT` is not `0`): a service with a private mount namespace would mount the vault
+    /// for itself alone. The exit code and output as [`Scripts::sys_read`] gives them; the output may repeat the passphrase.
+    fn unlock(&self, line: &Secret) -> (i32, String);
 }
 
 /// What one read of the live collector gave.

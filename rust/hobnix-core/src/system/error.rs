@@ -47,6 +47,20 @@ pub enum SystemName {
     Git,
     /// ZFS, through `zfs`.
     Zfs,
+    /// The state of the first setup, `first-run.json`.
+    FirstRun,
+    /// The network cards, through `/sys/class/net` and `ip`.
+    NetCards,
+    /// The list of expiry dates and the date of today.
+    Expiry,
+    /// The UPS, through its settings file and `upsc`.
+    Ups,
+    /// The providers of the notification channels, `scripts/notify/<provider>.sh`.
+    Notify,
+    /// The state of the health check, through its files and `mountpoint`.
+    Health,
+    /// The storage, through `zpool`, `df`, `mountpoint`, `find` and `date`.
+    Storage,
 }
 
 impl fmt::Display for SystemName {
@@ -61,6 +75,13 @@ impl fmt::Display for SystemName {
             SystemName::Journal => "journal",
             SystemName::Git => "git",
             SystemName::Zfs => "zfs",
+            SystemName::FirstRun => "first-run",
+            SystemName::NetCards => "net-cards",
+            SystemName::Expiry => "expiry",
+            SystemName::Ups => "ups",
+            SystemName::Notify => "notify",
+            SystemName::Health => "health",
+            SystemName::Storage => "storage",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
         })

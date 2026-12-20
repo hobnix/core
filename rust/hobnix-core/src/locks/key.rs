@@ -77,7 +77,28 @@ pub enum Mode {
     Exclusive,
 }
 
-/// One lock, in the order of JR10 (`Ord` derives that order: `Storage < AllInstances < Instance`, names sorted by bytes).
+/// The files of settings that a quick change writes, each under a lock of its own (ADR 0046 C2): the scripts that write the same file take
+/// the same lock file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ConfigFile {
+    /// `machine.toml`, the settings of the machine (`/run/hs/lock/machine.toml`).
+    MachineToml,
+    /// `first-run.json`, the state of the first run and its wizard (`/run/hs/lock/first-run`).
+    FirstRun,
+}
+
+impl ConfigFile {
+    /// The name of the lock file, and of the resource.
+    pub fn name(self) -> &'static str {
+        match self {
+            ConfigFile::MachineToml => "machine.toml",
+            ConfigFile::FirstRun => "first-run",
+        }
+    }
+}
+
+/// One lock, in the order of JR10 (`Ord` derives that order: `Storage < AllInstances < Instance < Config`, names sorted by bytes). A lock
+/// of a settings file is last: it is held for a moment and nothing else is taken while it is held.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LockKey {
     /// The storage lock of `bulklock.sh`, exclusive.
@@ -86,6 +107,8 @@ pub enum LockKey {
     AllInstances(Mode),
     /// The lock of one instance, exclusive.
     Instance(InstanceName),
+    /// The lock of one file of settings, exclusive.
+    Config(ConfigFile),
 }
 
 impl LockKey {
@@ -95,6 +118,7 @@ impl LockKey {
             LockKey::Storage => paths.storage.clone(),
             LockKey::AllInstances(_) => paths.dir.join("instance-all"),
             LockKey::Instance(name) => paths.dir.join("instance").join(name.as_str()),
+            LockKey::Config(file) => paths.dir.join(file.name()),
         }
     }
 

@@ -8,12 +8,11 @@ use super::process::{self, Call, Streams};
 use super::program::Program;
 use std::ffi::OsString;
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
+
+use self::ssh::{KeyFile, connection_in, fingerprint_in_log, fingerprint_of, parent_of};
 
 /// A read has a time limit; the shell it replaces had none, a hung tool must not hang the list.
 const TIME_LIMIT: Duration = Duration::from_secs(20);
@@ -59,6 +58,13 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// None today.
     fn built_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The text of `machine.toml.example`, the layout of the file (`machine_example` of scripts/lib/machine.sh): the one of the setup,
+    /// or the one the installed capability packages extend when that starts with it. None when there is none or it is no text.
+    ///
+    /// # Errors
+    /// None today.
+    fn example_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The text of `config/items.gen.json`, the options of the schema as the generator writes them; None when no file is there.
     ///
     /// # Errors
@@ -70,6 +76,76 @@ pub trait Machine: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn overlay_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. One value of the stamp of the last rebuild, `last-rebuild-rev` in the state folder: the text after `key=` of the first line that
+    /// starts so (`stamp_get` of scripts/lib/stamp.sh); None when there is no such line or no file.
+    ///
+    /// # Errors
+    /// None today.
+    fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError>;
+
+    /// Read. The seconds the last good rebuild took, as the file `last-rebuild-seconds` holds them; None when it is not there. The text is
+    /// not checked: `rebuild_took` of scripts/lib/effect.sh falls back to its placeholder for anything but digits.
+    ///
+    /// # Errors
+    /// None today.
+    fn rebuild_seconds(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The name of the admin account: the first line of its file, `adminuser` when the file is missing or its first line is empty
+    /// (`admin_user` of scripts/lib/admin.sh).
+    ///
+    /// # Errors
+    /// None today.
+    fn admin_user(&self) -> Result<String, SystemError>;
+
+    /// Read. The text of the file Nix writes `siteName` to (`cat`: without the line ends at its end); None when it cannot be read.
+    ///
+    /// # Errors
+    /// None today.
+    fn site_name_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. Whether `name` is a time zone: a file of that name in the zone folder (`hs config set timeZone`). A name with a `..`, or that
+    /// starts with `/`, is none.
+    ///
+    /// # Errors
+    /// None today.
+    fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError>;
+
+    /// Change. Sets `key` to the TOML value `raw` in `machine.toml`, as `machine_set` does: the line of the option changes (or is added), the
+    /// comments stay, the file as it was is copied to `machine.toml.before-<tag>` in the state folder, and the file is replaced whole.
+    /// The caller holds the lock of the file (ADR 0046 C2).
+    ///
+    /// # Errors
+    /// `NotFound` when the file cannot be read, `Unparsable` when it is not UTF-8, `Refused` when the key or the value is wrong, the file or
+    /// the result does not parse, or it cannot be written.
+    fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError>;
+
+    /// Change. Puts `text`, what `machine.toml` held before a change, back over it, with the mode and owner of the file as they are now. No
+    /// copy is made. The caller holds the lock of the file.
+    ///
+    /// # Errors
+    /// `Refused` when the file cannot be written.
+    fn put_back(&self, text: &str) -> Result<(), SystemError>;
+
+    /// Change. Writes `text`, what `machine.toml` held before a change of several options, as `machine.toml.before-<tag>` in the state folder,
+    /// with the mode of the file (`cp -p`). It replaces the copies the single changes made.
+    ///
+    /// # Errors
+    /// `Refused` when the tag is not one word or the copy cannot be written.
+    fn keep_copy(&self, tag: &str, text: &str) -> Result<(), SystemError>;
+
+    /// Change. Replaces the file by `text` (a sync of the layout): the file as it was is copied to `machine.toml.before-<tag>`, the new text is
+    /// written whole beside it and renamed over it, with the mode and the owner of the old file. The caller holds the lock of the file.
+    ///
+    /// # Errors
+    /// `NotFound` when the file cannot be read, `Refused` when the tag is not one word or the file cannot be written.
+    fn replace_file(&self, tag: &str, text: &str) -> Result<(), SystemError>;
+
+    /// Change. Comments the line of `key` out, as `machine_unset` does; nothing changes (no copy either) when the file has no such option.
+    ///
+    /// # Errors
+    /// As [`Machine::set_value`].
+    fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError>;
 }
 
 /// The [`Machine`] of this machine.
@@ -79,6 +155,11 @@ pub(crate) struct MachineTool {
     built_file: PathBuf,
     items_files: Vec<PathBuf>,
     overlay_file: PathBuf,
+    stamp_file: PathBuf,
+    seconds_file: PathBuf,
+    admin_user_file: PathBuf,
+    site_name_file: PathBuf,
+    zoneinfo: Vec<PathBuf>,
     proc_root: PathBuf,
     search_path: OsString,
     /// `HS_SSH_CURRENT_FP`, which stands in for the detected key.
@@ -87,6 +168,9 @@ pub(crate) struct MachineTool {
     connection: Option<String>,
     ssh_keygen: Option<Program>,
     journalctl: Option<Program>,
+    places: write::Places,
+    example: (Option<PathBuf>, Option<PathBuf>, PathBuf),
+    generated: PathBuf,
 }
 
 impl MachineTool {
@@ -96,12 +180,24 @@ impl MachineTool {
             built_file: config.machine_built_file(),
             items_files: config.items_files(),
             overlay_file: config.schema_overlay_file(),
+            stamp_file: config.rebuild_stamp_file(),
+            seconds_file: config.rebuild_seconds_file(),
+            admin_user_file: config.admin_user_file(),
+            site_name_file: config.site_name_file(),
+            zoneinfo: config.zoneinfo_folders(),
             proc_root: config.proc_root(),
             search_path: config.search_path().to_os_string(),
             session_override: config.filled("HS_SSH_CURRENT_FP").map(str::to_string),
             connection: config.filled("SSH_CONNECTION").map(str::to_string),
             ssh_keygen: config.program("ssh-keygen"),
             journalctl: config.program("journalctl"),
+            example: config.machine_example_files(),
+            generated: config.generated_folder(),
+            places: write::Places {
+                file: config.machine_file(),
+                state: config.state_folder(),
+                cache: config.machine_cache_dir(),
+            },
         }
     }
 
@@ -154,73 +250,6 @@ impl MachineTool {
     }
 }
 
-/// The value of `SSH_CONNECTION` in the text of `/proc/<pid>/environ` (names and values ended by NUL).
-fn connection_in(environ: &[u8]) -> Option<String> {
-    environ
-        .split(|byte| *byte == 0)
-        .find_map(|entry| entry.strip_prefix(b"SSH_CONNECTION="))
-        .map(|value| String::from_utf8_lossy(value).into_owned())
-        .filter(|value| !value.is_empty())
-}
-
-/// The parent: the fourth word of `/proc/<pid>/stat`, as `awk '{ print $4 }'` takes it.
-fn parent_of(stat: &str) -> Option<u32> {
-    stat.split_whitespace().nth(3)?.parse().ok()
-}
-
-/// The fingerprint of the last public-key login from `ip` and `port` in the log: the last word that starts with `SHA256:` of the
-/// last line `Accepted publickey ... from <ip> port <port> ...`.
-fn fingerprint_in_log(log: &str, ip: &str, port: &str) -> Option<String> {
-    let origin = format!("from {ip} port {port} ");
-    let line = log
-        .lines()
-        .rfind(|line| line.contains("Accepted publickey") && line.contains(&origin))?;
-    let (_, after_space) = line.rsplit_once(" SHA256:")?;
-    let word = after_space.split(' ').next()?;
-    Some(format!("SHA256:{word}"))
-}
-
-/// The first word of the first line `ssh-keygen -l` writes after the bits: `256 SHA256:... comment (ED25519)`.
-fn fingerprint_of(listing: &str) -> Option<String> {
-    let word = listing.lines().next()?.split_whitespace().nth(1)?;
-    Some(word.to_string())
-}
-
-static TEMPORARY_FILES: AtomicU32 = AtomicU32::new(0);
-
-/// A file of the owner alone, with `text`, removed when it goes out of scope. `ssh-keygen` reads a key from a file.
-struct KeyFile(PathBuf);
-
-impl KeyFile {
-    fn with(text: &str) -> std::io::Result<KeyFile> {
-        let name = format!(
-            "hobnix-key-{}-{}",
-            std::process::id(),
-            TEMPORARY_FILES.fetch_add(1, Ordering::Relaxed)
-        );
-        let path = std::env::temp_dir().join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        let file_of = KeyFile(path);
-        writeln!(file, "{text}")?;
-        Ok(file_of)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for KeyFile {
-    fn drop(&mut self) {
-        // a file that cannot be removed holds only a public key
-        drop(fs::remove_file(&self.0));
-    }
-}
-
 impl Machine for MachineTool {
     fn current_text(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.file).ok())
@@ -240,6 +269,57 @@ impl Machine for MachineTool {
 
     fn overlay_text(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.overlay_file).ok())
+    }
+
+    fn example_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(files::example_text(&self.example, &self.generated))
+    }
+
+    fn replace_file(&self, tag: &str, text: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |_| Ok(Some(text.to_string())))
+    }
+
+    fn rebuild_seconds(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read_to_string(&self.seconds_file).ok())
+    }
+
+    fn admin_user(&self) -> Result<String, SystemError> {
+        Ok(files::admin_user(&self.admin_user_file))
+    }
+
+    fn site_name_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(files::site_name_text(&self.site_name_file))
+    }
+
+    fn time_zone_exists(&self, name: &str) -> Result<bool, SystemError> {
+        Ok(files::time_zone_exists(&self.zoneinfo, name))
+    }
+
+    fn set_value(&self, key: &str, raw: &str, tag: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |text| {
+            edit::set_text(text, key, raw).map(Some)
+        })
+    }
+
+    fn keep_copy(&self, tag: &str, text: &str) -> Result<(), SystemError> {
+        write::keep_copy(&self.places, tag, text)
+    }
+
+    fn put_back(&self, text: &str) -> Result<(), SystemError> {
+        write::put_back(&self.places, text)
+    }
+
+    fn unset_value(&self, key: &str, tag: &str) -> Result<(), SystemError> {
+        write::change(&self.places, tag, |text| edit::unset_text(text, key))
+    }
+
+    fn rebuild_stamp(&self, key: &str) -> Result<Option<String>, SystemError> {
+        let prefix = format!("{key}=");
+        Ok(fs::read_to_string(&self.stamp_file).ok().and_then(|text| {
+            text.split('\n')
+                .find_map(|line| line.strip_prefix(prefix.as_str()))
+                .map(str::to_string)
+        }))
     }
 
     fn ssh_keys(&self) -> Result<Option<Vec<String>>, SystemError> {
@@ -309,5 +389,11 @@ impl Machine for MachineTool {
     }
 }
 
+pub(crate) mod edit;
+mod files;
+mod ssh;
 #[cfg(test)]
 mod tests;
+mod write;
+#[cfg(test)]
+mod write_tests;

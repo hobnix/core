@@ -12,8 +12,38 @@ use serde::Deserialize;
 use serde_json::Value as Json;
 use toml::{Table, Value};
 
+mod apply;
+mod check;
+mod extra;
+mod ipv4;
+#[cfg(test)]
+mod ipv4_tests;
+mod layout;
+#[cfg(test)]
+mod layout_tests;
+mod overlay;
+mod prepare;
+mod refusal;
+mod set;
+mod sync;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_apply;
+#[cfg(test)]
+mod tests_many;
+#[cfg(test)]
+mod tests_set;
+#[cfg(test)]
+mod tests_setting;
+#[cfg(test)]
+mod tests_sync;
+
+pub(crate) use apply::ConfigApply;
+pub use apply::SEPARATOR as APPLY_SEPARATOR;
+pub use refusal::ConfigRefusal;
+pub(crate) use set::ConfigSet;
+pub(crate) use sync::ConfigSync;
 
 /// The operation `config list`.
 pub(crate) struct ConfigList;
@@ -39,6 +69,11 @@ struct CoreOption {
     secret: bool,
     store: String,
     legacy: String,
+    #[serde(default)]
+    choices: Vec<Json>,
+    min: Option<Json>,
+    pattern: Option<String>,
+    hint: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +91,45 @@ struct ListedOption {
     secret: bool,
     store: String,
     legacy: String,
+    rule: Rule,
+}
+
+/// What `hs config set` checks a value against (`rule` of scripts/schema-gen.py).
+#[derive(Default)]
+struct Rule {
+    /// The allowed values, as Python's `str` writes them.
+    choices: Vec<String>,
+    /// The least value, as text.
+    min: Option<String>,
+    /// An extended regular expression the value must match.
+    pattern: String,
+    /// What a refusal says the value should be.
+    hint: String,
+}
+
+/// `str(x)` of Python for a value that came from JSON.
+fn python_text(value: &Json) -> String {
+    match value {
+        Json::String(text) => text.clone(),
+        Json::Bool(flag) => if *flag { "True" } else { "False" }.to_string(),
+        Json::Null => "None".to_string(),
+        Json::Number(_) | Json::Array(_) | Json::Object(_) => value.to_string(),
+    }
+}
+
+/// The rule of an option from its members.
+fn rule_of(
+    choices: &[Json],
+    min: Option<&Json>,
+    pattern: Option<&str>,
+    hint: Option<&str>,
+) -> Rule {
+    Rule {
+        choices: choices.iter().map(python_text).collect(),
+        min: min.map(python_text),
+        pattern: pattern.unwrap_or_default().to_string(),
+        hint: hint.unwrap_or_default().to_string(),
+    }
 }
 
 /// The longest help text of a line.
@@ -82,18 +156,55 @@ impl Read for ConfigList {
     fn read(_input: &NoInput, host: &Host) -> Result<OptionRows> {
         let machine = host.machine();
         let values = machine_values(machine.current_text()?.as_deref())?;
-        let items = machine.items_text()?.ok_or_else(|| {
-            Error::missing(
-                "config/items.gen.json is not there (python3 scripts/schema-gen.py write makes it)",
-            )
-        })?;
-        let mut options = core_options(&items)?;
-        options.extend(overlay_options(machine.overlay_text()?.as_deref())?);
         let mut lines = String::new();
-        for option in &options {
+        for option in &all_options(host)? {
             lines.push_str(&line(option, &values, host)?);
         }
         Ok(OptionRows(lines))
+    }
+}
+
+/// Every option: those of the schema, then those of the installed capability packages.
+fn all_options(host: &Host) -> Result<Vec<ListedOption>> {
+    let machine = host.machine();
+    let items = machine.items_text()?.ok_or_else(|| {
+        Error::missing(
+            "config/items.gen.json is not there (python3 scripts/schema-gen.py write makes it)",
+        )
+    })?;
+    let mut options = core_options(&items)?;
+    options.extend(overlay::overlay_options(
+        machine.overlay_text()?.as_deref(),
+    )?);
+    Ok(options)
+}
+
+/// What `machine_get <key>` prints of a file: a flag as `true` or `false`, a text as it is, a list one item to a line, a number as Python
+/// writes it, a table as JSON; without the line ends at its end (`$(...)`). None when the file does not parse or has no such option.
+pub(super) fn machine_lines(text: &str, key: &str) -> Option<String> {
+    let table = text.replace("\r\n", "\n").parse::<Table>().ok()?;
+    let value = table.get(key)?;
+    let lines = match value {
+        Value::Array(items) => items.iter().map(scalar_line).collect::<Vec<_>>().join("\n"),
+        single @ (Value::Boolean(_)
+        | Value::String(_)
+        | Value::Integer(_)
+        | Value::Float(_)
+        | Value::Table(_)
+        | Value::Datetime(_)) => scalar_line(single),
+    };
+    Some(lines.trim_end_matches('\n').to_string())
+}
+
+fn scalar_line(value: &Value) -> String {
+    match value {
+        Value::Boolean(flag) => flag.to_string(),
+        Value::String(text) => text.clone(),
+        Value::Integer(number) => number.to_string(),
+        Value::Float(number) => crate::system::float_of(*number),
+        Value::Array(_) | Value::Table(_) | Value::Datetime(_) => {
+            serde_json::to_string(value).unwrap_or_default()
+        }
     }
 }
 
@@ -134,103 +245,15 @@ fn core_options(text: &str) -> Result<Vec<ListedOption>> {
                 secret: option.secret,
                 store: option.store,
                 legacy: option.legacy,
+                rule: rule_of(
+                    &option.choices,
+                    option.min.as_ref(),
+                    option.pattern.as_deref(),
+                    option.hint.as_deref(),
+                ),
             })
         })
         .collect()
-}
-
-/// The options of the installed capability packages, as `overlay_items` of scripts/config-list.py takes them. A file that is not there or not
-/// JSON has none. The script ends with a Python error (exit code 1) on JSON that is not an object, on `items` that is anything but a list
-/// (an empty text, list or object excepted) and on an entry of the list that is not an object; so does this.
-fn overlay_options(file: Option<&str>) -> Result<Vec<ListedOption>> {
-    let Some(document) = file.and_then(|text| serde_json::from_str::<Json>(text).ok()) else {
-        return Ok(Vec::new());
-    };
-    let Json::Object(members) = &document else {
-        return Err(unusable_overlay());
-    };
-    let items = match members.get("items") {
-        None => return Ok(Vec::new()),
-        Some(Json::Array(items)) => items,
-        Some(Json::String(text)) if text.is_empty() => return Ok(Vec::new()),
-        Some(Json::Object(inner)) if inner.is_empty() => return Ok(Vec::new()),
-        Some(_) => return Err(unusable_overlay()),
-    };
-    let mut options = Vec::new();
-    for item in items {
-        if !item.is_object() {
-            return Err(unusable_overlay());
-        }
-        options.extend(overlay_option(item));
-    }
-    Ok(options)
-}
-
-fn unusable_overlay() -> Error {
-    Error::failed("schema.overlay.json is not a list of options")
-}
-
-/// One option of an installed package; none when it has no line to show or no key.
-fn overlay_option(item: &Json) -> Option<ListedOption> {
-    let store = text_field(item, "store").unwrap_or("machine");
-    // an option without a default that lives in machine.toml has no line to show
-    if item.get("default").is_none() && store == "machine" {
-        return None;
-    }
-    Some(ListedOption {
-        section: format!(
-            "Package {}",
-            text_field(item, "capability").unwrap_or_default()
-        ),
-        key: text_field(item, "key")?.to_string(),
-        example: item
-            .get("default")
-            .map_or_else(|| Value::String(String::new()), to_toml),
-        help: match item.get("doc") {
-            Some(doc) => help_text(doc.as_str().unwrap_or_default()),
-            None => clean(text_field(item, "description").unwrap_or_default()),
-        },
-        settable: truthy(item.get("settable")),
-        secret: truthy(item.get("secret")),
-        store: store.to_string(),
-        legacy: text_field(item, "legacy").unwrap_or_default().to_string(),
-    })
-}
-
-fn text_field<'a>(item: &'a Json, name: &str) -> Option<&'a str> {
-    item.get(name).and_then(Json::as_str)
-}
-
-/// `bool(x)` of Python for a value that came from JSON.
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(flag)) => *flag,
-        Some(Json::Number(number)) => number.as_f64().is_some_and(|float| float != 0.0),
-        Some(Json::String(text)) => !text.is_empty(),
-        Some(Json::Array(items)) => !items.is_empty(),
-        Some(Json::Object(members)) => !members.is_empty(),
-    }
-}
-
-/// A default of an installed package, which is a text of a Nix expression, as the value it would be.
-fn to_toml(value: &Json) -> Value {
-    match value {
-        Json::Bool(flag) => Value::Boolean(*flag),
-        Json::Number(number) => number.as_i64().map_or_else(
-            || Value::Float(number.as_f64().unwrap_or_default()),
-            Value::Integer,
-        ),
-        Json::String(text) => Value::String(text.clone()),
-        Json::Array(items) => Value::Array(items.iter().map(to_toml).collect()),
-        Json::Object(members) => Value::Table(
-            members
-                .iter()
-                .map(|(name, item)| (name.clone(), to_toml(item)))
-                .collect(),
-        ),
-        Json::Null => Value::String(String::new()),
-    }
 }
 
 /// The prose of the paragraph: its comment lines without the indented examples, on one line, at most 400 characters (`help_text`).

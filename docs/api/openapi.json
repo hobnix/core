@@ -1839,8 +1839,8 @@
       "changes",
       "list"
      ],
-     "script": "changes.sh",
-     "args": "--list {rest}",
+     "script": "rust:changes",
+     "args": "list {rest}",
      "class": "read",
      "rest": true
     },
@@ -1996,7 +1996,7 @@
       "plan",
       "<action>"
      ],
-     "script": "config-change.sh",
+     "script": "rust:config",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -2057,7 +2057,7 @@
       "start",
       "<action>"
      ],
-     "script": "config-change.sh",
+     "script": "rust:config",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
@@ -4676,7 +4676,7 @@
       "expiry",
       "list"
      ],
-     "script": "expiry.sh",
+     "script": "rust:expiry",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -6042,7 +6042,7 @@
      "words": [
       "hardware"
      ],
-     "script": "hardware.sh",
+     "script": "rust:hardware",
      "args": "-",
      "class": "read",
      "rest": false
@@ -6082,7 +6082,7 @@
       "health",
       "acks"
      ],
-     "script": "health-ack.sh",
+     "script": "rust:health",
      "args": "list-acks",
      "class": "read",
      "rest": false
@@ -9354,7 +9354,7 @@
       "channel",
       "<name>"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--show {1}",
      "class": "read",
      "rest": false
@@ -9398,7 +9398,7 @@
       "notify",
       "channels"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -9510,7 +9510,7 @@
       "notify",
       "providers"
      ],
-     "script": "notify-channel.sh",
+     "script": "rust:notify",
      "args": "--providers",
      "class": "read",
      "rest": false
@@ -9705,7 +9705,7 @@
       "plan",
       "<action>"
      ],
-     "script": "part-change.sh",
+     "script": "rust:parts",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -9766,7 +9766,7 @@
       "start",
       "<action>"
      ],
-     "script": "part-change.sh",
+     "script": "rust:parts",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
@@ -13212,8 +13212,8 @@
       "release",
       "show"
      ],
-     "script": "release-channel.sh",
-     "args": "--show",
+     "script": "rust:release",
+     "args": "show",
      "class": "read",
      "rest": false
     },
@@ -14284,7 +14284,7 @@
       "plan",
       "<action>"
      ],
-     "script": "setup-change.sh",
+     "script": "rust:setup",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -14345,7 +14345,7 @@
       "start",
       "<action>"
      ],
-     "script": "setup-change.sh",
+     "script": "rust:setup",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
@@ -17374,7 +17374,7 @@
       "ups",
       "status"
      ],
-     "script": "ups.sh",
+     "script": "rust:ups",
      "args": "status",
      "class": "read",
      "rest": false

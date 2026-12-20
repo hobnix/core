@@ -8,29 +8,38 @@ use std::process::ExitCode;
 
 mod backup_read;
 mod backup_volumes;
+mod changes;
 mod complete;
 mod config;
 mod ct;
 mod event_notify;
 mod events;
+mod expiry;
 mod front;
+mod hardware;
+mod health;
 mod help;
 mod history;
 mod job;
 mod jobs;
 mod logs;
+mod notify;
 mod output;
 mod packages;
 mod pair;
 mod parts;
+mod pools;
 mod rebuild;
 mod registry;
+mod release;
 mod resolve;
 mod secrets;
+mod setup;
 mod ssh_key;
 mod system;
 mod token_store;
 mod ui;
+mod ups;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -41,29 +50,38 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         }
         Some("backup-read") => backup_read::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
+        Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
+        Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
+        Some("hardware") => hardware::run(rest, config),
+        Some("health") => health::run(rest, config),
         Some("help") => help::run(rest, config),
         Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),
         Some("job-record") => jobs::run(rest, config),
         Some("job-records") => jobs::records(rest),
         Some("logs") => logs::run(rest, config),
+        Some("notify") => notify::run(rest, config),
         Some("secrets") => secrets::run(rest, config),
+        Some("setup") => setup::run(rest, config),
         Some("ssh-key") => ssh_key::run(rest, config),
         Some("remote-codes") => pair::codes(rest, config),
         Some("remote-claim") => pair::claim(rest, config),
         Some("remote-accept") => pair::accept(rest, config),
         Some("rebuild") => rebuild::run(rest, config),
+        Some("release") => release::run(rest, config),
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("parts") => parts::run(rest, config),
+        Some("pools") => pools::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("system") => system::run(rest, config),
+        Some("ups") => ups::run(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }

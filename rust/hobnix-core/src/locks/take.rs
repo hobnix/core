@@ -147,7 +147,7 @@ fn attempt(paths: &LockPaths, set: &LockSet) -> Result<std::result::Result<Held,
 fn open(path: &Path, key: &LockKey) -> Result<File> {
     let mode = match key {
         LockKey::Storage => STORAGE_FILE_MODE,
-        LockKey::AllInstances(_) | LockKey::Instance(_) => INSTANCE_FILE_MODE,
+        LockKey::AllInstances(_) | LockKey::Instance(_) | LockKey::Config(_) => INSTANCE_FILE_MODE,
     };
     OpenOptions::new()
         .append(true)

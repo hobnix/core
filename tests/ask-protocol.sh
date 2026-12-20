@@ -52,6 +52,8 @@ for k in sys.argv[1].split("."):
 print("" if v is None else v)' "$1"; }
 wait_state() { local i; for i in $(seq 1 200); do [ "$(J get "$1" | field state)" = "$2" ] && return 0; sleep 0.1; done; return 1; }
 wait_key() { local i; for i in $(seq 1 200); do [ "$(J get "$id" | field waiting.key)" = "$1" ] && [ "$(J get "$id" | field waiting.attempt)" = "${2:-1}" ] && return 0; sleep 0.1; done; return 1; }
+# The orchestrator records state "waiting" first and calls the notifier after it, so the push message arrives a moment later: wait for it (bounded).
+wait_notified() { local i; for i in $(seq 1 200); do grep -q "$1" "$T/notified" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 answer() { local v=$1; shift; printf '%s\n' "$v" | bash "$here/scripts/jobs-answer.sh" "$id" "$@" 2>/dev/null; }   # as the web server does: value on stdin
 has() { grep -c "$1" <<<"$r"; }
 
@@ -62,6 +64,7 @@ check "the job is an orchestration of the person who started it" "orchestration 
 
 wait_state "$id" waiting; check "a question puts the job in state waiting" "PORT" "$(J get "$id" | field waiting.key)"
 check "the record names kind and default" "text 8080" "$(J get "$id" | field waiting.kind) $(J get "$id" | field waiting.default)"
+wait_notified 'quiz: Which port'
 check "a push message names the recipe and the question" "1" "$(grep -c 'quiz: Which port' "$T/notified")"
 check "job.waiting is in the event log" "1" "$([ "$(python3 "$here/scripts/state-db.py" event-list 50 2>/dev/null | grep -c 'job.waiting')" -ge 1 ] && echo 1)"
 seq=$(J get "$id" | field waiting.seq)

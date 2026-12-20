@@ -14,49 +14,18 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
+mod owner;
+mod revision;
 #[cfg(test)]
 mod tests;
+
+use owner::{NO_HOME, effective_user, identity};
+pub use revision::Revision;
 
 /// A read of a checkout is quick; a hung `git` is stopped after this.
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 /// A count or a name is a line.
 const OUTPUT_LIMIT: usize = 1 << 20;
-/// The home of an owner that the table of users does not have.
-const NO_HOME: &str = "/nonexistent";
-
-/// A name of a revision (a branch, a tag, a hash) that cannot be taken for an option or for a range, and holds no character that Git
-/// reads as more than a name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Revision(String);
-
-impl Revision {
-    /// None for a name that starts with `-`, is empty, holds a control character, white space or one of `~^:?*[\`, or has `..` or `@{` in
-    /// it, or is `@`: what Git itself refuses in the name of a ref, and the starts of an option and of a range.
-    pub fn parse(name: &str) -> Option<Revision> {
-        let is_plain = !name.is_empty()
-            && !name.starts_with('-')
-            && name != "@"
-            && !name.contains("..")
-            && !name.contains("@{")
-            && !name.chars().any(|character| {
-                character.is_control()
-                    || character.is_whitespace()
-                    || "~^:?*[\\".contains(character)
-            });
-        is_plain.then(|| Revision(name.to_string()))
-    }
-
-    /// The name.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for Revision {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// The Git checkout of the server.
 pub trait Git: fmt::Debug + Send + Sync {
@@ -89,7 +58,59 @@ pub trait Git: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Git::upstream`].
     fn fetched_at(&self) -> Result<Option<u64>, SystemError>;
+
+    /// Read. What `git describe --tags --always` says of `HEAD`: the nearest tag, or the short hash; None when Git cannot tell.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn describe(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The names of the tags that start with `v` and a digit (`git tag --list 'v[0-9]*'`), one for each line, as Git prints them; None
+    /// when Git cannot list tags (no checkout).
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn version_tags(&self) -> Result<Option<Vec<String>>, SystemError>;
+
+    /// Read. The commit that `name` stands for (`git rev-parse --verify -q name^{commit}`); None when the checkout does not have it.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn commit_of(&self, name: &Revision) -> Result<Option<Revision>, SystemError>;
+
+    /// Read. The commit of `HEAD`; None when Git cannot tell.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn head_commit(&self) -> Result<Option<Revision>, SystemError>;
+
+    /// Read. Whether `ancestor` is part of the history of `descendant` (`git merge-base --is-ancestor`); false when Git cannot tell.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn is_ancestor(&self, ancestor: &Revision, descendant: &Revision) -> Result<bool, SystemError>;
+
+    /// Read. The paths of the files that were added between two commits below `docs/changelog` (`git diff --name-only --diff-filter=A base
+    /// head -- docs/changelog`), one for each line, as Git prints them (a name with unusual characters comes quoted); None when Git fails.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn changelog_files_added(
+        &self,
+        base: &Revision,
+        head: &Revision,
+    ) -> Result<Option<Vec<String>>, SystemError>;
+
+    /// Read. Whether the tag is signed with a key of `config/trusted-keys/server.allowed_signers` of the checkout (the file has to hold a
+    /// key) and the signed object carries the very name that was asked for: an old signed tag cannot be passed off under a newer name.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError>;
 }
+
+/// The file of the keys that sign the releases, below the checkout.
+const SIGNERS_FILE: &str = "config/trusted-keys/server.allowed_signers";
 
 /// The [`Git`] of this machine.
 #[derive(Debug)]
@@ -175,48 +196,18 @@ impl GitTool {
     }
 }
 
-/// The effective user of the lines of `/proc/self/status` (`Uid:` real, effective, saved and file system user).
-fn effective_user(status: &str) -> Option<u32> {
-    status
-        .lines()
-        .find_map(|line| line.strip_prefix("Uid:"))?
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()
-}
-
-/// Who `git` runs as: nobody else when this process is not root or the folder belongs to root; else the owner of the folder, with the group
-/// and the home folder of the table of users, or the group of the folder and no home when the table does not have it.
-fn identity(own: u32, owner: u32, folder_group: u32, passwd: &str) -> Option<(RunAs, String)> {
-    if own != 0 || owner == 0 {
-        return None;
+/// `awk '$1 == "tag" { print $2; exit } NF == 0 { exit }' | tr -d '\r'` of the text of a tag object: None when there is no `tag` line before the
+/// empty one; an empty name when the line has no second word.
+fn signed_name(object: &str) -> Option<String> {
+    for line in object.split('\n') {
+        let mut words = line.split_whitespace();
+        match words.next() {
+            None => return None,
+            Some("tag") => return Some(words.next().unwrap_or_default().replace('\r', "")),
+            Some(_) => {}
+        }
     }
-    let entry = passwd.lines().find_map(|line| passwd_entry(line, owner));
-    let (group, home) = entry.unwrap_or((None, NO_HOME.to_string()));
-    Some((
-        RunAs {
-            uid: owner,
-            gid: group.unwrap_or(folder_group),
-        },
-        if home.is_empty() {
-            NO_HOME.to_string()
-        } else {
-            home
-        },
-    ))
-}
-
-/// The group and the home folder of a line of the table of users when it is the line of `user`.
-fn passwd_entry(line: &str, user: u32) -> Option<(Option<u32>, String)> {
-    let fields: Vec<&str> = line.split(':').collect();
-    if fields.get(2)?.parse::<u32>().ok()? != user {
-        return None;
-    }
-    Some((
-        fields.get(3)?.parse::<u32>().ok(),
-        fields.get(5)?.to_string(),
-    ))
+    None
 }
 
 impl Git for GitTool {
@@ -238,6 +229,82 @@ impl Git for GitTool {
         self.count(&format!("{upstream}..HEAD"))
     }
 
+    fn describe(&self) -> Result<Option<String>, SystemError> {
+        self.printed(&["describe", "--tags", "--always"])
+    }
+
+    fn version_tags(&self) -> Result<Option<Vec<String>>, SystemError> {
+        let printed = self.printed(&["tag", "--list", "v[0-9]*"])?;
+        // no tag at all is no line, not an empty name
+        Ok(printed.map(|text| {
+            text.split('\n')
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .collect()
+        }))
+    }
+
+    fn commit_of(&self, name: &Revision) -> Result<Option<Revision>, SystemError> {
+        self.commit_named(&format!("{name}^{{commit}}"))
+    }
+
+    fn head_commit(&self) -> Result<Option<Revision>, SystemError> {
+        let printed = self.printed(&["rev-parse", "HEAD"])?;
+        Ok(printed.and_then(|hash| Revision::parse(&hash)))
+    }
+
+    fn is_ancestor(&self, ancestor: &Revision, descendant: &Revision) -> Result<bool, SystemError> {
+        let printed = self.printed(&[
+            "merge-base",
+            "--is-ancestor",
+            ancestor.as_str(),
+            descendant.as_str(),
+        ])?;
+        Ok(printed.is_some())
+    }
+
+    fn changelog_files_added(
+        &self,
+        base: &Revision,
+        head: &Revision,
+    ) -> Result<Option<Vec<String>>, SystemError> {
+        let printed = self.printed(&[
+            "diff",
+            "--name-only",
+            "--diff-filter=A",
+            base.as_str(),
+            head.as_str(),
+            "--",
+            "docs/changelog",
+        ])?;
+        Ok(printed.map(|text| text.split('\n').map(str::to_string).collect()))
+    }
+
+    fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {
+        let signers = self.folder.join(SIGNERS_FILE);
+        let holds_a_key = fs::read_to_string(&signers).is_ok_and(|text| {
+            text.split('\n')
+                .any(|line| !line.trim_start().is_empty() && !line.trim_start().starts_with('#'))
+        });
+        if !holds_a_key {
+            return Ok(false);
+        }
+        let option = format!("gpg.ssh.allowedSignersFile={}", signers.display());
+        let verified = self.printed(&[
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            &option,
+            "tag",
+            "-v",
+            tag.as_str(),
+        ])?;
+        if verified.is_none() {
+            return Ok(false);
+        }
+        Ok(self.name_in_tag(tag)?.as_deref() == Some(tag.as_str()))
+    }
+
     fn fetched_at(&self) -> Result<Option<u64>, SystemError> {
         let Some(folder) = self
             .printed(&["rev-parse", "--absolute-git-dir"])?
@@ -250,6 +317,17 @@ impl Git for GitTool {
 }
 
 impl GitTool {
+    fn commit_named(&self, name: &str) -> Result<Option<Revision>, SystemError> {
+        let printed = self.printed(&["rev-parse", "--verify", "-q", name])?;
+        Ok(printed.and_then(|hash| Revision::parse(&hash)))
+    }
+
+    /// The name inside a tag object: the second word of its `tag` line, which stands before the first empty line (`cat-file tag`).
+    fn name_in_tag(&self, tag: &Revision) -> Result<Option<String>, SystemError> {
+        let printed = self.printed(&["cat-file", "tag", tag.as_str()])?;
+        Ok(printed.and_then(|text| signed_name(&text)))
+    }
+
     fn count(&self, range: &str) -> Result<Option<u64>, SystemError> {
         let printed = self.printed(&["rev-list", "--count", range, "--"])?;
         Ok(printed.and_then(|text| text.trim().parse().ok()))

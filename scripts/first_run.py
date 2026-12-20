@@ -9,10 +9,15 @@ Used by web-serve.py (`POST /api/setup`, the `setup` part of `GET /api/hello`) a
   first_run.py wizard   one line: open | done | none (is the web wizard after the password still to be shown)
   first_run.py wizard-done   close the wizard (idempotent)
 
+A change holds /run/hs/lock/first-run (the lock of the core's own changes) and first-run.json.lock beside the file (the daemon's), for its whole read and
+write (ADR 0046 C2; HS_ILOCK_DIR moves the first, HS_CONFIG_LOCK_WAIT seconds, default 10, is how long it waits, then TimeoutError).
+
 The file ($HS_STATE_DIR/first-run.json, mode 0600, written atomically) holds only the sha256 of the token, never the token. No file means
 "not a first-run server": an upgraded server never shows the setup. Standard library only; the clock and the random source are
 parameters so the tests need no sleeping and no real randomness.
 """
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -57,10 +62,52 @@ def password_problem(password):
     return None
 
 
+@contextlib.contextmanager
+def _flock(path, make_folder=False):
+    """An exclusive flock on `path`, waited for up to HS_CONFIG_LOCK_WAIT seconds (default 10); TimeoutError after that. Where the file cannot
+    be opened (not root, a test) there is no lock and the change goes on, as it did before the locks."""
+    fd = None
+    try:
+        if make_folder:
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    except OSError:
+        pass
+    if fd is not None:
+        until = time.monotonic() + float(os.environ.get("HS_CONFIG_LOCK_WAIT") or 10)
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    os.close(fd)
+                    raise TimeoutError("first-run.json is being changed by another command; try again in a moment")
+                time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)   # the lock goes with the descriptor
+
+
 class FirstRun:
     def __init__(self, path, ttl=TTL, max_fails=MAX_FAILS, clock=time.time, rng=secrets):
         self.path, self.ttl, self.max_fails, self.clock, self.rng = path, ttl, max_fails, clock, rng
         self.lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def _locked(self):
+        """What a change of the file holds (ADR 0046 C2): this process's lock, the core's lock of the file (/run/hs/lock/first-run, the one its
+        own changes take), then the lock beside the file that the daemon takes for the same record (first-run.json.lock). The same order as
+        the core, so none of them waits for another in a circle."""
+        with self.lock:
+            if not self.path:
+                yield
+                return
+            folder = os.environ.get("HS_ILOCK_DIR") or "/run/hs/lock"
+            with _flock(os.path.join(folder, "first-run"), make_folder=True), _flock(os.path.splitext(self.path)[0] + ".json.lock"):
+                yield
 
     # --- file
     def _read(self):
@@ -110,7 +157,7 @@ class FirstRun:
     # --- changes
     def issue(self):
         """A new token; the previous one (if any) is dead. Refused (None) on a server whose setup is done."""
-        with self.lock:
+        with self._locked():
             d = self._read()
             if d is not None and d["state"] == "done":
                 return None
@@ -121,14 +168,14 @@ class FirstRun:
     def arm(self):
         """Mark a fresh install as waiting for its first setup, without a token (the installer has none to show). The state reads `expired`
         until the boot unit issues the first one. Never touches a flag that exists (a done setup stays done)."""
-        with self.lock:
+        with self._locked():
             if self._read() is not None:
                 return False
             self._write({"state": "pending", "hash": "", "issued": 0, "expires": 0, "fails": 0})
             return True
 
     def reset(self):
-        with self.lock:
+        with self._locked():
             try:
                 os.unlink(self.path)
             except FileNotFoundError:
@@ -138,7 +185,7 @@ class FirstRun:
         """Check the token and, only if it is good, run action() while holding the lock; when it returns a user name the token is consumed
         and the setup is done (bound to that name). Returns (result, user). A failed action keeps the token usable.
         Wrong tokens count: MAX_FAILS of them burn the token for good (issue a new one on the console)."""
-        with self.lock:
+        with self._locked():
             d = self._read()
             if d is None:
                 return NONE, None
@@ -170,7 +217,7 @@ class FirstRun:
 
     def finish_wizard(self):
         """Close the wizard: True when it was open, False otherwise (idempotent)."""
-        with self.lock:
+        with self._locked():
             d = self._read()
             if d is None or d["state"] != "done" or d.get("wizard", "done") != "open":
                 return False
@@ -201,6 +248,14 @@ def main(argv):
     path = os.environ.get("HS_FIRST_RUN_FILE", os.path.join(os.environ.get("HS_STATE_DIR", "/var/lib/hs"), "first-run.json"))
     fr = FirstRun(path)
     cmd = argv[1] if len(argv) > 1 else "status"
+    try:
+        return run(fr, cmd, argv)
+    except TimeoutError as e:
+        sys.stderr.write("%s\n" % e)
+        return 1
+
+
+def run(fr, cmd, argv):
     if cmd == "issue":
         urls = [a[len("--url="):] for a in argv[2:] if a.startswith("--url=")]
         if "--only-pending" in argv[2:] and fr.status()["state"] in (NONE, DONE):

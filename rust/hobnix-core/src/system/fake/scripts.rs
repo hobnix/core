@@ -26,8 +26,12 @@ pub struct FakeScripts {
     pub live_reads: Vec<(&'static str, i32, &'static str, &'static str)>,
     /// The capabilities that are off; every other one is on.
     pub capabilities_off: Vec<&'static str>,
+    /// What `hs sys <words>` prints as bytes: the words joined by a space and the bytes (a missing entry is a run that did not succeed).
+    pub sys_bytes: Vec<(&'static str, &'static [u8])>,
     /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
     pub sys_changes: Vec<(&'static str, i32, &'static str)>,
+    /// The exit code and output of an unlock (the first one is used).
+    pub unlocks: Vec<(i32, &'static str)>,
     /// When set, every script fails this way: a time-out, say.
     pub failure: Option<SystemErrorKind>,
     /// What `event-notify.sh --spools` names.
@@ -207,6 +211,27 @@ impl Scripts for FakeScripts {
             })
     }
 
+    /// Recorded as `hs_quiet <words>`; the answer is the one named in `sys_reads` for the words joined by a space, else 0.
+    fn hs_quiet(&self, words: &[&str]) -> i32 {
+        let line = words.join(" ");
+        self.changes.record(format!("hs_quiet {line}"));
+        self.sys_reads
+            .iter()
+            .find(|(name, _, _)| *name == line)
+            .map_or(0, |(_, code, _)| *code)
+    }
+
+    /// Recorded as `sys_bytes <words> as <actor>`; the bytes named for the words joined by a space when they fit `limit`, else None.
+    fn sys_bytes(&self, argv: &[String], actor: &str, limit: usize) -> Option<Vec<u8>> {
+        let words = argv.join(" ");
+        self.changes.record(format!("sys_bytes {words} as {actor}"));
+        self.sys_bytes
+            .iter()
+            .find(|(name, _)| *name == words)
+            .map(|(_, bytes)| bytes.to_vec())
+            .filter(|bytes| !bytes.is_empty() && bytes.len() <= limit)
+    }
+
     /// Recorded as `live_read <words>`; the answer is the one named for the words joined by a space, else 127, no output and `not run`.
     fn live_read(&self, words: &[String]) -> LiveRead {
         let joined = words.join(" ");
@@ -235,6 +260,17 @@ impl Scripts for FakeScripts {
     }
 
     /// Recorded as `sys_change <words> as <actor> request <id or -> stdin <text or ->`; the answer is found as in `sys_read`.
+    /// Recorded as `unlock <line>` (the line without its line end); the answer is the one named in `unlocks`, else exit code 127.
+    fn unlock(&self, line: &Secret) -> (i32, String) {
+        self.changes
+            .record(format!("unlock {}", line.expose().trim_end()));
+        self.unlocks
+            .first()
+            .map_or((127, String::new()), |(code, output)| {
+                (*code, (*output).to_string())
+            })
+    }
+
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {
         let words = change.argv.join(" ");
         let request = change.request.map_or("-", |id| id.as_str());

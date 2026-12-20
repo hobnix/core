@@ -275,8 +275,8 @@ sys	sys apps policy <instance>	apps-version.sh	policy {1} {rest}	the update poli
 user	apps policy	apps-policy.sh	{rest}	what happens when an app has an update: hs apps policy <instance> [notify|pinned] (no value shows it; pinned = never offered)	was bei einem App-Update passiert: hs apps policy <Instanz> [notify|pinned] (ohne Wert wird sie angezeigt; pinned = wird nie angeboten)	topic:instances,changes,capability:incus
 sys	sys recipes versions	recipes-versions.sh	--list	the app recipes with versions: name, available version, applied version (- = not known), state (current|update|unknown)	-
 sys	sys setup list	setup-list.sh	--list	the first-run checklist: id, state (done|open), label, command, web page; the last line (finished) is done once setupDone is true	-
-sys	sys setup plan <action>	setup-change.sh	plan {1} {rest}	what closing the first-run wizard would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
-sys	sys setup start <action>	setup-change.sh	start {1} {rest}	do it (hs sys setup start wizard-done); answers done	-
+sys	sys setup plan <action>	rust:setup	plan {1} {rest}	what closing the first-run wizard would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:setup-change.sh
+sys	sys setup start <action>	rust:setup	start {1} {rest}	do it (hs sys setup start wizard-done); answers done	-	fallback:setup-change.sh
 sys	sys blueprint list	blueprint.sh	--list	the blueprints: name, repo, version, roles (csv), packages (csv, in order), state (new|applied|update|waits), title; - = empty	-
 sys	sys blueprint plan <action>	blueprint-change.sh	plan {1} {rest}	what applying a blueprint would do, as data: status, blueprint, part lines, step|note|warn, confirm_name (never asks; exit 0 ok, 1 refused)	-
 sys	sys blueprint start <action>	blueprint-change.sh	start {1} {rest}	apply it as one background job (hs sys blueprint start apply <name> [--confirm <name>]...); fills only what is not set; status started, unit, job	-
@@ -285,8 +285,8 @@ sys	sys preset plan <action>	preset-change.sh	plan {1} {rest}	what applying a pr
 sys	sys preset start <action>	preset-change.sh	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-
 sys	sys config list	rust:config	list	every option of machine.toml.example: section, key, current value, default, type, help, settable (secrets only as (set))	-	fallback:config-read.sh
 sys	sys config check	config-read.sh	check	the result of hs config check as plain text	-
-sys	sys config plan <action>	config-change.sh	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-
-sys	sys config start <action>	config-change.sh	start {1} {rest}	do it (hs sys config start set <key> <value>); the file is checked and put back when the check fails	-
+sys	sys config plan <action>	rust:config	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:config-change.sh
+sys	sys config start <action>	rust:config	start {1} {rest}	do it (hs sys config start set <key> <value>); the file is checked and put back when the check fails	-	fallback:config-change.sh
 sys	sys logs units	rust:logs	units	what the journal can be filtered by (key and label)	-	fallback:logs.sh
 sys	sys logs show	rust:logs	show {rest}	the journal as plain lines: hs sys logs show [--unit <key>] [--level err|warning|info] [--since 1h|today|boot] [--lines <N>]	-	fallback:logs.sh
 sys	sys logs follow	logs.sh	follow {rest}	the journal as plain lines, then every new line until the reader goes (the web log stream): hs sys logs follow [--unit <key>] [--level err|warning|info] [--lines <N>]	-
@@ -371,13 +371,13 @@ sys	sys net check	net-check.sh	--list	the network check of the installer as data
 sys	sys parts list	rust:parts	--list	the optional parts (capabilities) of this server, one per line: name, on|off, extension|part, nix (yes = needs a rebuild), switch (yes = machine.toml switches it), title	-	fallback:parts.sh
 sys	sys parts pending	rust:parts	--pending	the parts the next hs rebuild changes, one per line: name, on (switched on in machine.toml, not built yet) or off (taken out of machine.toml, still running); empty: nothing waits	-	fallback:parts.sh
 sys	sys rebuild pending	rust:rebuild	--list	the machine.toml changes that wait for one hs rebuild, one per line: key, the value the running system was built with, the value now (- = not set); empty: nothing waits or no copy was kept yet	-	fallback:pending-rebuild.sh
-sys	sys parts plan <action>	part-change.sh	plan {1} {rest}	what switching a part on or off would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused; off with a NixOS module is red)	-
-sys	sys parts start <action>	part-change.sh	start {1} {rest}	switch a part on or off (hs sys parts start enable|disable <part>): an extension without a module at once, any other part with the next rebuild	-
+sys	sys parts plan <action>	rust:parts	plan {1} {rest}	what switching a part on or off would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused; off with a NixOS module is red)	-	fallback:part-change.sh
+sys	sys parts start <action>	rust:parts	start {1} {rest}	switch a part on or off (hs sys parts start enable|disable <part>): an extension without a module at once, any other part with the next rebuild	-	fallback:part-change.sh
 sys	sys node start <action>	node-change.sh	start {1} {rest}	add, remove or make the key of a node (hs sys node start add <name> <host> [--kind K] [--port N] | remove <name> | key <name> [--new]); changes nothing on the other server	-
 sys	sys node remote	node-remote.sh	-	the forced command of the key another server uses to look at this one: accepts only the word status in SSH_ORIGINAL_COMMAND, anything else exits 2	-
-sys	sys notify channels	notify-channel.sh	--list	the notification channels, one per line: name, provider, enabled, minprio, quiet, outside (outside|inside), source (file|derived), ready (ok|incomplete), categories (comma separated), caps of the provider (comma separated), then the last send: time (epoch seconds or -), ok|failed or -, short reason or -	-	capability:notifications
-sys	sys notify channel <name>	notify-channel.sh	--show {1}	one channel as key<TAB>value lines; a secret is set or -, never its value (exit 1: unknown channel)	-	capability:notifications
-sys	sys notify providers	notify-channel.sh	--providers	the providers and their settings: provider, key, label, kind (text|secret), required|optional, pattern (or -), caps (comma separated)	-	capability:notifications
+sys	sys notify channels	rust:notify	--list	the notification channels, one per line: name, provider, enabled, minprio, quiet, outside (outside|inside), source (file|derived), ready (ok|incomplete), categories (comma separated), caps of the provider (comma separated), then the last send: time (epoch seconds or -), ok|failed or -, short reason or -	-	capability:notifications,fallback:notify-channel.sh
+sys	sys notify channel <name>	rust:notify	--show {1}	one channel as key<TAB>value lines; a secret is set or -, never its value (exit 1: unknown channel)	-	capability:notifications,fallback:notify-channel.sh
+sys	sys notify providers	rust:notify	--providers	the providers and their settings: provider, key, label, kind (text|secret), required|optional, pattern (or -), caps (comma separated)	-	capability:notifications,fallback:notify-channel.sh
 sys	sys notify plan <action>	notify-change.sh	plan {1} {rest}	what adding, changing, removing or testing a notification channel would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused, 2 = something is missing)	-	capability:notifications
 sys	sys notify start <action>	notify-change.sh	start {1} {rest}	do it (hs sys notify start add|set <name> ... | remove <name> | test <name> | migrate; one secret on stdin), answers status done	-	capability:notifications
 sys	sys users list	manage-users.sh	--list	domain users	-
@@ -431,7 +431,7 @@ sys	sys health dry-run	health-check.sh	--dry-run	current problems, nothing is se
 sys	sys health next	health.sh	next	problems with their fix command (problem, next)	-
 sys	sys health list	health-check.sh	--list	every problem as id, text, acked or - (acknowledged: hs health ack), since (epoch seconds), channels that took the last message (comma separated or -), until (epoch seconds the acknowledgement ends by itself, or -), who acknowledged (or -)	-
 sys	sys health info	health-check.sh	--info	the info rows of the health checks of packages that are on (for example a PC that is switched off): package, check id, title, message; no problems, never counted or sent	-
-sys	sys health acks	health-ack.sh	list-acks	the acknowledgements as id, since (epoch seconds), until (epoch seconds or -), who, note (- when empty); an ended one is not listed	-
+sys	sys health acks	rust:health	list-acks	the acknowledgements as id, since (epoch seconds), until (epoch seconds or -), who, note (- when empty); an ended one is not listed	-	fallback:health-ack.sh
 sys	sys health plan <action>	health-change.sh	plan {1} {rest}	what acknowledging a problem, taking it back or lifting the pause of the bulk jobs would do, as data: status, plan lines (never asks)	-
 sys	sys health start <action>	health-change.sh	start {1} {rest}	do it (hs sys health start ack <id> | unack <id> | resume), answers status done	-
 sys	sys deck	deck-status.sh	-	one JSON document with the numbers for a status display (network and cpu counters, pools, disks, backup, problems, instances)	-
@@ -458,7 +458,7 @@ sys	sys registry	-	-	the command registry (kind, path, script)	-
 sys	sys complete	-	-	completion candidates for the shell	-
 user	update --preview	update-preview.sh	-	-	-	topic:system,reads,cheat:update
 user	changes	changes.sh	{rest}	what changed in Hobnix since the last update (--since <YYYY-MM-DD>, --all)	was sich an Hobnix seit dem letzten Update geändert hat (--since <JJJJ-MM-TT>, --all)	topic:system,reads
-sys	sys changes list	changes.sh	--list {rest}	the changelog as data: one range line (range, base, head, mode update|from|since|all|newest), then entry lines (entry, id, date, type, title, docs, body; empty = -); options --from <rev> | --since <date> | --all	-
+sys	sys changes list	rust:changes	list {rest}	the changelog as data: one range line (range, base, head, mode update|from|since|all|newest), then entry lines (entry, id, date, type, title, docs, body; empty = -); options --from <rev> | --since <date> | --all	-	fallback:changes.sh
 user	ssh-key list	ssh-key.sh	list	the SSH keys that may log in (comment, type, fingerprint)	die SSH-Schlüssel, die sich anmelden dürfen (Kommentar, Typ, Fingerabdruck)	topic:security,reads
 user	ssh-key add	ssh-key.sh	add	allow one more SSH key: hs ssh-key add "ssh-ed25519 AAAA... name@pc"	einen weiteren SSH-Schlüssel erlauben: hs ssh-key add "ssh-ed25519 AAAA... name@pc"	guided,topic:security,changes
 user	ext list	ext.sh	list	list the extension packages (optional parts such as Games and Posters) and whether each is on	die Erweiterungspakete (optionale Teile wie Spiele und Poster) auflisten und zeigen, ob sie an sind	topic:system,reads
@@ -493,7 +493,7 @@ user	notify channel remove	notify-channel.sh	remove	remove a channel (you type i
 user	notify channel test	notify-channel.sh	test	send one test message to one channel, whatever its minimum priority and the quiet hours: hs notify channel test <name>	eine Testnachricht an einen Kanal schicken, gleich welche kleinste Priorität und Ruhezeit: hs notify channel test <Name>	topic:system,changes,capability:notifications
 user	notify channel migrate	notify-channel.sh	migrate	write the channels derived from notifyUrl and notifyUrlSecond as files (the first change does this by itself; nothing is lost)	die aus notifyUrl und notifyUrlSecond abgeleiteten Kanäle als Dateien schreiben (die erste Änderung macht das von selbst; nichts geht verloren)	topic:system,changes,capability:notifications
 user	notify channel providers	notify-channel.sh	providers	the providers a channel can use and the settings of each	die Anbieter, die ein Kanal nutzen kann, und deren Einstellungen	topic:system,reads,capability:notifications
-sys	sys hardware	hardware.sh	-	the processor and the board's sensors: cpu-model, cpu-cores, cpu-threads, temp and fan rows (read only, no root)	-
+sys	sys hardware	rust:hardware	-	the processor and the board's sensors: cpu-model, cpu-cores, cpu-threads, temp and fan rows (read only, no root)	-	fallback:hardware.sh
 sys	sys encryption list	unlock.sh	--list	the encrypted volumes of this server: type (vault|luks|zfs), device, state (open|locked|unmanaged), size (tab separated; other people's disks are not listed)	-
 sys	sys vault usage	vault.sh	usage	the vault's state, device, size, used and free bytes, age of the header backup (key and value lines)	-
 sys	sys vault uses	vault.sh	uses	who uses each vault item: name, text (tab separated)	-
@@ -515,11 +515,11 @@ sys	sys remote codes	rust:remote-codes	{rest}	the codes open on this server, tab
 sys	sys remote claim	rust:remote-claim	{rest}	the giving side of a code pairing (hs sys remote claim [--source <address>]): the claim request on stdin, the answer body (JSON) on stdout, exit 1 with the refusal body; called by hs-web (POST /api/remote/claim) and by the node word pair	-	-
 sys	sys remote accept	rust:remote-accept	{rest}	the receiving side of the reverse pairing (hs sys remote accept [--source <address>]): the push on stdin, the answer body (JSON) on stdout, exit 1 with the refusal body; called by hs-web (POST /api/remote/push)	-	-
 user	ups	ups.sh	show	-	-	topic:system,reads
-sys	sys ups status	ups.sh	status	the UPS as key and value lines (state, charge, runtime, load), no root	die USV als Schlüssel-Wert-Zeilen (Zustand, Ladung, Laufzeit, Last), ohne root	-
+sys	sys ups status	rust:ups	status	the UPS as key and value lines (state, charge, runtime, load), no root	die USV als Schlüssel-Wert-Zeilen (Zustand, Ladung, Laufzeit, Last), ohne root	fallback:ups.sh
 user	expiry	expiry.sh	list	things that run out on a date (certificate, token, domain, credentials), with the days left	Dinge, die an einem Datum ablaufen (Zertifikat, Token, Domain, Zugangsdaten), mit den Tagen, die noch bleiben	topic:system,reads
 user	expiry add	expiry.sh	add {rest}	write down something that expires: hs expiry add <name> <YYYY-MM-DD> [how to renew]; the health check warns 30 and 7 days before	Etwas eintragen, das abläuft: hs expiry add <Name> <JJJJ-MM-TT> [wie man es erneuert]; der Health-Check warnt 30 und 7 Tage vorher	topic:system,changes
 user	expiry remove	expiry.sh	remove {rest}	take an entry off the list: hs expiry remove <name>	einen Eintrag von der Liste nehmen: hs expiry remove <Name>	topic:system,changes
-sys	sys expiry list	expiry.sh	--list	entries as name, date, days left, state (ok|soon|due|expired|invalid), how to renew	-
+sys	sys expiry list	rust:expiry	--list	entries as name, date, days left, state (ok|soon|due|expired|invalid), how to renew	-	fallback:expiry.sh
 sys	sys expiry plan <action>	expiry-change.sh	plan {1} {rest}	what adding or removing an expiry entry would do, as data: status, plan lines (never asks; exit 2 = the date is missing)	-
 sys	sys expiry start <action>	expiry-change.sh	start {1} {rest}	do it (hs sys expiry start add <name> --date YYYY-MM-DD [--renew <text>] | remove <name>), answers status done	-
 user	iso	iso.sh	list	the ISO library: install images for virtual machines, with checksum and where they are used	die ISO-Bibliothek: Installationsabbilder für virtuelle Maschinen, mit Prüfsumme und Verwendung	topic:instances,reads,capability:incus
@@ -622,7 +622,7 @@ sys	sys docker registries	docker-registry-change.sh	--list	the registry logins a
 sys	sys docker-registry plan <action>	docker-registry-change.sh	plan {1} {rest}	what adding or removing a registry login would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused with a reason and a fix when the vault is closed)	-	changes,capability:docker
 sys	sys docker-registry start <action>	docker-registry-change.sh	start {1} {rest}	do it (hs sys docker-registry start add <host> --user <u> | remove <host> --confirm <host>); the token of add is the one stdin line	-	changes,capability:docker
 user	zed-event	zed-event.sh	-	-	-	nohelp,topic:disks,changes,capability:storage
-sys	sys release show	release-channel.sh	--show	the update channel and what the next update does, as key<TAB>value lines: channel, installed, offer (channel, ref or -, state) for each channel, then ref, state (none|unknown|current|kept|update) and signed (yes|no|-) of the current channel; reads fetched refs only	-
+sys	sys release show	rust:release	show	the update channel and what the next update does, as key<TAB>value lines: channel, installed, offer (channel, ref or -, state) for each channel, then ref, state (none|unknown|current|kept|update) and signed (yes|no|-) of the current channel; reads fetched refs only	-	fallback:release-channel.sh
 sys	sys release plan <action>	release-change.sh	plan {1} {rest}	what switching the update channel would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused: unknown channel, same channel, invalid tag signature); a newer channel adds a danger line and confirm_name	-
 sys	sys release start <action>	release-change.sh	start {1} {rest}	do it (hs sys release start channel <stable|beta|edge> [--confirm <channel>]; a newer channel needs its own name), answers status done	-
 user	history status	history.sh	status	where the event log and the job records are kept (hs history status)	wo das Ereignisprotokoll und die Auftragsdatensätze liegen (hs history status)	topic:system,reads

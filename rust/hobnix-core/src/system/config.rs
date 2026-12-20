@@ -103,6 +103,29 @@ impl Config {
         PathBuf::from(folder).join("api-tokens.json")
     }
 
+    /// The folder in which the services keep their answers about `machine.toml` (`HS_MACHINE_CACHE`); None when it is not set, empty or `off`.
+    pub(crate) fn machine_cache_dir(&self) -> Option<PathBuf> {
+        self.filled("HS_MACHINE_CACHE")
+            .filter(|folder| *folder != "off")
+            .map(PathBuf::from)
+    }
+
+    /// The file of the first setup (`first-run.json`): `HS_FIRST_RUN_FILE` when it is set (set empty = no file, as in `first_run.py`), else
+    /// `first-run.json` in `HS_STATE_DIR` (default `/var/lib/hs`).
+    pub fn first_run_file(&self) -> Option<PathBuf> {
+        match self.variable("HS_FIRST_RUN_FILE") {
+            Some(path) if path.is_empty() => None,
+            Some(path) => Some(PathBuf::from(path)),
+            None => {
+                let folder = self
+                    .variable("HS_STATE_DIR")
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(OsStr::new(DEFAULT_STATE_DIR));
+                Some(PathBuf::from(folder).join("first-run.json"))
+            }
+        }
+    }
+
     /// For a command that needs the scripts: `HS_SCRIPTS` names their folder, as `hs` exports it.
     ///
     /// # Errors
@@ -338,7 +361,7 @@ impl Config {
         self.text(name).filter(|value| !value.is_empty())
     }
 
-    fn text(&self, name: &str) -> Option<&str> {
+    pub(crate) fn text(&self, name: &str) -> Option<&str> {
         self.variable(name).and_then(OsStr::to_str)
     }
 

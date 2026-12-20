@@ -9,6 +9,7 @@
 # The payload is the one of the media events (pkg.<package>.*: service, name, label, icon, title, sub, fields, footer, poster_url); the look of the
 # card is in scripts/recipes/files/matrix-card/, the hook only draws what this sends. The channel is written by media_notify_conf (scripts/recipes/_media.sh).
 set -uo pipefail
+. "$(dirname "$0")/../lib/channel-stdin.sh"
 url=${CH_url:-}
 
 usable() {

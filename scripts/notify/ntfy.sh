@@ -8,6 +8,7 @@
 #   ntfy.sh caps                             the message classes it can carry: alarm status heartbeat digest
 set -uo pipefail
 here=$(dirname "$0")
+. "$here/../lib/channel-stdin.sh"
 . "$here/../lib/ntfy.sh"
 url=${CH_url:-}
 
