@@ -304,8 +304,8 @@ share_names() {
     done
   done
 }
-# The Rust read of --shares and --overview (#1443): hobnix backup-read joins the share folders, the on/off lists and the sizes.
-# The Bash functions below (share_names, is_off, share_bytes, cmd_shares_kv, cmd_overview_kv) stay as the way back while the 0.15 beta runs.
+# The Rust read of --shares, --overview and --state (#1443): hobnix backup-read joins the share folders, the on/off lists and the sizes, and reads the state.
+# The Bash functions (share_names, is_off, share_bytes, cmd_shares_kv, cmd_overview_kv, cmd_state_kv) stay as the way back while the 0.15 beta runs.
 read_bin() {   # the hobnix program for the read modes, or nothing (HOBNIX_BIN, else hobnix on PATH)
   local b=${HOBNIX_BIN:-}
   [ -n "$b" ] || b=$(command -v hobnix 2>/dev/null || true)
@@ -317,20 +317,33 @@ read_args() {
   read_argv=(--state-dir "$STATE" --new-shares "$NEW_SHARES")
   for tier in $(share_tiers); do read_argv+=(--root "$(share_root "$tier")"); done
 }
-# rust_read <word> <extra args...>: prints what hobnix backup-read answers; fails (the caller runs the Bash code) when there is no
-# program or it fails. migrate_on writes, so it runs here in Bash before the read.
-rust_read() {
+# rust_run <word> <args...>: prints what hobnix backup-read answers; fails (the caller runs the Bash code) when there is no program or it fails
+rust_run() {
   local bin out
   bin=$(read_bin)
   [ -n "$bin" ] || return 1
-  [ "$NEW_SHARES" != off ] || migrate_on
-  read_args
-  if out=$("$bin" backup-read "$1" "${read_argv[@]}" "${@:2}"); then
+  if out=$("$bin" backup-read "$@"); then
     printf '%s\n' "$out"
     return 0
   fi
   warn "$(t 'The Rust read of the backup failed; the old code answered.')" >&2
   return 1
+}
+# rust_read <word> <extra args...>: --shares and --overview. migrate_on writes, so it runs here in Bash before the read.
+rust_read() {
+  [ -n "$(read_bin)" ] || return 1
+  [ "$NEW_SHARES" != off ] || migrate_on
+  read_args
+  rust_run "$1" "${read_argv[@]}" "${@:2}"
+}
+# rust_state: --state. offsite_adopt_old writes (secret_write), so it runs here first (it is idempotent, so the Bash way back may run
+# it again); the state of the password comes from secret.sh, which Rust never asks.
+rust_state() {
+  local no_mount=()
+  [ -n "$(read_bin)" ] || return 1
+  offsite_adopt_old
+  [ -z "${HS_BACKUP_NO_MOUNT:-}" ] || no_mount=(--no-mount yes)
+  rust_run state --state-dir "$STATE" --pass-state "$(pass_state)" --device "$DEV" --mount "$MNT" --browse "$BROWSE" "${no_mount[@]}"
 }
 # The first time the default is "off", the shares that are in the backup today are written to
 # the "on" list, so switching the default does not silently drop anything; shares that appear
@@ -2283,7 +2296,7 @@ case "$cmd" in
   --overview)  rust_read overview --bulk "$BULK" --fast "$FAST" || cmd_overview_kv ;;
   --rules)  cmd_rules_kv "$@" ;;
   --covers) cmd_covers_kv "$@" ;;
-  --state)  cmd_state_kv ;;
+  --state)  rust_state || cmd_state_kv ;;
   --shares) rust_read shares --dc "$DC" || cmd_shares_kv ;;
   status)  cmd_status ;;
   now)     cmd_now "$@" ;;

@@ -210,11 +210,16 @@ impl LineFollower for FakeFollower {
 pub struct FakeKernel {
     /// The seconds since boot, or how reading them fails.
     pub uptime: Result<f64, SystemErrorKind>,
+    /// The paths that are block devices.
+    pub block_devices: Vec<PathBuf>,
 }
 
 impl Default for FakeKernel {
     fn default() -> FakeKernel {
-        FakeKernel { uptime: Ok(0.0) }
+        FakeKernel {
+            uptime: Ok(0.0),
+            block_devices: Vec::new(),
+        }
     }
 }
 
@@ -238,6 +243,10 @@ impl Kernel for FakeKernel {
 
     fn flock_mode(&self, _pid: u32, _file: &Path) -> Option<FlockMode> {
         None
+    }
+
+    fn is_block_device(&self, path: &Path) -> bool {
+        self.block_devices.iter().any(|known| known == path)
     }
 }
 
@@ -266,6 +275,10 @@ impl Kernel for FakeLockKernel {
             .iter()
             .find(|(holder, path, _)| *holder == pid && path == file)
             .map(|(_, _, mode)| *mode)
+    }
+
+    fn is_block_device(&self, path: &Path) -> bool {
+        FakeKernel::default().is_block_device(path)
     }
 }
 
@@ -542,6 +555,7 @@ mod tests {
         assert_eq!(scripts.remote(&[], None), None);
         let kernel = FakeKernel {
             uptime: Err(SystemErrorKind::NotFound),
+            ..FakeKernel::default()
         };
         assert!(kernel.uptime_seconds().is_err());
     }
