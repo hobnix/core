@@ -40,7 +40,7 @@ fn stream(people: &str, groups: &str) -> String {
 }
 
 /// `sed -e ':a' -e '$!N' -e 's/\n //' -e 'ta' -e 'P' -e 'D'`: a line that starts with a space is the end of the line before.
-fn unfolded(text: &str) -> Vec<String> {
+pub(super) fn unfolded(text: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for line in text.split('\n') {
         match (line.strip_prefix(' '), lines.last_mut()) {
@@ -56,7 +56,7 @@ fn unfolded(text: &str) -> Vec<String> {
 }
 
 /// One value of the six base64 digits of `base64 -d`: the decoded bytes of the groups of four that are good, up to the first bad one.
-fn base64_decoded(text: &str) -> Vec<u8> {
+pub(super) fn base64_decoded(text: &str) -> Vec<u8> {
     let digit = |character: u8| -> Option<u32> {
         match character {
             b'A'..=b'Z' => Some(u32::from(character - b'A')),

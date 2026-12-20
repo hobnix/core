@@ -14,7 +14,7 @@ pub(crate) struct UsersList;
 pub(crate) struct UsersGroups;
 
 /// The lines of an answer.
-pub(crate) struct UserLines(Vec<String>);
+pub(crate) struct UserLines(pub(super) Vec<String>);
 
 impl SysLines for UserLines {
     fn sys_lines(&self) -> String {
