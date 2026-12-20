@@ -224,3 +224,99 @@ fn the_sort_folds_the_case_and_breaks_a_tie_by_the_bytes() {
         ["A", "a", "Ab", "aB", "B", "b"]
     );
 }
+
+// ---- users details and users group-details
+
+fn answer_with(name: &str, input: &serde_json::Value, host: &Host) -> Result<String> {
+    let requester = Requester::person("root", Role::Admin, FrontEnd::Cli);
+    find(name)
+        .expect("the operation")
+        .call(&requester, input, host)
+        .map(|answer| answer.sys_lines().to_string())
+}
+
+#[test]
+fn the_details_of_a_local_user_are_the_full_name_and_two_empty_fields() {
+    let accounts = local(FakeAccounts {
+        passdb: Some(vec![account("anna", true), account("bob", true)]),
+        full_names: [("anna".to_string(), "Anna A".to_string())].into(),
+        ..FakeAccounts::default()
+    });
+    let host = host(accounts, FakeIncus::default());
+    assert_eq!(
+        answer_with("users details", &json!({"name": "anna"}), &host).expect("lines"),
+        "full\tAnna A\nmail\t-\ndescription\t-\n"
+    );
+    assert_eq!(
+        answer_with("users details", &json!({"name": "bob"}), &host).expect("lines"),
+        "full\t-\nmail\t-\ndescription\t-\n"
+    );
+    let unknown = answer_with("users details", &json!({"name": "Anna"}), &host)
+        .expect_err("case counts locally");
+    assert_eq!(unknown.to_string(), "No user called 'Anna'.");
+}
+
+#[test]
+fn the_details_of_a_local_group_are_one_empty_description() {
+    let accounts = local(FakeAccounts {
+        groups: vec![group("staff", "anna")],
+        ..FakeAccounts::default()
+    });
+    let host = host(accounts, FakeIncus::default());
+    assert_eq!(
+        answer_with("users group-details", &json!({"name": "staff"}), &host).expect("lines"),
+        "description\t-\n"
+    );
+    let unknown =
+        answer_with("users group-details", &json!({"name": "nope"}), &host).expect_err("unknown");
+    assert_eq!(unknown.to_string(), "No group called 'nope'.");
+}
+
+fn with_entry(filter: &str, entry: &str) -> FakeIncus {
+    let mut incus = controller(PEOPLE, GROUPS);
+    incus.exec_answers.insert(
+        format!("dc1 ldbsearch -H /var/lib/samba/private/sam.ldb {filter}"),
+        entry.to_string(),
+    );
+    incus
+}
+
+#[test]
+fn the_details_of_a_domain_user_come_from_the_directory_with_base64_and_folded_lines() {
+    let filter = "(&(objectCategory=person)(objectClass=user)(sAMAccountName=anna)) displayName mail description";
+    let entry = "dn: CN=Anna A,CN=Users,DC=home,DC=lan\ndisplayName:: WsO2ZSBN\n w7xsbGVy\nmail: anna@home.lan\n";
+    let host = domain(with_entry(filter, entry));
+    // the name is looked for without regard to case, and the filter is made of the name of the directory
+    assert_eq!(
+        answer_with("users details", &json!({"name": "ANNA"}), &host).expect("lines"),
+        "full\tZöe Müller\nmail\tanna@home.lan\ndescription\t-\n"
+    );
+}
+
+#[test]
+fn the_details_of_a_domain_group_and_a_name_the_directory_does_not_have() {
+    let entry = "dn: CN=Family,DC=h\ndescription: Our family\n";
+    let host = domain(with_entry(
+        "(&(objectClass=group)(sAMAccountName=Family)) description",
+        entry,
+    ));
+    assert_eq!(
+        answer_with("users group-details", &json!({"name": "family"}), &host).expect("lines"),
+        "description\tOur family\n"
+    );
+    let unknown = answer_with("users details", &json!({"name": "x)(objectClass=*"}), &host)
+        .expect_err("unknown");
+    assert_eq!(unknown.to_string(), "No user called 'x)(objectClass=*'.");
+}
+
+#[test]
+fn a_value_with_a_line_end_makes_lines_the_way_the_awk_program_takes_them() {
+    let filter = "(&(objectClass=group)(sAMAccountName=Family)) description";
+    // description:: "one\ntwo\tthree"
+    let entry = "dn: CN=Family,DC=h\ndescription:: b25lCnR3bwl0aHJlZQ==\n";
+    let host = domain(with_entry(filter, entry));
+    assert_eq!(
+        answer_with("users group-details", &json!({"name": "Family"}), &host).expect("lines"),
+        "description\tone\ntwo\tthree\n"
+    );
+}
