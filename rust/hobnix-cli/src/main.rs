@@ -40,6 +40,7 @@ mod system;
 mod token_store;
 mod ui;
 mod ups;
+mod users;
 
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
@@ -83,6 +84,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("system") => system::run(rest, config),
         Some("ups") => ups::run(rest, config),
         Some("token-store") => token_store::run(rest, config),
+        Some("users") => users::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }

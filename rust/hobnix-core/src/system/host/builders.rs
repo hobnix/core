@@ -2,9 +2,9 @@
 
 use super::Host;
 use crate::system::{
-    CapacityProbe, Changelog, Expiry, FirstRun, Git, HealthState, Incus, Journal, Lookups, Machine,
-    NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Sensors, Shells, StorageProbe,
-    Ups, Zfs,
+    Accounts, CapacityProbe, Changelog, Expiry, FirstRun, Git, HealthState, Incus, Journal,
+    Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Sensors,
+    Shells, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -43,6 +43,12 @@ impl Host {
     #[must_use]
     pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {
         Host { shells, ..self }
+    }
+
+    /// The same bundle with these accounts.
+    #[must_use]
+    pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {
+        Host { accounts, ..self }
     }
 
     /// The same bundle with this machine.

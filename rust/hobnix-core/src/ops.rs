@@ -26,6 +26,7 @@ pub(crate) mod setup;
 pub(crate) mod ssh_key;
 pub(crate) mod system_updates;
 pub(crate) mod ups;
+pub(crate) mod users;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
@@ -351,6 +352,8 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<ssh_key::SshKeyList>(),
+        Operation::read::<users::UsersList>(),
+        Operation::read::<users::UsersGroups>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),
