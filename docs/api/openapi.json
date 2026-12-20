@@ -17618,7 +17618,7 @@
       "users",
       "groups"
      ],
-     "script": "manage-users.sh",
+     "script": "rust:users",
      "args": "--groups",
      "class": "read",
      "rest": false
@@ -17658,7 +17658,7 @@
       "users",
       "list"
      ],
-     "script": "manage-users.sh",
+     "script": "rust:users",
      "args": "--list",
      "class": "read",
      "rest": false

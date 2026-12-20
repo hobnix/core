@@ -47,6 +47,14 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// `Unparsable` when its answer is not what Incus documents.
     fn instances(&self) -> Result<Vec<Instance>, SystemError>;
 
+    /// Read. Runs a fixed command inside the instance `name` (`incus exec <name> -- <command>`, nothing on its input) and gives what it
+    /// printed. Only for commands the core itself builds: the caller never passes a word that a person typed (ADR 0036 SA12).
+    ///
+    /// # Errors
+    /// `NotFound` when the client cannot be started, `TimedOut`, `Exited` with what the client said when it ends without success
+    /// (also when the command inside does), `Unparsable` when the answer is longer than can be kept.
+    fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError>;
+
     /// Change. Starts the instance `name` (`incus start`).
     ///
     /// # Errors
@@ -287,6 +295,13 @@ impl Incus for IncusTool {
             self.time_limit,
         )?;
         list::parse(&answer)
+    }
+
+    fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
+        let mut args = vec!["exec", name.as_str(), "--"];
+        args.extend_from_slice(command);
+        let answer = self.read("exec", name.as_str(), &args, self.time_limit)?;
+        Ok(String::from_utf8_lossy(&answer).into_owned())
     }
 
     fn start(&self, name: &InstanceName) -> Result<(), SystemError> {

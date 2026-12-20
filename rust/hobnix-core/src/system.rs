@@ -12,6 +12,7 @@
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`FirstRun`]: `first-run.json`, the state of the first setup and the wizard after it.
 //! - [`NetCards`]: `/sys/class/net` and `ip`, which say which network cards there are and which address `br0` has.
+//! - [`Accounts`]: `pdbedit` and `getent` for the users and groups of a server without a domain.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
 //! - [`Incus`]: the `incus` client, which answers with JSON.
@@ -22,6 +23,7 @@
 //! Every program is started by one runner (SA6, module `process`); a program that is followed line by line has a handle of its own
 //! ([`LineFollower`], SA7).
 
+mod accounts;
 mod capacity_probe;
 mod changelog;
 mod config;
@@ -58,6 +60,7 @@ mod systemd;
 mod ups;
 mod volumes;
 
+pub use accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
 pub use capacity_probe::{CapacityKnobs, CapacityProbe, WearEntry};
 pub use changelog::Changelog;
 pub use config::Config;

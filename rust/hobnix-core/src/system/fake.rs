@@ -1,6 +1,7 @@
 //! A fake of every system for tests (ADR 0036 SA10): its state is in memory, a test says what fails, and the fakes keep the change
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
+mod accounts;
 mod capacity_probe;
 mod changelog;
 mod expiry;
@@ -21,6 +22,7 @@ mod shells;
 mod storage_probe;
 mod ups;
 
+pub use accounts::FakeAccounts;
 pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
 pub use expiry::FakeExpiry;
@@ -47,7 +49,7 @@ use super::{
     UnitName, UnitState,
 };
 use crate::locks::InstanceName;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -279,6 +281,8 @@ pub struct FakeIncus {
     pub lifecycle: Vec<String>,
     /// The lines each [`Incus::follow_docker`] gives, before its end.
     pub docker: Vec<String>,
+    /// What a command inside an instance prints, by `<instance> <word> <word> ...`; a command that is not here fails.
+    pub exec_answers: BTreeMap<String, String>,
     /// The change calls.
     pub changes: Changes,
 }
@@ -339,6 +343,18 @@ impl FakeIncus {
 }
 
 impl Incus for FakeIncus {
+    fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
+        let key = format!("{name} {}", command.join(" "));
+        self.exec_answers.get(&key).cloned().ok_or_else(|| {
+            SystemError::new(
+                SystemName::Incus,
+                "exec",
+                name.as_str(),
+                SystemErrorKind::Exited(Some(1)),
+            )
+        })
+    }
+
     fn instances(&self) -> Result<Vec<Instance>, SystemError> {
         match self.failure {
             Some(kind) => Err(SystemError::new(
