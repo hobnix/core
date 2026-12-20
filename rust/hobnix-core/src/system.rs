@@ -28,6 +28,7 @@ mod accounts;
 mod capacity_probe;
 mod changelog;
 mod config;
+mod disk_reads;
 mod error;
 mod expiry;
 #[cfg(any(test, feature = "fake"))]
@@ -66,6 +67,7 @@ pub use accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
 pub use capacity_probe::{CapacityKnobs, CapacityProbe, WearEntry};
 pub use changelog::Changelog;
 pub use config::Config;
+pub use disk_reads::{DiskRead, DiskReads};
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};

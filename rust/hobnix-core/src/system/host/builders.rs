@@ -2,9 +2,9 @@
 
 use super::Host;
 use crate::system::{
-    Accounts, CapacityProbe, Changelog, Expiry, FirstRun, Git, HealthState, Incus, Journal,
-    Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Sensors,
-    Shells, StorageProbe, Ups, Zfs,
+    Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
+    Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
+    Sensors, Shells, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -151,6 +151,12 @@ impl Host {
             capacity_probe,
             ..self
         }
+    }
+
+    /// The same bundle with these disk reads.
+    #[must_use]
+    pub fn with_disk_reads(self, disk_reads: Box<dyn DiskReads>) -> Host {
+        Host { disk_reads, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

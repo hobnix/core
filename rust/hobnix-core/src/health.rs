@@ -5,6 +5,7 @@
 
 mod capacity;
 mod devices;
+mod disks;
 mod files;
 mod space;
 mod storage;
@@ -50,6 +51,10 @@ pub fn checks() -> Vec<Check> {
         Check {
             area: "snapraid",
             run: storage::bulk,
+        },
+        Check {
+            area: "disks",
+            run: disks::disks,
         },
         Check {
             area: "selftest",
