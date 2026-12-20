@@ -21,6 +21,7 @@ mod sensors;
 mod shells;
 mod storage_probe;
 mod ups;
+mod zfs;
 
 pub use accounts::FakeAccounts;
 pub use capacity_probe::FakeCapacityProbe;
@@ -42,6 +43,7 @@ pub use sensors::FakeSensors;
 pub use shells::FakeShells;
 pub use storage_probe::FakeStorageProbe;
 pub use ups::FakeUps;
+pub use zfs::FakeZfs;
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::{

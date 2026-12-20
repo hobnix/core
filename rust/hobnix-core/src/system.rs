@@ -6,6 +6,7 @@
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
 //! - [`Changelog`]: the entry files of `docs/changelog` and the guides they point to.
 //! - [`Git`]: `git`, read only, as the owner of the checkout.
@@ -59,6 +60,7 @@ mod storage_probe;
 mod systemd;
 mod ups;
 mod volumes;
+mod zfs;
 
 pub use accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
 pub use capacity_probe::{CapacityKnobs, CapacityProbe, WearEntry};
@@ -95,6 +97,7 @@ pub use systemd::{
 };
 pub use ups::Ups;
 pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
+pub use zfs::Zfs;
 
 mod host;
 pub use host::Host;

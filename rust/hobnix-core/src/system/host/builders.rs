@@ -1,0 +1,164 @@
+//! The `with_*` builders of [`Host`]: one adapter swapped for a fake, for tests (ADR 0036 SA3).
+
+use super::Host;
+use crate::system::{
+    Accounts, CapacityProbe, Changelog, Expiry, FirstRun, Git, HealthState, Incus, Journal,
+    Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Sensors,
+    Shells, StorageProbe, Ups, Zfs,
+};
+use std::path::PathBuf;
+
+impl Host {
+    /// The same bundle with this Incus.
+    #[must_use]
+    pub fn with_incus(self, incus: Box<dyn Incus>) -> Host {
+        Host { incus, ..self }
+    }
+
+    /// The same bundle with these lists of names.
+    #[must_use]
+    pub fn with_lookups(self, lookups: Box<dyn Lookups>) -> Host {
+        Host { lookups, ..self }
+    }
+
+    /// The same bundle with this changelog.
+    #[must_use]
+    pub fn with_changelog(self, changelog: Box<dyn Changelog>) -> Host {
+        Host { changelog, ..self }
+    }
+
+    /// The same bundle with this Git checkout.
+    #[must_use]
+    pub fn with_git(self, git: Box<dyn Git>) -> Host {
+        Host { git, ..self }
+    }
+
+    /// The same bundle with these parts.
+    #[must_use]
+    pub fn with_parts(self, parts: Box<dyn Parts>) -> Host {
+        Host { parts, ..self }
+    }
+
+    /// The same bundle with these shells.
+    #[must_use]
+    pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {
+        Host { shells, ..self }
+    }
+
+    /// The same bundle with these accounts.
+    #[must_use]
+    pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {
+        Host { accounts, ..self }
+    }
+
+    /// The same bundle with this machine.
+    #[must_use]
+    pub fn with_machine(self, machine: Box<dyn Machine>) -> Host {
+        Host { machine, ..self }
+    }
+
+    /// The same bundle with these network cards.
+    #[must_use]
+    pub fn with_net_cards(self, net_cards: Box<dyn NetCards>) -> Host {
+        Host { net_cards, ..self }
+    }
+
+    /// The same bundle with this state of the first setup.
+    #[must_use]
+    pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {
+        Host { first_run, ..self }
+    }
+
+    /// The same bundle with this journal.
+    #[must_use]
+    pub fn with_journal(self, journal: Box<dyn Journal>) -> Host {
+        Host { journal, ..self }
+    }
+
+    /// The same bundle with this processor and these sensors.
+    #[must_use]
+    pub fn with_sensors(self, sensors: Box<dyn Sensors>) -> Host {
+        Host { sensors, ..self }
+    }
+
+    /// The same bundle with this list of expiry dates.
+    #[must_use]
+    pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {
+        Host { expiry, ..self }
+    }
+
+    /// The same bundle with this UPS.
+    #[must_use]
+    pub fn with_ups(self, ups: Box<dyn Ups>) -> Host {
+        Host { ups, ..self }
+    }
+
+    /// The same bundle with these notification providers.
+    #[must_use]
+    pub fn with_notify_providers(self, notify_providers: Box<dyn NotifyProviders>) -> Host {
+        Host {
+            notify_providers,
+            ..self
+        }
+    }
+
+    /// The same bundle with these notification channels.
+    #[must_use]
+    pub fn with_notify_channels(self, notify_channels: Box<dyn NotifyChannels>) -> Host {
+        Host {
+            notify_channels,
+            ..self
+        }
+    }
+
+    /// The same bundle with this state of the health check.
+    #[must_use]
+    pub fn with_health_state(self, health_state: Box<dyn HealthState>) -> Host {
+        Host {
+            health_state,
+            ..self
+        }
+    }
+
+    /// The same bundle with this layout of the pools.
+    #[must_use]
+    pub fn with_pool_layout(self, pool_layout: Box<dyn PoolLayout>) -> Host {
+        Host {
+            pool_layout,
+            ..self
+        }
+    }
+
+    /// The same bundle with these questions about storage.
+    #[must_use]
+    pub fn with_storage_probe(self, storage_probe: Box<dyn StorageProbe>) -> Host {
+        Host {
+            storage_probe,
+            ..self
+        }
+    }
+
+    /// The same bundle with this ZFS.
+    #[must_use]
+    pub fn with_zfs(self, zfs: Box<dyn Zfs>) -> Host {
+        Host { zfs, ..self }
+    }
+
+    /// The same bundle with these capacity questions.
+    #[must_use]
+    pub fn with_capacity_probe(self, capacity_probe: Box<dyn CapacityProbe>) -> Host {
+        Host {
+            capacity_probe,
+            ..self
+        }
+    }
+
+    /// The same bundle, poking `hobnixd` at this socket.
+    #[must_use]
+    pub fn with_daemon_socket(self, path: PathBuf) -> Host {
+        Host {
+            daemon_socket: Some(path),
+            ..self
+        }
+    }
+}
