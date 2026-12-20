@@ -247,10 +247,12 @@ fn the_golden_shares_and_overview_lines_are_reproduced() {
     let tmp = fresh();
     let settings = tmp.settings();
     let shares = share_lines(&settings, "dc1").unwrap().join("\n") + "\n";
-    let shares_out = include_str!("../../../../tests/fixtures/backup-read/shares.out");
+    // the same lines as tests/fixtures/backup-read/shares.out (the crate may not read files outside itself: the Nix build has only rust/)
+    let shares_out = "share\tdocs\ton\nshare\tmedia\toff\nshare\timmich\ton\nct\tweb\ton\nct\tjellyfin\ton\nalways\tdomain controller dc1\ton\nalways\thost files\ton\n";
     assert_eq!(shares, plain(shares_out, &tmp));
     let rows = overview_rows(&host_with(&[]), &settings).unwrap();
     let overview: String = rows.iter().map(|row| overview_line(row) + "\n").collect();
-    let overview_out = include_str!("../../../../tests/fixtures/backup-read/overview.out");
+    // the same lines as tests/fixtures/backup-read/overview.out
+    let overview_out = "shares\tdocs\ton\t5000000\nshares\tmedia\toff\t1200000000000\nsensitive\timmich\ton\t-\nct\tweb\ton\t-\nct\tjellyfin\ton\t-\nalways\tdomain controller\ton\t-\nalways\thost files\ton\t-\n";
     assert_eq!(overview, plain(overview_out, &tmp));
 }
