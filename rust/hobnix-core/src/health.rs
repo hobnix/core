@@ -9,6 +9,7 @@ mod devices;
 mod disks;
 mod drift;
 mod files;
+mod shares;
 mod space;
 mod storage;
 
@@ -95,6 +96,10 @@ const CHECKS: &[Check] = &[
     Check {
         area: "certificate",
         run: certificate::certificate,
+    },
+    Check {
+        area: "shares",
+        run: shares::shares_open,
     },
     Check {
         area: "drift",

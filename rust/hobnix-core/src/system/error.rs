@@ -69,6 +69,8 @@ pub enum SystemName {
     Capacity,
     /// The scripts that read the disks for the health check.
     Disks,
+    /// The Samba tools that say who may open a share.
+    Shares,
 }
 
 impl fmt::Display for SystemName {
@@ -92,6 +94,7 @@ impl fmt::Display for SystemName {
             SystemName::Storage => "storage",
             SystemName::Capacity => "capacity",
             SystemName::Disks => "disks",
+            SystemName::Shares => "shares",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",

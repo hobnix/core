@@ -6,14 +6,14 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
-    PoolLayout, Scripts, Sensors, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
+    PoolLayout, Scripts, Sensors, ShareAcls, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
     journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
+    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors, share_acls,
     storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
@@ -47,6 +47,7 @@ pub struct Host {
     capacity_probe: Box<dyn CapacityProbe>,
     zfs: Box<dyn Zfs>,
     disk_reads: Box<dyn DiskReads>,
+    share_acls: Box<dyn ShareAcls>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -80,6 +81,7 @@ impl Host {
             capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
             zfs: Box::new(zfs::ZfsTool::new(config)),
             disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
+            share_acls: Box::new(share_acls::SambaTools::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -217,6 +219,11 @@ impl Host {
         self.zfs.as_ref()
     }
 
+    /// The Samba tools that say who may open a share.
+    pub fn share_acls(&self) -> &dyn ShareAcls {
+        self.share_acls.as_ref()
+    }
+
     /// The scripts that read the disks for the health check.
     pub fn disk_reads(&self) -> &dyn DiskReads {
         self.disk_reads.as_ref()
@@ -256,6 +263,7 @@ impl Host {
             capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
             zfs: Box::new(fake::FakeZfs::default()),
             disk_reads: Box::new(fake::FakeDiskReads::default()),
+            share_acls: Box::new(fake::FakeShareAcls::default()),
             daemon_socket: None,
         }
     }
