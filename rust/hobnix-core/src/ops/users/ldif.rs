@@ -86,8 +86,30 @@ pub(super) fn base64_decoded(text: &str) -> Vec<u8> {
     decoded
 }
 
+/// `base64 -w0`: the bytes as base64 with padding, on one line.
+pub(super) fn base64_encoded(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for group in bytes.chunks(3) {
+        let [first, second, third] =
+            [0, 1, 2].map(|at| u32::from(group.get(at).copied().unwrap_or(0)));
+        let bits = (first << 16) | (second << 8) | third;
+        for (at, shift) in [18_u32, 12, 6, 0].into_iter().enumerate() {
+            // a group of one byte has two digits, a group of two bytes three; the rest is padding
+            let is_digit = at <= group.len();
+            let six = usize::try_from((bits >> shift) & 63).unwrap_or(0);
+            text.push(if is_digit {
+                char::from(DIGITS.get(six).copied().unwrap_or(b'A'))
+            } else {
+                '='
+            });
+        }
+    }
+    text
+}
+
 /// `val` of the awk program: the value of `attr: value` or of `attr:: base64` (decoded, its first line).
-fn value_of(line: &str) -> String {
+pub(super) fn value_of(line: &str) -> String {
     let Some(colon) = line.find(':') else {
         return String::new();
     };

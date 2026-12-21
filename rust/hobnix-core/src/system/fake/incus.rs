@@ -1,6 +1,7 @@
 //! A fake of Incus: the instances a test puts in, and the change calls it keeps in order.
 
 use super::{Changes, FakeFollower};
+use crate::Secret;
 use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::{Incus, Instance, LineFollower};
@@ -22,6 +23,8 @@ pub struct FakeIncus {
     pub exec_answers: BTreeMap<String, String>,
     /// The change calls.
     pub changes: Changes,
+    /// What each [`Incus::run_in_with_input`] was given on its input, as `<instance> <text>`.
+    pub inputs: Changes,
 }
 
 impl FakeIncus {
@@ -85,6 +88,16 @@ impl Incus for FakeIncus {
     }
 
     fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError> {
+        self.run_inside(name, command)
+    }
+
+    fn run_in_with_input(
+        &self,
+        name: &InstanceName,
+        command: &[&str],
+        input: &Secret,
+    ) -> Result<(), SystemError> {
+        self.inputs.record(format!("{name} {}", input.expose()));
         self.run_inside(name, command)
     }
 

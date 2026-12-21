@@ -23,6 +23,8 @@ struct Request<'a> {
     action: &'a str,
     name: &'a str,
     changes: Vec<&'a str>,
+    /// `<field>=<value>`, in the order of the words: the details of `user-edit` and `group-edit`.
+    edits: Vec<String>,
 }
 
 /// The words of a call this module answers; None for any other, which the script gets.
@@ -31,7 +33,10 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     if !matches!(verb.as_str(), "plan" | "start") {
         return None;
     }
-    let ported = matches!(action.as_str(), "lock" | "unlock" | "flush" | "membership");
+    let ported = matches!(
+        action.as_str(),
+        "lock" | "unlock" | "flush" | "membership" | "user-edit" | "group-edit"
+    );
     let is_flush = action == "flush";
     let name_fits = if is_flush {
         !name.contains(['\t', '\n'])
@@ -42,16 +47,26 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
         return None;
     }
     let mut changes = Vec::new();
+    let mut edits = Vec::new();
     let mut rest = args.get(3..).unwrap_or_default().iter();
     while let Some(option) = rest.next() {
         let value = rest.next()?;
         match option.as_str() {
             "--confirm" => {}
             "--change" if action == "membership" => changes.push(value.as_str()),
+            "--full" | "--mail" if action == "user-edit" && is_plain(value) => {
+                edits.push(format!("{}={value}", option.trim_start_matches("--")));
+            }
+            "--description" if action.ends_with("-edit") && is_plain(value) => {
+                edits.push(format!("description={value}"));
+            }
             _ => return None,
         }
     }
     if action == "membership" && changes.is_empty() {
+        return None;
+    }
+    if action.ends_with("-edit") && edits.is_empty() {
         return None;
     }
     Some(Request {
@@ -59,7 +74,14 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
         action,
         name,
         changes,
+        edits,
     })
+}
+
+/// A value the core can check as the script does: ASCII without control characters (what `[[:alnum:]]` and `[[:cntrl:]]` accept depends
+/// on the locale of the script), and no word that the script's note about the login name would find in it.
+fn is_plain(value: &str) -> bool {
+    value.is_ascii() && !value.chars().any(char::is_control) && !value.contains("--full")
 }
 
 pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
@@ -70,6 +92,14 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
         "lock" => ("users lock", json!({"name": request.name})),
         "unlock" => ("users unlock", json!({"name": request.name})),
         "flush" => ("users flush", json!({})),
+        "user-edit" => (
+            "users user-edit",
+            json!({"name": request.name, "edits": request.edits}),
+        ),
+        "group-edit" => (
+            "users group-edit",
+            json!({"name": request.name, "edits": request.edits}),
+        ),
         _ => (
             "users membership",
             json!({"name": request.name, "changes": request.changes}),
