@@ -69,6 +69,10 @@ impl Accounts for FakeAccounts {
         ))
     }
 
+    fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {
+        self.changed(format!("full-name {user} {full_name}"))
+    }
+
     fn flush_cache(&self) -> Result<(), SystemError> {
         self.changed("flush".to_string())
     }

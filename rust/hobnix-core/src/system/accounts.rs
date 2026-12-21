@@ -79,6 +79,12 @@ pub trait Accounts: fmt::Debug + Send + Sync {
     fn set_local_member(&self, user: &str, group: &str, is_member: bool)
     -> Result<(), SystemError>;
 
+    /// Change. Sets the full name of a local account (`usermod -c <full name> -- <user>`); an empty name clears it.
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError>;
+
     /// Change. Makes the file server forget its cached users and groups (`net cache flush`).
     ///
     /// # Errors
@@ -106,6 +112,7 @@ pub(crate) struct AccountsTool {
     getent: Option<Program>,
     smbpasswd: Option<Program>,
     gpasswd: Option<Program>,
+    usermod: Option<Program>,
     net: Option<Program>,
     scripts: String,
     manage_users: Option<String>,
@@ -121,6 +128,7 @@ impl AccountsTool {
             getent: config.program("getent"),
             smbpasswd: config.program("smbpasswd"),
             gpasswd: config.program("gpasswd"),
+            usermod: config.program("usermod"),
             net: config.program("net"),
             scripts: config.filled("HS_SCRIPTS").unwrap_or_default().to_string(),
             manage_users: config.filled("HS_MANAGE_USERS").map(str::to_string),
@@ -269,6 +277,14 @@ impl Accounts for AccountsTool {
     ) -> Result<(), SystemError> {
         let flag = if is_member { "-a" } else { "-d" };
         self.change(self.gpasswd.as_ref(), "gpasswd", &[flag, user, "--", group])
+    }
+
+    fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {
+        self.change(
+            self.usermod.as_ref(),
+            "usermod",
+            &["-c", full_name, "--", user],
+        )
     }
 
     fn flush_cache(&self) -> Result<(), SystemError> {

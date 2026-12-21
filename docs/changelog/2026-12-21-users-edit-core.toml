@@ -1,0 +1,8 @@
+date  = "2026-12-21"
+type  = "change"
+title = "Changing the details of a user or a group is done by the core"
+body  = """`hs sys users plan` and `hs sys users start` for the actions user-edit and group-edit (the full name, the email and the description) are now answered and run by the Rust core, with the same plan lines as before, for a server with a domain (a change as LDIF through `ldbmodify` on the domain controller) and for one without (the full name only). A value with a character that is not plain ASCII, and every call the core does not take in its plain shape, is handed to the shell script, which stays as the way back.
+
+Refusal texts are printed on the error output instead of the standard output; the exit code is the same.
+
+Not tested on hardware yet."""

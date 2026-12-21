@@ -12,8 +12,12 @@ mod local;
 mod tests;
 #[cfg(test)]
 mod tests_change;
+#[cfg(test)]
+mod tests_edit;
 
-pub(crate) use change::{UsersFlush, UsersLock, UsersMembership, UsersUnlock};
+pub(crate) use change::{
+    UsersFlush, UsersGroupEdit, UsersLock, UsersMembership, UsersUnlock, UsersUserEdit,
+};
 pub(crate) use details::{UsersDetails, UsersGroupDetails};
 pub(crate) use domain::controller_name;
 pub(crate) use list::{UsersGroups, UsersList};

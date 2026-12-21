@@ -4,15 +4,18 @@
 //! The full list this layer is to cover (SA11) is instances, storage volumes, volume snapshots, devices, exec and files. Only the
 //! methods in use are written: today the list of instances, and the start and stop of one.
 
+mod events;
 mod list;
 #[cfg(test)]
 mod tests;
 
+use self::events::{LIFECYCLE_ARGUMENTS, docker_arguments};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::follow::{Follower, LineFollower, Watch};
-use super::process::{self, Call, Streams};
+use super::process::{self, Call, Finished, Stderr, Stdin, Streams};
 use super::program::Program;
+use crate::Secret;
 use crate::locks::InstanceName;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -62,6 +65,18 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// As [`Incus::exec`].
     fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError>;
 
+    /// Change. As [`Incus::run_in`], with `input` on the standard input of the command, then its end. For text that is not a
+    /// credential (a change as LDIF, say): the error output of the command is not kept.
+    ///
+    /// # Errors
+    /// As [`Incus::run_in`]; the error carries no text of the command.
+    fn run_in_with_input(
+        &self,
+        name: &InstanceName,
+        command: &[&str],
+        input: &Secret,
+    ) -> Result<(), SystemError>;
+
     /// Read. As [`Incus::exec`], stopped after `limit` instead of the time limit of a list (a hung instance must not hold up a check).
     ///
     /// # Errors
@@ -103,52 +118,6 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Incus::follow_lifecycle`].
     fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError>;
-}
-
-/// The lifecycle events of Incus as JSON lines.
-const LIFECYCLE_ARGUMENTS: [&str; 3] = ["monitor", "--type=lifecycle", "--format=json"];
-
-/// The real lifecycle actions of a Docker container, network and volume: no `exec_*` and no `health_status`, which come once for each run of
-/// a health check and each container.
-const DOCKER_ACTIONS: [&str; 16] = [
-    "create",
-    "start",
-    "stop",
-    "die",
-    "destroy",
-    "kill",
-    "pause",
-    "unpause",
-    "rename",
-    "update",
-    "remove",
-    "oom",
-    "connect",
-    "disconnect",
-    "mount",
-    "unmount",
-];
-
-/// The arguments of `docker events` inside the instance `docker`.
-fn docker_arguments() -> Vec<String> {
-    let mut args: Vec<String> = [
-        "exec",
-        "docker",
-        "--",
-        "docker",
-        "events",
-        "--format",
-        "{{json .}}",
-    ]
-    .map(str::to_string)
-    .to_vec();
-    for kind in ["container", "network", "volume"] {
-        args.extend(["--filter".to_string(), format!("type={kind}")]);
-    }
-    for action in DOCKER_ACTIONS {
-        args.extend(["--filter".to_string(), format!("event={action}")]);
-    }
-    args
 }
 
 /// What kind of machine an instance is.
@@ -240,6 +209,28 @@ impl IncusTool {
         args: &[&str],
         time_limit: Duration,
     ) -> Result<Vec<u8>, SystemError> {
+        let finished = self.call(action, object, args, time_limit, Streams::KeptErrors)?;
+        let failure = |kind| SystemError::new(SystemName::Incus, action, object, kind);
+        if finished.code != Some(0) {
+            let said = String::from_utf8_lossy(&finished.stderr);
+            return Err(failure(SystemErrorKind::Exited(finished.code)).with_detail(&said));
+        }
+        if finished.is_stdout_cut {
+            return Err(failure(SystemErrorKind::Unparsable)
+                .with_detail("the answer is too long or was not read to its end"));
+        }
+        Ok(finished.stdout)
+    }
+
+    /// One start of the client with these `streams`; the exit code is the caller's to judge.
+    fn call(
+        &self,
+        action: &'static str,
+        object: &str,
+        args: &[&str],
+        time_limit: Duration,
+        streams: Streams<'_>,
+    ) -> Result<Finished, SystemError> {
         let program = self.program.as_ref().ok_or_else(|| {
             let kind = SystemErrorKind::NotFound;
             SystemError::new(SystemName::Incus, action, self.name.as_str(), kind)
@@ -254,22 +245,12 @@ impl IncusTool {
             args,
             search_path: &self.search_path,
             env: &environment,
-            streams: Streams::KeptErrors,
+            streams,
             time_limit: Some(time_limit),
             output_limit: self.output_limit,
             run_as: None,
         };
-        let finished = process::run(&call, SystemName::Incus, action, object)?;
-        let failure = |kind| SystemError::new(SystemName::Incus, action, object, kind);
-        if finished.code != Some(0) {
-            let said = String::from_utf8_lossy(&finished.stderr);
-            return Err(failure(SystemErrorKind::Exited(finished.code)).with_detail(&said));
-        }
-        if finished.is_stdout_cut {
-            return Err(failure(SystemErrorKind::Unparsable)
-                .with_detail("the answer is too long or was not read to its end"));
-        }
-        Ok(finished.stdout)
+        process::run(&call, SystemName::Incus, action, object)
     }
 }
 
@@ -336,6 +317,30 @@ impl Incus for IncusTool {
         args.extend_from_slice(command);
         self.read("exec", name.as_str(), &args, CHANGE_TIME_LIMIT)?;
         Ok(())
+    }
+
+    fn run_in_with_input(
+        &self,
+        name: &InstanceName,
+        command: &[&str],
+        input: &Secret,
+    ) -> Result<(), SystemError> {
+        let mut args = vec!["exec", name.as_str(), "--"];
+        args.extend_from_slice(command);
+        let streams = Streams::Unkept {
+            stdin: Stdin::Secret(input),
+            stderr: Stderr::Dropped,
+        };
+        let finished = self.call("exec", name.as_str(), &args, CHANGE_TIME_LIMIT, streams)?;
+        match finished.code {
+            Some(0) => Ok(()),
+            code => Err(SystemError::new(
+                SystemName::Incus,
+                "exec",
+                name.as_str(),
+                SystemErrorKind::Exited(code),
+            )),
+        }
     }
 
     fn start(&self, name: &InstanceName) -> Result<(), SystemError> {

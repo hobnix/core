@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# hs sys users plan|start: the Rust changes (rust:users, hobnix_core::ops "users lock|unlock|flush|membership") and user-change.sh side by side,
+# hs sys users plan|start: the Rust changes (rust:users, hobnix_core::ops "users lock|unlock|flush|membership|user-edit|group-edit") and user-change.sh side by side,
 # with the same fake pdbedit, getent and incus on both, for the local back end and for the domain. The contract of the rows is stdout and
 # the exit code: for plan both must be the same byte for byte, the `command` line included (it names the script and its words as the script
 # writes them). Every other action of the script, and every call these four actions do not take in their plain shape, is handed to the script
 # by the program: those are compared too, and must be the same. start gives `status started` and a unit; the job it starts is run here by a
 # stand-in for systemd-run, and the tools it calls (smbpasswd, gpasswd, net, incus exec) are written down and compared with what the script's
-# own job calls (manage-users.sh and its `apply`, run here for the same words).
+# own job calls (manage-users.sh and its `apply`, run here for the same words); for the edits that includes what ldbmodify is given.
 # Not compared: the records of the jobs (the script's job runs `manage-users.sh`, the program's runs the change itself).
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix. Without one, or off Linux, the test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,7 +34,7 @@ f=$WORK/$1; [ -f "$f" ] || exit 2
 if [ $# -eq 1 ]; then cat "$f"; exit 0; fi
 grep -m1 "^$2:" "$f" || exit 2
 FAKE
-for tool in smbpasswd gpasswd net; do
+for tool in smbpasswd gpasswd net usermod; do
   cat > "$WORK/bin/$tool" <<'FAKE'
 #!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$WORK/calls"
@@ -54,6 +54,7 @@ case "$1" in
     case "$*" in
       ldbsearch*objectCategory*) cat "$WORK/people.$inst" ;;
       ldbsearch*"objectClass=group"*) cat "$WORK/groups.$inst" ;;
+      ldbmodify*) { echo "incus exec $inst -- $*"; cat; } >> "$WORK/calls" ;;
       *) echo "incus exec $inst -- $*" >> "$WORK/calls" ;;
     esac ;;
 esac
@@ -125,7 +126,20 @@ both "plan membership, other case" plan anna membership --change ANNA:Staff=add
 both "plan membership without a change: needs" plan anna membership
 both "plan lock with --confirm" plan anna lock --confirm anna
 echo "-- what the program hands to the script"
-both "plan user-edit" plan anna user-edit --full "Anna Muster"
+both "plan user-edit, the full name" plan anna user-edit --full "Anna Muster"
+both "plan user-edit, the full name cleared" plan anna user-edit --full -
+both "plan user-edit, an email: only with a domain" plan anna user-edit --mail a@b.lan
+both "plan user-edit, a name and a description: only with a domain" plan anna user-edit --full Anna --description x
+both "plan user-edit, an unknown user" plan nobody user-edit --full Nobody
+both "plan user-edit, an invalid full name" plan anna user-edit --full "-Anna"
+both "plan user-edit, a full name that is too long" plan anna user-edit --full "$(printf 'a%.0s' $(seq 1 65))"
+both "plan user-edit, the same option twice" plan anna user-edit --full One --full Two
+both "plan user-edit, nothing to change" plan anna user-edit
+both "plan user-edit, a value that is not ASCII" plan anna user-edit --full "Änna"
+both "plan user-edit, a value with the word of the note" plan anna user-edit --full "--full"
+both "plan user-edit, an option without a value" plan anna user-edit --full
+both "plan group-edit, a description: only with a domain" plan staff group-edit --description "the staff"
+both "plan group-edit, a full name is for users" plan staff group-edit --full x
 both "plan password" plan anna password
 both "plan an unknown action" plan anna frobnicate
 both "plan lock with an option of another action" plan anna lock --group staff
@@ -173,12 +187,29 @@ both "plan membership" plan anna membership --change anna:Family=remove --change
 both "plan membership into Domain Users" plan anna membership --change anna:"Domain Users"=add
 both "plan membership: Administrator out of Domain Admins" plan anna membership --change Administrator:"Domain Admins"=remove
 both "plan membership: Administrator into Domain Admins" plan anna membership --change Administrator:"Domain Admins"=add
+both "plan user-edit" plan anna user-edit --full "Anna Muster" --mail anna@home.lan --description "the mother"
+both "plan user-edit, other order" plan anna user-edit --description - --mail anna@home.lan
+both "plan user-edit, everything cleared" plan ANNA user-edit --full - --mail - --description -
+both "plan user-edit, a mail without a name" plan anna user-edit --mail @home.lan
+both "plan user-edit, a mail with no at" plan anna user-edit --mail anna.home.lan
+both "plan user-edit, a bad full name" plan anna user-edit --full "Anna;"
+both "plan user-edit, a description that is too long" plan anna user-edit --description "$(printf 'a%.0s' $(seq 1 256))"
+both "plan user-edit, a description of 255 characters" plan anna user-edit --description "$(printf 'a%.0s' $(seq 1 255))"
+both "plan user-edit, an unknown user" plan nobody user-edit --full Nobody
+both "plan user-edit with --confirm" plan anna user-edit --full Anna --confirm anna
+both "plan group-edit" plan Family group-edit --description "the family"
+both "plan group-edit, cleared" plan family group-edit --description -
+both "plan group-edit, a group the domain needs" plan "Domain Users" group-edit --description x
+both "plan group-edit, an unknown group" plan Nope group-edit --description x
+both "plan group-edit, a mail is for users" plan Family group-edit --mail a@b.lan
 printf '[{"name":"dc1","type":"container","status":"Stopped","expanded_devices":{}}]\n' > "$WORK/instances.json"
 printf 'dc1 STOPPED\n' > "$WORK/instances.csv"
 both "plan lock, the controller is stopped" plan anna lock
 printf '[]\n' > "$WORK/instances.json"; : > "$WORK/instances.csv"
 both "plan lock, there is no controller" plan anna lock
 both "plan membership, there is no controller" plan anna membership --change anna:Family=add
+both "plan user-edit, there is no controller" plan anna user-edit --full Anna
+both "plan group-edit, there is no controller" plan Family group-edit --description x
 printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
 printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
 
@@ -206,6 +237,11 @@ same_calls "unlock of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/man
 start_and_run anna membership --change anna:staff=remove --change bob:kids=add
 same_calls "memberships of local accounts" "$(cat "$WORK/calls")" bash "$SCRIPTS/user-change.sh" apply anna:staff=remove bob:kids=add
 check_out "and they are not empty" "gpasswd -d anna -- staff" cat "$WORK/calls"
+start_and_run anna user-edit --full "Anna Muster"
+same_calls "the full name of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit user anna --full "Anna Muster"
+check_out "and it is not empty" "usermod -c Anna Muster -- anna" cat "$WORK/calls"
+start_and_run bob user-edit --full -
+same_calls "a cleared full name of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit user bob --full -
 start_and_run "" flush
 same_calls "a flush without a domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
 export HS_USERS_BACKEND=ad; echo ad > "$WORK/backend"
@@ -218,6 +254,13 @@ same_calls "membership in the domain, then the flush" "$(cat "$WORK/calls")" bas
 check_out "and they are not empty" "samba-tool group removemembers Family anna" cat "$WORK/calls"
 start_and_run "" flush
 same_calls "a flush in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
+start_and_run anna user-edit --full "Anna Muster" --mail anna@home.lan --description "the mother"
+same_calls "the details of a domain user" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit user anna --full "Anna Muster" --mail anna@home.lan --description "the mother"
+check_out "and ldbmodify is given the change" "changetype: modify" cat "$WORK/calls"
+start_and_run anna user-edit --mail -
+same_calls "a cleared email of a domain user" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit user anna --mail -
+start_and_run Family group-edit --description "the family"
+same_calls "the description of a domain group" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit group Family --description "the family"
 : > "$WORK/calls"
 answer rs "$bin" users start administrator lock
 check_eq "a refused start gives a refusal and starts nothing" "status	refused" "$(head -n1 "$WORK/rs.out")"

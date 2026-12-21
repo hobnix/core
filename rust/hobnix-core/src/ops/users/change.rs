@@ -2,9 +2,13 @@
 //! `unlock`, `flush` and `membership` of scripts/user-change.sh). Each runs as a job. The plan has the lines of the script, with the same
 //! `command` line (the script and its words, as the script writes them); a refusal has the text of the check that refuses it.
 
+mod edit;
 mod lock;
 mod membership;
 
+#[cfg(test)]
+pub(crate) use edit::EditInput;
+pub(crate) use edit::{UsersGroupEdit, UsersUserEdit};
 pub(crate) use lock::{UsersFlush, UsersLock, UsersUnlock};
 #[cfg(test)]
 pub(crate) use membership::MembershipInput;

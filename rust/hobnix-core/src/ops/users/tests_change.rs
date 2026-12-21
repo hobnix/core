@@ -9,7 +9,7 @@ use crate::system::UsersBackend;
 use crate::system::fake::{FakeAccounts, FakeIncus};
 
 #[derive(Default)]
-struct Steps(Vec<String>);
+pub(super) struct Steps(Vec<String>);
 
 impl JobContext for Steps {
     fn step(&mut self, text: &str, _cancel: Option<CancelClass>) -> Result<()> {
