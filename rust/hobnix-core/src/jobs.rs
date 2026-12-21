@@ -25,7 +25,7 @@ mod store;
 mod system;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod timestamp;
+pub(crate) mod timestamp;
 mod transitions;
 mod unit;
 
