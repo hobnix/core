@@ -34,12 +34,17 @@ f=$WORK/$1; [ -f "$f" ] || exit 2
 if [ $# -eq 1 ]; then cat "$f"; exit 0; fi
 grep -m1 "^$2:" "$f" || exit 2
 FAKE
-for tool in smbpasswd gpasswd net usermod; do
+for tool in gpasswd net usermod; do
   cat > "$WORK/bin/$tool" <<'FAKE'
 #!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$WORK/calls"
 FAKE
 done
+# smbpasswd: what it is given on its input is written down too (the password of a new login, twice)
+cat > "$WORK/bin/smbpasswd" <<'FAKE'
+#!/usr/bin/env bash
+{ echo "$(basename "$0") $*"; cat; } >> "$WORK/calls"
+FAKE
 cat > "$WORK/bin/incus" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
@@ -54,7 +59,7 @@ case "$1" in
     case "$*" in
       ldbsearch*objectCategory*) cat "$WORK/people.$inst" ;;
       ldbsearch*"objectClass=group"*) cat "$WORK/groups.$inst" ;;
-      ldbmodify*) { echo "incus exec $inst -- $*"; cat; } >> "$WORK/calls" ;;
+      ldbmodify*|*setpassword*) { echo "incus exec $inst -- $*"; cat; } >> "$WORK/calls" ;;
       *) echo "incus exec $inst -- $*" >> "$WORK/calls" ;;
     esac ;;
 esac
@@ -62,11 +67,15 @@ FAKE
 # systemd-run: the unit runs at once; the program's job gets the settings of the test
 cat > "$WORK/bin/systemd-run" <<'FAKE'
 #!/usr/bin/env bash
-extra=()
-while [ $# -gt 0 ]; do case "$1" in --setenv=*) extra+=("${1#--setenv=}") ;; --) shift; break ;; esac; shift; done
+extra=(); creds=""
+while [ $# -gt 0 ]; do case "$1" in
+  --setenv=*) extra+=("${1#--setenv=}") ;;
+  --property=LoadCredential=*) v=${1#--property=LoadCredential=}; [ -n "$creds" ] || { creds=$(mktemp -d "$WORK/creds.XXXXXX"); extra+=("CREDENTIALS_DIRECTORY=$creds"); }; cp "${v#*:}" "$creds/${v%%:*}" ;;
+  --) shift; break ;; esac; shift; done
 echo "systemd-run $*" >> "$WORK/runs"
 env "${extra[@]}" "HS_USERS_BACKEND=$(cat "$WORK/backend")" "HS_MACHINE_FILE=$WORK/machine.toml" "HS_STATE_DIR=$WORK/state" "HS_SCRIPTS=$HS_SCRIPTS" \
   "HS_ILOCK_DIR=$WORK/locks" "HS_LOCK=$WORK/bulk.lock" "HS_LOCK_ADMIN=$WORK/bulk.admin" "HS_ADMIN_USER_FILE=$WORK/admin-user" "$@" >/dev/null 2>"$WORK/unit.err" || true
+[ -z "$creds" ] || rm -rf "$creds"
 FAKE
 # the program clears the environment of what it starts: the fakes carry the folder of the test in their text
 sed -i "s#\$WORK#$WORK#g; s#\$HS_SCRIPTS#$HS_SCRIPTS#g" "$WORK"/bin/*
@@ -84,6 +93,14 @@ both() {   # both <what> <verb> <name> <action> [options...]: the script and the
   answer rs "$bin" users "$@"
   if cmp -s "$WORK/sh.out" "$WORK/rs.out" && cmp -s "$WORK/sh.rc" "$WORK/rs.rc"; then pass "same: $what"
   else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") $(cat -A "$WORK/sh.out" | head -c 900) | rs rc $(cat "$WORK/rs.rc") $(cat -A "$WORK/rs.out" | head -c 900) $(head -c 300 "$WORK/rs.err")"; fi
+}
+
+both_in() {   # both_in <what> <input> <args...>: as both, with this text on standard input (a start that is refused before its job)
+  local what=$1 input=$2; shift 2
+  printf '%b' "$input" | timeout 60 bash "$SCRIPTS/user-change.sh" "$@" >"$WORK/sh.out" 2>/dev/null; echo "${PIPESTATUS[1]}" > "$WORK/sh.rc"
+  printf '%b' "$input" | timeout 60 "$bin" users "$@" >"$WORK/rs.out" 2>/dev/null; echo "${PIPESTATUS[1]}" > "$WORK/rs.rc"
+  if cmp -s "$WORK/sh.out" "$WORK/rs.out" && cmp -s "$WORK/sh.rc" "$WORK/rs.rc"; then pass "same: $what"
+  else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") $(cat -A "$WORK/sh.out" | head -c 900) | rs rc $(cat "$WORK/rs.rc") $(cat -A "$WORK/rs.out" | head -c 900)"; fi
 }
 
 echo "-- the local back end"
@@ -125,6 +142,16 @@ both "plan membership, a good change and then a bad one" plan anna membership --
 both "plan membership, other case" plan anna membership --change ANNA:Staff=add
 both "plan membership without a change: needs" plan anna membership
 both "plan lock with --confirm" plan anna lock --confirm anna
+both "plan password" plan anna password
+both "plan password of the admin" plan adminuser password
+both "plan password of nobody" plan nobody password
+both "plan password with --confirm" plan anna password --confirm anna
+both "plan password with an option of another action" plan anna password --full X
+both_in "start password without input" "" start nobody password
+both_in "start password, a user that is not there" "pw\n" start nobody password
+both_in "start password without a line" "" start anna password
+both_in "start password, an empty line" "\npw\n" start anna password
+both_in "start password, a line without its end" "pw" start anna password
 echo "-- what the program hands to the script"
 both "plan user-edit, the full name" plan anna user-edit --full "Anna Muster"
 both "plan user-edit, the full name cleared" plan anna user-edit --full -
@@ -184,6 +211,11 @@ both "plan unlock of Administrator" plan Administrator unlock
 both "plan lock of nobody" plan nobody lock
 both "plan flush" plan "" flush
 both "plan membership" plan anna membership --change anna:Family=remove --change Administrator:Family=add
+both "plan password" plan anna password
+both "plan password in other case" plan ANNA password
+both "plan password of nobody" plan nobody password
+both_in "start password, a user that is not there" "pw\n" start nobody password
+both_in "start password without a line" "" start anna password
 both "plan membership into Domain Users" plan anna membership --change anna:"Domain Users"=add
 both "plan membership: Administrator out of Domain Admins" plan anna membership --change Administrator:"Domain Admins"=remove
 both "plan membership: Administrator into Domain Admins" plan anna membership --change Administrator:"Domain Admins"=add
@@ -209,6 +241,7 @@ printf '[]\n' > "$WORK/instances.json"; : > "$WORK/instances.csv"
 both "plan lock, there is no controller" plan anna lock
 both "plan membership, there is no controller" plan anna membership --change anna:Family=add
 both "plan user-edit, there is no controller" plan anna user-edit --full Anna
+both "plan password, there is no controller" plan anna password
 both "plan group-edit, there is no controller" plan Family group-edit --description x
 printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
 printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
@@ -229,7 +262,26 @@ start_and_run() {   # start_and_run <what> <args...>: the program starts the job
   check_eq "$1: the answer is started with a unit" "ok" "$(awk -F'\t' 'NR == 1 && $0 == "status\tstarted" { a = 1 } NR == 2 && $1 == "unit" && $2 ~ /^hs-job-/ { b = 1 } END { print (a && b && NR == 2) ? "ok" : "no" }' "$WORK/rs.out")"
   check_eq "$1: exit 0" 0 "$(cat "$WORK/rs.rc")"
 }
+start_secret() {   # start_secret <name> <password line>: as start_and_run, the password on standard input
+  : > "$WORK/calls"; rm -f "$WORK/runs"
+  printf '%s\n' "$2" | timeout 60 "$bin" users start "$1" password >"$WORK/rs.out" 2>"$WORK/rs.err"; echo $? > "$WORK/rs.rc"
+  check_eq "password of $1: the answer is started with a unit" "ok" "$(awk -F'\t' 'NR == 1 && $0 == "status\tstarted" { a = 1 } NR == 2 && $1 == "unit" && $2 ~ /^hs-job-/ { b = 1 } END { print (a && b && NR == 2) ? "ok" : "no" }' "$WORK/rs.out")"
+  check_eq "password of $1: exit 0" 0 "$(cat "$WORK/rs.rc")"
+}
+script_secret() {   # script_secret <name> <password line>: the calls of the script's job for the same password
+  printf %s "$2" > "$WORK/passfile"
+  shell_calls bash "$SCRIPTS/user-change.sh" apply-secret password "$1" "$WORK/passfile"
+}
+no_trace() {   # no_trace <secret>: it is in no record, state, unit setting or file of the jobs, and no password file is left
+  check_eq "the password is in no job file, record or unit setting" "" "$(grep -rl -- "$1" "$WORK/jobs" "$WORK/state" "$WORK/runs" "$WORK/rs.out" "$WORK/rs.err" "$WORK/unit.err" 2>/dev/null || true)"
+  check_eq "and the program leaves no password file" "" "$(find "$WORK/run" "$WORK"/creds.* -iname '*pass*' 2>/dev/null || true)"
+}
 export HS_USERS_BACKEND=local; echo local > "$WORK/backend"
+start_secret anna 'Secret pw 1'
+mine=$(cat "$WORK/calls"); no_trace 'Secret pw 1'
+check_eq "a local password: the same tool calls as the script's job" "$(script_secret anna 'Secret pw 1')" "$mine"
+check_out "and the password went to the input of smbpasswd, twice" "smbpasswd -s -a anna" printf %s "$mine"
+check_eq "and it is there twice" 2 "$(grep -c 'Secret pw 1' <<<"$mine")"
 start_and_run anna lock
 same_calls "lock of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
 start_and_run bob unlock
@@ -245,6 +297,10 @@ same_calls "a cleared full name of a local account" "$(cat "$WORK/calls")" bash 
 start_and_run "" flush
 same_calls "a flush without a domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
 export HS_USERS_BACKEND=ad; echo ad > "$WORK/backend"
+start_secret anna 'Secret pw 2'
+mine=$(cat "$WORK/calls"); no_trace 'Secret pw 2'
+check_eq "a domain password: the same tool calls as the script's job" "$(script_secret anna 'Secret pw 2')" "$mine"
+check_out "and the password went to the input of samba-tool" "samba-tool user setpassword anna" printf %s "$mine"
 start_and_run anna lock
 same_calls "lock in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
 start_and_run anna unlock

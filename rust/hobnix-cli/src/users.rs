@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 const USAGE: &str = "usage: hobnix users --list | --groups | --details user|group <name> | plan|start <name> <action> ...";
 
 mod change;
+mod password;
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if matches!(args.first().map(String::as_str), Some("plan" | "start")) {

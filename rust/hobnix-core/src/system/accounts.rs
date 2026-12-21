@@ -6,6 +6,7 @@ use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
+use crate::Secret;
 use std::ffi::OsString;
 use std::fmt;
 use std::time::Duration;
@@ -84,6 +85,19 @@ pub trait Accounts: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Accounts::set_local_lock`].
     fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError>;
+
+    /// Read. Whether the Unix account `user` exists (`getent passwd`), a Samba login or not.
+    ///
+    /// # Errors
+    /// `TimedOut`.
+    fn has_account(&self, user: &str) -> Result<bool, SystemError>;
+
+    /// Change. Sets the Samba password of a local account, which it creates in the password database when it is not there
+    /// (`smbpasswd -s -a`; the password is written twice to its input, never to an argument).
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`]; the error carries no text of the tool.
+    fn set_local_password(&self, user: &str, password: &Secret) -> Result<(), SystemError>;
 
     /// Change. Makes the file server forget its cached users and groups (`net cache flush`).
     ///
@@ -277,6 +291,33 @@ impl Accounts for AccountsTool {
     ) -> Result<(), SystemError> {
         let flag = if is_member { "-a" } else { "-d" };
         self.change(self.gpasswd.as_ref(), "gpasswd", &[flag, user, "--", group])
+    }
+
+    fn has_account(&self, user: &str) -> Result<bool, SystemError> {
+        Ok(self
+            .printed(self.getent.as_ref(), &["passwd", user])?
+            .is_some())
+    }
+
+    fn set_local_password(&self, user: &str, password: &Secret) -> Result<(), SystemError> {
+        let fail = |kind| SystemError::new(SystemName::Accounts, "run", user.to_string(), kind);
+        let Some(program) = self.smbpasswd.as_ref() else {
+            return Err(fail(SystemErrorKind::NotFound));
+        };
+        // the tool asks twice
+        let twice = Secret::new(format!("{0}\n{0}\n", password.expose()));
+        let args = ["-s", "-a", user];
+        let mut call = self.call(program, &args);
+        call.streams = Streams::Unkept {
+            stdin: Stdin::Secret(&twice),
+            stderr: Stderr::Dropped,
+        };
+        let finished = process::run(&call, SystemName::Accounts, "run", user)?;
+        if finished.code == Some(0) {
+            Ok(())
+        } else {
+            Err(fail(SystemErrorKind::Exited(finished.code)))
+        }
     }
 
     fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {
