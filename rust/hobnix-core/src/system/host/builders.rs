@@ -4,7 +4,7 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
     Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
-    Sensors, Shells, StorageProbe, Ups, Zfs,
+    Sensors, ShareAcls, Shells, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -163,6 +163,12 @@ impl Host {
     #[must_use]
     pub fn with_disk_reads(self, disk_reads: Box<dyn DiskReads>) -> Host {
         Host { disk_reads, ..self }
+    }
+
+    /// The same bundle with these share ACLs.
+    #[must_use]
+    pub fn with_share_acls(self, share_acls: Box<dyn ShareAcls>) -> Host {
+        Host { share_acls, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.
