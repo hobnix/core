@@ -54,6 +54,12 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// None today.
     fn names(&self) -> Result<Vec<String>, SystemError>;
 
+    /// Read. Whether the folder of the channels is there and this process cannot read it (`[ -d dir ] && [ ! -r dir ]`: it is for root only).
+    ///
+    /// # Errors
+    /// None today.
+    fn is_folder_unreadable(&self) -> Result<bool, SystemError>;
+
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
     /// # Errors
@@ -238,6 +244,10 @@ impl NotifyChannels for ChannelFiles {
             names.insert(0, main);
         }
         Ok(names)
+    }
+
+    fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
+        Ok(self.folder.is_dir() && fs::read_dir(&self.folder).is_err())
     }
 
     fn load(&self, name: &str) -> Result<Option<Channel>, SystemError> {

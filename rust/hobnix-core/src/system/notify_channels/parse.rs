@@ -25,6 +25,14 @@ pub struct Channel {
     pub settings: BTreeMap<String, Secret>,
 }
 
+impl Channel {
+    /// `chan_carries`: whether the comma separated message classes name `class`.
+    #[must_use]
+    pub fn categories_are(&self, class: &str) -> bool {
+        self.categories.split(',').any(|word| word == class)
+    }
+}
+
 /// No setting is shown.
 impl fmt::Debug for Channel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
