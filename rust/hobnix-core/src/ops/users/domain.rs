@@ -20,7 +20,7 @@ const GROUP_ATTRIBUTES: [&str; 2] = ["sAMAccountName", "member"];
 
 /// The instance that is the domain controller: `HS_DC`, else `dcName` of machine.toml, else the instance `dc1`, else `dc2`, else the first
 /// one called `dc<number>`, else `dc1`.
-fn controller_name(host: &Host) -> Result<String> {
+pub(crate) fn controller_name(host: &Host) -> Result<String> {
     if let Some(name) = host.accounts().domain_controller_override() {
         return Ok(name);
     }

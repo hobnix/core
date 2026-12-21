@@ -4,6 +4,7 @@
 mod accounts;
 mod capacity_probe;
 mod changelog;
+mod dc;
 mod expiry;
 mod first_run;
 mod git;
@@ -26,6 +27,7 @@ mod zfs;
 pub use accounts::FakeAccounts;
 pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
+pub use dc::FakeDc;
 pub use expiry::FakeExpiry;
 pub use first_run::FakeFirstRun;
 pub use git::FakeGit;

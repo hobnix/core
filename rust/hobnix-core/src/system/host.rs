@@ -28,6 +28,7 @@ pub struct Host {
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
     accounts: Box<dyn Accounts>,
+    dc: Box<dyn super::Dc>,
     first_run: Box<dyn FirstRun>,
     net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
@@ -59,6 +60,7 @@ impl Host {
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
             accounts: Box::new(accounts::AccountsTool::new(config)),
+            dc: Box::new(super::dc::DcTool::new(config)),
             first_run: Box::new(first_run::FirstRunFile::new(config)),
             net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
@@ -131,6 +133,11 @@ impl Host {
     /// The shell of the browser terminal.
     pub fn shells(&self) -> &dyn Shells {
         self.shells.as_ref()
+    }
+
+    /// The files and the clock the certificate of the domain controller needs.
+    pub fn dc(&self) -> &dyn super::Dc {
+        self.dc.as_ref()
     }
 
     /// The users and groups of a server without a domain.
@@ -223,6 +230,7 @@ impl Host {
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
             accounts: Box::new(fake::FakeAccounts::default()),
+            dc: Box::new(fake::FakeDc::default()),
             first_run: Box::new(fake::FakeFirstRun::default()),
             net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),
