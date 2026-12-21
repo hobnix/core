@@ -78,7 +78,7 @@ pub use flock::FlockMode;
 pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use git::{Git, Revision};
 pub use handoff::hand_off;
-pub use health_state::{HealthState, MarkerFile};
+pub use health_state::{HealthState, MarkerFile, MitigationMarks};
 pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
 pub use journal::Journal;

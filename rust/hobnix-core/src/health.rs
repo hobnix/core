@@ -10,6 +10,7 @@ mod disks;
 mod drift;
 mod files;
 mod listing;
+mod mitigation;
 mod notifications;
 mod shares;
 mod space;
@@ -118,6 +119,10 @@ const CHECKS: &[Check] = &[
     Check {
         area: "notifications",
         run: notifications::notifications,
+    },
+    Check {
+        area: "mitigation",
+        run: mitigation::mitigation,
     },
 ];
 
