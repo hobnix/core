@@ -2,18 +2,20 @@
 //! (`hs health ack`), and the clock that decides when an acknowledgement has ended. `health.state` and `health-since` follow with the checks.
 
 mod marks;
+mod since;
+mod tools;
 
 use super::config::Config;
-use super::error::{SystemError, SystemName};
-use super::process::{self, Call, Stderr, Stdin, Streams};
+use super::error::SystemError;
 use super::program::Program;
 use marks::MarkPaths;
 pub use marks::MitigationMarks;
+use since::SinceFile;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A marker file holds a number; a longer file is not read further.
 const MARKER_LIMIT: usize = 4096;
@@ -98,6 +100,19 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError>;
 
+    /// Change. Makes the folder of the file of the times and says whether the file may be written (`mkdir -p`, `[ -w ]`): a run that cannot write
+    /// it leaves the times, the events of new and resolved problems and the memory of the channels told as they are.
+    ///
+    /// # Errors
+    /// None today.
+    fn since_writable(&self) -> Result<bool, SystemError>;
+
+    /// Change. Replaces the file of the times with `text` at once (a staged file, then a rename); when that fails the file stays as it was.
+    ///
+    /// # Errors
+    /// None today.
+    fn write_since(&self, text: &str) -> Result<(), SystemError>;
+
     /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
     /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
     /// `systemctl`.
@@ -126,7 +141,7 @@ pub(crate) struct HealthFiles {
     backup_state: PathBuf,
     selftest_state: PathBuf,
     last_rebuild: PathBuf,
-    since: PathBuf,
+    since: SinceFile,
     marks: MarkPaths,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
@@ -145,7 +160,7 @@ impl HealthFiles {
             PathBuf::from(config.filled("HS_ACK_FILE").unwrap_or(DEFAULT_ACK_FILE));
         HealthFiles {
             // `${HS_SINCE_FILE:-$(dirname "$ack_file")/health-since}`
-            since: config.filled("HS_SINCE_FILE").map_or_else(
+            since: SinceFile::new(config.filled("HS_SINCE_FILE").map_or_else(
                 || {
                     acknowledgements
                         .parent()
@@ -153,7 +168,7 @@ impl HealthFiles {
                         .join("health-since")
                 },
                 PathBuf::from,
-            ),
+            )),
             acknowledgements,
             run_folder: PathBuf::from(config.filled("HS_RUN_DIR").unwrap_or("/run/hs")),
             backup_state: PathBuf::from(
@@ -217,7 +232,16 @@ impl HealthState for HealthFiles {
     }
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
-        Ok(regular_file_text(&self.since))
+        Ok(regular_file_text(self.since.path()))
+    }
+
+    fn since_writable(&self) -> Result<bool, SystemError> {
+        Ok(self.since.is_writable())
+    }
+
+    fn write_since(&self, text: &str) -> Result<(), SystemError> {
+        self.since.replace(text);
+        Ok(())
     }
 
     fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {
@@ -287,67 +311,6 @@ impl HealthState for HealthFiles {
                 }
             })
             .collect())
-    }
-}
-
-impl HealthFiles {
-    /// What `systemctl <args>` printed and whether it ended with exit code 0; None when it cannot run.
-    fn systemctl_output(&self, args: &[&str]) -> Option<(String, bool)> {
-        let call = Call {
-            program: self.systemctl.as_ref()?,
-            args,
-            search_path: &self.search_path,
-            env: &[],
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(Duration::from_secs(10)),
-            output_limit: 1 << 20,
-            run_as: None,
-        };
-        let finished = process::run(&call, SystemName::Health, "run", "systemctl").ok()?;
-        Some((
-            String::from_utf8_lossy(&finished.stdout).into_owned(),
-            finished.code == Some(0),
-        ))
-    }
-
-    /// `systemctl list-units --all --plain --no-legend <patterns> | awk '{ print $1 }'`.
-    fn listed_units(&self, patterns: &[&str]) -> Vec<String> {
-        let mut args = vec!["list-units", "--all", "--plain", "--no-legend"];
-        args.extend_from_slice(patterns);
-        self.systemctl_output(&args)
-            .map(|(text, _)| {
-                text.split('\n')
-                    .filter_map(|line| line.split_whitespace().next())
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// `mountpoint -q <folder>/`: whether a disk is mounted on the folder.
-    fn is_mountpoint(&self, folder: &Path) -> bool {
-        let (Some(program), Some(path)) = (self.mountpoint.as_ref(), folder.to_str()) else {
-            return false;
-        };
-        let with_slash = format!("{path}/");
-        let call = Call {
-            program,
-            args: &["-q", &with_slash],
-            search_path: &self.search_path,
-            env: &[],
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(Duration::from_secs(10)),
-            output_limit: 1 << 10,
-            run_as: None,
-        };
-        process::run(&call, SystemName::Health, "run", "mountpoint")
-            .is_ok_and(|finished| finished.code == Some(0))
     }
 }
 

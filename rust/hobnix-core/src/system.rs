@@ -63,6 +63,7 @@ mod storage_probe;
 mod systemd;
 mod ups;
 mod volumes;
+mod writable;
 mod zfs;
 
 pub use accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
