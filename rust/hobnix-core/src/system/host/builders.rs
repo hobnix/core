@@ -45,6 +45,12 @@ impl Host {
         Host { shells, ..self }
     }
 
+    /// The same bundle with this domain controller.
+    #[must_use]
+    pub fn with_dc(self, dc: Box<dyn crate::system::Dc>) -> Host {
+        Host { dc, ..self }
+    }
+
     /// The same bundle with these accounts.
     #[must_use]
     pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {

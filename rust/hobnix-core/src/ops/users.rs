@@ -4,7 +4,7 @@
 
 mod change;
 mod details;
-mod domain;
+pub(crate) mod domain;
 mod ldif;
 mod list;
 mod local;
@@ -15,6 +15,7 @@ mod tests_change;
 
 pub(crate) use change::{UsersFlush, UsersLock, UsersMembership, UsersUnlock};
 pub(crate) use details::{UsersDetails, UsersGroupDetails};
+pub(crate) use domain::controller_name;
 pub(crate) use list::{UsersGroups, UsersList};
 
 use crate::Result;

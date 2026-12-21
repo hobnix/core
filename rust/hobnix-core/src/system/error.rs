@@ -39,6 +39,8 @@ pub enum SystemName {
     Helper,
     /// The lists of names behind the completion (`zpool`, `incus`, `wbinfo`, `pdbedit`, `getent`, the disks).
     Lookup,
+    /// The files and the clock the certificate of the domain controller needs (`openssl`).
+    Dc,
     /// The users and groups of a server without a domain (`pdbedit`, `getent`).
     Accounts,
     /// `machine.toml`, the tools for its SSH keys and the login of this session (`ssh-keygen`, `journalctl`).
@@ -93,6 +95,7 @@ impl fmt::Display for SystemName {
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",
+            SystemName::Dc => "dc",
         })
     }
 }

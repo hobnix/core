@@ -62,6 +62,17 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// As [`Incus::exec`].
     fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError>;
 
+    /// Read. As [`Incus::exec`], stopped after `limit` instead of the time limit of a list (a hung instance must not hold up a check).
+    ///
+    /// # Errors
+    /// As [`Incus::exec`].
+    fn exec_within(
+        &self,
+        name: &InstanceName,
+        command: &[&str],
+        limit: Duration,
+    ) -> Result<String, SystemError>;
+
     /// Change. Starts the instance `name` (`incus start`).
     ///
     /// # Errors
@@ -305,9 +316,18 @@ impl Incus for IncusTool {
     }
 
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
+        self.exec_within(name, command, self.time_limit)
+    }
+
+    fn exec_within(
+        &self,
+        name: &InstanceName,
+        command: &[&str],
+        limit: Duration,
+    ) -> Result<String, SystemError> {
         let mut args = vec!["exec", name.as_str(), "--"];
         args.extend_from_slice(command);
-        let answer = self.read("exec", name.as_str(), &args, self.time_limit)?;
+        let answer = self.read("exec", name.as_str(), &args, limit)?;
         Ok(String::from_utf8_lossy(&answer).into_owned())
     }
 
