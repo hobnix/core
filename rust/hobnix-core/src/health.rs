@@ -9,6 +9,7 @@ mod devices;
 mod disks;
 mod drift;
 mod files;
+mod notifications;
 mod shares;
 mod space;
 mod storage;
@@ -112,6 +113,10 @@ const CHECKS: &[Check] = &[
     Check {
         area: "capacity",
         run: capacity::capacity,
+    },
+    Check {
+        area: "notifications",
+        run: notifications::notifications,
     },
 ];
 
