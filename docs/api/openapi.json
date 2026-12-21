@@ -2983,7 +2983,7 @@
       "dc",
       "state"
      ],
-     "script": "dc-cert.sh",
+     "script": "rust:dc",
      "args": "state",
      "class": "read",
      "rest": false

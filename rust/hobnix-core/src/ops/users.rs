@@ -11,6 +11,7 @@ mod local;
 mod tests;
 
 pub(crate) use details::{UsersDetails, UsersGroupDetails};
+pub(crate) use domain::controller_name;
 pub(crate) use list::{UsersGroups, UsersList};
 
 use crate::Result;

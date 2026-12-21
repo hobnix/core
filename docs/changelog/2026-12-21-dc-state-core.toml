@@ -1,0 +1,6 @@
+date  = "2026-12-21"
+type  = "change"
+title = "The state of the domain controller's certificate is read by the core"
+body  = """`hs sys dc state` (the certificate panel of the domain controller in the web interface) is now answered by the Rust core, with the same lines as before: the CA of this setup, the controller, its certificate with names and end date, the days left and whether the CA file checks it. The shell script stays as the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
