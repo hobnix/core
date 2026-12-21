@@ -12,6 +12,7 @@ mod changes;
 mod complete;
 mod config;
 mod ct;
+mod dc;
 mod event_notify;
 mod events;
 mod expiry;
@@ -55,6 +56,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("dc") => dc::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
         Some("expiry") => expiry::run(rest, config),

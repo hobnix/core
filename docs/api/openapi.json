@@ -2983,7 +2983,7 @@
       "dc",
       "state"
      ],
-     "script": "dc-cert.sh",
+     "script": "rust:dc",
      "args": "state",
      "class": "read",
      "rest": false
@@ -17466,7 +17466,7 @@
       "details",
       "<user>"
      ],
-     "script": "manage-users.sh",
+     "script": "rust:users",
      "args": "--details user {1}",
      "class": "read",
      "rest": false
@@ -17568,7 +17568,7 @@
       "group-details",
       "<group>"
      ],
-     "script": "manage-users.sh",
+     "script": "rust:users",
      "args": "--details group {1}",
      "class": "read",
      "rest": false

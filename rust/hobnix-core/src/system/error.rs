@@ -67,6 +67,8 @@ pub enum SystemName {
     Storage,
     /// The capacity check, through `forecast.py`, `smartctl` and `find`.
     Capacity,
+    /// The scripts that read the disks for the health check.
+    Disks,
 }
 
 impl fmt::Display for SystemName {
@@ -89,6 +91,7 @@ impl fmt::Display for SystemName {
             SystemName::Health => "health",
             SystemName::Storage => "storage",
             SystemName::Capacity => "capacity",
+            SystemName::Disks => "disks",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",

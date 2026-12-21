@@ -2,6 +2,7 @@
 //! (scripts/manage-users.sh `--list` and `--groups`). A server with a domain asks the domain controller; one without reads the local
 //! accounts (scripts/lib/users-local.sh).
 
+mod details;
 mod domain;
 mod ldif;
 mod list;
@@ -9,6 +10,8 @@ mod local;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use details::{UsersDetails, UsersGroupDetails};
+pub(crate) use domain::controller_name;
 pub(crate) use list::{UsersGroups, UsersList};
 
 use crate::Result;

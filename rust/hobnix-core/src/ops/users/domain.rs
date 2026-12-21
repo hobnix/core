@@ -7,7 +7,7 @@ use crate::system::Host;
 use crate::{Error, Result};
 
 /// The directory of the domain controller.
-const DATABASE: &str = "/var/lib/samba/private/sam.ldb";
+pub(super) const DATABASE: &str = "/var/lib/samba/private/sam.ldb";
 const PEOPLE_FILTER: &str = "(&(objectCategory=person)(objectClass=user))";
 const PEOPLE_ATTRIBUTES: [&str; 4] = [
     "sAMAccountName",
@@ -59,7 +59,7 @@ pub(crate) fn controller_name(host: &Host) -> Result<String> {
 }
 
 /// The instance of the domain controller, when it is there and running.
-fn running_controller(host: &Host) -> Result<InstanceName> {
+pub(super) fn running_controller(host: &Host) -> Result<InstanceName> {
     let name = controller_name(host)?;
     let found = host
         .incus()

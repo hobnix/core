@@ -18,7 +18,8 @@ fn days_since_epoch(year: i64, month: i64, day: i64) -> i64 {
 /// The seconds since 1970 of `text`; None when it is not that form or names no real time.
 pub(super) fn seconds_of(text: &str) -> Option<i64> {
     let mut words = text.split_whitespace();
-    let month = MONTHS.iter().position(|name| words.next() == Some(name))? as i64 + 1;
+    let month_word = words.next()?;
+    let month = i64::try_from(MONTHS.iter().position(|name| *name == month_word)?).ok()? + 1;
     let day: i64 = words.next()?.parse().ok()?;
     let mut clock = words.next()?.split(':');
     let hour: i64 = clock.next()?.parse().ok()?;
@@ -47,7 +48,13 @@ mod tests {
 
     #[test]
     fn what_is_no_date_is_none() {
-        for text in ["", "soon", "Dec 20 12:00:00 2026", "Dec 40 12:00:00 2026 GMT", "Foo 20 12:00:00 2026 GMT"] {
+        for text in [
+            "",
+            "soon",
+            "Dec 20 12:00:00 2026",
+            "Dec 40 12:00:00 2026 GMT",
+            "Foo 20 12:00:00 2026 GMT",
+        ] {
             assert_eq!(seconds_of(text), None, "{text}");
         }
     }

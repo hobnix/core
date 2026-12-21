@@ -8,6 +8,7 @@
 mod change;
 pub(crate) mod changes;
 pub(crate) mod config;
+pub(crate) mod dc;
 mod declaration;
 mod effect;
 pub(crate) mod expiry;
@@ -351,9 +352,12 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<config::ConfigSync>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+        Operation::read::<dc::DcState>(),
         Operation::read::<ssh_key::SshKeyList>(),
         Operation::read::<users::UsersList>(),
         Operation::read::<users::UsersGroups>(),
+        Operation::read::<users::UsersDetails>(),
+        Operation::read::<users::UsersGroupDetails>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# hs sys users list|groups: the Rust operations (rust:users, hobnix_core::ops "users list" and "users groups") and manage-users.sh
-# --list|--groups side by side, with the same fake pdbedit, getent and incus on both. The contract of the rows is stdout and the exit code:
+# hs sys users list|groups|details|group-details: the Rust operations (rust:users, hobnix_core::ops "users list", "users groups", "users details",
+# "users group-details") and manage-users.sh
+# --list|--groups|--details side by side, with the same fake pdbedit, getent and incus on both. The contract of the rows is stdout and the exit code:
 # both must be the same, byte for byte, for the local back end (Unix accounts with a Samba password) and for the domain (the answers of
 # `ldbsearch` on the domain controller: base64 values, folded lines, the groups the domain needs itself, Domain Users through the primary
 # group, names that differ only in case).
@@ -52,6 +53,7 @@ case "$1" in
   exec)
     inst=$2; shift 2; [ "$1" != -t ] || shift; shift
     case "$*" in
+      *"sAMAccountName="*) [ ! -e "$WORK/fail-entry" ] || exit 1; cat "$WORK/entry" ;;
       *objectCategory*) [ ! -e "$WORK/fail-people" ] || exit 1; cat "$WORK/people.$inst" ;;
       *"objectClass=group"*) [ ! -e "$WORK/fail-groups" ] || exit 1; cat "$WORK/groups.$inst" ;;
     esac ;;
@@ -79,6 +81,16 @@ compare() {   # compare <what> list|groups [rc-only]: the script and the program
   else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") $(cat -A "$WORK/sh.out" | head -c 700) | rs rc $(cat "$WORK/rs.rc") $(cat -A "$WORK/rs.out" | head -c 700) $(head -c 300 "$WORK/rs.err")"; fi
 }
 both() { compare "$1 (users)" list "${3:-}"; compare "$1 (groups)" groups "${3:-}"; }
+details() {   # details <what> user|group <name> [rc-only]: --details of the script and of the program
+  local what=$1 kind=$2 name=$3
+  answer sh bash "$SCRIPTS/manage-users.sh" --details "$kind" "$name"
+  answer rs "$bin" users --details "$kind" "$name"
+  if [ "${4:-}" = rc-only ]; then
+    if [ "$(cat "$WORK/sh.rc")" = "$(cat "$WORK/rs.rc")" ] && [ "$(cat "$WORK/rs.rc")" != 0 ]; then pass "same exit code, a refusal: $what"
+    else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") | rs rc $(cat "$WORK/rs.rc")"; fi
+  elif cmp -s "$WORK/sh.out" "$WORK/rs.out" && cmp -s "$WORK/sh.rc" "$WORK/rs.rc"; then pass "same: $what"
+  else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") $(cat -A "$WORK/sh.out" | head -c 700) | rs rc $(cat "$WORK/rs.rc") $(cat -A "$WORK/rs.out" | head -c 700) $(head -c 300 "$WORK/rs.err")"; fi
+}
 
 echo "-- the local back end"
 export HS_USERS_BACKEND=local
@@ -126,7 +138,15 @@ EOF
 both "no groups" x
 touch "$WORK/fail-pdbedit"
 compare "pdbedit fails (users)" list rc-only
-rm -f "$WORK/fail-pdbedit"
+rm -f "${WORK:?}/fail-pdbedit"
+printf 'Unix username:        anna\nAccount Flags:        [U          ]\n---------------\nUnix username:        bob\nAccount Flags:        [U          ]\n' > "$WORK/pdb"
+printf 'staff:x:2000:anna\n' > "$WORK/group"
+details "details of a local user with a full name" user anna
+details "details of a local user without one" user bob
+details "details of a local user that is not there" user nobody rc-only
+details "details of a user in other case" user Anna rc-only
+details "details of a local group" group staff
+details "details of a local group that is not there" group nobody rc-only
 
 echo "-- the domain"
 export HS_USERS_BACKEND=ad
@@ -227,6 +247,22 @@ member: CN=Bob,CN=Users,DC=home,DC=lan
 # returned 8 records
 EOF
 both "the users and groups of a domain"
+printf 'dn: CN=Anna A,CN=Users,DC=home,DC=lan\ndisplayName:: WsO2ZSBN\n w7xsbGVy\nmail: anna@home.lan\n' > "$WORK/entry"
+details "details of a domain user: base64, a folded line, a missing field" user anna
+details "details of a domain user in other case" user ANNA
+printf 'dn: CN=Bob,CN=Users,DC=home,DC=lan\n' > "$WORK/entry"
+details "details of a domain user with no field" user bob
+printf 'dn: CN=Anna A,DC=h\ndescription:: b25lCnR3bwl0aHJlZQ==\nMAIL: shouting@home.lan\ndisplayName:  two spaces\n' > "$WORK/entry"
+details "details with a value that has a line end and a tab, other case of an attribute, two spaces" user anna
+details "details of a domain user that is not there" user nobody rc-only
+details "details of a user: a name that tries to change the filter" user 'anna)(objectClass=*' rc-only
+printf 'dn: CN=Family,DC=h\ndescription: Our family\n' > "$WORK/entry"
+details "details of a domain group" group Family
+details "details of a domain group in other case" group family
+details "details of a domain group that is not there" group nobody rc-only
+touch "$WORK/fail-entry"
+details "the search of one entry fails" user anna rc-only
+rm -f "${WORK:?}/fail-entry"
 printf 'dn: CN=Ghost,DC=h\ndisplayName: Ghost Name\nuserAccountControl: 514\n\ndn: CN=Real,DC=h\nsAMAccountName: real\n' > "$WORK/people.dc1"
 printf 'dn: CN=G,DC=h\nsAMAccountName: g\nmember: CN=Real,DC=h\n' > "$WORK/groups.dc1"
 both "a record without a name hands its values to the next one"
@@ -255,14 +291,18 @@ printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":
 printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
 touch "$WORK/fail-groups"
 compare "the search of the groups fails (groups)" groups rc-only
-rm -f "$WORK/fail-groups"
+rm -f "${WORK:?}/fail-groups"
 
 echo "-- the row"
 printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n' "$WORK/hobnix-words" > "$WORK/hobnix-words.sh"; chmod +x "$WORK/hobnix-words.sh"
 answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys users list
 answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys users groups
-check_eq "the rows run hobnix users --list and --groups" "users --list
-users --groups" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
+answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys users details anna
+answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys users group-details Family
+check_eq "the rows run hobnix users --list, --groups and --details" "users --list
+users --groups
+users --details user anna
+users --details group Family" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
 if command -v hobnix >/dev/null 2>&1; then skip "a hobnix on PATH: the fallback is not reached"
 else
   : > "$WORK/people.dc1"; : > "$WORK/groups.dc1"

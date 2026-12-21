@@ -1,0 +1,6 @@
+date  = "2026-12-20"
+type  = "change"
+title = "The details of a user or group are read by the core"
+body  = """`hs sys users details` and `hs sys users group-details` (the edit form of the Users page) are now answered by the Rust core, with the same lines as before, for a server with a domain and for one without. The name is looked up in the directory first, and the search is made with the name as the directory writes it, never with the text that was typed. The shell script stays as the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
