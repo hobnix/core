@@ -2,6 +2,9 @@
 //! (scripts/lib/users-local.sh): the Samba password database (`pdbedit`) and the Unix groups and accounts (`getent`). The settings that
 //! choose the back end and the domain controller (`HS_USERS_BACKEND`, `HS_DC`) are read here once (SA3).
 
+mod parse;
+
+use self::parse::{parse_full_name, parse_groups, parse_passdb};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
@@ -80,6 +83,19 @@ pub trait Accounts: fmt::Debug + Send + Sync {
     fn set_local_member(&self, user: &str, group: &str, is_member: bool)
     -> Result<(), SystemError>;
 
+    /// Change. Creates a local account for the file server only: no shell, no home, the group `users`, an id of 2000 to 2999
+    /// (`useradd`). Its Samba password is set next with [`Accounts::set_local_password`].
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn add_local_user(&self, user: &str, full_name: &str) -> Result<(), SystemError>;
+
+    /// Change. Removes a local account again (`userdel`), when its Samba password could not be set.
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn remove_local_user(&self, user: &str) -> Result<(), SystemError>;
+
     /// Change. Sets the full name of a local account (`usermod -c <full name> -- <user>`); an empty name clears it.
     ///
     /// # Errors
@@ -127,6 +143,9 @@ pub(crate) struct AccountsTool {
     smbpasswd: Option<Program>,
     gpasswd: Option<Program>,
     usermod: Option<Program>,
+    useradd: Option<Program>,
+    userdel: Option<Program>,
+    nologin: String,
     net: Option<Program>,
     scripts: String,
     manage_users: Option<String>,
@@ -143,6 +162,12 @@ impl AccountsTool {
             smbpasswd: config.program("smbpasswd"),
             gpasswd: config.program("gpasswd"),
             usermod: config.program("usermod"),
+            useradd: config.program("useradd"),
+            userdel: config.program("userdel"),
+            nologin: config
+                .filled("HS_NOLOGIN")
+                .unwrap_or("/run/current-system/sw/bin/nologin")
+                .to_string(),
             net: config.program("net"),
             scripts: config.filled("HS_SCRIPTS").unwrap_or_default().to_string(),
             manage_users: config.filled("HS_MANAGE_USERS").map(str::to_string),
@@ -190,60 +215,6 @@ impl AccountsTool {
             run_as: None,
         }
     }
-}
-
-/// The accounts of the text of `pdbedit -L -v`: blocks that end with a line of dashes; the name is what follows `Unix username:`, the
-/// account is locked when what follows the first `[` of `Account Flags:` has a `D`.
-pub(super) fn parse_passdb(text: &str) -> Vec<PassdbAccount> {
-    let mut accounts = Vec::new();
-    let (mut name, mut flags) = (String::new(), String::new());
-    let mut emit = |account_name: &mut String, account_flags: &mut String| {
-        if !account_name.is_empty() {
-            accounts.push(PassdbAccount {
-                name: account_name.clone(),
-                is_enabled: !account_flags.contains('D'),
-            });
-        }
-        account_name.clear();
-        account_flags.clear();
-    };
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("Unix username:") {
-            name = rest.trim_start_matches([' ', '\t']).to_string();
-        } else if line.starts_with("Account Flags:") {
-            flags = line.find('[').map_or(String::new(), |at| {
-                line.get(at..).unwrap_or_default().to_string()
-            });
-        } else if !line.is_empty() && line.chars().all(|character| character == '-') {
-            emit(&mut name, &mut flags);
-        }
-    }
-    emit(&mut name, &mut flags);
-    accounts
-}
-
-/// The groups of `getent group` lines whose third field is a number from 2000 to 2999.
-pub(super) fn parse_groups(text: &str) -> Vec<SharedGroup> {
-    text.lines()
-        .filter_map(|line| {
-            let mut fields = line.split(':');
-            let name = fields.next()?;
-            let id: u64 = fields.nth(1)?.trim().parse().ok()?;
-            let members = fields.next().unwrap_or_default();
-            (FIRST_GROUP_ID..=LAST_GROUP_ID)
-                .contains(&id)
-                .then(|| SharedGroup {
-                    name: name.to_string(),
-                    members: members.to_string(),
-                })
-        })
-        .collect()
-}
-
-/// The comment field of a passwd line up to its first comma.
-pub(super) fn parse_full_name(line: &str) -> String {
-    let comment = line.split(':').nth(4).unwrap_or_default();
-    comment.split(',').next().unwrap_or_default().to_string()
 }
 
 impl AccountsTool {
@@ -318,6 +289,34 @@ impl Accounts for AccountsTool {
         } else {
             Err(fail(SystemErrorKind::Exited(finished.code)))
         }
+    }
+
+    fn add_local_user(&self, user: &str, full_name: &str) -> Result<(), SystemError> {
+        self.change(
+            self.useradd.as_ref(),
+            "useradd",
+            &[
+                "-K",
+                "UID_MIN=2000",
+                "-K",
+                "UID_MAX=2999",
+                "-g",
+                "users",
+                "-M",
+                "-d",
+                "/var/empty",
+                "-s",
+                &self.nologin,
+                "-c",
+                full_name,
+                "--",
+                user,
+            ],
+        )
+    }
+
+    fn remove_local_user(&self, user: &str) -> Result<(), SystemError> {
+        self.change(self.userdel.as_ref(), "userdel", &["--", user])
     }
 
     fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {

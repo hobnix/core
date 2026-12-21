@@ -1,0 +1,6 @@
+date  = "2026-12-21"
+type  = "change"
+title = "Creating a user is done by the core"
+body  = """`hs sys users plan` and `hs sys users start` for the action user-add are now answered and run by the Rust core, with the same plan lines as before, for a server with a domain and for one without. The password comes on the standard input of `hs sys users start`, goes to the job by the handover of systemd and from there to the input of `samba-tool` or `smbpasswd`, as for a new password. The account is created, its password is set and the groups follow; a local account whose Samba password cannot be set is taken out again. A group that cannot be chosen (Domain Users on a server with a domain) or does not exist is refused with the code `user.group-forbidden` or `user.group-unknown`, as before. Every other action, and every call the core does not take in its plain shape (a login or group name that is not plain ASCII, say), is handed to the shell script, which stays as the way back.
+
+Not tested on hardware yet."""

@@ -79,6 +79,7 @@ fn lock_plan(name: &str, is_lock: bool, host: &Host) -> Result<Plan<PlanFacts>> 
         facts: PlanFacts {
             heading,
             command: command(host, &format!("{flag} {name}")),
+            late_steps: Vec::new(),
         },
     })
 }
@@ -190,6 +191,7 @@ impl Change for UsersFlush {
             facts: PlanFacts {
                 heading: "forget cached users".to_string(),
                 command: command(host, "--flush"),
+                late_steps: Vec::new(),
             },
         })
     }

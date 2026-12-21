@@ -11,16 +11,18 @@ mod local;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_add;
+#[cfg(test)]
 mod tests_change;
 #[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
 mod tests_password;
 
-pub use change::USER_PASSWORD;
+pub use change::{USER_PASSWORD, UserRefusal};
 pub(crate) use change::{
     UsersFlush, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword, UsersUnlock,
-    UsersUserEdit,
+    UsersUserAdd, UsersUserEdit,
 };
 pub(crate) use details::{UsersDetails, UsersGroupDetails};
 pub(crate) use domain::controller_name;

@@ -25,6 +25,8 @@ pub struct FakeAccounts {
     pub unix_accounts: Vec<String>,
     /// What each [`Accounts::set_local_password`] was given on its input, as `<user> <text>`.
     pub inputs: Changes,
+    /// True when only setting a Samba password fails (the account is then taken out again).
+    pub is_password_failing: bool,
     /// True when a change fails.
     pub is_change_failing: bool,
     /// The change calls: `lock <user>`, `unlock <user>`, `add <user> <group>`, `remove <user> <group>`, `flush`.
@@ -80,7 +82,24 @@ impl Accounts for FakeAccounts {
 
     fn set_local_password(&self, user: &str, password: &Secret) -> Result<(), SystemError> {
         self.inputs.record(format!("{user} {}", password.expose()));
+        if self.is_password_failing {
+            self.changes.record(format!("password {user}"));
+            return Err(SystemError::new(
+                SystemName::Accounts,
+                "run",
+                "a tool",
+                SystemErrorKind::Exited(Some(1)),
+            ));
+        }
         self.changed(format!("password {user}"))
+    }
+
+    fn add_local_user(&self, user: &str, full_name: &str) -> Result<(), SystemError> {
+        self.changed(format!("useradd {user} {full_name}"))
+    }
+
+    fn remove_local_user(&self, user: &str) -> Result<(), SystemError> {
+        self.changed(format!("userdel {user}"))
     }
 
     fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {

@@ -82,6 +82,7 @@ impl Change for UsersPassword {
                     host.accounts().user_change_script(),
                     input.name
                 ),
+                late_steps: Vec::new(),
             },
         })
     }
