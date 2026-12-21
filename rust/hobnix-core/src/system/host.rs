@@ -4,13 +4,13 @@ use super::ShellTool;
 #[cfg(any(test, feature = "fake"))]
 use super::fake;
 use super::{
-    Accounts, CapacityProbe, Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal,
-    Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
-    Scripts, Sensors, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
+    Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
+    Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
+    PoolLayout, Scripts, Sensors, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
-    accounts, capacity_probe, changelog, expiry, first_run, git, health_state, incus, journal,
-    kernel, lookups, machine,
+    accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
+    journal, kernel, lookups, machine,
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
@@ -45,6 +45,7 @@ pub struct Host {
     storage_probe: Box<dyn StorageProbe>,
     capacity_probe: Box<dyn CapacityProbe>,
     zfs: Box<dyn Zfs>,
+    disk_reads: Box<dyn DiskReads>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -76,6 +77,7 @@ impl Host {
             storage_probe: Box::new(storage_probe::StorageTools::new(config)),
             capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
             zfs: Box::new(zfs::ZfsTool::new(config)),
+            disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -208,6 +210,11 @@ impl Host {
         self.zfs.as_ref()
     }
 
+    /// The scripts that read the disks for the health check.
+    pub fn disk_reads(&self) -> &dyn DiskReads {
+        self.disk_reads.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -240,6 +247,7 @@ impl Host {
             storage_probe: Box::new(fake::FakeStorageProbe::default()),
             capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
             zfs: Box::new(fake::FakeZfs::default()),
+            disk_reads: Box::new(fake::FakeDiskReads::default()),
             daemon_socket: None,
         }
     }
