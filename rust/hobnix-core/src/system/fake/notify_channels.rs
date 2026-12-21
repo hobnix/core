@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 pub struct FakeNotifyChannels {
     /// The channels as the text of their files, in the order they are listed: name, whether it is derived, text.
     pub channels: Vec<(String, bool, String)>,
+    /// The text of `.told`.
+    pub told: Option<String>,
     /// The folder of the channels cannot be read by this caller.
     pub unreadable: bool,
     /// The lines of the last send of a channel.
@@ -26,6 +28,10 @@ impl NotifyChannels for FakeNotifyChannels {
             .iter()
             .map(|(name, _, _)| name.clone())
             .collect())
+    }
+
+    fn told_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.told.clone())
     }
 
     fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
