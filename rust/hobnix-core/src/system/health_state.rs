@@ -1,10 +1,14 @@
 //! The state files of the health check, read only (ADR 0036 SA1): `/var/lib/hs/health-ack`, the list of problems somebody acknowledged
 //! (`hs health ack`), and the clock that decides when an acknowledgement has ended. `health.state` and `health-since` follow with the checks.
 
+mod marks;
+
 use super::config::Config;
 use super::error::{SystemError, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
+use marks::MarkPaths;
+pub use marks::MitigationMarks;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -88,6 +92,12 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError>;
 
+    /// Read. The marker files of the automatic mitigation (the pause of the bulk jobs, the freeze of the apps, the backup that was started).
+    ///
+    /// # Errors
+    /// None today.
+    fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError>;
+
     /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
     /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
     /// `systemctl`.
@@ -117,6 +127,7 @@ pub(crate) struct HealthFiles {
     selftest_state: PathBuf,
     last_rebuild: PathBuf,
     since: PathBuf,
+    marks: MarkPaths,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
     temp_folder: PathBuf,
@@ -156,6 +167,7 @@ impl HealthFiles {
                     .unwrap_or("/var/lib/hs/selftest.state"),
             ),
             last_rebuild: state.join("last-rebuild-rev"),
+            marks: MarkPaths::new(config),
             detached_folder: state.join("detached"),
             recovery_folder: config
                 .filled("HS_RECOVER_DIR")
@@ -206,6 +218,10 @@ impl HealthState for HealthFiles {
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(&self.since))
+    }
+
+    fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {
+        Ok(self.marks.read())
     }
 
     fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {

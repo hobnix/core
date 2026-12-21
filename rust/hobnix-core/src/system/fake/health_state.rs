@@ -1,7 +1,7 @@
 //! A fake of the state of the health check: what a test puts in is what it gets.
 
 use crate::system::error::SystemError;
-use crate::system::health_state::{HealthState, MarkerFile};
+use crate::system::health_state::{HealthState, MarkerFile, MitigationMarks};
 
 /// The fake [`HealthState`].
 #[derive(Debug, Clone, Default)]
@@ -16,6 +16,8 @@ pub struct FakeHealthState {
     pub backup_state: Option<String>,
     /// The text of `health-since`; None when there is none.
     pub since: Option<String>,
+    /// The marker files of the mitigation.
+    pub marks: MitigationMarks,
     /// The text of `last-rebuild-rev`.
     pub last_rebuild: Option<String>,
     /// The text of `selftest.state`; None when there is none.
@@ -49,6 +51,10 @@ impl HealthState for FakeHealthState {
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.since.clone())
+    }
+
+    fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {
+        Ok(self.marks.clone())
     }
 
     fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {
