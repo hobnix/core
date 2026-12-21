@@ -57,7 +57,7 @@ pub(super) fn parse_acks(text: &str, now: i64) -> Acks {
 }
 
 /// The file of the times: the last number of each key (`read -r sk st`; `[[ st =~ ^[0-9]+$ ]]`).
-fn parse_since(text: &str) -> BTreeMap<String, String> {
+pub(super) fn parse_since(text: &str) -> BTreeMap<String, String> {
     let mut since = BTreeMap::new();
     for line in read_lines(text) {
         let [key, time] = tab_fields::<2>(line);

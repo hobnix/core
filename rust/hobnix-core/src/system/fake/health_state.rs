@@ -16,6 +16,10 @@ pub struct FakeHealthState {
     pub backup_state: Option<String>,
     /// The text of `health-since`; None when there is none.
     pub since: Option<String>,
+    /// Whether the file of the times may be written.
+    pub since_is_writable: bool,
+    /// The change calls.
+    pub changes: crate::system::fake::Changes,
     /// The marker files of the mitigation.
     pub marks: MitigationMarks,
     /// The text of `last-rebuild-rev`.
@@ -51,6 +55,17 @@ impl HealthState for FakeHealthState {
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.since.clone())
+    }
+
+    fn since_writable(&self) -> Result<bool, SystemError> {
+        self.changes.record("since_writable".to_string());
+        Ok(self.since_is_writable)
+    }
+
+    fn write_since(&self, text: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_since {}", text.replace('\n', "|")));
+        Ok(())
     }
 
     fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {

@@ -159,7 +159,11 @@ impl Scripts for BashScripts {
     ) -> std::result::Result<(), SystemError> {
         const ACTION: &str = "write the event";
         let script = self.in_folder("lib/event-emit.sh");
-        let mut args = vec![kind, subject, text];
+        // no text at all is what `event_emit kind subject` says; an empty text is stored the same way
+        let mut args = vec![kind, subject];
+        if !text.is_empty() {
+            args.push(text);
+        }
         if let Some(level) = level {
             args.extend(["--level", level]);
         }

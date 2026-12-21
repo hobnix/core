@@ -4,6 +4,7 @@
 //! its environment or arguments. This is `scripts/lib/channels.sh`; nothing is sent and nothing is written.
 
 mod parse;
+mod told;
 
 use super::config::Config;
 use super::error::SystemError;
@@ -66,6 +67,13 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn told_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Change. Forgets the channels told about every problem that is not in `keep` (`chan_told_prune`); the file is left alone when it cannot be
+    /// written or does not exist.
+    ///
+    /// # Errors
+    /// None today.
+    fn prune_told(&self, keep: &[String]) -> Result<(), SystemError>;
 
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
@@ -251,6 +259,11 @@ impl NotifyChannels for ChannelFiles {
             names.insert(0, main);
         }
         Ok(names)
+    }
+
+    fn prune_told(&self, keep: &[String]) -> Result<(), SystemError> {
+        told::prune(&self.folder, keep);
+        Ok(())
     }
 
     fn told_text(&self) -> Result<Option<String>, SystemError> {
