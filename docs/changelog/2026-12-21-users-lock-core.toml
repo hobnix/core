@@ -1,0 +1,8 @@
+date  = "2026-12-21"
+type  = "change"
+title = "Locking, unlocking, flushing and group membership of users are done by the core"
+body  = """`hs sys users plan` and `hs sys users start` for the actions lock, unlock, flush and membership are now answered and run by the Rust core, with the same plan lines as before, for a server with a domain and for one without. All other actions, and any input the core does not recognise, are handed to the shell script, which stays as the way back.
+
+Refusal texts are now printed on the error output instead of the standard output; the exit code is the same.
+
+Not tested on hardware yet."""

@@ -2,6 +2,7 @@
 
 use crate::system::accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
+use crate::system::fake::Changes;
 use std::collections::BTreeMap;
 
 /// The fake [`Accounts`].
@@ -17,9 +18,61 @@ pub struct FakeAccounts {
     pub groups: Vec<SharedGroup>,
     /// The full name of each account; one that is not in it has none.
     pub full_names: BTreeMap<String, String>,
+    /// The folder of the scripts (`HS_SCRIPTS`); empty is none.
+    pub scripts: String,
+    /// True when a change fails.
+    pub is_change_failing: bool,
+    /// The change calls: `lock <user>`, `unlock <user>`, `add <user> <group>`, `remove <user> <group>`, `flush`.
+    pub changes: Changes,
+}
+
+impl FakeAccounts {
+    fn changed(&self, call: String) -> Result<(), SystemError> {
+        self.changes.record(call);
+        if self.is_change_failing {
+            return Err(SystemError::new(
+                SystemName::Accounts,
+                "run",
+                "a tool",
+                SystemErrorKind::Exited(Some(1)),
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl Accounts for FakeAccounts {
+    fn manage_users_script(&self) -> String {
+        format!("{}/manage-users.sh", self.scripts)
+    }
+
+    fn user_change_script(&self) -> String {
+        format!("{}/user-change.sh", self.scripts)
+    }
+
+    fn set_local_lock(&self, user: &str, is_locked: bool) -> Result<(), SystemError> {
+        self.changed(format!(
+            "{} {user}",
+            if is_locked { "lock" } else { "unlock" }
+        ))
+    }
+
+    fn set_local_member(
+        &self,
+        user: &str,
+        group: &str,
+        is_member: bool,
+    ) -> Result<(), SystemError> {
+        self.changed(format!(
+            "{} {user} {group}",
+            if is_member { "add" } else { "remove" }
+        ))
+    }
+
+    fn flush_cache(&self) -> Result<(), SystemError> {
+        self.changed("flush".to_string())
+    }
+
     fn backend_override(&self) -> Option<UsersBackend> {
         self.backend
     }

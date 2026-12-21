@@ -14,6 +14,8 @@ pub enum FieldKind {
     Integer,
     /// Yes or no.
     Boolean,
+    /// A list of texts.
+    TextList,
 }
 
 /// One field of an input, as a front end needs it. The names are those the input type reads and writes.

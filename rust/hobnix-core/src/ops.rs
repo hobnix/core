@@ -356,6 +356,10 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<users::UsersGroups>(),
         Operation::read::<users::UsersDetails>(),
         Operation::read::<users::UsersGroupDetails>(),
+        Operation::of_change::<users::UsersLock>(),
+        Operation::of_change::<users::UsersUnlock>(),
+        Operation::of_change::<users::UsersFlush>(),
+        Operation::of_change::<users::UsersMembership>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),
@@ -441,6 +445,7 @@ mod tests {
                 FieldKind::Text => json!("x"),
                 FieldKind::Integer => json!(1),
                 FieldKind::Boolean => json!(true),
+                FieldKind::TextList => json!(["x"]),
             };
             (field.name.to_string(), value)
         });

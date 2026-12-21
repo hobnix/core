@@ -386,8 +386,8 @@ sys	sys users access <user>	user-access.sh	user {1}	the shares a user can reach,
 sys	sys users group-access <group>	user-access.sh	group {1}	the shares a group has an entry on	-
 sys	sys users details <user>	rust:users	--details user {1}	the editable fields of a user: full, mail, description (an empty value is -)	-	fallback:manage-users.sh
 sys	sys users group-details <group>	rust:users	--details group {1}	the editable fields of a group: description (an empty value is -)	-	fallback:manage-users.sh
-sys	sys users plan <name> <action>	user-change.sh	plan {1} {2} {rest}	what a change of a user or group would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-
-sys	sys users start <name> <action>	user-change.sh	start {1} {2} {rest}	do a change of a user or group as a background job	-
+sys	sys users plan <name> <action>	rust:users	plan {1} {2} {rest}	what a change of a user or group would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-	fallback:user-change.sh
+sys	sys users start <name> <action>	rust:users	start {1} {2} {rest}	do a change of a user or group as a background job	-	fallback:user-change.sh
 sys	sys shares list	manage-shares.sh	--list	shares with size and cache	-
 sys	sys shares principals	manage-shares.sh	--principals	users and groups a share can be given to	-
 sys	sys shares acl	manage-shares.sh	--acl	who may use a share	-

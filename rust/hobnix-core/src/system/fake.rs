@@ -9,6 +9,7 @@ mod expiry;
 mod first_run;
 mod git;
 mod health_state;
+mod incus_exec;
 mod journal;
 mod lookups;
 mod machine;
@@ -347,16 +348,12 @@ impl FakeIncus {
 }
 
 impl Incus for FakeIncus {
+    fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError> {
+        self.run_inside(name, command)
+    }
+
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
-        let key = format!("{name} {}", command.join(" "));
-        self.exec_answers.get(&key).cloned().ok_or_else(|| {
-            SystemError::new(
-                SystemName::Incus,
-                "exec",
-                name.as_str(),
-                SystemErrorKind::Exited(Some(1)),
-            )
-        })
+        self.read_inside(name, command)
     }
 
     fn instances(&self) -> Result<Vec<Instance>, SystemError> {
