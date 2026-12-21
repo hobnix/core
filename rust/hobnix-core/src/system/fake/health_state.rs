@@ -14,6 +14,8 @@ pub struct FakeHealthState {
     pub is_locked: bool,
     /// The text of `backup.state`; None when there is none.
     pub backup_state: Option<String>,
+    /// The text of `health-since`; None when there is none.
+    pub since: Option<String>,
     /// The text of `last-rebuild-rev`.
     pub last_rebuild: Option<String>,
     /// The text of `selftest.state`; None when there is none.
@@ -43,6 +45,10 @@ impl HealthState for FakeHealthState {
 
     fn is_storage_locked(&self) -> Result<bool, SystemError> {
         Ok(self.is_locked)
+    }
+
+    fn since_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.since.clone())
     }
 
     fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {

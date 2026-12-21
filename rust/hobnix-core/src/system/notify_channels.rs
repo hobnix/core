@@ -60,6 +60,13 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// None today.
     fn is_folder_unreadable(&self) -> Result<bool, SystemError>;
 
+    /// Read. The text of the file that keeps which channels took the last message about each problem (`.told` in the folder of the channels:
+    /// key, time and the channels, tab separated); None when there is none.
+    ///
+    /// # Errors
+    /// None today.
+    fn told_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
     /// # Errors
@@ -244,6 +251,12 @@ impl NotifyChannels for ChannelFiles {
             names.insert(0, main);
         }
         Ok(names)
+    }
+
+    fn told_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read(self.folder.join(".told"))
+            .ok()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     fn is_folder_unreadable(&self) -> Result<bool, SystemError> {

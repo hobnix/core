@@ -50,6 +50,13 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn backup_state_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The text of the file that says since when each problem is open (`health-since`: key and the epoch of the first run that saw it);
+    /// None when there is none.
+    ///
+    /// # Errors
+    /// None today.
+    fn since_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The text of the file that names the revision the last rebuild switched to (`last-rebuild-rev`); None when there is no such file.
     ///
     /// # Errors
@@ -109,6 +116,7 @@ pub(crate) struct HealthFiles {
     backup_state: PathBuf,
     selftest_state: PathBuf,
     last_rebuild: PathBuf,
+    since: PathBuf,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
     temp_folder: PathBuf,
@@ -122,10 +130,20 @@ impl HealthFiles {
     /// `HS_ACK_FILE`, `HS_RUN_DIR`, `HS_BACKUP_STATE`, `HS_SELFTEST_STATE`, `HS_RECOVER_DIR` and `HS_NOW` are the test knobs of the scripts.
     pub(crate) fn new(config: &Config) -> HealthFiles {
         let state = config.state_folder();
+        let acknowledgements =
+            PathBuf::from(config.filled("HS_ACK_FILE").unwrap_or(DEFAULT_ACK_FILE));
         HealthFiles {
-            acknowledgements: PathBuf::from(
-                config.filled("HS_ACK_FILE").unwrap_or(DEFAULT_ACK_FILE),
+            // `${HS_SINCE_FILE:-$(dirname "$ack_file")/health-since}`
+            since: config.filled("HS_SINCE_FILE").map_or_else(
+                || {
+                    acknowledgements
+                        .parent()
+                        .map_or_else(PathBuf::new, Path::to_path_buf)
+                        .join("health-since")
+                },
+                PathBuf::from,
             ),
+            acknowledgements,
             run_folder: PathBuf::from(config.filled("HS_RUN_DIR").unwrap_or("/run/hs")),
             backup_state: PathBuf::from(
                 config
@@ -184,6 +202,10 @@ impl HealthState for HealthFiles {
 
     fn backup_state_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(&self.backup_state))
+    }
+
+    fn since_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(regular_file_text(&self.since))
     }
 
     fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {
