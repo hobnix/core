@@ -6,6 +6,7 @@
 mod capacity;
 mod devices;
 mod disks;
+mod drift;
 mod files;
 mod space;
 mod storage;
@@ -41,66 +42,73 @@ pub struct Check {
 }
 
 /// Every check, in the order of the script.
+const CHECKS: &[Check] = &[
+    Check {
+        area: "zfs-pools",
+        run: storage::zfs,
+    },
+    Check {
+        area: "snapraid",
+        run: storage::bulk,
+    },
+    Check {
+        area: "disks",
+        run: disks::disks,
+    },
+    Check {
+        area: "selftest",
+        run: files::selftest,
+    },
+    Check {
+        area: "space",
+        run: space::space,
+    },
+    Check {
+        area: "detached",
+        run: files::detached,
+    },
+    Check {
+        area: "recovering",
+        run: files::recovering,
+    },
+    Check {
+        area: "services",
+        run: devices::services,
+    },
+    Check {
+        area: "temp-disks",
+        run: devices::temp_disks,
+    },
+    Check {
+        area: "storage-locked",
+        run: files::storage_locked,
+    },
+    Check {
+        area: "backup",
+        run: files::backup,
+    },
+    Check {
+        area: "ups",
+        run: devices::ups,
+    },
+    Check {
+        area: "drift",
+        run: drift::drift,
+    },
+    Check {
+        area: "expiry",
+        run: devices::expiry,
+    },
+    Check {
+        area: "capacity",
+        run: capacity::capacity,
+    },
+];
+
+/// Every check, in the order of the script.
 #[must_use]
-pub fn checks() -> Vec<Check> {
-    vec![
-        Check {
-            area: "zfs-pools",
-            run: storage::zfs,
-        },
-        Check {
-            area: "snapraid",
-            run: storage::bulk,
-        },
-        Check {
-            area: "disks",
-            run: disks::disks,
-        },
-        Check {
-            area: "selftest",
-            run: files::selftest,
-        },
-        Check {
-            area: "space",
-            run: space::space,
-        },
-        Check {
-            area: "detached",
-            run: files::detached,
-        },
-        Check {
-            area: "recovering",
-            run: files::recovering,
-        },
-        Check {
-            area: "services",
-            run: devices::services,
-        },
-        Check {
-            area: "temp-disks",
-            run: devices::temp_disks,
-        },
-        Check {
-            area: "storage-locked",
-            run: files::storage_locked,
-        },
-        Check {
-            area: "backup",
-            run: files::backup,
-        },
-        Check {
-            area: "ups",
-            run: devices::ups,
-        },
-        Check {
-            area: "expiry",
-            run: devices::expiry,
-        },
-        Check {
-            area: "capacity",
-            run: capacity::capacity,
-        },
-    ]
+pub fn checks() -> &'static [Check] {
+    CHECKS
 }
 
 /// The problems of every check that is ported, in the order of the script.

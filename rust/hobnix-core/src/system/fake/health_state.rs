@@ -14,6 +14,8 @@ pub struct FakeHealthState {
     pub is_locked: bool,
     /// The text of `backup.state`; None when there is none.
     pub backup_state: Option<String>,
+    /// The text of `last-rebuild-rev`.
+    pub last_rebuild: Option<String>,
     /// The text of `selftest.state`; None when there is none.
     pub selftest_state: Option<String>,
     /// The files of the folder of detached disks.
@@ -41,6 +43,10 @@ impl HealthState for FakeHealthState {
 
     fn is_storage_locked(&self) -> Result<bool, SystemError> {
         Ok(self.is_locked)
+    }
+
+    fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.last_rebuild.clone())
     }
 
     fn backup_state_text(&self) -> Result<Option<String>, SystemError> {
