@@ -9,6 +9,7 @@ mod devices;
 mod disks;
 mod drift;
 mod files;
+mod listing;
 mod notifications;
 mod shares;
 mod space;
@@ -137,6 +138,16 @@ pub fn problems(host: &Host) -> Result<Vec<Problem>> {
         found.extend((check.run)(host, now)?);
     }
     Ok(found)
+}
+
+/// The lines of `scripts/health-check.sh --list`: every problem with its acknowledgement, since when it is open and the channels told.
+///
+/// # Errors
+/// What a check cannot read.
+pub fn list_lines(host: &Host) -> Result<String> {
+    let found = problems(host)?;
+    let now = host.health_state().check_seconds()?;
+    listing::list_lines(host, &found, now)
 }
 
 #[cfg(test)]
