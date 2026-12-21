@@ -176,12 +176,12 @@ impl Operation {
     }
 
     /// Checks that `requester` may call the change (OP6), reads `input` and starts it as a core job, as
-    /// [`start_change`] does without passwords: a change that declares some is refused there.
+    /// [`start_change`](crate::runner::start_change) does without passwords: a change that declares some is refused there.
     ///
     /// # Errors
     ///
     /// [`Error::Refused`] for a read, when the requester may not call it or `input` is not its input; otherwise as
-    /// [`start_change`].
+    /// [`start_change`](crate::runner::start_change).
     pub fn start(
         &self,
         requester: &Requester,
@@ -231,7 +231,7 @@ impl Operation {
     /// # Errors
     ///
     /// [`Error::Refused`] for a read or a change that runs as a job, when the requester may not call it or `input` is not its input; otherwise
-    /// as [`run_inline`].
+    /// as [`run_inline`](crate::runner::run_inline).
     pub fn run_inline(
         &self,
         requester: &Requester,
