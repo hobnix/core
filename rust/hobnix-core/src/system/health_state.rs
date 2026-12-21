@@ -50,6 +50,12 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn backup_state_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The text of the file that names the revision the last rebuild switched to (`last-rebuild-rev`); None when there is no such file.
+    ///
+    /// # Errors
+    /// None today.
+    fn last_rebuild_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The text of the state of the disk self-tests (`selftest.state`); None when there is no such file.
     ///
     /// # Errors
@@ -102,6 +108,7 @@ pub(crate) struct HealthFiles {
     run_folder: PathBuf,
     backup_state: PathBuf,
     selftest_state: PathBuf,
+    last_rebuild: PathBuf,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
     temp_folder: PathBuf,
@@ -130,6 +137,7 @@ impl HealthFiles {
                     .filled("HS_SELFTEST_STATE")
                     .unwrap_or("/var/lib/hs/selftest.state"),
             ),
+            last_rebuild: state.join("last-rebuild-rev"),
             detached_folder: state.join("detached"),
             recovery_folder: config
                 .filled("HS_RECOVER_DIR")
@@ -176,6 +184,10 @@ impl HealthState for HealthFiles {
 
     fn backup_state_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(&self.backup_state))
+    }
+
+    fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(regular_file_text(&self.last_rebuild))
     }
 
     fn selftest_state_text(&self) -> Result<Option<String>, SystemError> {

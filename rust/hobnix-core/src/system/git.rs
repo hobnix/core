@@ -29,6 +29,9 @@ const OUTPUT_LIMIT: usize = 1 << 20;
 
 /// The Git checkout of the server.
 pub trait Git: fmt::Debug + Send + Sync {
+    /// The folder of the checkout, as the messages name it.
+    fn folder_name(&self) -> String;
+
     /// Read. Whether the folder holds a `.git` (a folder, or a file of a linked checkout).
     fn has_checkout(&self) -> bool;
 
@@ -51,6 +54,12 @@ pub trait Git: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Git::upstream`].
     fn commits_ahead(&self, upstream: &Revision) -> Result<Option<u64>, SystemError>;
+
+    /// Read. Whether tracked files differ from `HEAD` (`git status --porcelain --untracked-files=no` prints a line); false when Git cannot tell.
+    ///
+    /// # Errors
+    /// As [`Git::upstream`].
+    fn is_dirty(&self) -> Result<bool, SystemError>;
 
     /// Read. When the refs were last fetched, in seconds since 1970: the modification time of `FETCH_HEAD` in the Git folder; None when there is
     /// none.
@@ -211,6 +220,10 @@ fn signed_name(object: &str) -> Option<String> {
 }
 
 impl Git for GitTool {
+    fn folder_name(&self) -> String {
+        self.folder.display().to_string()
+    }
+
     fn has_checkout(&self) -> bool {
         self.folder.join(".git").exists()
     }
@@ -227,6 +240,11 @@ impl Git for GitTool {
 
     fn commits_ahead(&self, upstream: &Revision) -> Result<Option<u64>, SystemError> {
         self.count(&format!("{upstream}..HEAD"))
+    }
+
+    fn is_dirty(&self) -> Result<bool, SystemError> {
+        let printed = self.printed(&["status", "--porcelain", "--untracked-files=no"])?;
+        Ok(printed.is_some_and(|text| !text.is_empty()))
     }
 
     fn describe(&self) -> Result<Option<String>, SystemError> {
