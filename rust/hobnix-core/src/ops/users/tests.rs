@@ -30,7 +30,7 @@ fn instance(name: &str, status: &str) -> Instance {
     }
 }
 
-fn host(accounts: FakeAccounts, incus: FakeIncus) -> Host {
+pub(super) fn host(accounts: FakeAccounts, incus: FakeIncus) -> Host {
     Host::with(
         Box::new(FakeSystemd::default()),
         Box::new(FakeKernel::default()),
@@ -49,21 +49,21 @@ fn answer(name: &str, host: &Host) -> Result<String> {
         .map(|answer| answer.sys_lines().to_string())
 }
 
-fn local(accounts: FakeAccounts) -> FakeAccounts {
+pub(super) fn local(accounts: FakeAccounts) -> FakeAccounts {
     FakeAccounts {
         backend: Some(UsersBackend::Local),
         ..accounts
     }
 }
 
-fn account(name: &str, is_enabled: bool) -> PassdbAccount {
+pub(super) fn account(name: &str, is_enabled: bool) -> PassdbAccount {
     PassdbAccount {
         name: name.to_string(),
         is_enabled,
     }
 }
 
-fn group(name: &str, members: &str) -> SharedGroup {
+pub(super) fn group(name: &str, members: &str) -> SharedGroup {
     SharedGroup {
         name: name.to_string(),
         members: members.to_string(),
@@ -113,10 +113,10 @@ fn a_password_database_that_fails_fails_the_list() {
     assert!(answer("users list", &host(accounts, FakeIncus::default())).is_err());
 }
 
-const PEOPLE: &str = "# record 1\ndn: CN=Anna A,CN=Users,DC=home,DC=lan\nsAMAccountName: anna\ndisplayName: Anna A\nuserAccountControl: 512\nprimaryGroupID: 513\n\n# record 2\ndn: CN=Bob,CN=Users,DC=home,DC=lan\nsAMAccountName: bob\nuserAccountControl: 514\nprimaryGroupID: 513\n\n# record 3\ndn: CN=krbtgt,CN=Users,DC=home,DC=lan\nsAMAccountName: krbtgt\nuserAccountControl: 514\nprimaryGroupID: 513\n\n# record 4\ndn: CN=Administrator,CN=Users,DC=home,DC=lan\nsAMAccountName: Administrator\nuserAccountControl: 512\nprimaryGroupID: 513\n\n# returned 4 records\n";
-const GROUPS: &str = "dn: CN=Family,CN=Users,DC=home,DC=lan\nsAMAccountName: Family\nmember: CN=Anna A,CN=Users,DC=home,DC=lan\nmember: CN=Bob,CN=Users,DC=home,DC=lan\n\ndn: CN=Domain Users,CN=Users,DC=home,DC=lan\nsAMAccountName: Domain Users\n\ndn: CN=Domain Admins,CN=Users,DC=home,DC=lan\nsAMAccountName: Domain Admins\nmember: CN=Administrator,CN=Users,DC=home,DC=lan\n\ndn: CN=Administrators,CN=Builtin,DC=home,DC=lan\nsAMAccountName: Administrators\n\ndn: CN=DnsAdmins,CN=Users,DC=home,DC=lan\nsAMAccountName: DnsAdmins\n\ndn: CN=Empty,CN=Users,DC=home,DC=lan\nsAMAccountName: Empty\n";
+pub(super) const PEOPLE: &str = "# record 1\ndn: CN=Anna A,CN=Users,DC=home,DC=lan\nsAMAccountName: anna\ndisplayName: Anna A\nuserAccountControl: 512\nprimaryGroupID: 513\n\n# record 2\ndn: CN=Bob,CN=Users,DC=home,DC=lan\nsAMAccountName: bob\nuserAccountControl: 514\nprimaryGroupID: 513\n\n# record 3\ndn: CN=krbtgt,CN=Users,DC=home,DC=lan\nsAMAccountName: krbtgt\nuserAccountControl: 514\nprimaryGroupID: 513\n\n# record 4\ndn: CN=Administrator,CN=Users,DC=home,DC=lan\nsAMAccountName: Administrator\nuserAccountControl: 512\nprimaryGroupID: 513\n\n# returned 4 records\n";
+pub(super) const GROUPS: &str = "dn: CN=Family,CN=Users,DC=home,DC=lan\nsAMAccountName: Family\nmember: CN=Anna A,CN=Users,DC=home,DC=lan\nmember: CN=Bob,CN=Users,DC=home,DC=lan\n\ndn: CN=Domain Users,CN=Users,DC=home,DC=lan\nsAMAccountName: Domain Users\n\ndn: CN=Domain Admins,CN=Users,DC=home,DC=lan\nsAMAccountName: Domain Admins\nmember: CN=Administrator,CN=Users,DC=home,DC=lan\n\ndn: CN=Administrators,CN=Builtin,DC=home,DC=lan\nsAMAccountName: Administrators\n\ndn: CN=DnsAdmins,CN=Users,DC=home,DC=lan\nsAMAccountName: DnsAdmins\n\ndn: CN=Empty,CN=Users,DC=home,DC=lan\nsAMAccountName: Empty\n";
 
-fn controller(people: &str, groups: &str) -> FakeIncus {
+pub(super) fn controller(people: &str, groups: &str) -> FakeIncus {
     let mut incus = FakeIncus::with(vec![instance("dc1", "Running")]);
     let search = "dc1 ldbsearch -H /var/lib/samba/private/sam.ldb";
     incus.exec_answers.insert(
@@ -130,7 +130,7 @@ fn controller(people: &str, groups: &str) -> FakeIncus {
     incus
 }
 
-fn domain(incus: FakeIncus) -> Host {
+pub(super) fn domain(incus: FakeIncus) -> Host {
     host(
         FakeAccounts {
             backend: Some(UsersBackend::Domain),

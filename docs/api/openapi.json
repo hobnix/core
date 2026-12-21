@@ -17700,7 +17700,7 @@
       "<name>",
       "<action>"
      ],
-     "script": "user-change.sh",
+     "script": "rust:users",
      "args": "plan {1} {2} {rest}",
      "class": "plan",
      "rest": true
@@ -17781,7 +17781,7 @@
       "<name>",
       "<action>"
      ],
-     "script": "user-change.sh",
+     "script": "rust:users",
      "args": "start {1} {2} {rest}",
      "class": "start",
      "rest": true,

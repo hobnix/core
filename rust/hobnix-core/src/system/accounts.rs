@@ -59,6 +59,32 @@ pub trait Accounts: fmt::Debug + Send + Sync {
     /// `NotFound` without `pdbedit`, `TimedOut`, `Exited` when it fails (the shell ends there too).
     fn passdb(&self) -> Result<Vec<PassdbAccount>, SystemError>;
 
+    /// Read. The path of `manage-users.sh` as the plan of a change shows it in its `command` line: `HS_MANAGE_USERS`, else the scripts folder
+    /// (`HS_SCRIPTS`) and the name.
+    fn manage_users_script(&self) -> String;
+
+    /// Read. The path of `user-change.sh` in the folder of the scripts, as the plan shows it (`HS_SCRIPTS`; the bare name without it).
+    fn user_change_script(&self) -> String;
+
+    /// Change. Locks or unlocks the Samba login of a local account (`smbpasswd -d` or `-e`).
+    ///
+    /// # Errors
+    /// `NotFound` without `smbpasswd`, `Exited` when it fails.
+    fn set_local_lock(&self, user: &str, is_locked: bool) -> Result<(), SystemError>;
+
+    /// Change. Puts a local account into a group, or takes it out (`gpasswd -a` or `-d`).
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn set_local_member(&self, user: &str, group: &str, is_member: bool)
+    -> Result<(), SystemError>;
+
+    /// Change. Makes the file server forget its cached users and groups (`net cache flush`).
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn flush_cache(&self) -> Result<(), SystemError>;
+
     /// Read. The groups with an id of 2000 to 2999 (`getent group`), in the order of the file; none when `getent` is not there or fails.
     ///
     /// # Errors
@@ -78,6 +104,11 @@ pub trait Accounts: fmt::Debug + Send + Sync {
 pub(crate) struct AccountsTool {
     pdbedit: Option<Program>,
     getent: Option<Program>,
+    smbpasswd: Option<Program>,
+    gpasswd: Option<Program>,
+    net: Option<Program>,
+    scripts: String,
+    manage_users: Option<String>,
     search_path: OsString,
     backend: Option<UsersBackend>,
     controller: Option<String>,
@@ -88,6 +119,11 @@ impl AccountsTool {
         AccountsTool {
             pdbedit: config.program("pdbedit"),
             getent: config.program("getent"),
+            smbpasswd: config.program("smbpasswd"),
+            gpasswd: config.program("gpasswd"),
+            net: config.program("net"),
+            scripts: config.filled("HS_SCRIPTS").unwrap_or_default().to_string(),
+            manage_users: config.filled("HS_MANAGE_USERS").map(str::to_string),
             search_path: config.search_path().to_os_string(),
             backend: match config.filled("HS_USERS_BACKEND") {
                 Some("ad") => Some(UsersBackend::Domain),
@@ -188,7 +224,57 @@ pub(super) fn parse_full_name(line: &str) -> String {
     comment.split(',').next().unwrap_or_default().to_string()
 }
 
+impl AccountsTool {
+    /// Runs `program` with `args` and waits; a failure is an error. For the changes below, whose arguments are names the caller has checked.
+    fn change(
+        &self,
+        program: Option<&Program>,
+        name: &str,
+        args: &[&str],
+    ) -> Result<(), SystemError> {
+        let fail = |kind| SystemError::new(SystemName::Accounts, "run", name.to_string(), kind);
+        let Some(program) = program else {
+            return Err(fail(SystemErrorKind::NotFound));
+        };
+        let finished = process::run(&self.call(program, args), SystemName::Accounts, "run", name)?;
+        if finished.code == Some(0) {
+            Ok(())
+        } else {
+            Err(fail(SystemErrorKind::Exited(finished.code)))
+        }
+    }
+}
+
 impl Accounts for AccountsTool {
+    fn manage_users_script(&self) -> String {
+        self.manage_users
+            .clone()
+            .unwrap_or_else(|| format!("{}/manage-users.sh", self.scripts))
+    }
+
+    fn user_change_script(&self) -> String {
+        format!("{}/user-change.sh", self.scripts)
+    }
+
+    fn set_local_lock(&self, user: &str, is_locked: bool) -> Result<(), SystemError> {
+        let flag = if is_locked { "-d" } else { "-e" };
+        self.change(self.smbpasswd.as_ref(), "smbpasswd", &[flag, user])
+    }
+
+    fn set_local_member(
+        &self,
+        user: &str,
+        group: &str,
+        is_member: bool,
+    ) -> Result<(), SystemError> {
+        let flag = if is_member { "-a" } else { "-d" };
+        self.change(self.gpasswd.as_ref(), "gpasswd", &[flag, user, "--", group])
+    }
+
+    fn flush_cache(&self) -> Result<(), SystemError> {
+        self.change(self.net.as_ref(), "net", &["cache", "flush"])
+    }
+
     fn backend_override(&self) -> Option<UsersBackend> {
         self.backend
     }

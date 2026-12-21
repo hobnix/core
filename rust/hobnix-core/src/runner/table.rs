@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
+use crate::ops::users::{UsersFlush, UsersLock, UsersMembership, UsersUnlock};
 use crate::ops::{CancelClass, Change, Plan};
 use crate::system::Host;
 use crate::{Error, Result};
@@ -33,7 +34,14 @@ const fn entry<C: Change>() -> Entry {
 }
 
 /// The changes a core job can run, by operation name.
-const CHANGES: &[Entry] = &[entry::<InstanceStart>(), entry::<InstanceStop>()];
+const CHANGES: &[Entry] = &[
+    entry::<InstanceStart>(),
+    entry::<InstanceStop>(),
+    entry::<UsersLock>(),
+    entry::<UsersUnlock>(),
+    entry::<UsersFlush>(),
+    entry::<UsersMembership>(),
+];
 
 /// The changes of the runner's tests.
 #[cfg(test)]

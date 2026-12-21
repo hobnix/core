@@ -7,7 +7,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
-mod power;
+pub(crate) mod power;
 
 const USAGE: &str =
     "usage: hobnix ct --list | hobnix ct plan|start <ct> start|stop [--autostart off|no]";

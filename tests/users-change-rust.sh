@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# hs sys users plan|start: the Rust changes (rust:users, hobnix_core::ops "users lock|unlock|flush|membership") and user-change.sh side by side,
+# with the same fake pdbedit, getent and incus on both, for the local back end and for the domain. The contract of the rows is stdout and
+# the exit code: for plan both must be the same byte for byte, the `command` line included (it names the script and its words as the script
+# writes them). Every other action of the script, and every call these four actions do not take in their plain shape, is handed to the script
+# by the program: those are compared too, and must be the same. start gives `status started` and a unit; the job it starts is run here by a
+# stand-in for systemd-run, and the tools it calls (smbpasswd, gpasswd, net, incus exec) are written down and compared with what the script's
+# own job calls (manage-users.sh and its `apply`, run here for the same words).
+# Not compared: the records of the jobs (the script's job runs `manage-users.sh`, the program's runs the change itself).
+# The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix. Without one, or off Linux, the test is skipped (77).
+root=$(cd "$(dirname "$0")/.." && pwd)
+bin=${HOBNIX_BIN:-}
+if [ -z "$bin" ]; then
+  [ "$(uname -s)" = Linux ] || { echo "  skip  needs Linux (WSL) or HOBNIX_BIN"; exit 77; }
+  for c in "${CARGO_TARGET_DIR:-$root/rust/target}/debug/hobnix" "$root/rust/target/debug/hobnix" "$root/rust/target/release/hobnix"; do [ -x "$c" ] && { bin=$c; break; }; done
+fi
+[ -n "$bin" ] && [ -x "$bin" ] || { echo "  skip  no hobnix binary (cargo build in rust/, or HOBNIX_BIN)"; exit 77; }
+# shellcheck source=tests/lib.sh
+. "$root/tests/lib.sh"
+unset HOBNIX_BIN HOBNIX_LOG HS_CALLER HS_UNIT HS_INCUS HS_DC HS_USERS_BACKEND HS_MANAGE_USERS HS_REQUEST_ID HS_GUIDED_TTY
+export HOBNIX_BIN=$bin HS_LANG=en HS_PLAIN=1 LC_ALL=C HS_MACHINE_FILE=$WORK/machine.toml HS_STATE_DIR=$WORK/state HS_SCRIPTS=$SCRIPTS HS_JOBS_DIR=$WORK/jobs HS_ILOCK_DIR=$WORK/locks HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin HS_ADMIN_USER_FILE=$WORK/admin-user HS_RUN_DIR=$WORK/run WORK
+mkdir -p "$WORK/bin" "$WORK/state" "$WORK/jobs" "$WORK/locks" "$WORK/run"
+printf 'hostName = "h"\n' > "$WORK/machine.toml"
+echo adminuser > "$WORK/admin-user"
+
+# fakes: the answers are files of the test; every change is written down in $WORK/calls
+cat > "$WORK/bin/pdbedit" <<'FAKE'
+#!/usr/bin/env bash
+cat "$WORK/pdb"
+FAKE
+cat > "$WORK/bin/getent" <<'FAKE'
+#!/usr/bin/env bash
+f=$WORK/$1; [ -f "$f" ] || exit 2
+if [ $# -eq 1 ]; then cat "$f"; exit 0; fi
+grep -m1 "^$2:" "$f" || exit 2
+FAKE
+for tool in smbpasswd gpasswd net; do
+  cat > "$WORK/bin/$tool" <<'FAKE'
+#!/usr/bin/env bash
+echo "$(basename "$0") $*" >> "$WORK/calls"
+FAKE
+done
+cat > "$WORK/bin/incus" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  list)
+    case " $* " in
+      *" json "*) cat "$WORK/instances.json" ;;
+      *"^"*) grep -m1 "^$(sed -n 's/^\^\(.*\)\$$/\1/p' <<<"$2") " "$WORK/instances.csv" | cut -d' ' -f2 ;;
+      *) cut -d' ' -f1 "$WORK/instances.csv" ;;
+    esac ;;
+  exec)
+    inst=$2; shift 2; [ "$1" != -t ] || shift; shift
+    case "$*" in
+      ldbsearch*objectCategory*) cat "$WORK/people.$inst" ;;
+      ldbsearch*"objectClass=group"*) cat "$WORK/groups.$inst" ;;
+      *) echo "incus exec $inst -- $*" >> "$WORK/calls" ;;
+    esac ;;
+esac
+FAKE
+# systemd-run: the unit runs at once; the program's job gets the settings of the test
+cat > "$WORK/bin/systemd-run" <<'FAKE'
+#!/usr/bin/env bash
+extra=()
+while [ $# -gt 0 ]; do case "$1" in --setenv=*) extra+=("${1#--setenv=}") ;; --) shift; break ;; esac; shift; done
+echo "systemd-run $*" >> "$WORK/runs"
+env "${extra[@]}" "HS_USERS_BACKEND=$(cat "$WORK/backend")" "HS_MACHINE_FILE=$WORK/machine.toml" "HS_STATE_DIR=$WORK/state" "HS_SCRIPTS=$HS_SCRIPTS" \
+  "HS_ILOCK_DIR=$WORK/locks" "HS_LOCK=$WORK/bulk.lock" "HS_LOCK_ADMIN=$WORK/bulk.admin" "HS_ADMIN_USER_FILE=$WORK/admin-user" "$@" >/dev/null 2>"$WORK/unit.err" || true
+FAKE
+# the program clears the environment of what it starts: the fakes carry the folder of the test in their text
+sed -i "s#\$WORK#$WORK#g; s#\$HS_SCRIPTS#$HS_SCRIPTS#g" "$WORK"/bin/*
+chmod +x "$WORK"/bin/*
+export PATH=$WORK/bin:$PATH
+
+answer() {   # answer <side> <command...>
+  local side=$1 rc=0; shift
+  timeout 60 "$@" </dev/null >"$WORK/$side.out" 2>"$WORK/$side.err" || rc=$?
+  echo "$rc" > "$WORK/$side.rc"
+}
+both() {   # both <what> <verb> <name> <action> [options...]: the script and the program
+  local what=$1; shift
+  answer sh bash "$SCRIPTS/user-change.sh" "$@"
+  answer rs "$bin" users "$@"
+  if cmp -s "$WORK/sh.out" "$WORK/rs.out" && cmp -s "$WORK/sh.rc" "$WORK/rs.rc"; then pass "same: $what"
+  else fail "differs: $what: sh rc $(cat "$WORK/sh.rc") $(cat -A "$WORK/sh.out" | head -c 900) | rs rc $(cat "$WORK/rs.rc") $(cat -A "$WORK/rs.out" | head -c 900) $(head -c 300 "$WORK/rs.err")"; fi
+}
+
+echo "-- the local back end"
+export HS_USERS_BACKEND=local; echo local > "$WORK/backend"
+cat > "$WORK/passwd" <<'EOF'
+root:x:0:0:root:/root:/bin/sh
+adminuser:x:1000:100:Admin:/home/adminuser:/bin/zsh
+anna:x:2000:100:Anna A,,,:/var/empty:/test/nologin
+bob:x:2001:100::/var/empty:/test/nologin
+EOF
+cat > "$WORK/group" <<'EOF'
+users:x:100:
+staff:x:2000:anna
+kids:x:2001:
+EOF
+cat > "$WORK/pdb" <<'EOF'
+Unix username:        adminuser
+Account Flags:        [U          ]
+---------------
+Unix username:        anna
+Account Flags:        [U          ]
+---------------
+Unix username:        bob
+Account Flags:        [DU         ]
+EOF
+both "plan lock" plan anna lock
+both "plan unlock" plan bob unlock
+both "plan lock of the admin" plan adminuser lock
+both "plan unlock of the admin" plan adminuser unlock
+both "plan lock of nobody" plan nobody lock
+both "plan flush" plan "" flush
+both "plan flush with a name" plan whoever flush
+both "plan membership" plan anna membership --change anna:staff=remove --change bob:kids=add
+both "plan membership, a wrong form" plan anna membership --change anna
+both "plan membership, a second mode" plan anna membership --change anna:staff=maybe
+both "plan membership, an unknown user" plan anna membership --change nobody:staff=add
+both "plan membership, an unknown group" plan anna membership --change anna:nope=add
+both "plan membership, a good change and then a bad one" plan anna membership --change anna:staff=add --change anna:nope=add
+both "plan membership, other case" plan anna membership --change ANNA:Staff=add
+both "plan membership without a change: needs" plan anna membership
+both "plan lock with --confirm" plan anna lock --confirm anna
+echo "-- what the program hands to the script"
+both "plan user-edit" plan anna user-edit --full "Anna Muster"
+both "plan password" plan anna password
+both "plan an unknown action" plan anna frobnicate
+both "plan lock with an option of another action" plan anna lock --group staff
+both "plan lock with an unknown option" plan anna lock --evil x
+both "plan lock without a name" plan "" lock
+both "plan with a name that has a tab" plan $'an\tna' lock
+both "plan user-delete (red)" plan anna user-delete
+both "usage" nonsense
+
+echo "-- the domain"
+export HS_USERS_BACKEND=ad; echo ad > "$WORK/backend"
+printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
+printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
+cat > "$WORK/people.dc1" <<'EOF'
+dn: CN=Anna A,CN=Users,DC=home,DC=lan
+sAMAccountName: anna
+displayName: Anna A
+userAccountControl: 512
+primaryGroupID: 513
+
+dn: CN=Administrator,CN=Users,DC=home,DC=lan
+sAMAccountName: Administrator
+userAccountControl: 512
+primaryGroupID: 513
+EOF
+cat > "$WORK/groups.dc1" <<'EOF'
+dn: CN=Family,CN=Users,DC=home,DC=lan
+sAMAccountName: Family
+member: CN=Anna A,CN=Users,DC=home,DC=lan
+
+dn: CN=Domain Users,CN=Users,DC=home,DC=lan
+sAMAccountName: Domain Users
+
+dn: CN=Domain Admins,CN=Users,DC=home,DC=lan
+sAMAccountName: Domain Admins
+member: CN=Administrator,CN=Users,DC=home,DC=lan
+EOF
+both "plan lock" plan anna lock
+both "plan lock in other case" plan ANNA lock
+both "plan lock of Administrator" plan administrator lock
+both "plan unlock of Administrator" plan Administrator unlock
+both "plan lock of nobody" plan nobody lock
+both "plan flush" plan "" flush
+both "plan membership" plan anna membership --change anna:Family=remove --change Administrator:Family=add
+both "plan membership into Domain Users" plan anna membership --change anna:"Domain Users"=add
+both "plan membership: Administrator out of Domain Admins" plan anna membership --change Administrator:"Domain Admins"=remove
+both "plan membership: Administrator into Domain Admins" plan anna membership --change Administrator:"Domain Admins"=add
+printf '[{"name":"dc1","type":"container","status":"Stopped","expanded_devices":{}}]\n' > "$WORK/instances.json"
+printf 'dc1 STOPPED\n' > "$WORK/instances.csv"
+both "plan lock, the controller is stopped" plan anna lock
+printf '[]\n' > "$WORK/instances.json"; : > "$WORK/instances.csv"
+both "plan lock, there is no controller" plan anna lock
+both "plan membership, there is no controller" plan anna membership --change anna:Family=add
+printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
+printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
+
+echo "-- start and the job"
+shell_calls() {   # shell_calls <command...>: what the tools were asked when the script's job ran this command
+  : > "$WORK/calls"
+  "$@" </dev/null >/dev/null 2>&1 || true
+  cat "$WORK/calls"
+}
+same_calls() {   # same_calls <what> <the calls the program's job made> <the command of the script's job...>
+  local what=$1 mine=$2; shift 2
+  check_eq "$what: the same tool calls as the script's job" "$(shell_calls "$@")" "$mine"
+}
+start_and_run() {   # start_and_run <what> <args...>: the program starts the job, which runs at once
+  : > "$WORK/calls"; rm -f "$WORK/runs"
+  answer rs "$bin" users start "$@"
+  check_eq "$1: the answer is started with a unit" "ok" "$(awk -F'\t' 'NR == 1 && $0 == "status\tstarted" { a = 1 } NR == 2 && $1 == "unit" && $2 ~ /^hs-job-/ { b = 1 } END { print (a && b && NR == 2) ? "ok" : "no" }' "$WORK/rs.out")"
+  check_eq "$1: exit 0" 0 "$(cat "$WORK/rs.rc")"
+}
+export HS_USERS_BACKEND=local; echo local > "$WORK/backend"
+start_and_run anna lock
+same_calls "lock of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
+start_and_run bob unlock
+same_calls "unlock of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --enable bob
+start_and_run anna membership --change anna:staff=remove --change bob:kids=add
+same_calls "memberships of local accounts" "$(cat "$WORK/calls")" bash "$SCRIPTS/user-change.sh" apply anna:staff=remove bob:kids=add
+check_out "and they are not empty" "gpasswd -d anna -- staff" cat "$WORK/calls"
+start_and_run "" flush
+same_calls "a flush without a domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
+export HS_USERS_BACKEND=ad; echo ad > "$WORK/backend"
+start_and_run anna lock
+same_calls "lock in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
+start_and_run anna unlock
+same_calls "unlock in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --enable anna
+start_and_run anna membership --change anna:Family=remove
+same_calls "membership in the domain, then the flush" "$(cat "$WORK/calls")" bash "$SCRIPTS/user-change.sh" apply anna:Family=remove
+check_out "and they are not empty" "samba-tool group removemembers Family anna" cat "$WORK/calls"
+start_and_run "" flush
+same_calls "a flush in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
+: > "$WORK/calls"
+answer rs "$bin" users start administrator lock
+check_eq "a refused start gives a refusal and starts nothing" "status	refused" "$(head -n1 "$WORK/rs.out")"
+check_eq "and calls no tool" "" "$(cat "$WORK/calls")"
+
+echo "-- the row"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n' "$WORK/hobnix-words" > "$WORK/hobnix-words.sh"; chmod +x "$WORK/hobnix-words.sh"
+answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys users plan anna lock
+check_eq "the row runs hobnix users plan <name> <action>" "users plan anna lock" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
+finish

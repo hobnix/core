@@ -11,6 +11,7 @@ mod first_run;
 mod git;
 mod health_state;
 mod incus;
+mod incus_exec;
 mod journal;
 mod lookups;
 mod machine;

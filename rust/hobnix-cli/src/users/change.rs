@@ -1,0 +1,182 @@
+//! `hobnix users plan|start <name> <action> ...`: the changes `users lock`, `users unlock`, `users flush` and `users membership`, answered
+//! with the lines of `hs sys users plan|start` (scripts/user-change.sh, which the rows keep as their fallback). `start` runs the change as a
+//! core job and answers `status started` and its unit, as the script does.
+//!
+//! Only the plain shapes of these four actions are answered here. Every other action, and every call with an option or a name these
+//! do not take, is handed to the script, which refuses or does it as before, so its words are the script's by construction.
+
+use crate::ct::power::asker;
+use crate::ct::requester;
+use crate::{jobs, output};
+use hobnix_core::jobs::RequestId;
+use hobnix_core::ops::{self, Plan};
+use hobnix_core::runner::{KernelLocker, Origin, Started, StoreBook};
+use hobnix_core::system::{Config, Host, SystemError, UnitName, hand_off};
+use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
+use serde_json::{Value, json};
+
+const SCRIPT: &str = "user-change.sh";
+
+/// What the words ask for.
+struct Request<'a> {
+    is_start: bool,
+    action: &'a str,
+    name: &'a str,
+    changes: Vec<&'a str>,
+}
+
+/// The words of a call this module answers; None for any other, which the script gets.
+fn parse(args: &[String]) -> Option<Request<'_>> {
+    let (verb, name, action) = (args.first()?, args.get(1)?, args.get(2)?);
+    if !matches!(verb.as_str(), "plan" | "start") {
+        return None;
+    }
+    let ported = matches!(action.as_str(), "lock" | "unlock" | "flush" | "membership");
+    let is_flush = action == "flush";
+    let name_fits = if is_flush {
+        !name.contains(['\t', '\n'])
+    } else {
+        !name.is_empty() && !name.contains(['\t', '\n'])
+    };
+    if !ported || !name_fits {
+        return None;
+    }
+    let mut changes = Vec::new();
+    let mut rest = args.get(3..).unwrap_or_default().iter();
+    while let Some(option) = rest.next() {
+        let value = rest.next()?;
+        match option.as_str() {
+            "--confirm" => {}
+            "--change" if action == "membership" => changes.push(value.as_str()),
+            _ => return None,
+        }
+    }
+    if action == "membership" && changes.is_empty() {
+        return None;
+    }
+    Some(Request {
+        is_start: verb == "start",
+        action,
+        name,
+        changes,
+    })
+}
+
+pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
+    let Some(request) = parse(args) else {
+        return Err(Error::failed(hand_to_script(config, args).to_string()));
+    };
+    let (operation_name, input) = match request.action {
+        "lock" => ("users lock", json!({"name": request.name})),
+        "unlock" => ("users unlock", json!({"name": request.name})),
+        "flush" => ("users flush", json!({})),
+        _ => (
+            "users membership",
+            json!({"name": request.name, "changes": request.changes}),
+        ),
+    };
+    let operation = ops::find(operation_name)
+        .ok_or_else(|| Error::failed(format!("there is no operation {operation_name}")))?;
+    let requester = requester(|variable| std::env::var(variable).ok());
+    let host = Host::from_config(config);
+    let plan = match operation.plan(&requester, &input, &host) {
+        Ok(plan) => plan,
+        Err(error) => {
+            output::answer(&refused_lines(error.message()))?;
+            return Ok(EXIT_REFUSED);
+        }
+    };
+    if !request.is_start {
+        output::answer(&plan_lines(&plan))?;
+        return Ok(EXIT_OK);
+    }
+    match start(&operation, &requester, &input, &host, config) {
+        Ok(lines) => {
+            output::answer(&lines)?;
+            Ok(EXIT_OK)
+        }
+        Err(error) => {
+            output::answer(
+                "status\trefused\nreason\tthe job could not be started\ncode\tjob.start-failed\n",
+            )?;
+            // what went wrong goes to standard error (the lines above are the contract, this text is not)
+            let written = output::error_line(format_args!("hobnix: {error}"));
+            Ok(output::exit_with(written, EXIT_REFUSED))
+        }
+    }
+}
+
+/// Replaces this program by the script with the same words. It returns only when that could not be done.
+fn hand_to_script(config: &Config, args: &[String]) -> SystemError {
+    let script = config
+        .script_path(SCRIPT)
+        .map_or_else(|| SCRIPT.to_string(), |path| path.display().to_string());
+    let mut arguments = vec![script];
+    arguments.extend(args.iter().cloned());
+    hand_off(config, "bash", &arguments)
+}
+
+/// The lines of the plan, in the order of the script: heading, steps, notes, command, `long no`.
+fn plan_lines(plan: &Plan<Value>) -> String {
+    let fact = |key: &str| {
+        plan.facts
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    };
+    let mut lines = vec![
+        "status\tok".to_string(),
+        format!("heading\t{}", fact("heading")),
+    ];
+    lines.extend(plan.steps.iter().map(|step| format!("step\t{step}")));
+    lines.extend(plan.notes.iter().map(|note| format!("note\t{note}")));
+    lines.push(format!("command\t{}", fact("command")));
+    lines.push("long\tno".to_string());
+    lines.into_iter().map(|line| line + "\n").collect()
+}
+
+/// `status refused` and a `reason` for each line of the text, as the script gives the text of a dry run (no line, no reason: its message).
+fn refused_lines(text: &str) -> String {
+    let mut lines = vec!["status\trefused".to_string()];
+    let reasons: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("reason\t{line}"))
+        .collect();
+    if reasons.is_empty() {
+        lines.push("reason\tthe check failed without a message".to_string());
+    }
+    lines.extend(reasons);
+    lines.into_iter().map(|line| line + "\n").collect()
+}
+
+/// Starts the job: `status started` and its unit.
+fn start(
+    operation: &ops::Operation,
+    requester: &ops::Requester,
+    input: &Value,
+    host: &Host,
+    config: &Config,
+) -> Result<String> {
+    let asker = asker(|name| std::env::var(name).ok());
+    let origin = Origin {
+        request: RequestId::from_env()?,
+        source: asker.source,
+        initiator: &asker.initiator,
+    };
+    let store = jobs::open_store()?;
+    let locker = KernelLocker {
+        paths: config.lock_paths(),
+        host,
+    };
+    let desk = StoreBook {
+        store: &store,
+        host,
+    };
+    let job = match operation.start(requester, input, origin, host, &desk, &locker)? {
+        Started::New { job, .. } | Started::Existing { job } => job,
+    };
+    let unit = UnitName::for_job(&job)?;
+    Ok(format!("status\tstarted\nunit\t{}\n", unit.as_str()))
+}

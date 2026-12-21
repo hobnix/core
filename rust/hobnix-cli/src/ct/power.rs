@@ -99,12 +99,12 @@ pub(super) fn parse(args: &[String]) -> std::result::Result<Request<'_>, Refusal
 
 /// Who asked, as the record of a job names it: `HS_CALLER` read as scripts/lib/job.sh reads it, and the login.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Asker {
-    pub(super) source: &'static str,
-    pub(super) initiator: String,
+pub(crate) struct Asker {
+    pub(crate) source: &'static str,
+    pub(crate) initiator: String,
 }
 
-pub(super) fn asker(variable: impl Fn(&str) -> Option<String>) -> Asker {
+pub(crate) fn asker(variable: impl Fn(&str) -> Option<String>) -> Asker {
     let filled = |name: &str| variable(name).filter(|value| !value.is_empty());
     let source = match filled("HS_CALLER").as_deref() {
         Some("web" | "ui") => "web",

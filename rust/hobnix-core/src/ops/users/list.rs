@@ -27,7 +27,7 @@ impl SysLines for UserLines {
     }
 }
 
-fn answer(host: &Host, want: Want) -> Result<UserLines> {
+pub(super) fn lines_of(host: &Host, want: Want) -> Result<UserLines> {
     let lines = match backend(host)? {
         UsersBackend::Domain => domain::directory(host, want)?,
         UsersBackend::Local => local::lines(host, want)?,
@@ -53,7 +53,7 @@ impl Read for UsersList {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<UserLines> {
-        answer(host, Want::Users)
+        lines_of(host, Want::Users)
     }
 }
 
@@ -74,6 +74,6 @@ impl Read for UsersGroups {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<UserLines> {
-        answer(host, Want::Groups)
+        lines_of(host, Want::Groups)
     }
 }

@@ -81,15 +81,11 @@ impl FakeIncus {
 
 impl Incus for FakeIncus {
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
-        let key = format!("{name} {}", command.join(" "));
-        self.exec_answers.get(&key).cloned().ok_or_else(|| {
-            SystemError::new(
-                SystemName::Incus,
-                "exec",
-                name.as_str(),
-                SystemErrorKind::Exited(Some(1)),
-            )
-        })
+        self.read_inside(name, command)
+    }
+
+    fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError> {
+        self.run_inside(name, command)
     }
 
     fn exec_within(

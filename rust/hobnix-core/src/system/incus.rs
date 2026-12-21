@@ -55,6 +55,13 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// (also when the command inside does), `Unparsable` when the answer is longer than can be kept.
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError>;
 
+    /// Change. Runs a fixed command inside the instance `name` (`incus exec <name> -- <command>`, nothing on its input) and waits for it.
+    /// Only for commands the core itself builds; a word that a person typed is first checked against what the directory knows (ADR 0036 SA12).
+    ///
+    /// # Errors
+    /// As [`Incus::exec`].
+    fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError>;
+
     /// Read. As [`Incus::exec`], stopped after `limit` instead of the time limit of a list (a hung instance must not hold up a check).
     ///
     /// # Errors
@@ -322,6 +329,13 @@ impl Incus for IncusTool {
         args.extend_from_slice(command);
         let answer = self.read("exec", name.as_str(), &args, limit)?;
         Ok(String::from_utf8_lossy(&answer).into_owned())
+    }
+
+    fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError> {
+        let mut args = vec!["exec", name.as_str(), "--"];
+        args.extend_from_slice(command);
+        self.read("exec", name.as_str(), &args, CHANGE_TIME_LIMIT)?;
+        Ok(())
     }
 
     fn start(&self, name: &InstanceName) -> Result<(), SystemError> {
