@@ -3,7 +3,7 @@
 //! accounts (scripts/lib/users-local.sh).
 
 mod details;
-mod domain;
+pub(crate) mod domain;
 mod ldif;
 mod list;
 mod local;

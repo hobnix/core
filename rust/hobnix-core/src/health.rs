@@ -4,6 +4,7 @@
 //! the ones the script reports are the ones that are listed here once every area is ported.
 
 mod capacity;
+mod certificate;
 mod devices;
 mod disks;
 mod drift;
@@ -90,6 +91,10 @@ const CHECKS: &[Check] = &[
     Check {
         area: "ups",
         run: devices::ups,
+    },
+    Check {
+        area: "certificate",
+        run: certificate::certificate,
     },
     Check {
         area: "drift",
