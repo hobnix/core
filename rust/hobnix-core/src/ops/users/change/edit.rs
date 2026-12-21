@@ -318,7 +318,7 @@ impl Change for UsersUserEdit {
     }
 
     fn row_key(input: &EditInput) -> Option<String> {
-        Some(format!("user-edit-{}", input.name))
+        Some(format!("user-user-edit-{}", input.name))
     }
 
     fn plan(input: &EditInput, host: &Host) -> Result<Plan<PlanFacts>> {
@@ -347,7 +347,7 @@ impl Change for UsersGroupEdit {
     }
 
     fn row_key(input: &EditInput) -> Option<String> {
-        Some(format!("group-edit-{}", input.name))
+        Some(format!("user-group-edit-{}", input.name))
     }
 
     fn plan(input: &EditInput, host: &Host) -> Result<Plan<PlanFacts>> {

@@ -5,14 +5,15 @@
 //! Only the plain shapes of these four actions are answered here. Every other action, and every call with an option or a name these
 //! do not take, is handed to the script, which refuses or does it as before, so its words are the script's by construction.
 
+use super::password;
 use crate::ct::power::asker;
 use crate::ct::requester;
 use crate::{jobs, output};
 use hobnix_core::jobs::RequestId;
-use hobnix_core::ops::{self, Plan};
+use hobnix_core::ops::{self, CredentialName, Launch, Plan, USER_PASSWORD};
 use hobnix_core::runner::{KernelLocker, Origin, Started, StoreBook};
 use hobnix_core::system::{Config, Host, SystemError, UnitName, hand_off};
-use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
+use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result, Secret};
 use serde_json::{Value, json};
 
 const SCRIPT: &str = "user-change.sh";
@@ -35,7 +36,7 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     }
     let ported = matches!(
         action.as_str(),
-        "lock" | "unlock" | "flush" | "membership" | "user-edit" | "group-edit"
+        "lock" | "unlock" | "flush" | "membership" | "user-edit" | "group-edit" | "password"
     );
     let is_flush = action == "flush";
     let name_fits = if is_flush {
@@ -84,13 +85,12 @@ fn is_plain(value: &str) -> bool {
     value.is_ascii() && !value.chars().any(char::is_control) && !value.contains("--full")
 }
 
-pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
-    let Some(request) = parse(args) else {
-        return Err(Error::failed(hand_to_script(config, args).to_string()));
-    };
-    let (operation_name, input) = match request.action {
+/// The operation that answers the request, and its input.
+fn operation_of(request: &Request<'_>) -> (&'static str, Value) {
+    match request.action {
         "lock" => ("users lock", json!({"name": request.name})),
         "unlock" => ("users unlock", json!({"name": request.name})),
+        "password" => ("users password", json!({"name": request.name})),
         "flush" => ("users flush", json!({})),
         "user-edit" => (
             "users user-edit",
@@ -104,7 +104,14 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
             "users membership",
             json!({"name": request.name, "changes": request.changes}),
         ),
+    }
+}
+
+pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
+    let Some(request) = parse(args) else {
+        return Err(Error::failed(hand_to_script(config, args).to_string()));
     };
+    let (operation_name, input) = operation_of(&request);
     let operation = ops::find(operation_name)
         .ok_or_else(|| Error::failed(format!("there is no operation {operation_name}")))?;
     let requester = requester(|variable| std::env::var(variable).ok());
@@ -120,7 +127,29 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
         output::answer(&plan_lines(&plan))?;
         return Ok(EXIT_OK);
     }
-    match start(&operation, &requester, &input, &host, config) {
+    // the script reads the password only when every check has passed, and only for a start
+    let password = if request.action == "password" {
+        match password::read_line(std::io::stdin().lock()) {
+            Ok(secret) => Some(secret),
+            Err(missing) => {
+                output::answer(&format!(
+                    "status\trefused\nreason\t{}\ncode\tuser.password-missing\n",
+                    missing.reason()
+                ))?;
+                return Ok(EXIT_REFUSED);
+            }
+        }
+    } else {
+        None
+    };
+    match start(
+        &operation,
+        &requester,
+        &input,
+        &host,
+        config,
+        password.as_ref(),
+    ) {
         Ok(lines) => {
             output::answer(&lines)?;
             Ok(EXIT_OK)
@@ -188,6 +217,7 @@ fn start(
     input: &Value,
     host: &Host,
     config: &Config,
+    password: Option<&Secret>,
 ) -> Result<String> {
     let asker = asker(|name| std::env::var(name).ok());
     let origin = Origin {
@@ -204,7 +234,15 @@ fn start(
         store: &store,
         host,
     };
-    let job = match operation.start(requester, input, origin, host, &desk, &locker)? {
+    let credentials: Vec<(CredentialName, &Secret)> = password
+        .map(|secret| (USER_PASSWORD, secret))
+        .into_iter()
+        .collect();
+    let launch = Launch {
+        origin,
+        credentials: &credentials,
+    };
+    let job = match operation.start_with(requester, input, launch, host, &desk, &locker)? {
         Started::New { job, .. } | Started::Existing { job } => job,
     };
     let unit = UnitName::for_job(&job)?;

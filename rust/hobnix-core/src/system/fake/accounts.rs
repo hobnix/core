@@ -1,5 +1,6 @@
 //! A fake of the accounts: what a test puts in is what it gets.
 
+use crate::Secret;
 use crate::system::accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::fake::Changes;
@@ -20,6 +21,10 @@ pub struct FakeAccounts {
     pub full_names: BTreeMap<String, String>,
     /// The folder of the scripts (`HS_SCRIPTS`); empty is none.
     pub scripts: String,
+    /// The Unix accounts that exist besides the password database.
+    pub unix_accounts: Vec<String>,
+    /// What each [`Accounts::set_local_password`] was given on its input, as `<user> <text>`.
+    pub inputs: Changes,
     /// True when a change fails.
     pub is_change_failing: bool,
     /// The change calls: `lock <user>`, `unlock <user>`, `add <user> <group>`, `remove <user> <group>`, `flush`.
@@ -67,6 +72,15 @@ impl Accounts for FakeAccounts {
             "{} {user} {group}",
             if is_member { "add" } else { "remove" }
         ))
+    }
+
+    fn has_account(&self, user: &str) -> Result<bool, SystemError> {
+        Ok(self.unix_accounts.iter().any(|known| known == user))
+    }
+
+    fn set_local_password(&self, user: &str, password: &Secret) -> Result<(), SystemError> {
+        self.inputs.record(format!("{user} {}", password.expose()));
+        self.changed(format!("password {user}"))
     }
 
     fn set_local_full_name(&self, user: &str, full_name: &str) -> Result<(), SystemError> {

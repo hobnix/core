@@ -5,6 +5,7 @@
 mod edit;
 mod lock;
 mod membership;
+mod password;
 
 #[cfg(test)]
 pub(crate) use edit::EditInput;
@@ -13,6 +14,8 @@ pub(crate) use lock::{UsersFlush, UsersLock, UsersUnlock};
 #[cfg(test)]
 pub(crate) use membership::MembershipInput;
 pub(crate) use membership::UsersMembership;
+pub use password::USER_PASSWORD;
+pub(crate) use password::UsersPassword;
 
 use super::ldif::Want;
 use super::list::UserLines;
