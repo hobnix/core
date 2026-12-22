@@ -6,8 +6,8 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
-    PoolLayout, ResticPrune, ResticRead, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads,
-    StorageProbe, Systemd, Ups, Zfs, socket,
+    PoolLayout, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells,
+    StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
@@ -15,7 +15,8 @@ use super::{
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, restic_prune, restic_read,
-    scripts, sensors, share_acls, state_db, status_reads, storage_probe, systemd, ups, zfs,
+    restic_restore, scripts, sensors, share_acls, state_db, status_reads, storage_probe, systemd,
+    ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -51,6 +52,7 @@ pub struct Host {
     zfs: Box<dyn Zfs>,
     restic: Box<dyn ResticRead>,
     restic_prune: Box<dyn ResticPrune>,
+    restic_restore: Box<dyn ResticRestorer>,
     disk_reads: Box<dyn DiskReads>,
     share_acls: Box<dyn ShareAcls>,
     state_db: Box<dyn StateDb>,
@@ -91,6 +93,7 @@ impl Host {
             zfs: Box::new(zfs::ZfsTool::new(config)),
             restic: Box::new(restic_read::ResticTool::new(config)),
             restic_prune: Box::new(restic_prune::ResticPruneTool::new(config)),
+            restic_restore: Box::new(restic_restore::ResticRestorerTool::new(config)),
             disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
             share_acls: Box::new(share_acls::SambaTools::new(config)),
             state_db: Box::new(state_db::StateFile::new(config)),
@@ -252,6 +255,11 @@ impl Host {
         self.restic_prune.as_ref()
     }
 
+    /// `restic restore`, the call of `hs backup restore`.
+    pub fn restic_restore(&self) -> &dyn ResticRestorer {
+        self.restic_restore.as_ref()
+    }
+
     /// The sources of the facts the Overview shows.
     pub fn status_reads(&self) -> &dyn StatusReads {
         self.status_reads.as_ref()
@@ -309,6 +317,7 @@ impl Host {
             zfs: Box::new(fake::FakeZfs::default()),
             restic: Box::new(fake::FakeResticRead::default()),
             restic_prune: Box::new(fake::FakeResticPrune::default()),
+            restic_restore: Box::new(fake::FakeResticRestorer::default()),
             disk_reads: Box::new(fake::FakeDiskReads::default()),
             share_acls: Box::new(fake::FakeShareAcls::default()),
             state_db: Box::new(fake::FakeStateDb::default()),

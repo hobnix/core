@@ -9,6 +9,7 @@ use std::process::ExitCode;
 mod admin;
 mod backup_prune;
 mod backup_read;
+mod backup_restore;
 mod backup_volumes;
 mod changes;
 mod complete;
@@ -57,6 +58,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         }
         Some("backup-prune") => backup_prune::run(rest, config),
         Some("backup-read") => backup_read::run(rest, config),
+        Some("backup-restore") => backup_restore::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),

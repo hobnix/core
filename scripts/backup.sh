@@ -1748,29 +1748,82 @@ restore_in_place() {  # restore_in_place <to>: would a restore below <to> land o
   done
   return 1
 }
+# The sentences of a refused restore, by the code the check gives (the Rust check and the Bash guards below say the same words).
+restore_refuse() {  # restore_refuse <code> <snapshot> <tag> <to> <path> <resolved place>
+  case $1 in
+    bad_snapshot) die "$(t "Not restored: '%s' is not a snapshot. Use latest or the id from: hs backup list" "$2")" ;;
+    bad_tag) die "$(t "Not restored: '%s' is not a snapshot tag." "$3")" ;;
+    no_target) die "$(t '%s does not exist. For the default: hs share add restored' "$4")" ;;
+    not_full_path) die "$(t "Not restored: '%s' is not a full path. Use the full original path as hs backup find shows it." "$5")" ;;
+    pattern_or_dot) die "$(t "Not restored: '%s' has a pattern or a dot part. Use the exact full path." "$5")" ;;
+    unresolved_place) die "$(t 'Not restored: the place %s could not be resolved, so it cannot be shown to be safe.' "${4:-/}/${5#/}")" ;;
+    unresolved_state) die "$(t 'Not restored: the state folder could not be resolved.')" ;;
+    *) die "$(t 'Not restored in place: %s would write into the state folder of an extension service, which the service can change. Restore it into another folder (--to <folder>) and look at it.' "$6")" ;;
+  esac
+}
 restore_guard_state() {  # restore_guard_state <to> <path>
-  local d r st msg
+  local d r st
   # for EVERY target (a pattern restores what it likes below any --to): the exact full path, nothing else
   case "$2" in
     /*) ;;
-    *) die "$(t "Not restored: '%s' is not a full path. Use the full original path as hs backup find shows it." "$2")" ;;
+    *) restore_refuse not_full_path "" "" "$1" "$2" ;;
   esac
   case "$2" in
-    *[\*\?\[\\]*|*/./*|*/../*|*//*|*/.|*/..) die "$(t "Not restored: '%s' has a pattern or a dot part. Use the exact full path." "$2")" ;;
+    *[\*\?\[\\]*|*/./*|*/../*|*//*|*/.|*/..) restore_refuse pattern_or_dot "" "" "$1" "$2" ;;
   esac
-  d=$(realpath -m -- "${1:-/}/${2#/}" 2>/dev/null) || die "$(t 'Not restored: the place %s could not be resolved, so it cannot be shown to be safe.' "${1:-/}/${2#/}")"
-  st=$(realpath -m -- "$STATE") || die "$(t 'Not restored: the state folder could not be resolved.')"
-  msg=$(t 'Not restored in place: %s would write into the state folder of an extension service, which the service can change. Restore it into another folder (--to <folder>) and look at it.' "$d")
+  d=$(realpath -m -- "${1:-/}/${2#/}" 2>/dev/null) || restore_refuse unresolved_place "" "" "$1" "$2"
+  st=$(realpath -m -- "$STATE") || restore_refuse unresolved_state "" "" "$1" "$2"
   for r in "$EXT_PUB" "$EXT_PRIV" "$(dirname "$EXT_PRIV")"; do
-    r=$(realpath -m -- "$r") || die "$msg"
-    if path_within "$d" "$r" || path_within "$r" "$d"; then die "$msg"; fi
+    r=$(realpath -m -- "$r") || restore_refuse state_overlap "" "" "$1" "$2" "$d"
+    if path_within "$d" "$r" || path_within "$r" "$d"; then restore_refuse state_overlap "" "" "$1" "$2" "$d"; fi
   done
-  if path_within "$st" "$d"; then die "$msg"; fi    # the state root itself or a parent of it (a link in it leads to the service folders)
+  if path_within "$st" "$d"; then restore_refuse state_overlap "" "" "$1" "$2" "$d"; fi    # the state root itself or a parent of it (a link in it leads to the service folders)
   return 0
+}
+# restore_check <snapshot> <tag> <to> <path>: the checks in Rust (`hobnix backup-restore check`, read only). Returns 0 when Rust said ok (restore_checked is
+# set, so `apply` may run), dies with the sentence when it refused, returns 1 when it gave no answer (no program, a failure, a line of another shape):
+# the caller then runs the Bash checks, which say the same.
+restore_check() {
+  local bin out verdict code place
+  restore_checked=false
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-restore check --snapshot "$1" --tag "$2" --target "$3" --path "$4" --state-dir "$STATE" --ext-pub "$EXT_PUB" --ext-priv "$EXT_PRIV" 2>/dev/null) || return 1
+  case $out in *$'\n'*) return 1 ;; esac
+  if [ "$out" = ok ]; then restore_checked=true; return 0; fi
+  IFS=$'\t' read -r verdict code place <<<"$out"
+  [ "$verdict" = refused ] || return 1
+  case $code in
+    bad_snapshot|bad_tag|no_target|not_full_path|pattern_or_dot|unresolved_place|unresolved_state|state_overlap) restore_refuse "$code" "$1" "$2" "$3" "$4" "$place" ;;
+    *) return 1 ;;
+  esac
+}
+# restore_apply <snapshot> <tag> <to> <path>: `restic restore` in Rust (`hobnix backup-restore apply`), ONCE, after the checks said ok. Sets restore_found
+# (yes|no: is <to>/<path> there). Returns 1 when nothing ran or Rust refused before restic started (exit 3, 126, 127): the caller runs restic itself.
+# Any other end is final: files may have been written, so it is reported here and the Bash restic call NEVER runs after it. restic's text goes to
+# standard error while it runs; its own error text is already on the screen.
+restore_apply() {
+  local bin out rc=0
+  $restore_checked || return 1
+  $want_off && return 1                 # the off-site repository is not a folder
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-restore apply --repo "$REPO" --password-file "$R_PASSFILE" --snapshot "$1" --tag "$2" --target "$3" --path "$4" </dev/null) || rc=$?
+  case $rc in
+    0) ;;
+    3|126|127) return 1 ;;
+    *) exit 1 ;;
+  esac
+  case $out in
+    restored$'\t'yes) restore_found=yes ;;
+    restored$'\t'no) restore_found=no ;;
+    *) exit 1 ;;
+  esac
 }
 
 cmd_restore() {
-  local snap="" path="" tag=shares to=$BULK/shares/restored keep=false
+  local snap="" path="" tag=shares to=$BULK/shares/restored keep=false restore_checked=false restore_found=""
   if [ "${1:-}" = ct ]; then shift; cmd_restore_ct "$@"; return; fi
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -1782,19 +1835,25 @@ cmd_restore() {
     esac
   done
   [ -n "$snap" ] && [ -n "$path" ] || usage
-  snap_ok "$snap" || die "$(t "Not restored: '%s' is not a snapshot. Use latest or the id from: hs backup list" "$snap")"
-  tag_ok "$tag" || die "$(t "Not restored: '%s' is not a snapshot tag." "$tag")"
-  [ -d "$to" ] || die "$(t '%s does not exist. For the default: hs share add restored' "$to")"
-  restore_guard_state "$to" "$path"
+  if ! restore_check "$snap" "$tag" "$to" "$path"; then
+    snap_ok "$snap" || restore_refuse bad_snapshot "$snap" "$tag" "$to" "$path"
+    tag_ok "$tag" || restore_refuse bad_tag "$snap" "$tag" "$to" "$path"
+    [ -d "$to" ] || restore_refuse no_target "$snap" "$tag" "$to" "$path"
+    restore_guard_state "$to" "$path"
+  fi
   steps 2   # a background job shows "step n of m" (#389)
   step "$(t 'Preparing the target')"
   need_repo
   [ -n "${to%/}" ] || restore_make_datasets "$snap" "$tag" "$path"
   # "latest" means the newest snapshot with that tag (shares, host, ct:<name>)
   step "$(t 'Restoring %s' "$path")"
-  R restore "$snap" --tag "$tag" --target "$to" --include "$path"
-  # restic is happy to restore nothing when the path is not in the snapshot
-  [ -e "$to/${path#/}" ] || die "$(t "Nothing restored: '%s' is not in that snapshot. Use the full original path (for example %s/shares/<share>/<file>); look it up with: hs backup find <name>" "$path" "$BULK")"
+  if ! restore_apply "$snap" "$tag" "$to" "$path"; then
+    R restore "$snap" --tag "$tag" --target "$to" --include "$path"
+    restore_found=no
+    # restic is happy to restore nothing when the path is not in the snapshot
+    [ ! -e "$to/${path#/}" ] || restore_found=yes
+  fi
+  [ "$restore_found" = yes ] || die "$(t "Nothing restored: '%s' is not in that snapshot. Use the full original path (for example %s/shares/<share>/<file>); look it up with: hs backup find <name>" "$path" "$BULK")"
   # --to / is a restore in place: restic as root already put the owners of the snapshot back (container-owned folders
   # of sensitive/ must stay 1000000:1000000), and the target is the whole system. --keep-owner asks for the same elsewhere.
   [ -n "${to%/}" ] || keep=true

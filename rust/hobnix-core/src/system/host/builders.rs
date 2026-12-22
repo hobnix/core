@@ -4,8 +4,8 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
     Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
-    ResticPrune, ResticRead, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Ups,
-    Zfs,
+    ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads,
+    StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -174,6 +174,15 @@ impl Host {
     pub fn with_restic_prune(self, restic_prune: Box<dyn ResticPrune>) -> Host {
         Host {
             restic_prune,
+            ..self
+        }
+    }
+
+    /// The same bundle with this restic for `hs backup restore`.
+    #[must_use]
+    pub fn with_restic_restorer(self, restic_restore: Box<dyn ResticRestorer>) -> Host {
+        Host {
+            restic_restore,
             ..self
         }
     }
