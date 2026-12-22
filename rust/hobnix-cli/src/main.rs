@@ -11,6 +11,7 @@ mod backup_init;
 mod backup_prune;
 mod backup_read;
 mod backup_restore;
+mod backup_restore_ct;
 mod backup_volumes;
 mod changes;
 mod complete;
@@ -61,6 +62,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("backup-prune") => backup_prune::run(rest, config),
         Some("backup-read") => backup_read::run(rest, config),
         Some("backup-restore") => backup_restore::run(rest, config),
+        Some("backup-restore-ct") => backup_restore_ct::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),

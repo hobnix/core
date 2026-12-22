@@ -6,6 +6,7 @@ pub mod backup_init;
 pub mod backup_prune;
 pub mod backup_read;
 pub mod backup_restore;
+pub mod backup_restore_ct;
 pub mod backup_volumes;
 pub mod capability;
 pub mod db;

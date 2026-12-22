@@ -75,7 +75,7 @@ pub fn apply(
                 repository: request.repository,
                 password_file: request.password_file,
                 snapshot: request.snapshot,
-                tag: request.tag,
+                tag: Some(request.tag),
                 target: request.target,
                 include: request.path,
             },

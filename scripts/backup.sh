@@ -1656,6 +1656,54 @@ restore_make_datasets() {   # restore_make_datasets <snapshot> <tag> <path>
   ok "$(t 'Created %s share datasets. After the restore: sudo hs share repair' "${#want[@]}")"
 }
 
+# The Rust part of `restore ct` (#1443): `hobnix backup-restore-ct plan` (read only) names the snapshot and its size, `apply` runs `restic restore` once. The
+# recipe run, the lock, the stop and the start, the plan text, the typed name and every sentence stay here. The old jq/python3 code and the old `R restore`
+# call are the way back ONLY while nothing has changed: `apply` runs once, exit 3, 126 and 127 mean it did not start; any other end is final.
+# restore_ct_plan <ct>: sets id and size (of cmd_restore_ct) from the plan; returns 1 when it gave no answer (no program, a failure, another shape).
+restore_ct_plan() {
+  local bin out first last
+  $want_off && return 1                 # the off-site repository is not a folder
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-restore-ct plan --repo "$REPO" --password-file "$R_PASSFILE" --ct "$1" 2>/dev/null </dev/null) || return 1
+  if [ "$out" = none ]; then id=''; size=''; return 0; fi
+  case $out in snapshot$'\t'*$'\n'size$'\t'*) ;; *) return 1 ;; esac
+  first=${out%%$'\n'*}; last=${out#*$'\n'}
+  case $last in *$'\n'*) return 1 ;; *) ;; esac
+  id=${first#snapshot$'\t'}; size=${last#size$'\t'}
+  [ "$size" != - ] || size=''
+  [[ "$id" =~ ^[0-9a-f]{8,64}$ ]] && [[ "$size" =~ ^[0-9]*$ ]] && return 0
+  id=''; size=''
+  return 1
+}
+# restore_ct_apply <snapshot> <target> <root> <ct>: `restic restore` in Rust, ONCE. Returns 1 when nothing ran (no program, exit 3, 126, 127): the caller runs
+# `R restore` itself. Any other end is final: it sets rc (of cmd_restore_ct) to 1 for a failed restic and for each path that is not in the backup.
+restore_ct_apply() {
+  local bin out arc=0 line p
+  local pargs=()
+  $want_off && return 1
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  if rules_has "$4"; then
+    while IFS= read -r p; do if [ -n "$p" ]; then pargs+=(--path "$p"); fi; done < <(rules_list "$4" include)
+  fi
+  out=$("$bin" backup-restore-ct apply --repo "$REPO" --password-file "$R_PASSFILE" --snapshot "$1" --target "$2" --root "$3" "${pargs[@]}" </dev/null) || arc=$?
+  case $arc in
+    0) ;;
+    3|126|127) return 1 ;;
+    *) rc=1; return 0 ;;
+  esac
+  while IFS= read -r line; do
+    case $line in
+      '') ;;
+      missing$'\t'*) warn "$(t '%s: not in the backup' "${line#missing$'\t'}")"; rc=1 ;;
+      *) rc=1 ;;
+    esac
+  done <<<"$out"
+  return 0
+}
 # A partial container (backup rules, D12/D13) cannot boot from its snapshot: the snapshot holds only the chosen paths and the dump files.
 # Its restore = run the recipe again from its package (container, app, wiring), then put the paths back while the app is stopped.
 # HS_BACKUP_RECIPE_CMD replaces `bash recipe.sh` and HS_BACKUP_RESTORE_TARGET the target "/" (tests/backup-drill-ct.sh).
@@ -1676,10 +1724,12 @@ cmd_restore_ct() {   # hs backup restore ct <ct> [--recipe <app>] [--dry-run] [-
   if [ -n "${HS_BACKUP_RECIPE_CMD:-}" ]; then recipe_cmd=("$HS_BACKUP_RECIPE_CMD"); else recipe_cmd=(bash "$here/recipe.sh"); fi
   rargs=("$recipe"); [ "$recipe" = "$ct" ] || rargs+=(--name "$ct")
   need_repo
-  id=$(R snapshots --tag "ct:$ct" --json | jq -r 'sort_by(.time) | last // empty | select((.tags // []) | index("partial")) | .id')
+  if ! restore_ct_plan "$ct"; then
+    id=$(R snapshots --tag "ct:$ct" --json | jq -r 'sort_by(.time) | last // empty | select((.tags // []) | index("partial")) | .id')
+    size=$(if [ -n "$id" ]; then R stats --mode restore-size --json "$id" 2>/dev/null | python3 "$CTIMG" field total_size 2>/dev/null | tr -d '\r' || true; fi)
+  fi
   [ -n "$id" ] || die "$(t '%s has no partial backup (only some parts). A whole container: hs backup restore latest <path> --tag ct:%s' "$ct" "$ct")"
   root=$INCUS_ROOT/$ct/rootfs
-  size=$(R stats --mode restore-size --json "$id" 2>/dev/null | python3 "$CTIMG" field total_size 2>/dev/null | tr -d '\r' || true)
   step "$(t 'Restore of the partial container %s' "$ct")"
   note "$(t 'The backup holds only the chosen parts, not the whole container; it cannot boot from them.')"
   say "  1. $(t 'run the recipe %s again (container, app, connection to this server)' "$recipe")"
@@ -1707,11 +1757,13 @@ cmd_restore_ct() {   # hs backup restore ct <ct> [--recipe <app>] [--dry-run] [-
   "${recipe_cmd[@]}" "${rargs[@]}" || die "$(t 'The recipe failed: nothing was put back. Fix that first, then run this command again.')"
   step "$(t 'Putting the backed-up parts back')"
   ict stop "$ct" </dev/null >/dev/null 2>&1 || true
-  R restore "$id" --target "$target" --include "$root" || rc=1
-  if [ "$rc" -eq 0 ] && rules_has "$ct"; then
-    while IFS= read -r p; do
-      if [ -n "$p" ] && [ ! -e "$target$root$p" ]; then warn "$(t '%s: not in the backup' "$p")"; rc=1; fi
-    done < <(rules_list "$ct" include)
+  if ! restore_ct_apply "$id" "$target" "$root" "$ct"; then
+    R restore "$id" --target "$target" --include "$root" || rc=1
+    if [ "$rc" -eq 0 ] && rules_has "$ct"; then
+      while IFS= read -r p; do
+        if [ -n "$p" ] && [ ! -e "$target$root$p" ]; then warn "$(t '%s: not in the backup' "$p")"; rc=1; fi
+      done < <(rules_list "$ct" include)
+    fi
   fi
   ict start "$ct" </dev/null >/dev/null 2>&1 || warn "$(t '%s did not start: hs instance start %s' "$ct" "$ct")"
   [ "$rc" -eq 0 ] || die "$(t 'Not everything came back (see above). The container runs the recipe version of the app.')"
