@@ -27,6 +27,7 @@ mod share_acls;
 mod shells;
 mod state_db;
 mod storage_probe;
+mod tokens;
 mod ups;
 mod zfs;
 
@@ -55,6 +56,7 @@ pub use share_acls::FakeShareAcls;
 pub use shells::FakeShells;
 pub use state_db::FakeStateDb;
 pub use storage_probe::FakeStorageProbe;
+pub use tokens::FakeTokens;
 pub use ups::FakeUps;
 pub use zfs::FakeZfs;
 
