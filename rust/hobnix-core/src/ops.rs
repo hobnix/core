@@ -42,6 +42,7 @@ pub use change::{
 pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
+pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
@@ -304,6 +305,9 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
+        Operation::of_change::<health::HealthAck>(),
+        Operation::of_change::<health::HealthUnack>(),
+        Operation::of_change::<health::HealthResume>(),
         Operation::read::<state::problems::StateProblems>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),

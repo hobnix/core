@@ -1,6 +1,8 @@
 //! The state files of the health check, read only (ADR 0036 SA1): `/var/lib/hs/health-ack`, the list of problems somebody acknowledged
 //! (`hs health ack`), and the clock that decides when an acknowledgement has ended. `health.state` and `health-since` follow with the checks.
 
+mod acks;
+mod contract;
 mod marks;
 mod since;
 mod tools;
@@ -8,11 +10,12 @@ mod tools;
 use super::config::Config;
 use super::error::SystemError;
 use super::program::Program;
+use acks::AckWriter;
+pub use contract::{HealthState, MarkerFile};
 use marks::MarkPaths;
 pub use marks::MitigationMarks;
 use since::SinceFile;
 use std::ffi::OsString;
-use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,115 +27,6 @@ const DEFAULT_ACK_FILE: &str = "/var/lib/hs/health-ack";
 /// The list is a few lines; a file larger than this is not read.
 const FILE_LIMIT: u64 = 4 << 20;
 
-/// The state of the health check.
-pub trait HealthState: fmt::Debug + Send + Sync {
-    /// Read. The text of the list of acknowledgements; None when it is missing or cannot be read.
-    ///
-    /// # Errors
-    /// None today.
-    fn acknowledgements_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Read. Seconds since 1970 (`date +%s`).
-    ///
-    /// # Errors
-    /// None today.
-    fn now_seconds(&self) -> Result<u64, SystemError>;
-
-    /// Read. The time the checks count from: `HS_NOW` when it is set (the test knob of scripts/health-check.sh), else [`HealthState::now_seconds`].
-    ///
-    /// # Errors
-    /// None today.
-    fn check_seconds(&self) -> Result<i64, SystemError>;
-
-    /// Read. Whether the marker `storage-locked` is in the runtime folder: encrypted storage waits for its passphrase.
-    ///
-    /// # Errors
-    /// None today.
-    fn is_storage_locked(&self) -> Result<bool, SystemError>;
-
-    /// Read. The text of the state of the last backup (`backup.state`); None when there is no such file.
-    ///
-    /// # Errors
-    /// None today.
-    fn backup_state_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Read. The text of the file that says since when each problem is open (`health-since`: key and the epoch of the first run that saw it);
-    /// None when there is none.
-    ///
-    /// # Errors
-    /// None today.
-    fn since_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Read. The text of the file that names the revision the last rebuild switched to (`last-rebuild-rev`); None when there is no such file.
-    ///
-    /// # Errors
-    /// None today.
-    fn last_rebuild_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Read. The text of the state of the disk self-tests (`selftest.state`); None when there is no such file.
-    ///
-    /// # Errors
-    /// None today.
-    fn selftest_state_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Read. The files in the folder of the disks taken out by hand (`detached`), by name in the order of the bytes, with what is in them.
-    ///
-    /// # Errors
-    /// None today.
-    fn detached_files(&self) -> Result<Vec<MarkerFile>, SystemError>;
-
-    /// Read. The files in the folder of the recoveries (`recovering`), by name in the order of the bytes, with when each was last changed.
-    ///
-    /// # Errors
-    /// None today.
-    fn recovery_files(&self) -> Result<Vec<MarkerFile>, SystemError>;
-
-    /// Read. The folders in the folder of temporary disks (`/mnt/temp`) that have a disk mounted on them, by name in the order of the bytes,
-    /// each with what is in its `temp-<name>.since` file in the runtime folder (empty when there is none).
-    ///
-    /// # Errors
-    /// None today.
-    fn temp_disks(&self) -> Result<Vec<MarkerFile>, SystemError>;
-
-    /// Read. The marker files of the automatic mitigation (the pause of the bulk jobs, the freeze of the apps, the backup that was started).
-    ///
-    /// # Errors
-    /// None today.
-    fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError>;
-
-    /// Change. Makes the folder of the file of the times and says whether the file may be written (`mkdir -p`, `[ -w ]`): a run that cannot write
-    /// it leaves the times, the events of new and resolved problems and the memory of the channels told as they are.
-    ///
-    /// # Errors
-    /// None today.
-    fn since_writable(&self) -> Result<bool, SystemError>;
-
-    /// Change. Replaces the file of the times with `text` at once (a staged file, then a rename); when that fails the file stays as it was.
-    ///
-    /// # Errors
-    /// None today.
-    fn write_since(&self, text: &str) -> Result<(), SystemError>;
-
-    /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
-    /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
-    /// `systemctl`.
-    ///
-    /// # Errors
-    /// None today.
-    fn failed_services(&self) -> Result<Vec<String>, SystemError>;
-}
-
-/// A file of a folder of markers, as a check reads it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MarkerFile {
-    /// The file name.
-    pub name: String,
-    /// What is in it up to the first 4096 bytes, without trailing newlines (`$(cat file)`); empty when it cannot be read.
-    pub text: String,
-    /// When it was last changed, in seconds since 1970 (`stat -c %Y`); None when that cannot be told.
-    pub changed: Option<i64>,
-}
-
 /// The [`HealthState`] of this machine.
 #[derive(Debug)]
 pub(crate) struct HealthFiles {
@@ -143,6 +37,7 @@ pub(crate) struct HealthFiles {
     last_rebuild: PathBuf,
     since: SinceFile,
     marks: MarkPaths,
+    ack_writer: AckWriter,
     detached_folder: PathBuf,
     recovery_folder: PathBuf,
     temp_folder: PathBuf,
@@ -158,6 +53,12 @@ impl HealthFiles {
         let state = config.state_folder();
         let acknowledgements =
             PathBuf::from(config.filled("HS_ACK_FILE").unwrap_or(DEFAULT_ACK_FILE));
+        let marks = MarkPaths::new(config);
+        let ack_writer = AckWriter::new(
+            config,
+            acknowledgements.clone(),
+            marks.pause_path().to_path_buf(),
+        );
         HealthFiles {
             // `${HS_SINCE_FILE:-$(dirname "$ack_file")/health-since}`
             since: SinceFile::new(config.filled("HS_SINCE_FILE").map_or_else(
@@ -182,7 +83,8 @@ impl HealthFiles {
                     .unwrap_or("/var/lib/hs/selftest.state"),
             ),
             last_rebuild: state.join("last-rebuild-rev"),
-            marks: MarkPaths::new(config),
+            ack_writer,
+            marks,
             detached_folder: state.join("detached"),
             recovery_folder: config
                 .filled("HS_RECOVER_DIR")
@@ -233,6 +135,35 @@ impl HealthState for HealthFiles {
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(self.since.path()))
+    }
+
+    fn acks_writable(&self) -> Result<bool, SystemError> {
+        Ok(self.ack_writer.can_write())
+    }
+
+    fn append_ack(&self, line: &str) -> Result<bool, SystemError> {
+        Ok(self.ack_writer.append(line))
+    }
+
+    fn replace_acks(&self, text: &str) -> Result<bool, SystemError> {
+        Ok(self.ack_writer.replace(text))
+    }
+
+    fn lift_pause(&self) -> Result<(), SystemError> {
+        self.ack_writer.lift_pause();
+        Ok(())
+    }
+
+    fn actor(&self) -> Result<String, SystemError> {
+        Ok(self.ack_writer.who())
+    }
+
+    fn ack_script_path(&self) -> Result<String, SystemError> {
+        Ok(self.ack_writer.script().to_string())
+    }
+
+    fn acks_path(&self) -> Result<String, SystemError> {
+        Ok(self.ack_writer.path().display().to_string())
     }
 
     fn since_writable(&self) -> Result<bool, SystemError> {

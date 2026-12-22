@@ -18,6 +18,10 @@ pub struct FakeHealthState {
     pub since: Option<String>,
     /// Whether the file of the times may be written.
     pub since_is_writable: bool,
+    /// Whether the list of acknowledgements may be written.
+    pub acks_is_writable: bool,
+    /// Who is acting.
+    pub actor: String,
     /// The change calls.
     pub changes: crate::system::fake::Changes,
     /// The marker files of the mitigation.
@@ -55,6 +59,40 @@ impl HealthState for FakeHealthState {
 
     fn since_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.since.clone())
+    }
+
+    fn acks_writable(&self) -> Result<bool, SystemError> {
+        self.changes.record("acks_writable".to_string());
+        Ok(self.acks_is_writable)
+    }
+
+    fn append_ack(&self, line: &str) -> Result<bool, SystemError> {
+        self.changes
+            .record(format!("append_ack {}", line.replace('\t', "|").trim_end()));
+        Ok(true)
+    }
+
+    fn replace_acks(&self, text: &str) -> Result<bool, SystemError> {
+        self.changes
+            .record(format!("replace_acks {}", text.replace('\n', "/")));
+        Ok(true)
+    }
+
+    fn lift_pause(&self) -> Result<(), SystemError> {
+        self.changes.record("lift_pause".to_string());
+        Ok(())
+    }
+
+    fn actor(&self) -> Result<String, SystemError> {
+        Ok(self.actor.clone())
+    }
+
+    fn ack_script_path(&self) -> Result<String, SystemError> {
+        Ok("/scripts/health-ack.sh".to_string())
+    }
+
+    fn acks_path(&self) -> Result<String, SystemError> {
+        Ok("/var/lib/hs/health-ack".to_string())
     }
 
     fn since_writable(&self) -> Result<bool, SystemError> {

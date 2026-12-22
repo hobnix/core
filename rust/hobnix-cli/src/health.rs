@@ -4,6 +4,8 @@
 //! their fallback. `list` is the same as `--list`. `hobnix health problems` writes `key<TAB>text` for each problem, in the order of the script; no row
 //! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `--dry-run`, `next` and the sending are not ported yet.
 
+mod change;
+
 use crate::ct::requester;
 use crate::output;
 use hobnix_core::ops;
@@ -11,9 +13,12 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info";
+const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info|plan|start";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
+    if matches!(args.first().map(String::as_str), Some("plan" | "start")) {
+        return change::run(args, config);
+    }
     match args {
         [word] if word == "list-acks" => read("health acks", config),
         [word] if word == "problems" => problems(config),
