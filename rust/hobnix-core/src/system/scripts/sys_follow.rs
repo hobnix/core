@@ -4,6 +4,7 @@
 
 use super::super::error::{SystemError, SystemErrorKind, SystemName};
 use super::super::follow::{Follower, LineFollower, Watch};
+use super::super::process::Stderr;
 use super::BashScripts;
 
 impl BashScripts {
@@ -33,6 +34,7 @@ impl BashScripts {
             action: "follow",
             object: "hs sys",
             in_group: true,
+            errors: Stderr::Dropped,
         })?;
         Ok(Box::new(follower))
     }

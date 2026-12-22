@@ -2113,35 +2113,80 @@ cmd_verify() {
 
 # Give space back now (the nightly run only does it on Sundays, and a full backup disk cannot even get that far): remove the temporary files a run that
 # died of "no space left" leaves in the repository, remove stale locks, apply the retention and prune what no snapshot uses any more.
+# prune_plan: sets prune_tmpn (the leftover temporary files) from `hobnix backup-prune plan`, which only reads. A missing or failing hobnix, or
+# an answer of another shape, returns 1: nothing has changed yet, so the caller runs the old code.
+prune_plan() {
+  local bin out
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-prune plan --repo "$REPO" 2>/dev/null) || return 1
+  case $out in tmp_files$'\t'*) ;; *) return 1 ;; esac
+  prune_tmpn=${out#tmp_files$'\t'}
+  case $prune_tmpn in ''|*[!0-9]*) return 1 ;; esac
+}
+# prune_messages: the lines `hobnix backup-prune apply` prints (tmp_deleted, tmp_failed, unlock_all, forget start|done), as the old code said them
+prune_messages() {
+  local key val
+  while IFS=$'\t' read -r key val; do
+    case $key in
+      tmp_deleted) [ "$val" -le 0 ] || ok "$(t '%s leftover temporary file(s) from a run that ran out of space deleted' "$val")" ;;
+      forget) [ "$val" != start ] || step "$(t 'Retention: 7 daily, 4 weekly, 6 monthly per kind, then prune')" ;;
+    esac
+  done
+}
+# prune_apply: the changes of prune in Rust, ONCE: the leftover files, stale locks, forget and prune (restic's text goes to stderr while it runs).
+# Returns 1 when nothing ran or Rust refused before it changed anything (exit 3, 126, 127): the caller runs the old code. Any other end is final:
+# once apply has started it may have deleted something, so a failure is reported here and the old code NEVER runs after it.
+prune_apply() {
+  local bin running=no rc=0
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  ! pgrep -x restic >/dev/null 2>&1 || running=yes
+  [ -t 1 ] || export RESTIC_PROGRESS_FPS=${RESTIC_PROGRESS_FPS:-0.0167}
+  "$bin" backup-prune apply --repo "$REPO" --password-file "$R_PASSFILE" --restic-running "$running" </dev/null | prune_messages || rc=${PIPESTATUS[0]}
+  case $rc in
+    0) return 0 ;;
+    3|126|127) return 1 ;;
+    *) die "$(t 'Pruning failed. Is the disk too full even to prune? Delete a large snapshot with: restic forget <id> (hs backup list shows them), then run this again.')" ;;
+  esac
+}
 cmd_prune() {
   need_repo
   local lock=/run/hs-backup.lock
   [ -w /run ] || lock=$STATE/.backup.lock
   exec 9>"$lock"
   flock -n 9 || die "Another backup is running."     # nothing else writes to the repository while this runs
-  local free_before tmpn
+  local free_before tmpn rust_done=false
   free_before=$(df -B1 --output=avail "$MNT" | tail -n1 | tr -d ' ')
   step "$(t 'Space on the backup disk')"
   kv "Free" "$(human "$free_before")"
-  tmpn=$(find "$REPO/data" -type f -name '*-tmp-*' 2>/dev/null | wc -l | tr -d ' ')
-  if [ "$tmpn" -gt 0 ]; then
-    if $dry; then note "$(t '%s leftover temporary file(s) from a run that ran out of space would be deleted' "$tmpn")"
-    else
-      find "$REPO/data" -type f -name '*-tmp-*' -delete 2>/dev/null || true
-      ok "$(t '%s leftover temporary file(s) from a run that ran out of space deleted' "$tmpn")"
+  # Rust (hobnix backup-prune) first; the old code below is the way back while nothing has changed
+  if prune_plan; then
+    tmpn=$prune_tmpn
+    if ! $dry && prune_apply; then rust_done=true; fi
+  else
+    tmpn=$(find "$REPO/data" -type f -name '*-tmp-*' 2>/dev/null | wc -l | tr -d ' ')
+  fi
+  if ! $rust_done; then
+    if [ "$tmpn" -gt 0 ]; then
+      if $dry; then note "$(t '%s leftover temporary file(s) from a run that ran out of space would be deleted' "$tmpn")"
+      else
+        find "$REPO/data" -type f -name '*-tmp-*' -delete 2>/dev/null || true
+        ok "$(t '%s leftover temporary file(s) from a run that ran out of space deleted' "$tmpn")"
+      fi
     fi
+    # a lock of a process that is gone (restic only removes those); a running backup holds the flock above, so none is
+    $dry || clear_locks
+    local forget=(--group-by tags --keep-daily 7 --keep-weekly 4 --keep-monthly 6)
+    step "$(t 'Retention: 7 daily, 4 weekly, 6 monthly per kind, then prune')"
+    [ -t 1 ] || export RESTIC_PROGRESS_FPS=${RESTIC_PROGRESS_FPS:-0.0167}
+    if $dry; then
+      R forget --dry-run "${forget[@]}" || die "$(t 'Could not work out what to forget.')"
+      say "(dry run, nothing changed)"
+      return 0
+    fi
+    R forget "${forget[@]}" --prune || die "$(t 'Pruning failed. Is the disk too full even to prune? Delete a large snapshot with: restic forget <id> (hs backup list shows them), then run this again.')"
   fi
-  # a lock of a process that is gone (restic only removes those); a running backup holds the flock above, so none is
-  $dry || clear_locks
-  local forget=(--group-by tags --keep-daily 7 --keep-weekly 4 --keep-monthly 6)
-  step "$(t 'Retention: 7 daily, 4 weekly, 6 monthly per kind, then prune')"
-  [ -t 1 ] || export RESTIC_PROGRESS_FPS=${RESTIC_PROGRESS_FPS:-0.0167}
-  if $dry; then
-    R forget --dry-run "${forget[@]}" || die "$(t 'Could not work out what to forget.')"
-    say "(dry run, nothing changed)"
-    return 0
-  fi
-  R forget "${forget[@]}" --prune || die "$(t 'Pruning failed. Is the disk too full even to prune? Delete a large snapshot with: restic forget <id> (hs backup list shows them), then run this again.')"
   local free_after
   free_after=$(df -B1 --output=avail "$MNT" | tail -n1 | tr -d ' ')
   ok "$(t 'Free space on the backup disk: %s (was %s)' "$(human "$free_after")" "$(human "$free_before")")"

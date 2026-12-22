@@ -6,6 +6,7 @@
 //! - [`Systemd`]: `systemctl is-active`, which answers with one word of text; `systemd-run` and `systemctl stop`, which answer
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
+//! - [`ResticPrune`]: the restic calls of `hs backup prune` (unlock, forget and prune).
 //! - [`ResticRead`]: `restic snapshots` and `restic find` of a local repository.
 //! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
@@ -55,6 +56,7 @@ mod parts;
 mod pool_layout;
 mod process;
 mod program;
+mod restic_prune;
 mod restic_read;
 mod scripts;
 mod sensors;
@@ -100,6 +102,7 @@ pub use notify_channels::{Channel, ChannelSource, NotifyChannels, ProviderAnswer
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
+pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};

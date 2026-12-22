@@ -3,7 +3,7 @@
 //! kills the program and waits for it. Reconnecting after the program ended is the caller's job.
 
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::process::kill_group;
+use super::process::{Stderr, kill_group};
 use super::program::Program;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -48,6 +48,8 @@ pub(crate) struct Watch<'a> {
     /// The program starts in a group of its own, and what it started goes with it when the follower is dropped (a script that runs a
     /// follower of its own, such as `hs sys ... follow`).
     pub(crate) in_group: bool,
+    /// Where the error output of the program goes.
+    pub(crate) errors: Stderr,
 }
 
 /// A running program whose output is followed.
@@ -60,7 +62,7 @@ pub(crate) struct Follower {
 }
 
 impl Follower {
-    /// Starts the program with a cleared environment (`PATH`, `LC_ALL=C` and `watch.env`), no input and no error output.
+    /// Starts the program with a cleared environment (`PATH`, `LC_ALL=C` and `watch.env`), no input, and the error output as `watch.errors` says.
     pub(crate) fn start(watch: &Watch<'_>) -> Result<Follower, SystemError> {
         let mut command = Command::new(watch.program.path());
         if watch.in_group {
@@ -75,7 +77,10 @@ impl Follower {
             .envs(watch.env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(match watch.errors {
+                Stderr::Dropped => Stdio::null(),
+                Stderr::Terminal => Stdio::inherit(),
+            })
             .spawn()
             .map_err(|error| {
                 let program = watch.program.path().display().to_string();
@@ -112,6 +117,13 @@ impl Follower {
             lines,
             group: watch.in_group.then(|| watch.search_path.to_os_string()),
         })
+    }
+}
+
+impl Follower {
+    /// Waits for the program to end and gives its exit code (None: a signal ended it, or waiting failed). Call it after the lines ended.
+    pub(crate) fn finish(&mut self) -> Option<i32> {
+        self.child.wait().ok().and_then(|status| status.code())
     }
 }
 
@@ -215,6 +227,7 @@ mod tests {
             action: "monitor",
             object: "units",
             in_group: false,
+            errors: Stderr::Dropped,
         })
         .expect("started")
     }

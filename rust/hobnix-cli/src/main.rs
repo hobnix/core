@@ -7,6 +7,7 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod admin;
+mod backup_prune;
 mod backup_read;
 mod backup_volumes;
 mod changes;
@@ -54,6 +55,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
             Ok(output::exit_with(written, EXIT_OK))
         }
+        Some("backup-prune") => backup_prune::run(rest, config),
         Some("backup-read") => backup_read::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
         Some("changes") => changes::run(rest, config),

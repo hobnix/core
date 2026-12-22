@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod backup_prune;
 pub mod backup_read;
 pub mod backup_volumes;
 pub mod capability;
