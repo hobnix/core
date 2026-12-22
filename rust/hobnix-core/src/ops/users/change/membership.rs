@@ -161,6 +161,7 @@ impl Change for UsersMembership {
                     host.accounts().user_change_script(),
                     input.changes.join(" ")
                 ),
+                late_steps: Vec::new(),
             },
         })
     }

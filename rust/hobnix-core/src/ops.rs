@@ -40,7 +40,7 @@ pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
-pub use users::USER_PASSWORD;
+pub use users::{USER_PASSWORD, UserRefusal};
 
 use crate::runner::{JobDesk, Locker, Origin, Started};
 use crate::system::Host;
@@ -322,6 +322,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<users::UsersUserEdit>(),
         Operation::of_change::<users::UsersGroupEdit>(),
         Operation::of_change::<users::UsersPassword>(),
+        Operation::of_change::<users::UsersUserAdd>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),

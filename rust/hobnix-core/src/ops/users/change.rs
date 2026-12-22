@@ -2,11 +2,15 @@
 //! `unlock`, `flush` and `membership` of scripts/user-change.sh). Each runs as a job. The plan has the lines of the script, with the same
 //! `command` line (the script and its words, as the script writes them); a refusal has the text of the check that refuses it.
 
+mod add;
 mod edit;
 mod lock;
 mod membership;
 mod password;
 
+#[cfg(test)]
+pub(crate) use add::UserAddInput;
+pub(crate) use add::UsersUserAdd;
 #[cfg(test)]
 pub(crate) use edit::EditInput;
 pub(crate) use edit::{UsersGroupEdit, UsersUserEdit};
@@ -42,6 +46,9 @@ pub(crate) struct PlanFacts {
     pub(crate) heading: String,
     /// The `command` line of the plan.
     pub(crate) command: String,
+    /// Steps the script prints after its notes (the groups of a new user).
+    #[serde(default)]
+    pub(crate) late_steps: Vec<String>,
 }
 
 /// The name of a user or group a change is about.
@@ -103,3 +110,35 @@ fn check_user(host: &Host, name: &str) -> Result<()> {
         Err(refused(format!("No user called '{name}'.")))
     }
 }
+
+/// A refusal that has a code of its own in scripts/lib/error-codes.tsv; the front end reads it from the cause of the error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserRefusal {
+    /// Domain Users was chosen as a group (`user.group-forbidden`).
+    GroupForbidden,
+    /// A group that does not exist was named (`user.group-unknown`).
+    GroupUnknown,
+}
+
+impl UserRefusal {
+    /// The code of the refusal.
+    pub fn code(self) -> &'static str {
+        match self {
+            UserRefusal::GroupForbidden => "user.group-forbidden",
+            UserRefusal::GroupUnknown => "user.group-unknown",
+        }
+    }
+
+    /// The refusal as an error with `text` that carries `self` as its cause.
+    fn refused(self, text: impl Into<String>) -> Error {
+        Error::refused(text.into()).because(self)
+    }
+}
+
+impl std::fmt::Display for UserRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+
+impl std::error::Error for UserRefusal {}

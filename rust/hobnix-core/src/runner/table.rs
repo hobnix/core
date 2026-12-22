@@ -8,7 +8,7 @@ use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
 use crate::ops::users::{
     UsersFlush, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword, UsersUnlock,
-    UsersUserEdit,
+    UsersUserAdd, UsersUserEdit,
 };
 use crate::ops::{CancelClass, Change, Plan};
 use crate::system::Host;
@@ -47,6 +47,7 @@ const CHANGES: &[Entry] = &[
     entry::<UsersUserEdit>(),
     entry::<UsersGroupEdit>(),
     entry::<UsersPassword>(),
+    entry::<UsersUserAdd>(),
 ];
 
 /// The changes of the runner's tests.

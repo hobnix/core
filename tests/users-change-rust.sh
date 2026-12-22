@@ -34,16 +34,23 @@ f=$WORK/$1; [ -f "$f" ] || exit 2
 if [ $# -eq 1 ]; then cat "$f"; exit 0; fi
 grep -m1 "^$2:" "$f" || exit 2
 FAKE
-for tool in gpasswd net usermod; do
+for tool in gpasswd net usermod userdel; do
   cat > "$WORK/bin/$tool" <<'FAKE'
 #!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$WORK/calls"
 FAKE
 done
+# useradd: the account exists from now on (the groups of a new user are checked against it by the script's own job)
+cat > "$WORK/bin/useradd" <<'FAKE'
+#!/usr/bin/env bash
+echo "$(basename "$0") $*" >> "$WORK/calls"
+echo "${*: -1}:x:2100:100::/var/empty:/test/nologin" >> "$WORK/passwd"
+FAKE
 # smbpasswd: what it is given on its input is written down too (the password of a new login, twice)
 cat > "$WORK/bin/smbpasswd" <<'FAKE'
 #!/usr/bin/env bash
 { echo "$(basename "$0") $*"; cat; } >> "$WORK/calls"
+[ "$1 $2" != "-s -a" ] || printf 'Unix username:        %s\nAccount Flags:        [U          ]\n---------------\n' "$3" >> "$WORK/pdb"
 FAKE
 cat > "$WORK/bin/incus" <<'FAKE'
 #!/usr/bin/env bash
@@ -60,6 +67,8 @@ case "$1" in
       ldbsearch*objectCategory*) cat "$WORK/people.$inst" ;;
       ldbsearch*"objectClass=group"*) cat "$WORK/groups.$inst" ;;
       ldbmodify*|*setpassword*) { echo "incus exec $inst -- $*"; cat; } >> "$WORK/calls" ;;
+      *"user create"*) { echo "incus exec $inst -- $*"; cat; } >> "$WORK/calls"
+        printf '\ndn: CN=%s,CN=Users,DC=home,DC=lan\nsAMAccountName: %s\nuserAccountControl: 512\nprimaryGroupID: 513\n' "$4" "$4" >> "$WORK/people.$inst" ;;
       *) echo "incus exec $inst -- $*" >> "$WORK/calls" ;;
     esac ;;
 esac
@@ -142,6 +151,25 @@ both "plan membership, a good change and then a bad one" plan anna membership --
 both "plan membership, other case" plan anna membership --change ANNA:Staff=add
 both "plan membership without a change: needs" plan anna membership
 both "plan lock with --confirm" plan anna lock --confirm anna
+both "plan user-add" plan newbie user-add
+both "plan user-add with a full name" plan newbie user-add --full "New Bee"
+both "plan user-add with groups, in their order" plan newbie user-add --full "New Bee" --group staff --group kids
+both "plan user-add, a group in other case" plan newbie user-add --group STAFF
+both "plan user-add, a group that is not there" plan newbie user-add --group nope --group staff
+both "plan user-add, the same group twice" plan newbie user-add --group staff --group staff
+both "plan user-add, a login that exists" plan anna user-add
+both "plan user-add, a login with capitals" plan Newbie user-add
+both "plan user-add, a login with a dot" plan new.bie user-add
+both "plan user-add, a login with 31 letters" plan "$(printf 'a%.0s' $(seq 1 31))" user-add
+both "plan user-add, a login with 32 letters" plan "$(printf 'a%.0s' $(seq 1 32))" user-add
+both "plan user-add, a bad full name" plan newbie user-add --full "-New"
+both "plan user-add, an empty full name" plan newbie user-add --full ""
+both "plan user-add with --confirm" plan newbie user-add --confirm x
+both "plan user-add with an option of another action" plan newbie user-add --mail a@b.lan
+both "plan user-add, a group with a character that is not ASCII" plan newbie user-add --group "Gruppé"
+both_in "start user-add without input" "" start newbie user-add
+both_in "start user-add, a login that exists" "pw\n" start anna user-add
+both_in "start user-add, a group that is not there" "pw\n" start newbie user-add --group nope
 both "plan password" plan anna password
 both "plan password of the admin" plan adminuser password
 both "plan password of nobody" plan nobody password
@@ -211,6 +239,20 @@ both "plan unlock of Administrator" plan Administrator unlock
 both "plan lock of nobody" plan nobody lock
 both "plan flush" plan "" flush
 both "plan membership" plan anna membership --change anna:Family=remove --change Administrator:Family=add
+both "plan user-add" plan newbie user-add
+both "plan user-add with a full name and groups" plan newbie user-add --full "New Bee Third" --group Family --group "Domain Admins"
+both "plan user-add, Domain Users is no choice" plan newbie user-add --group "Domain Users"
+both "plan user-add, Domain Users in other case" plan newbie user-add --group Family --group "DOMAIN users"
+both "plan user-add, a group that is not there" plan newbie user-add --group Nope
+both "plan user-add, a login that exists" plan anna user-add
+both "plan user-add, a login that exists in other case" plan ANNA user-add
+both "plan user-add, a login with capitals" plan Newbie user-add
+both "plan user-add, a login with a dot" plan new.bie user-add
+both "plan user-add, a login with 21 letters" plan "$(printf 'a%.0s' $(seq 1 21))" user-add
+both "plan user-add, a login with 20 letters" plan "$(printf 'a%.0s' $(seq 1 20))" user-add
+both "plan user-add, a bad full name" plan newbie user-add --full "New;Bee"
+both_in "start user-add, Domain Users is no choice" "pw\n" start newbie user-add --group "Domain Users"
+both_in "start user-add without input" "" start newbie user-add
 both "plan password" plan anna password
 both "plan password in other case" plan ANNA password
 both "plan password of nobody" plan nobody password
@@ -242,6 +284,8 @@ both "plan lock, there is no controller" plan anna lock
 both "plan membership, there is no controller" plan anna membership --change anna:Family=add
 both "plan user-edit, there is no controller" plan anna user-edit --full Anna
 both "plan password, there is no controller" plan anna password
+both "plan user-add, there is no controller" plan newbie user-add
+both "plan user-add with a group, there is no controller" plan newbie user-add --group Family
 both "plan group-edit, there is no controller" plan Family group-edit --description x
 printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
 printf 'dc1 RUNNING\n' > "$WORK/instances.csv"
@@ -276,12 +320,38 @@ no_trace() {   # no_trace <secret>: it is in no record, state, unit setting or f
   check_eq "the password is in no job file, record or unit setting" "" "$(grep -rl -- "$1" "$WORK/jobs" "$WORK/state" "$WORK/runs" "$WORK/rs.out" "$WORK/rs.err" "$WORK/unit.err" 2>/dev/null || true)"
   check_eq "and the program leaves no password file" "" "$(find "$WORK/run" "$WORK"/creds.* -iname '*pass*' 2>/dev/null || true)"
 }
+world() {   # world save|restore: the fake accounts of the test before and after a user-add made one
+  case "$1" in
+    save) cp "$WORK/passwd" "$WORK/passwd.orig"; cp "$WORK/pdb" "$WORK/pdb.orig"; cp "$WORK/people.dc1" "$WORK/people.dc1.orig" ;;
+    restore) cp "$WORK/passwd.orig" "$WORK/passwd"; cp "$WORK/pdb.orig" "$WORK/pdb"; cp "$WORK/people.dc1.orig" "$WORK/people.dc1" ;;
+  esac
+}
+world save
+start_add() {   # start_add <password line> <name> [options...]: the program starts a user-add whose password is on standard input
+  : > "$WORK/calls"; rm -f "$WORK/runs"
+  printf '%s\n' "$1" | timeout 60 "$bin" users start "$2" user-add "${@:3}" >"$WORK/rs.out" 2>"$WORK/rs.err"; echo $? > "$WORK/rs.rc"
+  check_eq "user-add of $2: the answer is started with a unit" "ok" "$(awk -F'\t' 'NR == 1 && $0 == "status\tstarted" { a = 1 } NR == 2 && $1 == "unit" && $2 ~ /^hs-job-/ { b = 1 } END { print (a && b && NR == 2) ? "ok" : "no" }' "$WORK/rs.out")"
+}
+script_add() {   # script_add <password line> <name> <full> [groups...]: the calls of the script's job for the same words
+  printf %s "$1" > "$WORK/passfile"
+  shell_calls bash "$SCRIPTS/user-change.sh" apply-secret user-add "$2" "$WORK/passfile" "${@:3}"
+}
 export HS_USERS_BACKEND=local; echo local > "$WORK/backend"
 start_secret anna 'Secret pw 1'
 mine=$(cat "$WORK/calls"); no_trace 'Secret pw 1'
 check_eq "a local password: the same tool calls as the script's job" "$(script_secret anna 'Secret pw 1')" "$mine"
 check_out "and the password went to the input of smbpasswd, twice" "smbpasswd -s -a anna" printf %s "$mine"
 check_eq "and it is there twice" 2 "$(grep -c 'Secret pw 1' <<<"$mine")"
+start_add 'Add pw 1' newbie --full "New Bee" --group staff --group kids
+mine=$(cat "$WORK/calls"); no_trace 'Add pw 1'; world restore
+check_eq "a local user-add: the same tool calls as the script's job" "$(script_add 'Add pw 1' newbie "New Bee" staff kids)" "$mine"
+world restore
+check_out "and the account is made, then the password set" "useradd -K UID_MIN=2000" printf %s "$mine"
+check_out "and the groups follow" "gpasswd -a newbie -- kids" printf %s "$mine"
+start_add 'Add pw 2' newbie
+mine=$(cat "$WORK/calls"); world restore
+check_eq "a local user-add without full name and groups" "$(script_add 'Add pw 2' newbie "")" "$mine"
+world restore
 start_and_run anna lock
 same_calls "lock of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
 start_and_run bob unlock
@@ -301,6 +371,15 @@ start_secret anna 'Secret pw 2'
 mine=$(cat "$WORK/calls"); no_trace 'Secret pw 2'
 check_eq "a domain password: the same tool calls as the script's job" "$(script_secret anna 'Secret pw 2')" "$mine"
 check_out "and the password went to the input of samba-tool" "samba-tool user setpassword anna" printf %s "$mine"
+start_add 'Add pw 3' newbie --full "New Bee Third" --group Family
+mine=$(cat "$WORK/calls"); no_trace 'Add pw 3'; world restore
+check_eq "a domain user-add: the same tool calls as the script's job" "$(script_add 'Add pw 3' newbie "New Bee Third" Family)" "$mine"
+check_out "and the name is split into given name and surname" "user create newbie --given-name=New Bee --surname=Third" printf %s "$mine"
+world restore
+start_add 'Add pw 4' newbie
+mine=$(cat "$WORK/calls"); world restore
+check_eq "a domain user-add without full name and groups" "$(script_add 'Add pw 4' newbie "")" "$mine"
+world restore
 start_and_run anna lock
 same_calls "lock in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --disable anna
 start_and_run anna unlock
