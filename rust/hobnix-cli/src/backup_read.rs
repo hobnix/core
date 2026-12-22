@@ -1,4 +1,4 @@
-//! `hobnix backup-read shares|overview|state`: the read modes `--shares`, `--overview` and `--state` of scripts/backup.sh (#1443).
+//! `hobnix backup-read shares|overview|state|snapshots|find`: the read modes `--shares`, `--overview`, `--state`, `--snapshots` and `--find` of scripts/backup.sh (#1443).
 //!
 //! The lines are the contract of `hs sys backup shares|overview`. Everything backup.sh resolves (the tier roots, the setting of new
 //! shares, the DC name, `$BULK`, `$FAST`, the disk and mount paths) comes as an option: this file reads no environment.
@@ -11,7 +11,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes]";
+const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes] | snapshots --repo <dir> --password-file <file> --tag <tag> | find --repo <dir> --password-file <file> --word <word>";
 
 fn refused() -> Error {
     Error::refused(USAGE.to_string())
@@ -31,6 +31,10 @@ struct Options {
     mount: Option<PathBuf>,
     browse: Option<PathBuf>,
     no_mount: Option<bool>,
+    repo: Option<PathBuf>,
+    password_file: Option<PathBuf>,
+    tag: Option<String>,
+    word: Option<String>,
 }
 
 /// Sets `slot` once: a second time is a duplicate.
@@ -60,6 +64,10 @@ fn parse(rest: &[String], allowed: &[&str]) -> Result<Options> {
             "--mount" => once(&mut options.mount, PathBuf::from(value))?,
             "--browse" => once(&mut options.browse, PathBuf::from(value))?,
             "--no-mount" if value == "yes" => once(&mut options.no_mount, true)?,
+            "--repo" => once(&mut options.repo, PathBuf::from(value))?,
+            "--password-file" => once(&mut options.password_file, PathBuf::from(value))?,
+            "--tag" => once(&mut options.tag, value.clone())?,
+            "--word" => once(&mut options.word, value.clone())?,
             "--root" => options.roots.push(PathBuf::from(value)),
             _ => return Err(refused()),
         }
@@ -120,7 +128,28 @@ fn state(rest: &[String], config: &Config) -> Result<u8> {
     Ok(print_lines(&lines))
 }
 
-/// `hobnix backup-read shares|overview|state ...`.
+/// `snapshots` and `find`: the repository and the password FILE (never the password) are required, and the tag or the word.
+fn restic_read(word: &str, rest: &[String], config: &Config) -> Result<u8> {
+    let key = if word == "snapshots" {
+        "--tag"
+    } else {
+        "--word"
+    };
+    let mut options = parse(rest, &["--repo", "--password-file", key])?;
+    let repo = options.repo.take().ok_or_else(refused)?;
+    let password_file = options.password_file.take().ok_or_else(refused)?;
+    let host = Host::from_config(config);
+    let lines = if word == "snapshots" {
+        let tag = options.tag.take().ok_or_else(refused)?;
+        backup_read::snapshot_lines(&host, &repo, &password_file, &tag)?
+    } else {
+        let search = options.word.take().ok_or_else(refused)?;
+        backup_read::find_lines(&host, &repo, &password_file, &search)?
+    };
+    Ok(print_lines(&lines))
+}
+
+/// `hobnix backup-read shares|overview|state|snapshots|find ...`.
 pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
     let (word, options) = rest.split_first().ok_or_else(refused)?;
     match word.as_str() {
@@ -139,6 +168,7 @@ pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
             Ok(print_lines(&lines))
         }
         "state" => state(options, config),
+        "snapshots" | "find" => restic_read(word, options, config),
         _ => Err(refused()),
     }
 }
@@ -167,6 +197,10 @@ mod tests {
             "state --state-dir /s --pass-state ok --device /d --mount /m --browse /b --no-mount no",
             "state --state-dir /s --pass-state ok --device /d --mount /m --browse /b --dc x",
             "state --state-dir /s --pass-state ok --device /d --mount /m --mount /n --browse /b",
+            "snapshots --repo /r --password-file /p",
+            "snapshots --repo /r --password-file /p --word x",
+            "find --repo /r --password-file /p --tag shares",
+            "find --repo /r --repo /s --password-file /p --word x",
             "other",
             "",
         ] {

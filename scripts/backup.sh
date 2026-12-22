@@ -323,7 +323,7 @@ rust_run() {
   bin=$(read_bin)
   [ -n "$bin" ] || return 1
   if out=$("$bin" backup-read "$@"); then
-    printf '%s\n' "$out"
+    [ -z "$out" ] || printf '%s\n' "$out"   # an empty answer prints nothing, as the old code did
     return 0
   fi
   warn "$(t 'The Rust read of the backup failed; the old code answered.')" >&2
@@ -344,6 +344,13 @@ rust_state() {
   offsite_adopt_old
   [ -z "${HS_BACKUP_NO_MOUNT:-}" ] || no_mount=(--no-mount yes)
   rust_run state --state-dir "$STATE" --pass-state "$(pass_state)" --device "$DEV" --mount "$MNT" --browse "$BROWSE" "${no_mount[@]}"
+}
+# rust_restic <word> <args...>: --snapshots and --find, after need_repo (REPO and R_PASSFILE are set). Rust gets the password FILE, never the
+# password. The off-site repository (--repo offsite) has its own restic call (R_off): that stays in Bash.
+rust_restic() {
+  ! $want_off || return 1
+  [ -n "$(read_bin)" ] || return 1
+  rust_run "$1" --repo "$REPO" --password-file "$R_PASSFILE" "${@:2}"
 }
 # The first time the default is "off", the shares that are in the backup today are written to
 # the "on" list, so switching the default does not silently drop anything; shares that appear
@@ -2275,6 +2282,7 @@ cmd_snapshots_kv() {
   local tag=${1:-shares}
   [[ "$tag" =~ ^(shares|host|ct:[A-Za-z0-9._-]+)$ ]] || die "unknown tag (shares, host or ct:<name>)"
   need_repo
+  ! rust_restic snapshots --tag "$tag" || return 0
   R snapshots --tag "$tag" --json | jq -r 'sort_by(.time) | .[] | [.short_id, (.time[0:16] | sub("T"; " ")), (.tags | join(","))] | @tsv'
 }
 
@@ -2284,6 +2292,7 @@ cmd_find_kv() {
   [ $# -eq 1 ] && [ -n "$1" ] || die "usage: hs sys backup find <word>"
   [[ "$1" != *[[:cntrl:]]* ]] || die "the word has a control character"
   need_repo
+  ! rust_restic find --word "$1" || return 0
   local snaps
   snaps=$(R snapshots --json)
   R find --json "*$1*" | jq -r --argjson s "$snaps" '($s | map({(.id): .time[0:16]}) | add // {}) as $t

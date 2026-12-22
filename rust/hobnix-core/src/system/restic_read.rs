@@ -1,0 +1,110 @@
+//! `restic`, read only (ADR 0036 SA2, SA6): the list of the snapshots and the search for a file name in a local repository. The
+//! password is read by restic from a file; it never goes through the arguments or the environment of the call.
+
+use super::config::Config;
+use super::error::SystemError;
+use super::volumes::{RESTIC_ENVIRONMENT, Tool};
+use std::ffi::OsString;
+use std::fmt;
+use std::path::Path;
+use std::time::Duration;
+
+/// Listing is quick; a search walks every snapshot of a big repository.
+const LIST_TIME_LIMIT: Duration = Duration::from_mins(10);
+/// A search can take a while on a big repository (backup.sh has no limit either).
+const FIND_TIME_LIMIT: Duration = Duration::from_hours(1);
+
+/// The restic repository, read only.
+pub trait ResticRead: fmt::Debug + Send + Sync {
+    /// Read. The answer of `restic snapshots --json`, with `--tag <tag>` when `tag` is given.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails, `Unparsable` when the answer is cut.
+    fn snapshots(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        tag: Option<&str>,
+    ) -> Result<Vec<u8>, SystemError>;
+
+    /// Read. The answer of `restic find --json <pattern>`.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails, `Unparsable` when the answer is cut.
+    fn find(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        pattern: &str,
+    ) -> Result<Vec<u8>, SystemError>;
+}
+
+/// The [`ResticRead`] of this machine: the `restic` program.
+#[derive(Debug)]
+pub(crate) struct ResticTool {
+    restic: Tool,
+    search_path: OsString,
+}
+
+impl ResticTool {
+    pub(crate) fn new(config: &Config) -> ResticTool {
+        ResticTool {
+            restic: Tool::new(config, "restic", &RESTIC_ENVIRONMENT),
+            search_path: config.search_path().to_os_string(),
+        }
+    }
+}
+
+impl ResticRead for ResticTool {
+    fn snapshots(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        tag: Option<&str>,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let mut args = vec![
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "snapshots",
+            "--json",
+        ];
+        if let Some(tag) = tag {
+            args.extend(["--tag", tag]);
+        }
+        self.restic.succeeded(
+            &self.search_path,
+            "list snapshots with",
+            &args,
+            LIST_TIME_LIMIT,
+        )
+    }
+
+    fn find(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        pattern: &str,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let args = [
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "find",
+            "--json",
+            pattern,
+        ];
+        self.restic
+            .succeeded(&self.search_path, "search with", &args, FIND_TIME_LIMIT)
+    }
+}

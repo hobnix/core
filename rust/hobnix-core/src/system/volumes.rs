@@ -30,7 +30,7 @@ const INCUS_ENVIRONMENT: [&str; 6] = [
     "INCUS_SOCKET",
 ];
 /// What restic reads to find its cache.
-const RESTIC_ENVIRONMENT: [&str; 4] = [
+pub(super) const RESTIC_ENVIRONMENT: [&str; 4] = [
     "HOME",
     "XDG_CACHE_HOME",
     "TMPDIR",
@@ -88,7 +88,7 @@ pub struct ResticRestore<'a> {
 
 /// A program of the volume backup, as the runner starts it.
 #[derive(Debug)]
-struct Tool {
+pub(super) struct Tool {
     name: String,
     /// None when no such program is found.
     program: Option<Program>,
@@ -96,7 +96,7 @@ struct Tool {
 }
 
 impl Tool {
-    fn new(config: &Config, name: &str, names: &[&'static str]) -> Tool {
+    pub(super) fn new(config: &Config, name: &str, names: &[&'static str]) -> Tool {
         Tool {
             name: name.to_string(),
             program: config.program(name),
@@ -105,6 +105,28 @@ impl Tool {
                 .map(|(variable, value)| (variable, value.to_os_string()))
                 .collect(),
         }
+    }
+
+    /// Runs the tool with its error output kept, and gives its standard output when it ended with success.
+    pub(super) fn succeeded(
+        &self,
+        search_path: &OsStr,
+        action: &'static str,
+        args: &[&str],
+        time_limit: Duration,
+    ) -> Result<Vec<u8>, SystemError> {
+        let finished = self.run(search_path, args, Streams::KeptErrors, time_limit, action)?;
+        let failure =
+            |kind| SystemError::new(SystemName::Volumes, action, self.name.as_str(), kind);
+        if finished.code != Some(0) {
+            let said = String::from_utf8_lossy(&finished.stderr);
+            return Err(failure(SystemErrorKind::Exited(finished.code)).with_detail(&said));
+        }
+        if finished.is_stdout_cut {
+            return Err(failure(SystemErrorKind::Unparsable)
+                .with_detail("the answer is too long or was not read to its end"));
+        }
+        Ok(finished.stdout)
     }
 
     /// Runs the tool; whatever its exit code says, the caller gives it a meaning.
@@ -173,24 +195,7 @@ impl VolumeTools {
         args: &[&str],
         time_limit: Duration,
     ) -> Result<Vec<u8>, SystemError> {
-        let finished = tool.run(
-            &self.search_path,
-            args,
-            Streams::KeptErrors,
-            time_limit,
-            action,
-        )?;
-        let failure =
-            |kind| SystemError::new(SystemName::Volumes, action, tool.name.as_str(), kind);
-        if finished.code != Some(0) {
-            let said = String::from_utf8_lossy(&finished.stderr);
-            return Err(failure(SystemErrorKind::Exited(finished.code)).with_detail(&said));
-        }
-        if finished.is_stdout_cut {
-            return Err(failure(SystemErrorKind::Unparsable)
-                .with_detail("the answer is too long or was not read to its end"));
-        }
-        Ok(finished.stdout)
+        tool.succeeded(&self.search_path, action, args, time_limit)
     }
 
     /// `incus query <path>`, parsed.
