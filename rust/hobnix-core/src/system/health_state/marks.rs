@@ -53,6 +53,10 @@ impl MarkPaths {
         }
     }
 
+    pub(super) fn pause_path(&self) -> &Path {
+        &self.bulk_pause
+    }
+
     pub(super) fn read(&self) -> MitigationMarks {
         MitigationMarks {
             frozen: text_of(&self.frozen),

@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "Acknowledging health problems is done by the core"
+body  = """`hs sys health plan|start ack|unack|resume` (silence a problem until it clears or for a time, take that back, and lift the pause of the sync, the scrub and the cache mover) is now answered by the Rust core, with the same lines and the same refusals as before. The core writes the list of acknowledgements and tells the events as the script did, and removes the pause marker. As before, nothing locks the list, so an acknowledgement written while the health check tidies the list can be lost. A plan only reads: it no longer leaves the record of a list run (the times and the events of new and resolved problems) that the script left as a side effect. The shell scripts are the way back and run when the program is missing.
+
+Not tested on hardware yet."""
