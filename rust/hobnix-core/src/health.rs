@@ -146,6 +146,17 @@ pub fn problems(host: &Host) -> Result<Vec<Problem>> {
     Ok(found)
 }
 
+/// The lines of `scripts/health-check.sh --info`: the info rows of the health checks of the packages that are on (package, check id, title,
+/// message), which are no problems. Nothing is counted, sent or written.
+///
+/// # Errors
+/// None today.
+pub fn info_lines(host: &Host) -> Result<String> {
+    Ok(host
+        .disk_reads()
+        .print(crate::system::DiskRead::PackageInfo)?)
+}
+
 /// The lines of `scripts/health-check.sh --list`: every problem with its acknowledgement, since when it is open and the channels told. As
 /// the script does, the run first leaves its record (the file of the times, the events of new and resolved problems, the channels told that
 /// are forgotten) where the file of the times can be written, and the lines say since when the problems were open before this run.

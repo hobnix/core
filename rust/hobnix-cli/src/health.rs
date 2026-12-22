@@ -1,7 +1,8 @@
 //! `hobnix health list-acks`: calls the operation `health acks` and writes its `hs sys health acks` lines (`list-acks` of scripts/health-ack.sh, which
-//! the row keeps as its fallback). `hobnix health list` writes the lines of `health-check.sh --list`, tests/health-list-rust.sh compares them. `hobnix health problems` writes `key<TAB>text` for each problem of the checks that are ported, in the order of
-//! scripts/health-check.sh; no row uses it yet, tests/health-checks-rust.sh compares it with `health-check.sh --list`. The other words of the health
-//! commands are not ported yet.
+//! the row keeps as its fallback). `hobnix health --list` writes the lines of `health-check.sh --list` and leaves its record (the times, the events,
+//! the channels told), `--info` those of `health-check.sh --info`: the rows `hs sys health list` and `hs sys health info`, which keep the script as
+//! their fallback. `list` is the same as `--list`. `hobnix health problems` writes `key<TAB>text` for each problem, in the order of the script; no row
+//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `--dry-run`, `next` and the sending are not ported yet.
 
 use crate::ct::requester;
 use crate::output;
@@ -10,13 +11,14 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix health list-acks|problems|list";
+const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args {
         [word] if word == "list-acks" => read("health acks", config),
         [word] if word == "problems" => problems(config),
-        [word] if word == "list" => list(config),
+        [word] if word == "list" || word == "--list" => list(config),
+        [word] if word == "--info" => info(config),
         _ => Err(Error::refused(USAGE)),
     }
 }
@@ -36,6 +38,13 @@ fn read(name: &str, config: &Config) -> Result<u8> {
 /// writes the file of the times at each run).
 fn list(config: &Config) -> Result<u8> {
     let lines = hobnix_core::health::list_lines(&Host::from_config(config))?;
+    output::answer(&lines)?;
+    Ok(EXIT_OK)
+}
+
+/// The lines of `health-check.sh --info`: package, check id, title and message of the info rows of the package health checks.
+fn info(config: &Config) -> Result<u8> {
+    let lines = hobnix_core::health::info_lines(&Host::from_config(config))?;
     output::answer(&lines)?;
     Ok(EXIT_OK)
 }

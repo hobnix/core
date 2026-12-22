@@ -6150,7 +6150,7 @@
       "health",
       "info"
      ],
-     "script": "health-check.sh",
+     "script": "rust:health",
      "args": "--info",
      "class": "read",
      "rest": false
@@ -6213,7 +6213,7 @@
       "health",
       "list"
      ],
-     "script": "health-check.sh",
+     "script": "rust:health",
      "args": "--list",
      "class": "read",
      "rest": false
