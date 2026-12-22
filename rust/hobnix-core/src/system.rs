@@ -25,6 +25,7 @@
 //! ([`LineFollower`], SA7).
 
 mod accounts;
+mod admin;
 mod capacity_probe;
 mod changelog;
 mod config;
@@ -66,6 +67,7 @@ mod volumes;
 mod zfs;
 
 pub use accounts::{Accounts, PassdbAccount, SharedGroup, UsersBackend};
+pub use admin::Admin;
 pub use capacity_probe::{CapacityKnobs, CapacityProbe, WearEntry};
 pub use changelog::Changelog;
 pub use config::Config;
