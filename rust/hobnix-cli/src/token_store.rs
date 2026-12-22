@@ -109,6 +109,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         Some("create") => create(&store, rest),
         Some("validate") => Ok(validate(&store, rest)),
         Some("list") => list(&store, rest),
+        Some("sys-list") => sys_list(&store, rest),
         Some("find") => find(&store, rest),
         Some("revoke") => Ok(revoke(&store, rest)),
         _ => Ok(usage()),
@@ -165,6 +166,20 @@ fn list(store: &TokenStore, args: &[String]) -> Result<u8> {
         .collect();
     output::answer(&lines)?;
     Ok(EXIT_OK)
+}
+
+/// `hs sys token list [--owner U]`, the words as scripts/token.sh `--list` reads them: only a first word `--owner` counts, with its value (a
+/// missing or empty one lists every token); anything else after the list is ignored.
+fn sys_list(store: &TokenStore, args: &[String]) -> Result<u8> {
+    let owner = match args {
+        [option, value, ..] if option == "--owner" => value.as_str(),
+        _ => "",
+    };
+    if owner.is_empty() {
+        list(store, &[])
+    } else {
+        list(store, &["--owner".to_string(), owner.to_string()])
+    }
 }
 
 fn find(store: &TokenStore, args: &[String]) -> Result<u8> {
