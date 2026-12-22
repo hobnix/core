@@ -145,7 +145,7 @@ if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a s
     "$WORK/to|/a/*" "$WORK/to|/a/?" "$WORK/to|/a/[x]" "$WORK/to|/a\\b" "$WORK/to|/a/./b" "$WORK/to|/a/../b" "$WORK/to|/a//b" "$WORK/to|/a/." "$WORK/to|/a/.." "/|//a" "/|/." "/|/.."
     "/|$WORK/pub" "/|$WORK/pub/x" "/|$WORK/priv" "/|$WORK/priv/hs-ext" "/|$WORK/priv/hs-ext/y" "/|$WORK/state" "/|$WORK/state/x" "/|$WORK" "/|/" "/|$WORK/other/x" "/|/tmp"
     "$WORK/pub|/f" "$WORK/priv|/f" "$WORK/priv|/hs-ext/f" "$WORK/state|/f" "$L/to-pub|/f" "$L/to-pub|/f/g" "$L/to-priv|/hs-ext" "$L/to-state|/x" "$WORK/to/../pub|/f" "$WORK/state/../pub|/x" "$WORK/to//|/f" "$WORK//pub|/f"
-    "/|$L/into-pub/f" "/|$L/relative/f" "/|$L/dangling/f" "/|$L/loop/f" "/|$L/other/x" "/|$L/into-pub" "/|$L/to-pub" "$WORK/to|$L/into-pub/f"
+    "/|$L/into-pub/f" "/|$L/relative/f" "/|$L/dangling/f" "/|$L/other/x" "/|$L/into-pub" "/|$L/to-pub" "$WORK/to|$L/into-pub/f"
     "rel-pub|/f" "rel-ok|/f" "rel-ok|/../pub" "$WORK/rel-pub|/g" "$WORK/rel-ok|/g"
   )
   bad=0
@@ -158,9 +158,14 @@ if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a s
   # the table is not trivial: both kinds of verdict, and every refusal code of the guard, occur
   seen=$(for c in "${cases[@]}"; do (cd "$WORK" && rust_verdict "${c%%|*}" "${c#*|}"); done | awk '{print $1 " " $2}' | sort -u | tr '\n' ',')
   case $seen in *"ok "*"refused not_full_path"*"refused pattern_or_dot"*"refused state_overlap"*) pass "the table covers ok, not_full_path, pattern_or_dot and state_overlap" ;; *) fail "the table lacks verdicts: $seen" ;; esac
-  # a state folder that cannot be resolved (an empty name), and a loop of links, which `realpath -m` leaves as it is
+  # a state folder that cannot be resolved (an empty name)
   b=$(cd "$WORK" && TSTATE="" bash_verdict "$WORK/to" /a); r=$(cd "$WORK" && TSTATE="" rust_verdict "$WORK/to" /a)
   [ "$b" = "$r" ] && [ "$b" = "refused unresolved_state -" ] && pass "an empty state folder: unresolved_state in both" || fail "empty state folder: bash '$b', rust '$r'"
+  # a loop of links: the versions of `realpath -m` differ (some leave it as written, some fail), so the Rust check always refuses (fail closed);
+  # the Bash guard of this machine says the same or ok, never a refusal of another kind
+  b=$(cd "$WORK" && bash_verdict / "$L/loop/f"); r=$(cd "$WORK" && rust_verdict / "$L/loop/f")
+  [ "$r" = "refused unresolved_place -" ] && pass "a loop of links: refused by the Rust check" || fail "loop of links: rust '$r'"
+  case $b in "refused unresolved_place -"|"ok") pass "a loop of links: the Bash guard of this machine says '$b' (never stricter than the Rust check, never another refusal)" ;; *) fail "loop of links: bash '$b'" ;; esac
   # the shapes the Bash guard does not look at (snapshot, tag, target)
   for c in "nope|shares|$WORK/to|bad_snapshot" "latest|-x|$WORK/to|bad_tag" "latest|shares|$WORK/nowhere|no_target" "abcd1234:/x|shares|$WORK/to|bad_snapshot" "latest|shares||no_target"; do
     IFS='|' read -r s t d code <<<"$c"

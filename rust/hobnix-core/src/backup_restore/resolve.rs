@@ -1,5 +1,6 @@
 //! A path made canonical the way `realpath -m` does it: links are followed where they exist, a part that does not exist is taken as
-//! written, `..` goes up one part of what is resolved so far, and a link that leads back to the same place (a loop) stays as it is.
+//! written, `..` goes up one part of what is resolved so far, and a link that leads back to the same place (a loop) cannot be resolved: it is
+//! refused, because versions of `realpath -m` differ on it (some leave it as written, some fail) and a restore must fail closed.
 
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
@@ -26,7 +27,7 @@ fn push_parts(pending: &mut VecDeque<OsString>, path: &Path) {
 /// `realpath -m <path>`: an absolute path without links, `.` or `..`.
 ///
 /// # Errors
-/// The path is empty, it needs more than a few thousand link steps, or a part cannot be looked at for another reason than that it does not exist.
+/// The path is empty, it runs through a loop of links, it needs more than a few thousand link steps, or a part cannot be looked at for another reason than that it does not exist.
 pub(super) fn resolve(path: &Path) -> io::Result<PathBuf> {
     if path.as_os_str().is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty path"));
@@ -53,10 +54,9 @@ pub(super) fn resolve(path: &Path) -> io::Result<PathBuf> {
                 if links > LINK_LIMIT {
                     return Err(io::Error::other("too many links"));
                 }
-                // the same link with the same rest of the path ahead is a loop: it stays as written (what `realpath -m` does)
+                // the same link with the same rest of the path ahead is a loop: no place can be named, so it is an error
                 if !seen.insert((candidate.clone(), pending.iter().cloned().collect())) {
-                    resolved = candidate;
-                    continue;
+                    return Err(io::Error::from_raw_os_error(ELOOP));
                 }
                 let target = fs::read_link(&candidate)?;
                 if target.is_absolute() {
@@ -69,7 +69,7 @@ pub(super) fn resolve(path: &Path) -> io::Result<PathBuf> {
                 if matches!(
                     error.kind(),
                     io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                ) || error.raw_os_error() == Some(ELOOP) =>
+                ) =>
             {
                 resolved = candidate;
             }

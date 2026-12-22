@@ -215,17 +215,18 @@ fn links_are_resolved_like_realpath_missing_ok() {
         tmp.verdict(root, &tmp.at("other/dangling/f").to_string_lossy()),
         overlap(tmp.at("priv/hs-ext/new/f"))
     );
-    // a link that loops stays as written, like `realpath -m` leaves it, and a chain of many links is followed to its end
+    // a link that loops cannot be resolved and is refused (versions of `realpath -m` differ on it: a restore fails closed),
+    // and a chain of many links is followed to its end
     symlink(tmp.at("other/loop"), tmp.at("other/loop")).unwrap();
     assert_eq!(
         tmp.verdict(root, &tmp.at("other/loop/f").to_string_lossy()),
-        Ok(())
+        Err(Refusal::UnresolvedPlace)
     );
     symlink("b", tmp.at("other/a")).unwrap();
     symlink("a", tmp.at("other/b")).unwrap();
     assert_eq!(
         tmp.verdict(root, &tmp.at("other/a/f").to_string_lossy()),
-        Ok(())
+        Err(Refusal::UnresolvedPlace)
     );
     for number in 1..60 {
         symlink(
