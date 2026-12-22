@@ -38,7 +38,7 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     fn remote(&self, args: &[&str], stdin: Option<&Secret>) -> Option<(i32, String)>;
 
     /// Change. Writes one event through `event_emit` of lib/event.sh (lib/event-emit.sh), which is best effort and ends with
-    /// success also when it wrote nothing. `text` is `-` for an event without one; no `level` takes the level of the kind
+    /// success also when it wrote nothing. `text` is `-` for an event without one, and empty for the call `event_emit <kind> <subject>` that names none; no `level` takes the level of the kind
     /// (lib/event-kinds.tsv), no `payload` writes none.
     ///
     /// # Errors

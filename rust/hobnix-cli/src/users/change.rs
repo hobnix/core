@@ -10,7 +10,7 @@ use crate::ct::power::asker;
 use crate::ct::requester;
 use crate::{jobs, output};
 use hobnix_core::jobs::RequestId;
-use hobnix_core::ops::{self, CredentialName, Launch, Plan, USER_PASSWORD};
+use hobnix_core::ops::{self, CredentialName, Launch, Plan, USER_PASSWORD, UserRefusal};
 use hobnix_core::runner::{KernelLocker, Origin, Started, StoreBook};
 use hobnix_core::system::{Config, Host, SystemError, UnitName, hand_off};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result, Secret};
@@ -26,6 +26,9 @@ struct Request<'a> {
     changes: Vec<&'a str>,
     /// `<field>=<value>`, in the order of the words: the details of `user-edit` and `group-edit`.
     edits: Vec<String>,
+    /// The full name and the groups of `user-add`.
+    full: Option<&'a str>,
+    groups: Vec<&'a str>,
 }
 
 /// The words of a call this module answers; None for any other, which the script gets.
@@ -36,7 +39,14 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     }
     let ported = matches!(
         action.as_str(),
-        "lock" | "unlock" | "flush" | "membership" | "user-edit" | "group-edit" | "password"
+        "lock"
+            | "unlock"
+            | "flush"
+            | "membership"
+            | "user-edit"
+            | "group-edit"
+            | "password"
+            | "user-add"
     );
     let is_flush = action == "flush";
     let name_fits = if is_flush {
@@ -49,6 +59,8 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     }
     let mut changes = Vec::new();
     let mut edits = Vec::new();
+    let mut full = None;
+    let mut groups = Vec::new();
     let mut rest = args.get(3..).unwrap_or_default().iter();
     while let Some(option) = rest.next() {
         let value = rest.next()?;
@@ -58,6 +70,8 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
             "--full" | "--mail" if action == "user-edit" && is_plain(value) => {
                 edits.push(format!("{}={value}", option.trim_start_matches("--")));
             }
+            "--full" if action == "user-add" && is_plain(value) => full = Some(value.as_str()),
+            "--group" if action == "user-add" && is_plain(value) => groups.push(value.as_str()),
             "--description" if action.ends_with("-edit") && is_plain(value) => {
                 edits.push(format!("description={value}"));
             }
@@ -76,6 +90,8 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
         name,
         changes,
         edits,
+        full,
+        groups,
     })
 }
 
@@ -91,6 +107,10 @@ fn operation_of(request: &Request<'_>) -> (&'static str, Value) {
         "lock" => ("users lock", json!({"name": request.name})),
         "unlock" => ("users unlock", json!({"name": request.name})),
         "password" => ("users password", json!({"name": request.name})),
+        "user-add" => (
+            "users user-add",
+            json!({"name": request.name, "full": request.full, "groups": request.groups}),
+        ),
         "flush" => ("users flush", json!({})),
         "user-edit" => (
             "users user-edit",
@@ -119,7 +139,7 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
     let plan = match operation.plan(&requester, &input, &host) {
         Ok(plan) => plan,
         Err(error) => {
-            output::answer(&refused_lines(error.message()))?;
+            output::answer(&refused_lines(&error))?;
             return Ok(EXIT_REFUSED);
         }
     };
@@ -128,7 +148,7 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
         return Ok(EXIT_OK);
     }
     // the script reads the password only when every check has passed, and only for a start
-    let password = if request.action == "password" {
+    let password = if matches!(request.action, "password" | "user-add") {
         match password::read_line(std::io::stdin().lock()) {
             Ok(secret) => Some(secret),
             Err(missing) => {
@@ -189,15 +209,24 @@ fn plan_lines(plan: &Plan<Value>) -> String {
     ];
     lines.extend(plan.steps.iter().map(|step| format!("step\t{step}")));
     lines.extend(plan.notes.iter().map(|note| format!("note\t{note}")));
+    let late = plan.facts.get("late_steps").and_then(Value::as_array);
+    lines.extend(
+        late.into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|step| format!("step\t{step}")),
+    );
     lines.push(format!("command\t{}", fact("command")));
     lines.push("long\tno".to_string());
     lines.into_iter().map(|line| line + "\n").collect()
 }
 
 /// `status refused` and a `reason` for each line of the text, as the script gives the text of a dry run (no line, no reason: its message).
-fn refused_lines(text: &str) -> String {
+/// A refusal that has a code of its own adds the line `code` after them, as `refuse_code` of the script does.
+fn refused_lines(error: &Error) -> String {
     let mut lines = vec!["status\trefused".to_string()];
-    let reasons: Vec<String> = text
+    let reasons: Vec<String> = error
+        .message()
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -207,6 +236,11 @@ fn refused_lines(text: &str) -> String {
         lines.push("reason\tthe check failed without a message".to_string());
     }
     lines.extend(reasons);
+    let coded =
+        std::error::Error::source(error).and_then(|cause| cause.downcast_ref::<UserRefusal>());
+    if let Some(refusal) = coded {
+        lines.push(format!("code\t{}", refusal.code()));
+    }
     lines.into_iter().map(|line| line + "\n").collect()
 }
 

@@ -12,6 +12,7 @@ mod files;
 mod listing;
 mod mitigation;
 mod notifications;
+mod record;
 mod shares;
 mod space;
 mod storage;
@@ -145,14 +146,18 @@ pub fn problems(host: &Host) -> Result<Vec<Problem>> {
     Ok(found)
 }
 
-/// The lines of `scripts/health-check.sh --list`: every problem with its acknowledgement, since when it is open and the channels told.
+/// The lines of `scripts/health-check.sh --list`: every problem with its acknowledgement, since when it is open and the channels told. As
+/// the script does, the run first leaves its record (the file of the times, the events of new and resolved problems, the channels told that
+/// are forgotten) where the file of the times can be written, and the lines say since when the problems were open before this run.
 ///
 /// # Errors
 /// What a check cannot read.
 pub fn list_lines(host: &Host) -> Result<String> {
     let found = problems(host)?;
     let now = host.health_state().check_seconds()?;
-    listing::list_lines(host, &found, now)
+    let lines = listing::list_lines(host, &found, now)?;
+    record::record_run(host, &found, now)?;
+    Ok(lines)
 }
 
 #[cfg(test)]

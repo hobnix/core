@@ -86,7 +86,7 @@ fn last_value<'a>(edits: &[Edit<'a>], field: &str) -> Option<&'a str> {
 }
 
 /// `[[ $full =~ ^([[:alnum:]_][[:alnum:]_ .'-]{0,63})?$ ]]` for text that is ASCII (the command line hands any other text to the script).
-fn is_full_name(text: &str) -> bool {
+pub(super) fn is_full_name(text: &str) -> bool {
     let allowed =
         |character: char| character.is_ascii_alphanumeric() || "_ .'-".contains(character);
     let mut characters = text.chars();
@@ -227,6 +227,7 @@ fn plan_of(kind: Kind, input: &EditInput, host: &Host) -> Result<Plan<PlanFacts>
                 input.name,
                 words.join(" ")
             ),
+            late_steps: Vec::new(),
         },
     })
 }
