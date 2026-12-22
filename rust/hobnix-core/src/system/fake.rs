@@ -26,6 +26,7 @@ mod sensors;
 mod share_acls;
 mod shells;
 mod storage_probe;
+mod tokens;
 mod ups;
 mod zfs;
 
@@ -53,6 +54,7 @@ pub use sensors::FakeSensors;
 pub use share_acls::FakeShareAcls;
 pub use shells::FakeShells;
 pub use storage_probe::FakeStorageProbe;
+pub use tokens::FakeTokens;
 pub use ups::FakeUps;
 pub use zfs::FakeZfs;
 

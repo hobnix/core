@@ -28,6 +28,7 @@ mod requester;
 pub(crate) mod setup;
 pub(crate) mod ssh_key;
 pub(crate) mod system_updates;
+mod token;
 pub(crate) mod ups;
 pub(crate) mod users;
 
@@ -42,6 +43,7 @@ pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
+pub use token::TokenRefusal;
 pub use users::{USER_PASSWORD, UserRefusal};
 
 use crate::runner::{JobDesk, Locker, Origin, Started};
@@ -313,6 +315,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<dc::DcState>(),
         Operation::read::<admin::AdminPlan>(),
+        Operation::read::<token::TokenPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),
         Operation::read::<users::UsersList>(),
         Operation::read::<users::UsersGroups>(),

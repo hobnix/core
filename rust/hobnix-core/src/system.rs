@@ -62,6 +62,7 @@ mod shlex;
 pub mod socket;
 mod storage_probe;
 mod systemd;
+mod tokens;
 mod ups;
 mod volumes;
 mod writable;
@@ -104,6 +105,7 @@ pub(crate) use systemd::is_credential_name;
 pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
+pub use tokens::{TokenRequest, Tokens};
 pub use ups::Ups;
 pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
 pub use zfs::Zfs;

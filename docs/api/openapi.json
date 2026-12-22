@@ -17001,7 +17001,7 @@
       "plan",
       "<action>"
      ],
-     "script": "token-change.sh",
+     "script": "rust:token",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true

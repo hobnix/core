@@ -57,6 +57,12 @@ impl Host {
         Host { admin, ..self }
     }
 
+    /// The same bundle with these tokens.
+    #[must_use]
+    pub fn with_tokens(self, tokens: Box<dyn crate::system::Tokens>) -> Host {
+        Host { tokens, ..self }
+    }
+
     /// The same bundle with these accounts.
     #[must_use]
     pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {

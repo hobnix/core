@@ -30,6 +30,7 @@ pub struct Host {
     accounts: Box<dyn Accounts>,
     dc: Box<dyn super::Dc>,
     admin: Box<dyn super::Admin>,
+    tokens: Box<dyn super::Tokens>,
     first_run: Box<dyn FirstRun>,
     net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
@@ -65,6 +66,7 @@ impl Host {
             accounts: Box::new(accounts::AccountsTool::new(config)),
             dc: Box::new(super::dc::DcTool::new(config)),
             admin: Box::new(super::admin::AdminFiles::new(config)),
+            tokens: Box::new(super::tokens::TokenFile::new(config)),
             first_run: Box::new(first_run::FirstRunFile::new(config)),
             net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
@@ -139,6 +141,11 @@ impl Host {
     /// The shell of the browser terminal.
     pub fn shells(&self) -> &dyn Shells {
         self.shells.as_ref()
+    }
+
+    /// The API tokens, as the plan of a change asks about them.
+    pub fn tokens(&self) -> &dyn super::Tokens {
+        self.tokens.as_ref()
     }
 
     /// The files and the clock the certificate of the domain controller needs.
@@ -253,6 +260,7 @@ impl Host {
             accounts: Box::new(fake::FakeAccounts::default()),
             dc: Box::new(fake::FakeDc::default()),
             admin: Box::new(fake::FakeAdmin::default()),
+            tokens: Box::new(fake::FakeTokens::default()),
             first_run: Box::new(fake::FakeFirstRun::default()),
             net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),

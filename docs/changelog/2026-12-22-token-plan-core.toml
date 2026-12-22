@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The plan of an API token change is answered by the core"
+body  = """`hs sys token plan create|revoke` (what creating or revoking an API token would do) is now answered by the Rust core, with the same lines, the same refusals and the same codes as before. It only reads: the store of the tokens decides whether a token could be made and whose a token is. `hs sys token start` still runs the shell script, which calls the same store; so do the commands `hs token create|list|revoke`. Every call the core does not take in its plain shape is handed to the script.
+
+Not tested on hardware yet."""
