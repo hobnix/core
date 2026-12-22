@@ -55,6 +55,7 @@ fn start_and_stop_are_changes_a_job_can_run() {
         "users group-edit",
         "users password",
         "users user-add",
+        "users group-add",
     ] {
         assert!(runner_of(name).is_some(), "{name}");
     }
