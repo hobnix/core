@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The list of problems and the info rows of the health check come from the core"
+body  = """`hs sys health list` (every problem with its acknowledgement, since when it is open and the channels that were told) and `hs sys health info` (the info rows of the package health checks) are now answered by the Rust core, with the same lines as before. Like the script, the list notes since when each problem is open, tells the events for new and resolved problems and forgets the channels told about problems that are gone; nothing else is written. `hs sys health dry-run` and `hs sys health next` still run the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
