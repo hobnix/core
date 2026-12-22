@@ -33,6 +33,17 @@ const DEFAULT_DAEMON_SOCKET: &str = "/run/hobnixd/poke.sock";
 
 mod files;
 
+/// What a request must not hand on: a name that holds a secret (a `*_FILE`, `*_DIR` or `*_PATH` only names where one is).
+pub(crate) fn holds_secret(name: &str) -> bool {
+    let secret = ["PASSPHRASE", "PASSWORD", "SECRET"]
+        .iter()
+        .any(|word| name.contains(word));
+    secret
+        && !["_FILE", "_DIR", "_PATH"]
+            .iter()
+            .any(|end| name.ends_with(end))
+}
+
 /// A program and the arguments that come before those of a call, as a setting such as `HS_SYSTEMCTL` names them.
 #[derive(Debug, Clone)]
 pub(crate) struct CommandLine {
@@ -347,6 +358,15 @@ impl Config {
         names
             .into_iter()
             .filter_map(|name| self.variable(name).map(|value| (name, value)))
+    }
+
+    /// The environment of a script that reads `hs sys` facts: every variable of this program whose name is UTF-8, without those that hold a
+    /// secret and without the two the runner sets itself.
+    pub(crate) fn script_environment(&self) -> Vec<(String, OsString)> {
+        self.all_text_names()
+            .filter(|(name, _)| !holds_secret(name) && !matches!(*name, "PATH" | "LC_ALL"))
+            .map(|(name, value)| (name.to_string(), value.to_os_string()))
+            .collect()
     }
 
     /// Every variable whose name is UTF-8, with its value: for the one program that runs with the whole environment (`hs sys`).

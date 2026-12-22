@@ -1,0 +1,8 @@
+date  = "2026-12-20"
+type  = "change"
+title = "The list of users and groups is read by the core"
+body  = """`hs sys users list` and `hs sys users groups` (the Users page of the web interface) are now answered by the Rust core, with the same lines as before, for a server with a domain (the answers of the domain controller) and for one without (the local accounts). The shell script stays as the way back and runs when the program is missing.
+
+The lines are sorted as the C locale sorts them (capitals and small letters together, then by the bytes); a server that sorts in another locale can show names with other characters than letters and digits in another order than before.
+
+Not tested on hardware yet."""

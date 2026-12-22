@@ -2,7 +2,7 @@
 //! scripts/web-serve.py `_run` it gets the environment of this program, so that every `sys` row finds what it reads; `HS_ACTOR` names
 //! the person or token the request runs for. The words are an argument list, never a command line.
 
-use super::super::config::{CommandLine, Config};
+use super::super::config::{CommandLine, Config, holds_secret};
 use super::super::error::SystemErrorKind;
 use super::super::process::{self, Call, Stderr, Stdin, Streams};
 use super::super::program::Program;
@@ -19,17 +19,6 @@ const QUIET_TIME_LIMIT: Duration = Duration::from_mins(1);
 pub(super) const NO_TIME: i32 = 124;
 /// web-serve.py `RC_NOT_RUN`: the exit code of a run that could not start.
 pub(super) const NOT_RUN: i32 = 127;
-
-/// What a request must not hand on: a name that holds a secret (a `*_FILE`, `*_DIR` or `*_PATH` only names where one is).
-fn holds_secret(name: &str) -> bool {
-    let secret = ["PASSPHRASE", "PASSWORD", "SECRET"]
-        .iter()
-        .any(|word| name.contains(word));
-    secret
-        && !["_FILE", "_DIR", "_PATH"]
-            .iter()
-            .any(|end| name.ends_with(end))
-}
 
 /// The program `hs` (`HS_WEB_HS` names another) and the environment a `sys` read or change runs in. `HS_CALLER` is `web` here, as in the
 /// unit hs-web, and not in the unit of hobnixd: the daemon's other scripts are not asked for by the web interface.

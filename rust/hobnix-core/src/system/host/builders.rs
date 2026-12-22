@@ -2,9 +2,9 @@
 
 use super::Host;
 use crate::system::{
-    CapacityProbe, Changelog, Expiry, FirstRun, Git, HealthState, Incus, Journal, Lookups, Machine,
-    NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Sensors, Shells, StorageProbe,
-    Ups, Zfs,
+    Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
+    Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
+    Sensors, ShareAcls, Shells, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -43,6 +43,18 @@ impl Host {
     #[must_use]
     pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {
         Host { shells, ..self }
+    }
+
+    /// The same bundle with this domain controller.
+    #[must_use]
+    pub fn with_dc(self, dc: Box<dyn crate::system::Dc>) -> Host {
+        Host { dc, ..self }
+    }
+
+    /// The same bundle with these accounts.
+    #[must_use]
+    pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {
+        Host { accounts, ..self }
     }
 
     /// The same bundle with this machine.
@@ -145,6 +157,18 @@ impl Host {
             capacity_probe,
             ..self
         }
+    }
+
+    /// The same bundle with these disk reads.
+    #[must_use]
+    pub fn with_disk_reads(self, disk_reads: Box<dyn DiskReads>) -> Host {
+        Host { disk_reads, ..self }
+    }
+
+    /// The same bundle with these share ACLs.
+    #[must_use]
+    pub fn with_share_acls(self, share_acls: Box<dyn ShareAcls>) -> Host {
+        Host { share_acls, ..self }
     }
 
     /// The same bundle, poking `hobnixd` at this socket.

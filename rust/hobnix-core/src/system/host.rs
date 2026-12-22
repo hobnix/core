@@ -4,16 +4,16 @@ use super::ShellTool;
 #[cfg(any(test, feature = "fake"))]
 use super::fake;
 use super::{
-    CapacityProbe, Changelog, Config, Expiry, FirstRun, Git, HealthState, Incus, Journal, Kernel,
-    Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout, Scripts,
-    Sensors, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
+    Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
+    Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
+    PoolLayout, Scripts, Sensors, ShareAcls, Shells, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
-    capacity_probe, changelog, expiry, first_run, git, health_state, incus, journal, kernel,
-    lookups, machine,
+    accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
+    journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors,
+    net_cards, notify_channels, notify_providers, parts, pool_layout, scripts, sensors, share_acls,
     storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
@@ -27,6 +27,8 @@ pub struct Host {
     incus: Box<dyn Incus>,
     lookups: Box<dyn Lookups>,
     machine: Box<dyn Machine>,
+    accounts: Box<dyn Accounts>,
+    dc: Box<dyn super::Dc>,
     first_run: Box<dyn FirstRun>,
     net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
@@ -44,6 +46,8 @@ pub struct Host {
     storage_probe: Box<dyn StorageProbe>,
     capacity_probe: Box<dyn CapacityProbe>,
     zfs: Box<dyn Zfs>,
+    disk_reads: Box<dyn DiskReads>,
+    share_acls: Box<dyn ShareAcls>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -57,6 +61,8 @@ impl Host {
             incus: Box::new(incus::IncusTool::new(config)),
             lookups: Box::new(lookups::LookupTool::new(config)),
             machine: Box::new(machine::MachineTool::new(config)),
+            accounts: Box::new(accounts::AccountsTool::new(config)),
+            dc: Box::new(super::dc::DcTool::new(config)),
             first_run: Box::new(first_run::FirstRunFile::new(config)),
             net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
@@ -74,6 +80,8 @@ impl Host {
             storage_probe: Box::new(storage_probe::StorageTools::new(config)),
             capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
             zfs: Box::new(zfs::ZfsTool::new(config)),
+            disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
+            share_acls: Box::new(share_acls::SambaTools::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -129,6 +137,16 @@ impl Host {
     /// The shell of the browser terminal.
     pub fn shells(&self) -> &dyn Shells {
         self.shells.as_ref()
+    }
+
+    /// The files and the clock the certificate of the domain controller needs.
+    pub fn dc(&self) -> &dyn super::Dc {
+        self.dc.as_ref()
+    }
+
+    /// The users and groups of a server without a domain.
+    pub fn accounts(&self) -> &dyn Accounts {
+        self.accounts.as_ref()
     }
 
     /// The settings file of the machine and the login of this session.
@@ -201,6 +219,16 @@ impl Host {
         self.zfs.as_ref()
     }
 
+    /// The Samba tools that say who may open a share.
+    pub fn share_acls(&self) -> &dyn ShareAcls {
+        self.share_acls.as_ref()
+    }
+
+    /// The scripts that read the disks for the health check.
+    pub fn disk_reads(&self) -> &dyn DiskReads {
+        self.disk_reads.as_ref()
+    }
+
     /// A bundle of other adapters, such as those of [`fake`]. Its Incus has no instance; [`Host::with_incus`] gives another.
     #[cfg(any(test, feature = "fake"))]
     pub fn with(
@@ -215,6 +243,8 @@ impl Host {
             incus: Box::new(fake::FakeIncus::default()),
             lookups: Box::new(fake::FakeLookups::default()),
             machine: Box::new(fake::FakeMachine::default()),
+            accounts: Box::new(fake::FakeAccounts::default()),
+            dc: Box::new(fake::FakeDc::default()),
             first_run: Box::new(fake::FakeFirstRun::default()),
             net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),
@@ -232,6 +262,8 @@ impl Host {
             storage_probe: Box::new(fake::FakeStorageProbe::default()),
             capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
             zfs: Box::new(fake::FakeZfs::default()),
+            disk_reads: Box::new(fake::FakeDiskReads::default()),
+            share_acls: Box::new(fake::FakeShareAcls::default()),
             daemon_socket: None,
         }
     }

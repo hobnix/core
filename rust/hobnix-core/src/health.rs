@@ -4,8 +4,16 @@
 //! the ones the script reports are the ones that are listed here once every area is ported.
 
 mod capacity;
+mod certificate;
 mod devices;
+mod disks;
+mod drift;
 mod files;
+mod listing;
+mod mitigation;
+mod notifications;
+mod record;
+mod shares;
 mod space;
 mod storage;
 
@@ -40,62 +48,89 @@ pub struct Check {
 }
 
 /// Every check, in the order of the script.
+const CHECKS: &[Check] = &[
+    Check {
+        area: "zfs-pools",
+        run: storage::zfs,
+    },
+    Check {
+        area: "snapraid",
+        run: storage::bulk,
+    },
+    Check {
+        area: "disks",
+        run: disks::disks,
+    },
+    Check {
+        area: "selftest",
+        run: files::selftest,
+    },
+    Check {
+        area: "space",
+        run: space::space,
+    },
+    Check {
+        area: "detached",
+        run: files::detached,
+    },
+    Check {
+        area: "recovering",
+        run: files::recovering,
+    },
+    Check {
+        area: "services",
+        run: devices::services,
+    },
+    Check {
+        area: "temp-disks",
+        run: devices::temp_disks,
+    },
+    Check {
+        area: "storage-locked",
+        run: files::storage_locked,
+    },
+    Check {
+        area: "backup",
+        run: files::backup,
+    },
+    Check {
+        area: "ups",
+        run: devices::ups,
+    },
+    Check {
+        area: "certificate",
+        run: certificate::certificate,
+    },
+    Check {
+        area: "shares",
+        run: shares::shares_open,
+    },
+    Check {
+        area: "drift",
+        run: drift::drift,
+    },
+    Check {
+        area: "expiry",
+        run: devices::expiry,
+    },
+    Check {
+        area: "capacity",
+        run: capacity::capacity,
+    },
+    Check {
+        area: "notifications",
+        run: notifications::notifications,
+    },
+    Check {
+        area: "mitigation",
+        run: mitigation::mitigation,
+    },
+];
+
+/// Every check, in the order of the script.
 #[must_use]
-pub fn checks() -> Vec<Check> {
-    vec![
-        Check {
-            area: "zfs-pools",
-            run: storage::zfs,
-        },
-        Check {
-            area: "snapraid",
-            run: storage::bulk,
-        },
-        Check {
-            area: "selftest",
-            run: files::selftest,
-        },
-        Check {
-            area: "space",
-            run: space::space,
-        },
-        Check {
-            area: "detached",
-            run: files::detached,
-        },
-        Check {
-            area: "recovering",
-            run: files::recovering,
-        },
-        Check {
-            area: "services",
-            run: devices::services,
-        },
-        Check {
-            area: "temp-disks",
-            run: devices::temp_disks,
-        },
-        Check {
-            area: "storage-locked",
-            run: files::storage_locked,
-        },
-        Check {
-            area: "backup",
-            run: files::backup,
-        },
-        Check {
-            area: "ups",
-            run: devices::ups,
-        },
-        Check {
-            area: "expiry",
-            run: devices::expiry,
-        },
-        Check {
-            area: "capacity",
-            run: capacity::capacity,
-        },
-    ]
+pub fn checks() -> &'static [Check] {
+    CHECKS
 }
 
 /// The problems of every check that is ported, in the order of the script.
@@ -109,6 +144,20 @@ pub fn problems(host: &Host) -> Result<Vec<Problem>> {
         found.extend((check.run)(host, now)?);
     }
     Ok(found)
+}
+
+/// The lines of `scripts/health-check.sh --list`: every problem with its acknowledgement, since when it is open and the channels told. As
+/// the script does, the run first leaves its record (the file of the times, the events of new and resolved problems, the channels told that
+/// are forgotten) where the file of the times can be written, and the lines say since when the problems were open before this run.
+///
+/// # Errors
+/// What a check cannot read.
+pub fn list_lines(host: &Host) -> Result<String> {
+    let found = problems(host)?;
+    let now = host.health_state().check_seconds()?;
+    let lines = listing::list_lines(host, &found, now)?;
+    record::record_run(host, &found, now)?;
+    Ok(lines)
 }
 
 #[cfg(test)]

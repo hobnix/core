@@ -44,7 +44,18 @@ fn run_stop(
 
 #[test]
 fn start_and_stop_are_changes_a_job_can_run() {
-    for name in ["instance start", "instance stop"] {
+    for name in [
+        "instance start",
+        "instance stop",
+        "users lock",
+        "users unlock",
+        "users flush",
+        "users membership",
+        "users user-edit",
+        "users group-edit",
+        "users password",
+        "users user-add",
+    ] {
         assert!(runner_of(name).is_some(), "{name}");
     }
 }

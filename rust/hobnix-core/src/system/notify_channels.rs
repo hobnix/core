@@ -4,6 +4,7 @@
 //! its environment or arguments. This is `scripts/lib/channels.sh`; nothing is sent and nothing is written.
 
 mod parse;
+mod told;
 
 use super::config::Config;
 use super::error::SystemError;
@@ -53,6 +54,26 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn names(&self) -> Result<Vec<String>, SystemError>;
+
+    /// Read. Whether the folder of the channels is there and this process cannot read it (`[ -d dir ] && [ ! -r dir ]`: it is for root only).
+    ///
+    /// # Errors
+    /// None today.
+    fn is_folder_unreadable(&self) -> Result<bool, SystemError>;
+
+    /// Read. The text of the file that keeps which channels took the last message about each problem (`.told` in the folder of the channels:
+    /// key, time and the channels, tab separated); None when there is none.
+    ///
+    /// # Errors
+    /// None today.
+    fn told_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Change. Forgets the channels told about every problem that is not in `keep` (`chan_told_prune`); the file is left alone when it cannot be
+    /// written or does not exist.
+    ///
+    /// # Errors
+    /// None today.
+    fn prune_told(&self, keep: &[String]) -> Result<(), SystemError>;
 
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
@@ -238,6 +259,21 @@ impl NotifyChannels for ChannelFiles {
             names.insert(0, main);
         }
         Ok(names)
+    }
+
+    fn prune_told(&self, keep: &[String]) -> Result<(), SystemError> {
+        told::prune(&self.folder, keep);
+        Ok(())
+    }
+
+    fn told_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read(self.folder.join(".told"))
+            .ok()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
+        Ok(self.folder.is_dir() && fs::read_dir(&self.folder).is_err())
     }
 
     fn load(&self, name: &str) -> Result<Option<Channel>, SystemError> {

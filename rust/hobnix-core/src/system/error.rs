@@ -39,6 +39,10 @@ pub enum SystemName {
     Helper,
     /// The lists of names behind the completion (`zpool`, `incus`, `wbinfo`, `pdbedit`, `getent`, the disks).
     Lookup,
+    /// The files and the clock the certificate of the domain controller needs (`openssl`).
+    Dc,
+    /// The users and groups of a server without a domain (`pdbedit`, `getent`).
+    Accounts,
     /// `machine.toml`, the tools for its SSH keys and the login of this session (`ssh-keygen`, `journalctl`).
     Machine,
     /// The journal, through `journalctl`.
@@ -63,6 +67,10 @@ pub enum SystemName {
     Storage,
     /// The capacity check, through `forecast.py`, `smartctl` and `find`.
     Capacity,
+    /// The scripts that read the disks for the health check.
+    Disks,
+    /// The Samba tools that say who may open a share.
+    Shares,
 }
 
 impl fmt::Display for SystemName {
@@ -85,8 +93,12 @@ impl fmt::Display for SystemName {
             SystemName::Health => "health",
             SystemName::Storage => "storage",
             SystemName::Capacity => "capacity",
+            SystemName::Disks => "disks",
+            SystemName::Shares => "shares",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
+            SystemName::Accounts => "accounts",
+            SystemName::Dc => "dc",
         })
     }
 }

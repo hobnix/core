@@ -1,7 +1,7 @@
 //! A fake of the state of the health check: what a test puts in is what it gets.
 
 use crate::system::error::SystemError;
-use crate::system::health_state::{HealthState, MarkerFile};
+use crate::system::health_state::{HealthState, MarkerFile, MitigationMarks};
 
 /// The fake [`HealthState`].
 #[derive(Debug, Clone, Default)]
@@ -14,6 +14,16 @@ pub struct FakeHealthState {
     pub is_locked: bool,
     /// The text of `backup.state`; None when there is none.
     pub backup_state: Option<String>,
+    /// The text of `health-since`; None when there is none.
+    pub since: Option<String>,
+    /// Whether the file of the times may be written.
+    pub since_is_writable: bool,
+    /// The change calls.
+    pub changes: crate::system::fake::Changes,
+    /// The marker files of the mitigation.
+    pub marks: MitigationMarks,
+    /// The text of `last-rebuild-rev`.
+    pub last_rebuild: Option<String>,
     /// The text of `selftest.state`; None when there is none.
     pub selftest_state: Option<String>,
     /// The files of the folder of detached disks.
@@ -41,6 +51,29 @@ impl HealthState for FakeHealthState {
 
     fn is_storage_locked(&self) -> Result<bool, SystemError> {
         Ok(self.is_locked)
+    }
+
+    fn since_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.since.clone())
+    }
+
+    fn since_writable(&self) -> Result<bool, SystemError> {
+        self.changes.record("since_writable".to_string());
+        Ok(self.since_is_writable)
+    }
+
+    fn write_since(&self, text: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_since {}", text.replace('\n', "|")));
+        Ok(())
+    }
+
+    fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {
+        Ok(self.marks.clone())
+    }
+
+    fn last_rebuild_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.last_rebuild.clone())
     }
 
     fn backup_state_text(&self) -> Result<Option<String>, SystemError> {

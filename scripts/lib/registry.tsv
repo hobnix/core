@@ -380,14 +380,14 @@ sys	sys notify channel <name>	rust:notify	--show {1}	one channel as key<TAB>valu
 sys	sys notify providers	rust:notify	--providers	the providers and their settings: provider, key, label, kind (text|secret), required|optional, pattern (or -), caps (comma separated)	-	capability:notifications,fallback:notify-channel.sh
 sys	sys notify plan <action>	notify-change.sh	plan {1} {rest}	what adding, changing, removing or testing a notification channel would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused, 2 = something is missing)	-	capability:notifications
 sys	sys notify start <action>	notify-change.sh	start {1} {rest}	do it (hs sys notify start add|set <name> ... | remove <name> | test <name> | migrate; one secret on stdin), answers status done	-	capability:notifications
-sys	sys users list	manage-users.sh	--list	domain users	-
-sys	sys users groups	manage-users.sh	--groups	domain groups and their members	-
+sys	sys users list	rust:users	--list	domain users	-	fallback:manage-users.sh
+sys	sys users groups	rust:users	--groups	domain groups and their members	-	fallback:manage-users.sh
 sys	sys users access <user>	user-access.sh	user {1}	the shares a user can reach, and through which entry	-
 sys	sys users group-access <group>	user-access.sh	group {1}	the shares a group has an entry on	-
-sys	sys users details <user>	manage-users.sh	--details user {1}	the editable fields of a user: full, mail, description (an empty value is -)	-
-sys	sys users group-details <group>	manage-users.sh	--details group {1}	the editable fields of a group: description (an empty value is -)	-
-sys	sys users plan <name> <action>	user-change.sh	plan {1} {2} {rest}	what a change of a user or group would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-
-sys	sys users start <name> <action>	user-change.sh	start {1} {2} {rest}	do a change of a user or group as a background job	-
+sys	sys users details <user>	rust:users	--details user {1}	the editable fields of a user: full, mail, description (an empty value is -)	-	fallback:manage-users.sh
+sys	sys users group-details <group>	rust:users	--details group {1}	the editable fields of a group: description (an empty value is -)	-	fallback:manage-users.sh
+sys	sys users plan <name> <action>	rust:users	plan {1} {2} {rest}	what a change of a user or group would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-	fallback:user-change.sh
+sys	sys users start <name> <action>	rust:users	start {1} {2} {rest}	do a change of a user or group as a background job	-	fallback:user-change.sh
 sys	sys shares list	manage-shares.sh	--list	shares with size and cache	-
 sys	sys shares principals	manage-shares.sh	--principals	users and groups a share can be given to	-
 sys	sys shares acl	manage-shares.sh	--acl	who may use a share	-
@@ -542,7 +542,7 @@ sys	sys recipes steps <recipe>	recipe-steps.sh	{1}	the steps a recipe groups its
 sys	sys admin plan <action>	admin-change.sh	plan {1} {rest}	what a test push message, pinning the MACs, moving the upload cache or cleaning the fans would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys admin start <action>	admin-change.sh	start {1} {rest}	do it (hs sys admin start test-push | pin-macs | cache-mover | fans-clean [--seconds N]); the first two answer done, the others start a job	-
 sys	sys backup find <word>	backup.sh	--find {1} {?--repo=}	files whose name contains a word, in every snapshot, as data: snapshot, time, path, type, bytes (at most 200; mounts the backup disk, can take a while)	-
-sys	sys dc state	dc-cert.sh	state	the CA of this setup and the certificate of the domain controller as key and value lines: ca, ca_until, dc, cert, subject, names, valid_until, days_left, checked	-
+sys	sys dc state	rust:dc	state	the CA of this setup and the certificate of the domain controller as key and value lines: ca, ca_until, dc, cert, subject, names, valid_until, days_left, checked	-	fallback:dc-cert.sh
 sys	sys dc plan <action>	dc-change.sh	plan {1} {rest}	what making the CA or renewing the certificate of the domain controller would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys dc start <action>	dc-change.sh	start {1} {rest}	do it (hs sys dc start ca | renew [--dc <instance>] --confirm <instance>); ca answers done, renew starts a job	-
 sys	sys net plan <action>	net-change.sh	plan {1} {rest}	what connecting the router would do, as data: status, plan lines (never asks; the API key is the first line on standard input; exit 0 ok, 1 refused, 2 = address or key missing)	-

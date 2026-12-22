@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The fake [`Git`].
 #[derive(Debug, Clone, Default)]
 pub struct FakeGit {
+    /// The folder of the checkout.
+    pub folder: String,
     /// Whether the folder has a `.git`.
     pub checkout: bool,
     /// The upstream branch.
@@ -15,6 +17,8 @@ pub struct FakeGit {
     pub behind: Option<u64>,
     /// The commits `HEAD` has that the upstream has not.
     pub ahead: Option<u64>,
+    /// Whether tracked files differ from `HEAD`.
+    pub dirty: bool,
     /// When the refs were fetched.
     pub fetched: Option<u64>,
     /// What `git describe` says.
@@ -36,6 +40,10 @@ pub struct FakeGit {
 }
 
 impl Git for FakeGit {
+    fn folder_name(&self) -> String {
+        self.folder.clone()
+    }
+
     fn has_checkout(&self) -> bool {
         self.checkout
     }
@@ -50,6 +58,10 @@ impl Git for FakeGit {
 
     fn commits_ahead(&self, _upstream: &Revision) -> Result<Option<u64>, SystemError> {
         Ok(self.ahead)
+    }
+
+    fn is_dirty(&self) -> Result<bool, SystemError> {
+        Ok(self.dirty)
     }
 
     fn fetched_at(&self) -> Result<Option<u64>, SystemError> {

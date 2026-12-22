@@ -8,7 +8,9 @@
 mod change;
 pub(crate) mod changes;
 pub(crate) mod config;
+pub(crate) mod dc;
 mod declaration;
+mod dispatch;
 mod effect;
 pub(crate) mod expiry;
 pub(crate) mod hardware;
@@ -26,6 +28,7 @@ pub(crate) mod setup;
 pub(crate) mod ssh_key;
 pub(crate) mod system_updates;
 pub(crate) mod ups;
+pub(crate) mod users;
 
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
@@ -37,12 +40,13 @@ pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
+pub use users::{USER_PASSWORD, UserRefusal};
 
-use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, run_inline, start_change};
+use crate::runner::{JobDesk, Locker, Origin, Started};
 use crate::system::Host;
-use crate::{Error, Result};
+use crate::{Error, Result, Secret};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// An operation that only looks: a typed input in, a typed output back, never a job (OP1).
@@ -84,8 +88,24 @@ impl Answer {
 type PlanOf = fn(&Requester, &Value, &Host) -> Result<Plan<Value>>;
 
 /// How a change is started as a core job.
-type StartOf =
-    fn(&Requester, &Value, Origin<'_>, &Host, &dyn JobDesk, &dyn Locker) -> Result<Started>;
+type StartOf = fn(
+    &Requester,
+    &Value,
+    Origin<'_>,
+    &[(CredentialName, &Secret)],
+    &Host,
+    &dyn JobDesk,
+    &dyn Locker,
+) -> Result<Started>;
+
+/// Who starts a job, and the passwords the change needs (JR16).
+#[derive(Debug, Clone)]
+pub struct Launch<'a> {
+    /// The request, its source and who asked.
+    pub origin: Origin<'a>,
+    /// The passwords, each named as the change declares it.
+    pub credentials: &'a [(CredentialName, &'a Secret)],
+}
 
 /// How a change declared inline runs, at once and in the process of the caller.
 type InlineOf = fn(&Requester, &Value, &Host, &dyn Locker) -> Result<()>;
@@ -156,12 +176,12 @@ impl Operation {
     }
 
     /// Checks that `requester` may call the change (OP6), reads `input` and starts it as a core job, as
-    /// [`start_change`] does without passwords: a change that declares some is refused there.
+    /// [`start_change`](crate::runner::start_change) does without passwords: a change that declares some is refused there.
     ///
     /// # Errors
     ///
     /// [`Error::Refused`] for a read, when the requester may not call it or `input` is not its input; otherwise as
-    /// [`start_change`].
+    /// [`start_change`](crate::runner::start_change).
     pub fn start(
         &self,
         requester: &Requester,
@@ -171,8 +191,33 @@ impl Operation {
         desk: &dyn JobDesk,
         locker: &dyn Locker,
     ) -> Result<Started> {
+        let launch = Launch {
+            origin,
+            credentials: &[],
+        };
+        self.start_with(requester, input, launch, host, desk, locker)
+    }
+
+    /// As [`Operation::start`], with the passwords the change declares (JR16): they reach the unit of the job and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// As [`Operation::start`]; [`Error::Refused`] when `credentials` are not the passwords the change declares.
+    pub fn start_with(
+        &self,
+        requester: &Requester,
+        input: &Value,
+        launch: Launch<'_>,
+        host: &Host,
+        desk: &dyn JobDesk,
+        locker: &dyn Locker,
+    ) -> Result<Started> {
         let (_, start) = self.job()?;
-        start(requester, input, origin, host, desk, locker)
+        let Launch {
+            origin,
+            credentials,
+        } = launch;
+        start(requester, input, origin, credentials, host, desk, locker)
     }
 
     /// Whether the change runs inline (ADR 0046 C5) and not as a job: `status done` comes from the call itself.
@@ -186,7 +231,7 @@ impl Operation {
     /// # Errors
     ///
     /// [`Error::Refused`] for a read or a change that runs as a job, when the requester may not call it or `input` is not its input; otherwise
-    /// as [`run_inline`].
+    /// as [`run_inline`](crate::runner::run_inline).
     pub fn run_inline(
         &self,
         requester: &Requester,
@@ -211,8 +256,8 @@ impl Operation {
         Operation {
             declaration: R::DECLARATION,
             fields: R::FIELDS,
-            call: run_read::<R>,
-            targets: |input| Ok(R::targets(&read_input::<R>(input)?)),
+            call: dispatch::run_read::<R>,
+            targets: |input| Ok(R::targets(&dispatch::read_input::<R>(input)?)),
             change: None,
             job: None,
             inline: None,
@@ -220,7 +265,7 @@ impl Operation {
             credentials: &[],
             #[cfg(test)]
             round_trip: |input| {
-                serde_json::to_value(read_input::<R>(input)?)
+                serde_json::to_value(dispatch::read_input::<R>(input)?)
                     .map_err(|error| Error::failed(error.to_string()).because(error))
             },
         }
@@ -230,106 +275,20 @@ impl Operation {
         Operation {
             declaration: C::DECLARATION,
             fields: C::FIELDS,
-            call: refuse_change::<C>,
-            targets: |input| Ok(C::targets(&change_input::<C>(input)?)),
+            call: dispatch::refuse_change::<C>,
+            targets: |input| Ok(C::targets(&dispatch::change_input::<C>(input)?)),
             change: Some(C::CHANGE),
-            job: Some((plan_change::<C>, start_job::<C>)),
-            inline: inline_of::<C>(),
+            job: Some((dispatch::plan_change::<C>, dispatch::start_job::<C>)),
+            inline: dispatch::inline_of::<C>(),
             #[cfg(test)]
             credentials: C::CREDENTIALS,
             #[cfg(test)]
             round_trip: |input| {
-                serde_json::to_value(change_input::<C>(input)?)
+                serde_json::to_value(dispatch::change_input::<C>(input)?)
                     .map_err(|error| Error::failed(error.to_string()).because(error))
             },
         }
     }
-}
-
-/// A change is never called directly: it runs as a job (OP1), which `runner::start_change` starts.
-fn refuse_change<C: Change>(requester: &Requester, input: &Value, _host: &Host) -> Result<Answer> {
-    requester::check(requester, &C::DECLARATION)?;
-    change_input::<C>(input)?;
-    let name = C::DECLARATION.name;
-    Err(Error::refused(format!(
-        "{name} is a change: it runs as a job"
-    )))
-}
-
-fn plan_change<C: Change>(
-    requester: &Requester,
-    input: &Value,
-    host: &Host,
-) -> Result<Plan<Value>> {
-    requester::check(requester, &C::DECLARATION)?;
-    let plan = C::plan(&change_input::<C>(input)?, host)?;
-    let facts = serde_json::to_value(&plan.facts).map_err(|error| {
-        Error::failed(format!(
-            "{}: the facts cannot be written",
-            C::DECLARATION.name
-        ))
-        .because(error)
-    })?;
-    Ok(Plan {
-        steps: plan.steps,
-        notes: plan.notes,
-        confirm: plan.confirm,
-        facts,
-    })
-}
-
-/// How `C` runs inline; None for a change that runs as a job.
-fn inline_of<C: Change>() -> Option<InlineOf> {
-    if C::CHANGE.run == RunMode::Inline {
-        Some(inline_change::<C>)
-    } else {
-        None
-    }
-}
-
-/// A change that runs inline: the checks of OP6, then the plan, the locks, the facts read again and the apply of the runner.
-fn inline_change<C: Change>(
-    requester: &Requester,
-    input: &Value,
-    host: &Host,
-    locker: &dyn Locker,
-) -> Result<()> {
-    requester::check(requester, &C::DECLARATION)?;
-    run_inline::<C>(&change_input::<C>(input)?, host, locker)
-}
-
-fn start_job<C: Change>(
-    requester: &Requester,
-    input: &Value,
-    origin: Origin<'_>,
-    host: &Host,
-    desk: &dyn JobDesk,
-    locker: &dyn Locker,
-) -> Result<Started> {
-    requester::check(requester, &C::DECLARATION)?;
-    let input = change_input::<C>(input)?;
-    // the job's events go to the event log through the scripts of `host`, as a shell job's do
-    let events = LogEvents { host };
-    start_change::<C>(&input, origin, &[], host, desk, locker, &events)
-}
-
-/// The input of `C` from `value`; refused with what serde says when it is not one.
-fn change_input<C: Change>(value: &Value) -> Result<C::Input> {
-    C::Input::deserialize(value).map_err(|error| Error::refused(error.to_string()).because(error))
-}
-
-fn run_read<R: Read>(requester: &Requester, input: &Value, host: &Host) -> Result<Answer> {
-    requester::check(requester, &R::DECLARATION)?;
-    let input = read_input::<R>(input)?;
-    let output = R::read(&input, host)?;
-    Ok(Answer {
-        sys_lines: output.sys_lines(),
-    })
-}
-
-/// The input of `R` from `value`; refused with what serde says when it is not one.
-fn read_input<R: Read>(value: &Value) -> Result<R::Input> {
-    R::Input::deserialize(value).map_err(|error| Error::refused(error.to_string()).because(error))
 }
 
 /// Every operation, in one hand-written list (OP2).
@@ -350,7 +309,20 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<config::ConfigSync>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+        Operation::read::<dc::DcState>(),
         Operation::read::<ssh_key::SshKeyList>(),
+        Operation::read::<users::UsersList>(),
+        Operation::read::<users::UsersGroups>(),
+        Operation::read::<users::UsersDetails>(),
+        Operation::read::<users::UsersGroupDetails>(),
+        Operation::of_change::<users::UsersLock>(),
+        Operation::of_change::<users::UsersUnlock>(),
+        Operation::of_change::<users::UsersFlush>(),
+        Operation::of_change::<users::UsersMembership>(),
+        Operation::of_change::<users::UsersUserEdit>(),
+        Operation::of_change::<users::UsersGroupEdit>(),
+        Operation::of_change::<users::UsersPassword>(),
+        Operation::of_change::<users::UsersUserAdd>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),
@@ -436,6 +408,7 @@ mod tests {
                 FieldKind::Text => json!("x"),
                 FieldKind::Integer => json!(1),
                 FieldKind::Boolean => json!(true),
+                FieldKind::TextList => json!(["x"]),
             };
             (field.name.to_string(), value)
         });
