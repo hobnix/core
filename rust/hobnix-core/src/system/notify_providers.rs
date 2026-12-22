@@ -250,7 +250,7 @@ impl ProviderScripts {
         env.extend(
             self.sending
                 .iter()
-                .map(|(name, value)| (*name, value.as_os_str())),
+                .map(|(variable, value)| (*variable, value.as_os_str())),
         );
         let call = Call {
             program,
