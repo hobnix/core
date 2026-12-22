@@ -1,4 +1,4 @@
-//! The read mode `--state` of scripts/backup.sh (#1443): key<TAB>value lines, the contract of `hs sys backup state`. Read only: the
+//! The read mode `--state` of scripts/backup.sh (#1443): `key<TAB>value` lines, the contract of `hs sys backup state`. Read only: the
 //! off-site address of before 0.7 is moved by backup.sh (`offsite_adopt_old`) before it calls this code; the state of the password
 //! comes from secret.sh as an argument.
 
