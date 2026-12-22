@@ -44,6 +44,9 @@ pub use declaration::{Caller, Declaration, Role};
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
+pub use notify::plan::{
+    NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
+};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
