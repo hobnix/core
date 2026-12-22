@@ -35,7 +35,10 @@ mod tests {
                 active: vec!["hs-job-live"],
                 ..FakeSystemd::default()
             }),
-            Box::new(FakeKernel { uptime }),
+            Box::new(FakeKernel {
+                uptime,
+                ..FakeKernel::default()
+            }),
             Box::new(FakeScripts::default()),
         )
     }

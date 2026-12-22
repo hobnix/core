@@ -1,4 +1,4 @@
-//! The read modes `--shares` and `--overview` of scripts/backup.sh (#1443); the lines are the contract of `hs sys backup shares|overview`.
+//! The read modes `--shares`, `--overview` and `--state` of scripts/backup.sh (#1443); the lines are the contract of `hs sys backup shares|overview`.
 //!
 //! The share folders of the pools, the lists in the state folder (`backup-off`, `backup-on`, `backup-instances`, `share-sizes`) and the
 //! sizes of ZFS are joined here. Everything is read only: writing `backup-on` the first time (`migrate_on`) stays in backup.sh, which
@@ -7,6 +7,7 @@
 
 mod listing;
 mod sizes;
+mod state;
 #[cfg(test)]
 mod tests;
 
@@ -123,6 +124,7 @@ pub struct OverviewRow {
 }
 
 pub use listing::{instances, is_off, share_folders};
+pub use state::{OFFSITE_FILE, PassState, RESULT_FILE, StateSettings, TIMER, state_lines};
 
 /// The lines of `--shares`, without the line end.
 ///
