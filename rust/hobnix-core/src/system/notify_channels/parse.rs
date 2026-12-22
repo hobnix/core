@@ -67,6 +67,19 @@ impl Channel {
     }
 }
 
+impl Channel {
+    /// What a provider gets on its input to send a message: the settings, then the category and the file of the event, which a provider
+    /// reads as `CH_CATEGORY` and `CH_PAYLOAD_FILE`.
+    pub(crate) fn delivery_input(&self, delivery: &super::Delivery<'_>) -> Secret {
+        let mut lines = self.provider_input().expose().to_string();
+        push_line(&mut lines, "CATEGORY", delivery.category);
+        if !delivery.payload_file.is_empty() {
+            push_line(&mut lines, "PAYLOAD_FILE", delivery.payload_file);
+        }
+        Secret::new(lines)
+    }
+}
+
 /// `^[a-z][a-zA-Z0-9_]*$`.
 fn is_key(key: &str) -> bool {
     let mut characters = key.chars();

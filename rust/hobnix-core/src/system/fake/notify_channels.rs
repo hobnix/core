@@ -3,7 +3,7 @@
 use crate::Secret;
 use crate::system::error::SystemError;
 use crate::system::notify_channels::{
-    Channel, ChannelSource, NotifyChannels, ProviderAnswer, SettingsCheck,
+    Channel, ChannelSource, Delivery, NotifyChannels, ProviderAnswer, SendAnswer, SettingsCheck,
 };
 use std::collections::BTreeMap;
 
@@ -23,6 +23,10 @@ pub struct FakeNotifyChannels {
     pub changes: crate::system::fake::Changes,
     /// The text of `.told`.
     pub told: Option<String>,
+    /// What a provider answers to a message, by channel; a channel that is not here cannot run its provider.
+    pub sends: BTreeMap<String, SendAnswer>,
+    /// The messages handed to a provider: channel, category, payload file, priority, title and message, tab separated; newest last.
+    pub sent: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     /// A write of a channel file fails.
     pub write_fails: bool,
     /// The folder of the channels cannot be read by this caller.
@@ -56,6 +60,39 @@ impl NotifyChannels for FakeNotifyChannels {
             checked.push((provider.to_string(), keys));
         }
         Ok(self.checks.get(provider).cloned())
+    }
+
+    fn send(
+        &self,
+        channel: &Channel,
+        delivery: &Delivery<'_>,
+    ) -> Result<Option<SendAnswer>, SystemError> {
+        if let Ok(mut sent) = self.sent.lock() {
+            sent.push(
+                [
+                    channel.name.as_str(),
+                    delivery.category,
+                    delivery.payload_file,
+                    delivery.priority,
+                    delivery.title,
+                    delivery.message,
+                ]
+                .join("\t"),
+            );
+        }
+        Ok(self.sends.get(&channel.name).cloned())
+    }
+
+    fn record_result(&self, name: &str, state: &str, reason: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("result {name} {state} {reason}"));
+        Ok(())
+    }
+
+    fn record_told(&self, keys: &str, channels: &[String]) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("told {keys} {}", channels.join(",")));
+        Ok(())
     }
 
     fn migrate(&self) -> Result<bool, SystemError> {

@@ -1,5 +1,5 @@
 //! What the routing of a push message reads from the machine (scripts/lib/notify-route.sh, scripts/lib/ntfy.sh): the quiet hours, the clock,
-//! the messages the quiet hours held back and the name of the host. Read only (ADR 0036 SA1); nothing is held or sent here.
+//! the messages the quiet hours held back (and keeping and clearing them) and the name of the host. Nothing is sent here.
 
 use super::config::Config;
 use super::error::{SystemError, SystemName};
@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const TIME_LIMIT: Duration = Duration::from_secs(5);
 const OUTPUT_LIMIT: usize = 4096;
@@ -41,6 +41,42 @@ pub trait NotifyRoute: fmt::Debug + Send + Sync {
     /// None today.
     fn host_name(&self) -> Result<String, SystemError>;
 
+    /// Change. `route_hold`: keeps one message for the end of the quiet hours (the newest `HS_HELD_MAX`, 50, stay). False when it cannot be kept.
+    ///
+    /// # Errors
+    /// None today.
+    fn hold(
+        &self,
+        title: &str,
+        message: &str,
+        priority: &str,
+        category: &str,
+    ) -> Result<bool, SystemError>;
+
+    /// Read. `route_flush_text`: the title and the text of the one message that stands for everything held; None when nothing is held.
+    ///
+    /// # Errors
+    /// None today.
+    fn held_digest(&self) -> Result<Option<(String, String)>, SystemError>;
+
+    /// Change. `route_held_clear`: forgets what was held.
+    ///
+    /// # Errors
+    /// None today.
+    fn clear_held(&self) -> Result<(), SystemError>;
+
+    /// Change. `logger -t hs-notify -- <line>`: a line in the journal. Best effort.
+    ///
+    /// # Errors
+    /// None today.
+    fn journal(&self, line: &str) -> Result<(), SystemError>;
+
+    /// Read. What `hostname` prints; empty when it fails.
+    ///
+    /// # Errors
+    /// None today.
+    fn machine_name(&self) -> Result<String, SystemError>;
+
     /// Read. The time of the footer of a message: `date '+%Y-%m-%d %H:%M'`.
     ///
     /// # Errors
@@ -55,6 +91,8 @@ pub(crate) struct RouteFiles {
     quiet_setting: PathBuf,
     now_knob: Option<String>,
     held_folder: PathBuf,
+    held_max: usize,
+    logger: Option<Program>,
     host_knob: Option<String>,
     date: Option<Program>,
     hostname: Option<Program>,
@@ -70,6 +108,11 @@ impl RouteFiles {
             held_folder: config
                 .filled("HS_HELD_DIR")
                 .map_or_else(|| config.state_folder().join("notify-held"), PathBuf::from),
+            held_max: config
+                .filled("HS_HELD_MAX")
+                .and_then(|text| text.parse().ok())
+                .unwrap_or(50),
+            logger: config.program("logger"),
             host_knob: config.filled("NTFY_HOST").map(str::to_string),
             date: config.program("date"),
             hostname: config.program("hostname"),
@@ -79,6 +122,10 @@ impl RouteFiles {
 
     /// What `program` prints with `args`, without the line breaks at its end; None when it cannot run or fails.
     fn printed(&self, program: Option<&Program>, args: &[&str]) -> Option<String> {
+        self.printed_with(program, args)
+    }
+
+    fn printed_with(&self, program: Option<&Program>, args: &[&str]) -> Option<String> {
         let call = Call {
             program: program?,
             args,
@@ -101,7 +148,108 @@ impl RouteFiles {
     }
 }
 
+impl RouteFiles {
+    /// The held messages, the oldest first (`ls -1 *.msg | sort`).
+    fn held_files(&self) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = fs::read_dir(&self.held_folder)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".msg"))
+            .map(|entry| entry.path())
+            .collect();
+        files.sort();
+        files
+    }
+}
+
 impl NotifyRoute for RouteFiles {
+    fn hold(
+        &self,
+        title: &str,
+        message: &str,
+        priority: &str,
+        category: &str,
+    ) -> Result<bool, SystemError> {
+        if fs::create_dir_all(&self.held_folder).is_err() {
+            return Ok(false);
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let name = format!(
+            "{}-{}-{}.msg",
+            now.as_secs(),
+            std::process::id(),
+            now.subsec_nanos() % 32768
+        );
+        let hm = self
+            .printed(self.date.as_ref(), &["+%H:%M"])
+            .unwrap_or_default();
+        let text = [
+            hm.as_str(),
+            "\n",
+            priority,
+            "\n",
+            category,
+            "\n",
+            title,
+            "\n",
+            message,
+            "\n",
+        ]
+        .concat();
+        if fs::write(self.held_folder.join(name), text).is_err() {
+            return Ok(false);
+        }
+        // a runaway source cannot fill the disk: the newest `HS_HELD_MAX` stay
+        let files = self.held_files();
+        let surplus = files.len().saturating_sub(self.held_max);
+        for old in files.iter().take(surplus) {
+            drop(fs::remove_file(old));
+        }
+        Ok(true)
+    }
+
+    fn held_digest(&self) -> Result<Option<(String, String)>, SystemError> {
+        let mut body = String::new();
+        let mut count = 0usize;
+        for file in self.held_files() {
+            let text = fs::read(&file)
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
+            let line = |number: usize| text.split('\n').nth(number).unwrap_or_default();
+            let first = line(4).replace("**", "").replace('`', "");
+            body.push_str(&["- ", line(0), " ", line(3), ": ", &first, "\n"].concat());
+            count += 1;
+        }
+        Ok((count > 0).then(|| {
+            (
+                format!("{count} messages from the quiet hours"),
+                body.trim_end_matches('\n').to_string(),
+            )
+        }))
+    }
+
+    fn clear_held(&self) -> Result<(), SystemError> {
+        for file in self.held_files() {
+            drop(fs::remove_file(file));
+        }
+        Ok(())
+    }
+
+    fn journal(&self, line: &str) -> Result<(), SystemError> {
+        // best effort: the journal may not be there
+        drop(self.printed_with(self.logger.as_ref(), &["-t", "hs-notify", "--", line]));
+        Ok(())
+    }
+
+    fn machine_name(&self) -> Result<String, SystemError> {
+        Ok(self
+            .printed(self.hostname.as_ref(), &[])
+            .unwrap_or_default())
+    }
+
     fn quiet_hours(&self) -> Result<String, SystemError> {
         if let Some(knob) = &self.quiet_knob {
             return Ok(knob.clone());

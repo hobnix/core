@@ -1,14 +1,12 @@
 //! `hobnix notify send [--dry-run] [--flush] [--category C] [--payload-file F] TITLE MESSAGE [PRIORITY]`: the words of `scripts/notify.sh`.
-//! Only `--dry-run` is answered here (what would be sent, no write); anything else ends with 75 ("nothing was done, the script takes it"):
-//! the sending is a later step, and `notify.sh` stays the script that works without this program (ADR 0034).
+//! `--dry-run` says what would be sent; without it the message is sent, held for the quiet hours or kept for the digest, as `notify.sh` does.
+//! `notify.sh` stays the script that works without this program (ADR 0034): nothing calls this yet.
 
 use crate::output;
 use hobnix_core::Result;
-use hobnix_core::ops::{SendWords, notify_dry_run};
+use hobnix_core::ops::{SendWords, notify_dry_run, notify_send};
 use hobnix_core::system::{Config, Host};
 
-/// The exit code of "nothing was done": the caller runs the script (sysexits `EX_TEMPFAIL`).
-const EXIT_NOTHING_DONE: u8 = 75;
 const EXIT_USAGE: u8 = 1;
 
 const USAGE: &str = "usage: hs notify [--dry-run] [--category <name>] [--payload-file <file>] <title> <message> [priority]
@@ -28,10 +26,7 @@ fn parse(args: &[String]) -> Option<(bool, SendWords)> {
         match word.as_str() {
             "--dry-run" => is_dry = true,
             "--flush" => words.flush = true,
-            // the value of --payload-file is read by the sender, not by a dry run
-            "--payload-file" => {
-                rest.next()?;
-            }
+            "--payload-file" => rest.next()?.clone_into(&mut words.payload_file),
             "--category" => rest.next()?.clone_into(&mut words.category),
             _ => words.args.push(word.clone()),
         }
@@ -40,16 +35,23 @@ fn parse(args: &[String]) -> Option<(bool, SendWords)> {
 }
 
 pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
-    let Some((is_dry, words)) = parse(args) else {
+    let Some((is_dry, mut words)) = parse(args) else {
         output::answer(USAGE)?;
         return Ok(EXIT_USAGE);
     };
-    if !is_dry {
-        return Ok(EXIT_NOTHING_DONE);
-    }
-    if let Some(lines) = notify_dry_run(&Host::from_config(config), &words)? {
-        output::answer(&lines)?;
-        return Ok(0);
+    let host = Host::from_config(config);
+    if is_dry {
+        if let Some(lines) = notify_dry_run(&host, &words)? {
+            output::answer(&lines)?;
+            return Ok(0);
+        }
+    } else {
+        // `HS_NOTIFY_KEYS`: the problems this message is about; `HS_NOTIFY_STRICT`: the caller wants to know when nobody took it
+        words.keys = std::env::var("HS_NOTIFY_KEYS").unwrap_or_default();
+        words.is_strict = std::env::var("HS_NOTIFY_STRICT").is_ok_and(|value| !value.is_empty());
+        if let Some(code) = notify_send(&host, &words)? {
+            return Ok(code);
+        }
     }
     output::answer(USAGE)?;
     Ok(EXIT_USAGE)
