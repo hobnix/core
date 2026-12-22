@@ -6,6 +6,7 @@
 //! The Bash functions of backup.sh stay as the way back while the 0.15 beta runs, so the details of them are kept, quirks included.
 
 mod listing;
+mod repository;
 mod sizes;
 mod snapshots;
 mod state;
@@ -125,6 +126,7 @@ pub struct OverviewRow {
 }
 
 pub use listing::{instances, is_off, share_folders};
+pub use repository::repository_lines;
 pub use snapshots::{find_lines, snapshot_lines};
 pub use state::{OFFSITE_FILE, PassState, RESULT_FILE, StateSettings, TIMER, state_lines};
 

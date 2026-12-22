@@ -1,4 +1,4 @@
-//! `hobnix backup-read shares|overview|state|snapshots|find`: the read modes `--shares`, `--overview`, `--state`, `--snapshots` and `--find` of scripts/backup.sh (#1443).
+//! `hobnix backup-read shares|overview|state|snapshots|find|stats`: the read modes `--shares`, `--overview`, `--state`, `--snapshots` and `--find` of scripts/backup.sh (#1443), and the data `status` shows about the repository (`stats`: two lines, `snapshots<TAB>count` and `repo_bytes<TAB>bytes`).
 //!
 //! The lines are the contract of `hs sys backup shares|overview`. Everything backup.sh resolves (the tier roots, the setting of new
 //! shares, the DC name, `$BULK`, `$FAST`, the disk and mount paths) comes as an option: this file reads no environment.
@@ -11,7 +11,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes] | snapshots --repo <dir> --password-file <file> --tag <tag> | find --repo <dir> --password-file <file> --word <word>";
+const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes] | snapshots --repo <dir> --password-file <file> --tag <tag> | find --repo <dir> --password-file <file> --word <word> | stats --repo <dir> --password-file <file>";
 
 fn refused() -> Error {
     Error::refused(USAGE.to_string())
@@ -128,18 +128,25 @@ fn state(rest: &[String], config: &Config) -> Result<u8> {
     Ok(print_lines(&lines))
 }
 
-/// `snapshots` and `find`: the repository and the password FILE (never the password) are required, and the tag or the word.
+/// `snapshots`, `find` and `stats`: the repository and the password FILE (never the password) are required, and the tag or the word (not for `stats`).
 fn restic_read(word: &str, rest: &[String], config: &Config) -> Result<u8> {
     let key = if word == "snapshots" {
         "--tag"
     } else {
         "--word"
     };
-    let mut options = parse(rest, &["--repo", "--password-file", key])?;
+    let allowed = if word == "stats" {
+        vec!["--repo", "--password-file"]
+    } else {
+        vec!["--repo", "--password-file", key]
+    };
+    let mut options = parse(rest, &allowed)?;
     let repo = options.repo.take().ok_or_else(refused)?;
     let password_file = options.password_file.take().ok_or_else(refused)?;
     let host = Host::from_config(config);
-    let lines = if word == "snapshots" {
+    let lines = if word == "stats" {
+        backup_read::repository_lines(&host, &repo, &password_file)?
+    } else if word == "snapshots" {
         let tag = options.tag.take().ok_or_else(refused)?;
         backup_read::snapshot_lines(&host, &repo, &password_file, &tag)?
     } else {
@@ -149,7 +156,7 @@ fn restic_read(word: &str, rest: &[String], config: &Config) -> Result<u8> {
     Ok(print_lines(&lines))
 }
 
-/// `hobnix backup-read shares|overview|state|snapshots|find ...`.
+/// `hobnix backup-read shares|overview|state|snapshots|find|stats ...`.
 pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
     let (word, options) = rest.split_first().ok_or_else(refused)?;
     match word.as_str() {
@@ -168,7 +175,7 @@ pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
             Ok(print_lines(&lines))
         }
         "state" => state(options, config),
-        "snapshots" | "find" => restic_read(word, options, config),
+        "snapshots" | "find" | "stats" => restic_read(word, options, config),
         _ => Err(refused()),
     }
 }
@@ -201,6 +208,8 @@ mod tests {
             "snapshots --repo /r --password-file /p --word x",
             "find --repo /r --password-file /p --tag shares",
             "find --repo /r --repo /s --password-file /p --word x",
+            "stats --repo /r",
+            "stats --repo /r --password-file /p --tag x",
             "other",
             "",
         ] {

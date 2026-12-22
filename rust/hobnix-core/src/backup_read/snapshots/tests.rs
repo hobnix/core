@@ -36,6 +36,7 @@ fn find_rows_carry_the_time_of_the_snapshot_and_a_default_size() {
         snapshots: SNAPSHOTS.into(),
         find: find.into(),
         failing: false,
+        ..FakeResticRead::default()
     });
     let lines = find_lines(&host, Path::new("/r"), Path::new("/p"), "x").unwrap();
     assert_eq!(
@@ -58,6 +59,7 @@ fn find_prints_at_most_200_rows() {
         snapshots: SNAPSHOTS.into(),
         find: find.into(),
         failing: false,
+        ..FakeResticRead::default()
     });
     assert_eq!(
         find_lines(&host, Path::new("/r"), Path::new("/p"), "p")

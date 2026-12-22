@@ -876,6 +876,19 @@ ago() {
   else t '%s days ago' "$((d / 86400))"; echo; fi
 }
 
+# repo_stats: sets stat_snapshots and stat_bytes (the data of status) from hobnix backup-read stats; the old jq calls are the way back
+repo_stats() {
+  local out key value
+  stat_snapshots='' stat_bytes=''
+  if ! $want_off && out=$(rust_restic stats); then
+    while IFS=$'\t' read -r key value; do
+      case "$key" in snapshots) stat_snapshots=$value ;; repo_bytes) stat_bytes=$value ;; *) ;; esac
+    done <<<"$out"
+  fi
+  [ -n "$stat_snapshots" ] && [ -n "$stat_bytes" ] && return 0
+  stat_snapshots=$(R snapshots --json | jq length)
+  stat_bytes=$(R stats --mode raw-data --json | jq .total_size)
+}
 cmd_status() {
   local kind name last_ok last_try st drill inc unk dsize
   last_ok=$(sed -n 's/^last_ok=//p' "$RESULT" 2>/dev/null || true)
@@ -932,8 +945,9 @@ cmd_status() {
   fi
   if [ -n "${HS_BACKUP_NO_MOUNT:-}" ] || [ -b "$DEV" ] || mountpoint -q "$MNT"; then
     mount_disk
-    kv "Snapshots" "$(R snapshots --json | jq length)"
-    kv "Repository" "$(human "$(R stats --mode raw-data --json | jq .total_size)")"
+    repo_stats
+    kv "Snapshots" "$stat_snapshots"
+    kv "Repository" "$(human "$stat_bytes")"
   else
     warn "The backup disk is not plugged in."
   fi
