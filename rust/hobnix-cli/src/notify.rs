@@ -3,6 +3,7 @@
 //! are not ported yet.
 
 mod plan;
+mod send;
 mod start;
 
 use crate::ct::requester;
@@ -18,6 +19,9 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     if matches!(words.first(), Some(&"plan" | &"start")) {
         return plan::run(args, config);
+    }
+    if words.first() == Some(&"send") {
+        return send::run(args.get(1..).unwrap_or_default(), config);
     }
     match words.as_slice() {
         ["--providers", ..] => read("notify providers", &Value::Object(Map::new()), config),

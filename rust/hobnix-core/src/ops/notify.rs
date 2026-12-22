@@ -4,6 +4,7 @@ pub(crate) mod channel;
 pub(crate) mod channels;
 pub(crate) mod plan;
 pub(crate) mod providers;
+pub(crate) mod send;
 pub(crate) mod start;
 
 use std::collections::BTreeMap;
