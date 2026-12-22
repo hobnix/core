@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":"ext4","label":"bulk-data","mountpoints":[null],"children":[{"path":"/dev/sdb1","fstype":"ext4","label":"old-bulk-data-1","mountpoints":[null]},{"path":"/dev/sdb2","fstype":"zfs_member2","label":"bulk-other-3","mountpoints":[null]}]}]}

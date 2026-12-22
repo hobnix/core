@@ -2253,6 +2253,31 @@ cmd_prune() {
 }
 
 # ── Setting up a disk ──
+# init_check <device>: the safety check of `hs backup init` in Rust (`hobnix backup-init check`, read only). Sets bad to the refused paths and returns 0
+# when Rust answered (ok or refused); returns 1 when it is missing, fails or answers in another shape: the caller then runs init_check_bash. Only the check
+# is Rust: the plan, the typed name, wipefs, mkfs and restic init stay in cmd_init.
+init_check() {
+  local bin out verdict paths
+  bad=""
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-init check --device "$1" 2>/dev/null) || return 1
+  case $out in *$'\n'*) return 1 ;; esac
+  if [ "$out" = ok ]; then return 0; fi
+  IFS=$'\t' read -r verdict paths <<<"$out"
+  [ "$verdict" = refused ] && [ -n "$paths" ] || return 1
+  bad=$paths
+}
+# init_check_bash <device>: the old check, prints the refused paths (empty when the disk is free)
+init_check_bash() {
+  lsblk -J -o PATH,FSTYPE,LABEL,MOUNTPOINTS "$1" | jq -r '
+    [.blockdevices[] | recurse(.children[]?)]
+    | map(select(((.mountpoints // [] | map(select(. != null)) | length) > 0)
+                 or ((.fstype // "") | test("^(zfs_member|linux_raid_member|swap|LVM2_member)$"))
+                 or ((.label // "") | test("^bulk-(data|parity)-"))))
+    | map(.path) | join(" ")'
+}
+
 cmd_init() {
   local dev bad pass tool missing=()
   # the password is created inside the vault: with a closed vault nothing is asked and nothing is erased
@@ -2278,13 +2303,9 @@ cmd_init() {
     usage
   fi
   [ -b "$dev" ] || die "$(t '%s is not a block device' "$dev")"
-  # Never touch a disk that is in use or belongs to a pool
-  bad=$(lsblk -J -o PATH,FSTYPE,LABEL,MOUNTPOINTS "$dev" | jq -r '
-    [.blockdevices[] | recurse(.children[]?)]
-    | map(select(((.mountpoints // [] | map(select(. != null)) | length) > 0)
-                 or ((.fstype // "") | test("^(zfs_member|linux_raid_member|swap|LVM2_member)$"))
-                 or ((.label // "") | test("^bulk-(data|parity)-"))))
-    | map(.path) | join(" ")')
+  # Never touch a disk that is in use or belongs to a pool: the check runs in Rust; a missing or failing check runs the old lsblk and jq
+  bad=""
+  if ! init_check "$dev"; then bad=$(init_check_bash "$dev"); fi
   [ -z "$bad" ] || die "$(t 'Refusing: %s is mounted, swap, or part of a pool.' "$bad")"
   step "Backup disk"
   kv "Disk" "$dev ($(lsblk -dno SIZE,MODEL "$dev"))"

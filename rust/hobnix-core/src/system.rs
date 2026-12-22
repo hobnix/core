@@ -8,6 +8,7 @@
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`ResticPrune`]: the restic calls of `hs backup prune` (unlock, forget and prune).
 //! - [`ResticRestorer`]: `restic restore` of `hs backup restore`.
+//! - [`DiskTree`]: `lsblk -J` of one disk, for the safety check of `hs backup init`.
 //! - [`ResticRead`]: `restic snapshots` and `restic find` of a local repository.
 //! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
@@ -34,6 +35,7 @@ mod changelog;
 mod config;
 mod dc;
 mod disk_reads;
+mod disk_tree;
 mod error;
 mod expiry;
 #[cfg(any(test, feature = "fake"))]
@@ -84,6 +86,7 @@ pub use changelog::Changelog;
 pub use config::Config;
 pub use dc::Dc;
 pub use disk_reads::{DiskRead, DiskReads};
+pub use disk_tree::DiskTree;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};

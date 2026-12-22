@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":"linux_raid_member","label":"host:0","mountpoints":[null]}]}
