@@ -169,7 +169,7 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)
         run: HOBNIX_REAL_BIN=$PWD/target/debug/hobnix bash ../tests/backup-read-golden.sh
-      - name: hs backup prune: the fallback rule and the real binary (tests/backup-prune.sh)
+      - name: hs backup prune, the fallback rule and the real binary (tests/backup-prune.sh)
         run: HOBNIX_REAL_BIN=$PWD/target/debug/hobnix bash ../tests/backup-prune.sh
       - name: hs token and hs sys token on hobnix token-store, with the Python reader beside it (tests/token.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/token.sh
