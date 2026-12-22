@@ -50,6 +50,8 @@ pub(crate) struct ProviderScripts {
     bash: Option<Program>,
     search_path: OsString,
     time_limit: Duration,
+    /// `NTFY_HOST` and `NTFY_TIMEOUT`, which `ntfy.sh` reads: a provider that sends gets them when they are set. They hold no secret.
+    sending: Vec<(&'static str, OsString)>,
 }
 
 impl ProviderScripts {
@@ -67,6 +69,10 @@ impl ProviderScripts {
                 .filled("HS_NOTIFY_TIMEOUT")
                 .and_then(|text| text.parse().ok())
                 .map_or(TIME_LIMIT, Duration::from_secs),
+            sending: config
+                .named(["NTFY_HOST", "NTFY_TIMEOUT"])
+                .map(|(name, value)| (name, value.to_os_string()))
+                .collect(),
         }
     }
 
@@ -240,7 +246,12 @@ impl ProviderScripts {
         let program = self.bash.as_ref()?;
         let script = self.folder.as_ref()?.join(format!("{name}.sh"));
         let script = script.to_str()?;
-        let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
+        let mut env = vec![("HS_CHANNEL_STDIN", OsStr::new("1"))];
+        env.extend(
+            self.sending
+                .iter()
+                .map(|(variable, value)| (*variable, value.as_os_str())),
+        );
         let call = Call {
             program,
             args: &[
@@ -251,7 +262,7 @@ impl ProviderScripts {
                 delivery.message,
             ],
             search_path: &self.search_path,
-            env: &marker,
+            env: &env,
             streams: Streams::SecretScrubbed {
                 stdin: input,
                 masks,

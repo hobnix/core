@@ -3,6 +3,8 @@
 # Fake curl and logger, no network, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+# these test the script: a program on the PATH (or HOBNIX_BIN) would send in its place (tests/notify-send-rust.sh compares the two)
+export HOBNIX_BIN=$WORK/no-program
 mkdir -p "$WORK/bin" "$WORK/state"
 cat > "$WORK/bin/curl" <<'FAKE'
 #!/usr/bin/env bash

@@ -3,6 +3,8 @@
 # fan-out in scripts/notify.sh. Fake curl and logger, fake providers; no network, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+# these test the script: a program on the PATH (or HOBNIX_BIN) would send in its place (tests/notify-send-rust.sh compares the two)
+export HOBNIX_BIN=$WORK/no-program
 export HS_PLAIN=1 HS_LANG=en
 unset HS_CALLER HS_GUIDED_TTY HS_NOTIFY_URL HS_NOTIFY_URL_SECOND HS_NOTIFY_SECOND_MIN HS_QUIET_HOURS
 T=$'\t'
@@ -266,7 +268,7 @@ C --list; check_out "a private SMTP host is inside" "^bad2${T}email${T}yes${T}mi
 for c in mail bad2 everything alarms plain; do C remove "$c" --yes; done
 
 echo "-- the heartbeat address is a channel of its own"
-rm -rf "$WORK/state/notify-channels"; rm -f "$HS_SETTINGS_DIR"/* "$WORK/state/heartbeat-url" "$WORK/state/notify-url"
+rm -rf "$WORK/state/notify-channels"; rm -f "${HS_SETTINGS_DIR:?}"/* "$WORK/state/heartbeat-url" "$WORK/state/notify-url"
 printf 'https://ntfy.test/hb\n' > "$WORK/state/heartbeat-url"
 C --list; check_eq "derived: only the heartbeat" "heartbeat${T}ntfy${T}yes${T}min${T}ignore${T}outside${T}derived${T}ok${T}heartbeat${T}alarm,status,heartbeat,digest${T}-${T}-${T}-" "$out"
 : > "$CALLS"; $N --category problem T M urgent; check_eq "an alarm does not go to the heartbeat topic" 0 "$(n_calls)"
@@ -296,7 +298,7 @@ fi
 rm -f "$WORK/bin/sudo"
 
 echo "-- health: no enabled channel outside this server that carries alarms"
-rm -rf "$WORK/state/notify-channels"; rm -f "$HS_SETTINGS_DIR"/* "$WORK/state"/*-url
+rm -rf "$WORK/state/notify-channels"; rm -f "${HS_SETTINGS_DIR:?}"/* "$WORK/state"/*-url
 printf 'notifications\n' > "$WORK/caps"
 hk() { HS_CAPABILITIES_FILE=$WORK/caps HS_HEALTH_STATE=$WORK/h.state HS_ACK_FILE=$WORK/none HS_BACKUP_STATE=$WORK/none HS_NOW=1000000 bash "$SCRIPTS/health-check.sh" --keys 2>/dev/null </dev/null || true; }
 out=$(hk)

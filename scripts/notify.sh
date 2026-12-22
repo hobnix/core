@@ -3,6 +3,17 @@
 # help.de: schickt eine Nachricht aufs Handy an die Adresse aus machine.toml (notifyUrl); steht immer auch im Journal
 # args: [--dry-run] [--flush] [--category <name>] [--payload-file <file>] <title> <message> [priority]
 set -euo pipefail
+# >>> program first (ADR 0034). The program sends when it is there (HOBNIX_BIN, else hobnix on the PATH); this script below is the
+# fallback and works without it. The program's answer is final, except when it did not run (126, 127), says it did nothing (75) or died
+# (101 panic, or a signal: above 128): then the script sends. A channel folder this caller cannot read goes through sudo below first.
+_hn=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)}
+_hd=${HS_NOTIFY_CHANNELS_DIR:-${HS_STATE_DIR:-/var/lib/hs}/notify-channels}
+if [ -n "$_hn" ] && [ -x "$_hn" ] && { [ ! -d "$_hd" ] || [ -r "$_hd" ] || [ "$(id -u)" -eq 0 ]; }; then
+  _hr=0
+  HS_SCRIPTS=${HS_SCRIPTS:-$(cd "$(dirname "$0")" && pwd)} "$_hn" notify send "$@" || _hr=$?
+  case "$_hr" in 126|127|75|101) ;; *) [ "$_hr" -gt 128 ] || exit "$_hr" ;; esac
+fi
+# <<< program first
 . "$(dirname "$0")/lib/i18n.sh"
 . "$(dirname "$0")/lib/ntfy.sh"
 . "$(dirname "$0")/lib/setting.sh"
