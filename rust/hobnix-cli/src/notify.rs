@@ -2,6 +2,8 @@
 //! `hs sys notify` lines (the same words of scripts/notify-channel.sh, which the rows keep as their fallback). The words that change a channel
 //! are not ported yet.
 
+mod plan;
+
 use crate::ct::requester;
 use crate::output;
 use hobnix_core::ops;
@@ -9,10 +11,13 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value, json};
 
-const USAGE: &str = "usage: hobnix notify --providers|--list|--show <name>";
+const USAGE: &str = "usage: hobnix notify --providers|--list|--show <name>|plan <action> ...";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words.first() == Some(&"plan") {
+        return plan::run(args, config);
+    }
     match words.as_slice() {
         ["--providers", ..] => read("notify providers", &Value::Object(Map::new()), config),
         ["--list", ..] => read("notify channels", &Value::Object(Map::new()), config),

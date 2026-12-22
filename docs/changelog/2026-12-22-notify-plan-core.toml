@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The plan of a notification channel change is answered by the core"
+body  = """`hs sys notify plan add|set|remove|test|migrate` (what adding, changing, removing or testing a notification channel would do) is now answered by the Rust core, with the same lines, the same refusals, the same codes and the same exit codes as before. It only reads. A secret still comes in as the first line of the input, never as an argument or a variable; the core passes it to the check of the provider on its input. One difference: when the check of a provider refuses settings that include a secret, the reason is "The settings are not usable." (the error output of the provider is not kept, so it cannot repeat the secret); the refusal code is the same. `hs sys notify start` still runs the shell script, and every call the core does not take is handed to the script.
+
+Not tested on hardware yet."""

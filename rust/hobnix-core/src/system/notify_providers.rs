@@ -155,6 +155,70 @@ impl NotifyProviders for ProviderScripts {
 }
 
 impl ProviderScripts {
+    /// `bash <provider>.sh check` with these settings and nothing sent: whether it ended well, and what it said on its error output. The text
+    /// settings of the script (`env CH_<key>=<value>`) go in the environment when none is a secret, so that the message of the provider is kept;
+    /// with a secret among them all go on the input as lines (`HS_CHANNEL_STDIN`), and no error output is kept (it could repeat the secret), so
+    /// the message is empty. None when the provider cannot run.
+    pub(crate) fn check_settings(
+        &self,
+        name: &str,
+        texts: &[(String, String)],
+        secrets: &[(String, Secret)],
+    ) -> Option<(bool, String)> {
+        let program = self.bash.as_ref()?;
+        let script = self.folder.as_ref()?.join(format!("{name}.sh"));
+        let script = script.to_str()?;
+        if secrets.is_empty() {
+            let names: Vec<String> = texts.iter().map(|(key, _)| format!("CH_{key}")).collect();
+            let env: Vec<(&str, &OsStr)> = names
+                .iter()
+                .zip(texts)
+                .map(|(variable, (_, value))| (variable.as_str(), OsStr::new(value.as_str())))
+                .collect();
+            let call = Call {
+                program,
+                args: &[script, "check"],
+                search_path: &self.search_path,
+                env: &env,
+                streams: Streams::KeptErrors,
+                time_limit: Some(self.time_limit),
+                output_limit: OUTPUT_LIMIT,
+                run_as: None,
+            };
+            let finished = process::run(&call, SystemName::Notify, "run", name).ok()?;
+            let said = String::from_utf8_lossy(&finished.stderr)
+                .trim_end_matches('\n')
+                .to_string();
+            return Some((finished.code == Some(0), said));
+        }
+        let lines: Vec<String> = texts
+            .iter()
+            .map(|(key, value)| format!("{key}={value}\n"))
+            .chain(
+                secrets
+                    .iter()
+                    .map(|(key, value)| format!("{key}={}\n", value.expose())),
+            )
+            .collect();
+        let input = Secret::new(lines.concat());
+        let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
+        let call = Call {
+            program,
+            args: &[script, "check"],
+            search_path: &self.search_path,
+            env: &marker,
+            streams: Streams::Unkept {
+                stdin: Stdin::Secret(&input),
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(self.time_limit),
+            output_limit: OUTPUT_LIMIT,
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Notify, "run", name).ok()?;
+        Some((finished.code == Some(0), String::new()))
+    }
+
     fn info(&self, name: String) -> ProviderInfo {
         let fields = self
             .ask(&name, "fields", None)
