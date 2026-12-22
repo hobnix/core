@@ -7,6 +7,7 @@
 //!   with their exit code; `busctl monitor --json=short`, followed line by line, for the state changes of the units.
 //! - [`Kernel`]: the files under `/proc` and `/dev`.
 //! - [`ResticPrune`]: the restic calls of `hs backup prune` (unlock, forget and prune).
+//! - [`ResticRestorer`]: `restic restore` of `hs backup restore`.
 //! - [`ResticRead`]: `restic snapshots` and `restic find` of a local repository.
 //! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
@@ -59,6 +60,7 @@ mod process;
 mod program;
 mod restic_prune;
 mod restic_read;
+mod restic_restore;
 mod scripts;
 mod sensors;
 mod share_acls;
@@ -107,6 +109,7 @@ pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
 pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;
+pub use restic_restore::{ResticRestorer, RestoreCall};
 pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use share_acls::ShareAcls;
