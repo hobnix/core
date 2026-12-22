@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "Adding and removing expiry dates is done by the core"
+body  = """`hs sys expiry plan|start add|remove` (what adding or removing an expiry entry would do, then doing it) is now answered by the Rust core, with the same lines and the same refusals as before. The core writes the list of expiry dates as the script did, through a staged file that is renamed over the old one; the new entry replaces an old one of the same name. As before, nothing locks the list, so two changes at the same moment can lose one. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

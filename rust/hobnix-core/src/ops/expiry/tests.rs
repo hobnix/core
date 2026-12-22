@@ -11,6 +11,7 @@ fn answer(text: Option<&str>, today: Option<&str>) -> Result<String> {
     .with_expiry(Box::new(FakeExpiry {
         text: text.map(str::to_string),
         today: today.map(str::to_string),
+        ..FakeExpiry::default()
     }));
     let requester = Requester::person("viewer", Role::Viewer, FrontEnd::Cli);
     let operation = find("expiry list").expect("the operation");

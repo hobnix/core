@@ -41,6 +41,7 @@ pub use change::{
 };
 pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
+pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
@@ -310,6 +311,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<expiry::ExpiryList>(),
+        Operation::of_change::<expiry::ExpiryAdd>(),
+        Operation::of_change::<expiry::ExpiryRemove>(),
         Operation::read::<changes::ChangesList>(),
         Operation::read::<config::ConfigList>(),
         Operation::of_change::<config::ConfigApply>(),
