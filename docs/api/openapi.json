@@ -15977,7 +15977,7 @@
       "state",
       "problems"
      ],
-     "script": "state.sh",
+     "script": "rust:state",
      "args": "problems",
      "class": "read",
      "rest": false

@@ -320,7 +320,7 @@ sys	sys state disks	state.sh	disks	the disk inventory: serial, model, size, name
 sys	sys state events	state.sh	events {rest}	disk events from the state database: time, kind, serial, text	-
 sys	sys state events-follow	state.sh	events-follow {rest}	the last disk events, then every new row until the reader goes (the web log stream; plain rows)	-
 sys	sys state smart <serial>	state.sh	smart {1}	the stored SMART readings of one disk over time	-
-sys	sys state problems	state.sh	problems	problems the state database knows (missing or worsening disks, a stopped collector): key and text	-
+sys	sys state problems	rust:state	problems	problems the state database knows (missing or worsening disks, a stopped collector): key and text	-	fallback:state.sh
 sys	sys state baseline	state.sh	baseline	the daily SMART check per disk: serial, name, kind, level healthy|watch|failing, since, last read, first read, wwn, realloc, pending, uncorr, crc, nv_crit, nv_media, nv_used, nv_spare, present, note	-
 sys	sys state baseline-run	state.sh	baseline-run	read every disk and compare with the stored reading (the timer hs-smart-baseline; root)	-
 sys	sys state deck-disks	state.sh	deck-disks	the disk lines of the status document from the last collector run (exit 1 when it is not fresh)	-

@@ -6,8 +6,8 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
-    PoolLayout, ResticRead, Scripts, Sensors, ShareAcls, Shells, StorageProbe, Systemd, Ups, Zfs,
-    socket,
+    PoolLayout, ResticRead, Scripts, Sensors, ShareAcls, Shells, StateDb, StorageProbe, Systemd,
+    Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
@@ -15,7 +15,7 @@ use super::{
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, restic_read, scripts,
-    sensors, share_acls, storage_probe, systemd, ups, zfs,
+    sensors, share_acls, state_db, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -51,6 +51,7 @@ pub struct Host {
     restic: Box<dyn ResticRead>,
     disk_reads: Box<dyn DiskReads>,
     share_acls: Box<dyn ShareAcls>,
+    state_db: Box<dyn StateDb>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -87,6 +88,7 @@ impl Host {
             restic: Box::new(restic_read::ResticTool::new(config)),
             disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
             share_acls: Box::new(share_acls::SambaTools::new(config)),
+            state_db: Box::new(state_db::StateFile::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -234,6 +236,11 @@ impl Host {
         self.restic.as_ref()
     }
 
+    /// The state database of the disks.
+    pub fn state_db(&self) -> &dyn StateDb {
+        self.state_db.as_ref()
+    }
+
     /// The Samba tools that say who may open a share.
     pub fn share_acls(&self) -> &dyn ShareAcls {
         self.share_acls.as_ref()
@@ -281,6 +288,7 @@ impl Host {
             restic: Box::new(fake::FakeResticRead::default()),
             disk_reads: Box::new(fake::FakeDiskReads::default()),
             share_acls: Box::new(fake::FakeShareAcls::default()),
+            state_db: Box::new(fake::FakeStateDb::default()),
             daemon_socket: None,
         }
     }

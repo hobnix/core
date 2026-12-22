@@ -73,6 +73,8 @@ pub enum SystemName {
     Disks,
     /// The Samba tools that say who may open a share.
     Shares,
+    /// The state database of the disks.
+    State,
 }
 
 impl fmt::Display for SystemName {
@@ -97,6 +99,7 @@ impl fmt::Display for SystemName {
             SystemName::Capacity => "capacity",
             SystemName::Disks => "disks",
             SystemName::Shares => "shares",
+            SystemName::State => "state",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",

@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The problems of the state database come from the core"
+body  = """`hs sys state problems` (disks that are missing or getting worse, disks the daily SMART check rates watch or failing, a collector that stopped, a daily check that did not run) is now answered by the Rust core, with the same lines as before. The core only reads the state database; nothing is written. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
