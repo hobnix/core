@@ -60,6 +60,7 @@ mod share_acls;
 mod shells;
 mod shlex;
 pub mod socket;
+mod state_db;
 mod storage_probe;
 mod systemd;
 mod ups;
@@ -99,6 +100,7 @@ pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use share_acls::ShareAcls;
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
+pub use state_db::{DiskRow, DiskState, RatedRow, StateDb};
 pub use storage_probe::{ProbeAnswer, SnapraidFiles, StorageProbe, Tool};
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{

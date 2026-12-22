@@ -27,6 +27,7 @@ pub(crate) mod release;
 mod requester;
 pub(crate) mod setup;
 pub(crate) mod ssh_key;
+pub(crate) mod state;
 pub(crate) mod system_updates;
 pub(crate) mod ups;
 pub(crate) mod users;
@@ -299,6 +300,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
+        Operation::read::<state::problems::StateProblems>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
