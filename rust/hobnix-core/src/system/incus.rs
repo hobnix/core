@@ -280,6 +280,7 @@ impl IncusTool {
             action,
             object,
             in_group: false,
+            errors: Stderr::Dropped,
         })?;
         Ok(Box::new(follower))
     }
