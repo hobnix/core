@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The facts of the Overview come from the core"
+body  = """`hs sys status` (the facts the Overview shows: backup age, encryption, the two timers of the bulk pool, the upload cache, the disk verdicts, the instances, the hottest disk, the last disk event and the Hobnix version) is now answered by the Rust core, with the same lines as before. The core starts the same sources side by side and only reads what they print; nothing is written. The shell script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

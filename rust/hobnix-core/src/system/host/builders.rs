@@ -4,7 +4,7 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
     Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
-    ResticRead, Sensors, ShareAcls, Shells, StateDb, StorageProbe, Ups, Zfs,
+    ResticRead, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -181,6 +181,15 @@ impl Host {
     #[must_use]
     pub fn with_disk_reads(self, disk_reads: Box<dyn DiskReads>) -> Host {
         Host { disk_reads, ..self }
+    }
+
+    /// The same bundle with these sources of the Overview.
+    #[must_use]
+    pub fn with_status_reads(self, status_reads: Box<dyn StatusReads>) -> Host {
+        Host {
+            status_reads,
+            ..self
+        }
     }
 
     /// The same bundle with this state database.

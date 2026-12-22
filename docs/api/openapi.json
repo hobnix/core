@@ -16185,7 +16185,7 @@
      "words": [
       "status"
      ],
-     "script": "overview-status.sh",
+     "script": "rust:overview",
      "args": "-",
      "class": "read",
      "rest": false

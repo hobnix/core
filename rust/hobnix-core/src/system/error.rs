@@ -75,6 +75,8 @@ pub enum SystemName {
     Shares,
     /// The state database of the disks.
     State,
+    /// The sources of the facts the Overview shows.
+    Status,
 }
 
 impl fmt::Display for SystemName {
@@ -100,6 +102,7 @@ impl fmt::Display for SystemName {
             SystemName::Disks => "disks",
             SystemName::Shares => "shares",
             SystemName::State => "state",
+            SystemName::Status => "status",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",

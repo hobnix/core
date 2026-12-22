@@ -438,7 +438,7 @@ sys	sys deck	deck-status.sh	-	one JSON document with the numbers for a status di
 sys	sys netmap	netmap.sh	-	the network map graph as data: id, kind, parent, label, state, rx_bytes, tx_bytes (wan, gateway, host, bridges, instances, services; - when unknown)	-
 sys	sys netmap topology	netmap.sh	topology	the network map graph without counters (- in both columns), for the live-state topic: same rows as sys netmap	-
 sys	sys netmap counters	netmap-counters.sh	-	byte counters of the network map nodes (wan, host, bridges, instances), one sample: rows id, rx_bytes, tx_bytes	-
-sys	sys status	overview-status.sh	-	the facts the Overview shows: backup age, encryption, parity sync and scrub, upload cache, disk health, instances, hottest disk, last disk event, the Hobnix version	-
+sys	sys status	rust:overview	-	the facts the Overview shows: backup age, encryption, parity sync and scrub, upload cache, disk health, instances, hottest disk, last disk event, the Hobnix version	-	fallback:overview-status.sh
 sys	sys system plan <action>	system-change.sh	plan {1} {rest}	what updating the parity, a scrub, an update, a rebuild, a rollback or a garbage collection would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-
 sys	sys system start <action>	system-change.sh	start {1} {rest}	do it as a background job (hs sys system start sync | scrub --pool <pool> | update | rebuild | rollback --confirm rollback | gc --days <N>)	-
 sys	sys system doctor	doctor.sh	-	the doctor's report as plain text (read only)	-
