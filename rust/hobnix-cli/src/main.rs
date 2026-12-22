@@ -6,6 +6,7 @@ use hobnix_core::system::socket::{self, PokeWord};
 use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
+mod admin;
 mod backup_read;
 mod backup_volumes;
 mod changes;
@@ -56,6 +57,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),

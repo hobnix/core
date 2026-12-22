@@ -5,6 +5,7 @@
 //! operation types are private to the crate and are named only in [`all`], so one that is missing there is dead code and fails the
 //! build.
 
+mod admin;
 mod change;
 pub(crate) mod changes;
 pub(crate) mod config;
@@ -30,6 +31,7 @@ pub(crate) mod system_updates;
 pub(crate) mod ups;
 pub(crate) mod users;
 
+pub use admin::AdminRefusal;
 pub use change::{
     AfterInterrupt, CancelClass, Change, ChangeDeclaration, CredentialName, Danger, JobContext,
     Plan, RunMode, TimeRule,
@@ -310,6 +312,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<dc::DcState>(),
+        Operation::read::<admin::AdminPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),
         Operation::read::<users::UsersList>(),
         Operation::read::<users::UsersGroups>(),

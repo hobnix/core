@@ -2,6 +2,7 @@
 //! calls in order, never the reads (SA4). The tests of other crates (the daemon's) get it through the feature `fake`.
 
 mod accounts;
+mod admin;
 mod capacity_probe;
 mod changelog;
 mod dc;
@@ -29,6 +30,7 @@ mod ups;
 mod zfs;
 
 pub use accounts::FakeAccounts;
+pub use admin::FakeAdmin;
 pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
 pub use dc::FakeDc;

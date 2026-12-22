@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "The plan of an admin chore is answered by the core"
+body  = """`hs sys admin plan <action>` (a test push message, pinning the MACs, moving the upload cache, cleaning the fans) is now answered by the Rust core, with the same lines, the same refusals and the same codes as before. It only reads: the push address, the layout of the storage, the upload cache and the fan controller. `hs sys admin start` still runs the shell script for all four actions, and every call the core does not take in its plain shape is handed to the script too.
+
+Not tested on hardware yet."""

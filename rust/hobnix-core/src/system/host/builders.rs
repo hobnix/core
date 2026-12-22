@@ -51,6 +51,12 @@ impl Host {
         Host { dc, ..self }
     }
 
+    /// The same bundle with these admin facts.
+    #[must_use]
+    pub fn with_admin(self, admin: Box<dyn crate::system::Admin>) -> Host {
+        Host { admin, ..self }
+    }
+
     /// The same bundle with these accounts.
     #[must_use]
     pub fn with_accounts(self, accounts: Box<dyn Accounts>) -> Host {
