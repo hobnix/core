@@ -19,80 +19,7 @@ const KEPT_ERRORS_LIMIT: usize = 16 << 10;
 /// Ends kept error output that is not all the program wrote.
 const CUT_MARK: &[u8] = b"[cut]";
 
-/// What a program reads. A secret reaches a program this way only.
-#[derive(Debug)]
-pub(crate) enum Stdin<'a> {
-    /// Nothing: the program reads an end of file.
-    Closed,
-    /// The terminal (or whatever this process reads).
-    Terminal,
-    /// This text, then the end of the input.
-    Secret(&'a Secret),
-}
-
-/// Where error output goes that the runner does not keep, so that no error can show it.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Stderr {
-    Dropped,
-    /// To the terminal (or wherever this process writes its errors).
-    Terminal,
-}
-
-/// What a program reads and where its error output goes. The two are one choice, so that the runner cannot be asked to keep the
-/// error output of a program that is given a secret: such text could repeat it.
-#[derive(Debug)]
-pub(crate) enum Streams<'a> {
-    /// The program reads nothing, and its error output is kept in [`Finished::stderr`]. Only for a program whose error output
-    /// cannot hold a secret.
-    KeptErrors,
-    /// The error output is not kept.
-    Unkept { stdin: Stdin<'a>, stderr: Stderr },
-}
-
-impl Streams<'_> {
-    fn input(&self) -> Stdio {
-        match self {
-            Streams::KeptErrors
-            | Streams::Unkept {
-                stdin: Stdin::Closed,
-                ..
-            } => Stdio::null(),
-            Streams::Unkept {
-                stdin: Stdin::Terminal,
-                ..
-            } => Stdio::inherit(),
-            Streams::Unkept {
-                stdin: Stdin::Secret(_),
-                ..
-            } => Stdio::piped(),
-        }
-    }
-
-    fn errors(&self) -> Stdio {
-        match self {
-            Streams::KeptErrors => Stdio::piped(),
-            Streams::Unkept {
-                stderr: Stderr::Dropped,
-                ..
-            } => Stdio::null(),
-            Streams::Unkept {
-                stderr: Stderr::Terminal,
-                ..
-            } => Stdio::inherit(),
-        }
-    }
-
-    /// What is written to the program.
-    fn secret(&self) -> Option<&Secret> {
-        match self {
-            Streams::Unkept {
-                stdin: Stdin::Secret(secret),
-                ..
-            } => Some(secret),
-            Streams::KeptErrors | Streams::Unkept { .. } => None,
-        }
-    }
-}
+pub(crate) use streams::{Stderr, Stdin, Streams};
 
 /// The user and the group a program runs as, instead of those of this process. Only a process that runs as root can ask for it. The
 /// standard library drops the groups this process has when it changes from root, so the program has none beside its own group.
@@ -214,8 +141,16 @@ pub(crate) fn run(
         code: status.code(),
         stdout: exchange.output.bytes,
         is_stdout_cut: exchange.output.is_cut,
-        stderr: exchange.errors.into_marked_bytes(),
+        stderr: kept_errors(&call.streams, exchange.errors),
     })
+}
+
+/// The error output a caller gets: all of it, or for a program that was given secrets what is left after they are taken out.
+fn kept_errors(streams: &Streams<'_>, errors: Kept) -> Vec<u8> {
+    match streams {
+        Streams::SecretScrubbed { masks, .. } => scrub::reason(&errors.bytes, masks).into_bytes(),
+        Streams::KeptErrors | Streams::Unkept { .. } => errors.into_marked_bytes(),
+    }
 }
 
 /// The kept outputs and how writing the input went; None when one of the three is not over by `deadline`.
@@ -396,5 +331,7 @@ fn stop(child: &mut Child) {
     }
 }
 
+mod scrub;
+mod streams;
 #[cfg(test)]
 mod tests;

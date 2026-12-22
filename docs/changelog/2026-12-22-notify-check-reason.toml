@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "A notification channel that refuses its settings says why again"
+body  = """When `hs sys notify plan add` runs the check of a provider on settings that hold a secret, a refusal now carries the provider's own message again (one line, with every secret, address and long token taken out of it), as it did before the plan moved to the core. If nothing is left of the message, the text is "The settings are not usable.".
+
+Not tested on hardware yet."""

@@ -4,9 +4,8 @@
 # of stdin on both sides. A second part runs the program alone with a canary secret and looks at every call of the provider: the canary must reach
 # the provider on its input, and never be in its arguments, its environment or the output of the plan.
 # Not compared, because the script does not do what it says or the row does not promise it:
-#   - the reason when the `check` of a provider refuses settings that hold a secret: the script puts the error output of the provider in it, the
-#     program keeps no error output of a program that is given a secret (it could repeat it) and says "The settings are not usable." (the code is
-#     compared, and the exact reason when no secret is among the settings);
+#   - the reason when the `check` of a provider refuses settings that hold a secret, as far as it repeats the secret: the program keeps one
+#     line of the error output with every secret taken out (the runner's scrubbed mode); a message that holds none is the same as the script's;
 #   - which of several missing or invalid settings is named first (the script walks an associative array of bash, the program the order of the
 #     fields);
 #   - the usage text on stderr when the first word is neither plan nor start (both exit 1).
@@ -112,7 +111,7 @@ same "a secret without a line" 2 - add new --provider onlysecret --secret url
 same "a secret with an empty line" 2 '\n' add new --provider onlysecret --secret url
 same "a secret that does not fit" 1 'ftp://x\n' add new --provider onlysecret --secret url
 same "the provider refuses a text" 1 - add new --provider fake --set host=bad.host
-same_code "the provider refuses with a secret among the settings" 2 'badtoken\n' add new --provider fake --set host=a.b --secret token
+same "the provider refuses with a secret among the settings" 1 'badtoken\n' add new --provider fake --set host=a.b --secret token
 same "an add with a text" 0 - add new --provider fake --set host=a.b
 same "an add with options" 0 - add new --provider fake --set host=a.b --set mode=b --min-priority high --quiet ignore --enabled no --categories alarm,status
 same "an add with a secret" 0 'https://example.org/t\n' add new --provider onlysecret --secret url --categories heartbeat

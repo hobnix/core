@@ -157,8 +157,8 @@ impl NotifyProviders for ProviderScripts {
 impl ProviderScripts {
     /// `bash <provider>.sh check` with these settings and nothing sent: whether it ended well, and what it said on its error output. The text
     /// settings of the script (`env CH_<key>=<value>`) go in the environment when none is a secret, so that the message of the provider is kept;
-    /// with a secret among them all go on the input as lines (`HS_CHANNEL_STDIN`), and no error output is kept (it could repeat the secret), so
-    /// the message is empty. None when the provider cannot run.
+    /// with a secret among them all go on the input as lines (`HS_CHANNEL_STDIN`), and the error output is kept as one line with every secret
+    /// taken out of it (the process runner's scrubbed mode), empty when nothing is left. None when the provider cannot run.
     pub(crate) fn check_settings(
         &self,
         name: &str,
@@ -201,22 +201,31 @@ impl ProviderScripts {
             )
             .collect();
         let input = Secret::new(lines.concat());
+        let masks: Vec<Secret> = secrets
+            .iter()
+            .map(|(_, value)| Secret::new(value.expose()))
+            .collect();
         let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
         let call = Call {
             program,
             args: &[script, "check"],
             search_path: &self.search_path,
             env: &marker,
-            streams: Streams::Unkept {
-                stdin: Stdin::Secret(&input),
-                stderr: Stderr::Dropped,
+            streams: Streams::SecretScrubbed {
+                stdin: &input,
+                masks: &masks,
             },
             time_limit: Some(self.time_limit),
             output_limit: OUTPUT_LIMIT,
             run_as: None,
         };
         let finished = process::run(&call, SystemName::Notify, "run", name).ok()?;
-        Some((finished.code == Some(0), String::new()))
+        // what is left of the error output is one scrubbed line; `-` says there is nothing to show
+        let said = String::from_utf8_lossy(&finished.stderr).into_owned();
+        Some((
+            finished.code == Some(0),
+            if said == "-" { String::new() } else { said },
+        ))
     }
 
     fn info(&self, name: String) -> ProviderInfo {
