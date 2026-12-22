@@ -5,6 +5,7 @@
 
 mod parse;
 mod told;
+mod write;
 
 use super::config::Config;
 use super::error::SystemError;
@@ -47,6 +48,15 @@ pub struct ProviderAnswer {
     pub is_good: bool,
 }
 
+/// What a provider said to `check` of settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsCheck {
+    /// Whether it ended with exit code 0.
+    pub is_good: bool,
+    /// What it said on its error output, without the line breaks at the end; empty when none is kept.
+    pub said: String,
+}
+
 /// The notification channels.
 pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// Read. Every channel name: `main` first, then the others in the order of the bytes.
@@ -74,6 +84,33 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn prune_told(&self, keep: &[String]) -> Result<(), SystemError>;
+
+    /// Read. What the provider says to `check` of settings that are not saved yet (`notify plan add`): whether it ended well and what it said on
+    /// its error output. A secret never goes in the environment, and when one is among the settings no error output is kept (it could repeat
+    /// the secret): the text is empty then. None when the provider cannot run.
+    ///
+    /// # Errors
+    /// None today.
+    fn check_settings(
+        &self,
+        provider: &str,
+        texts: &[(String, String)],
+        secrets: &[(String, Secret)],
+    ) -> Result<Option<SettingsCheck>, SystemError>;
+
+    /// Change. `chan_migrate`: writes the channels derived from the old settings as files and the marker `.migrated` (nothing when it is
+    /// there). False when a file could not be written.
+    ///
+    /// # Errors
+    /// None today.
+    fn migrate(&self) -> Result<bool, SystemError>;
+
+    /// Change. `chan_remove`: deletes the file of the channel (`rm -f`); with the name `heartbeat` it also clears the setting `heartbeatUrl`,
+    /// or the channel would be derived again. False when a file could not be removed.
+    ///
+    /// # Errors
+    /// None today.
+    fn remove(&self, name: &str) -> Result<bool, SystemError>;
 
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
@@ -261,6 +298,21 @@ impl NotifyChannels for ChannelFiles {
         Ok(names)
     }
 
+    fn check_settings(
+        &self,
+        provider: &str,
+        texts: &[(String, String)],
+        secrets: &[(String, Secret)],
+    ) -> Result<Option<SettingsCheck>, SystemError> {
+        if !is_provider_name(provider) {
+            return Ok(None);
+        }
+        Ok(self
+            .providers
+            .check_settings(provider, texts, secrets)
+            .map(|(is_good, said)| SettingsCheck { is_good, said }))
+    }
+
     fn prune_told(&self, keep: &[String]) -> Result<(), SystemError> {
         told::prune(&self.folder, keep);
         Ok(())
@@ -274,6 +326,19 @@ impl NotifyChannels for ChannelFiles {
 
     fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
         Ok(self.folder.is_dir() && fs::read_dir(&self.folder).is_err())
+    }
+
+    fn migrate(&self) -> Result<bool, SystemError> {
+        Ok(self.migrate_files())
+    }
+
+    fn remove(&self, name: &str) -> Result<bool, SystemError> {
+        let removed = self.remove_file(name);
+        Ok(if name == "heartbeat" {
+            removed && self.unset_heartbeat()
+        } else {
+            removed
+        })
     }
 
     fn load(&self, name: &str) -> Result<Option<Channel>, SystemError> {

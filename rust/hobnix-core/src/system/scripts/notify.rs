@@ -2,7 +2,9 @@
 //! event (`state-db.py emit`).
 
 use super::contract::Push;
+use super::sys_read::{NO_TIME, NOT_RUN};
 use super::{BashScripts, EMIT_EVENT_TIME_LIMIT, Run, succeeded, whole_text};
+use crate::Secret;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::process::{Stderr, Stdin, Streams};
 use std::time::Duration;
@@ -15,6 +17,35 @@ const PUSH_TIME_LIMIT: Duration = Duration::from_mins(3);
 const SPOOLS_TIME_LIMIT: Duration = Duration::from_secs(30);
 
 impl BashScripts {
+    /// `notify-channel.sh <words>` with the secret on its input; its answer as the web interface gets it (the error output is joined to
+    /// the output by the script's own `2>&1` in `notify-change.sh`; here only what it prints is kept).
+    pub(super) fn run_channel_script(
+        &self,
+        words: &[&str],
+        stdin: Option<&Secret>,
+    ) -> (i32, String) {
+        let script = self.in_folder("notify-channel.sh");
+        let finished = self.run(Run {
+            action: "run the channel script",
+            script: script.as_deref(),
+            args: words,
+            environment: &self.channel_environment,
+            streams: Streams::Unkept {
+                stdin: stdin.map_or(Stdin::Closed, Stdin::Secret),
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(NOTIFY_TIME_LIMIT),
+        });
+        match finished {
+            Ok(finished) => match whole_text(&finished) {
+                Some(text) => (finished.code.unwrap_or(-1), text),
+                None => (NOT_RUN, String::new()),
+            },
+            Err(error) if *error.kind() == SystemErrorKind::TimedOut => (NO_TIME, String::new()),
+            Err(_) => (NOT_RUN, String::new()),
+        }
+    }
+
     pub(super) fn send_notify(
         &self,
         category: &str,

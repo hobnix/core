@@ -5,18 +5,18 @@ use super::ShellTool;
 use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
-    Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
-    PoolLayout, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells,
-    StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
+    Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders,
+    NotifyRoute, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors,
+    ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
     journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, parts, pool_layout, restic_prune, restic_read,
-    restic_restore, scripts, sensors, share_acls, state_db, status_reads, storage_probe, systemd,
-    ups, zfs,
+    net_cards, notify_channels, notify_providers, notify_route, parts, pool_layout, restic_prune,
+    restic_read, restic_restore, scripts, sensors, share_acls, state_db, status_reads,
+    storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -57,6 +57,7 @@ pub struct Host {
     share_acls: Box<dyn ShareAcls>,
     state_db: Box<dyn StateDb>,
     status_reads: Box<dyn StatusReads>,
+    notify_route: Box<dyn NotifyRoute>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -98,6 +99,7 @@ impl Host {
             share_acls: Box::new(share_acls::SambaTools::new(config)),
             state_db: Box::new(state_db::StateFile::new(config)),
             status_reads: Box::new(status_reads::StatusScripts::new(config)),
+            notify_route: Box::new(notify_route::RouteFiles::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -260,6 +262,11 @@ impl Host {
         self.restic_restore.as_ref()
     }
 
+    /// The facts the routing of a push message reads: quiet hours, clock, held messages, host name.
+    pub fn notify_route(&self) -> &dyn NotifyRoute {
+        self.notify_route.as_ref()
+    }
+
     /// The sources of the facts the Overview shows.
     pub fn status_reads(&self) -> &dyn StatusReads {
         self.status_reads.as_ref()
@@ -322,6 +329,7 @@ impl Host {
             share_acls: Box::new(fake::FakeShareAcls::default()),
             state_db: Box::new(fake::FakeStateDb::default()),
             status_reads: Box::new(fake::FakeStatusReads::default()),
+            notify_route: Box::new(fake::FakeNotifyRoute::default()),
             daemon_socket: None,
         }
     }

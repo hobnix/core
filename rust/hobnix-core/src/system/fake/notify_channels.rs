@@ -1,18 +1,30 @@
 //! A fake of the notification channels: what a test puts in is what it gets.
 
+use crate::Secret;
 use crate::system::error::SystemError;
-use crate::system::notify_channels::{Channel, ChannelSource, NotifyChannels, ProviderAnswer};
+use crate::system::notify_channels::{
+    Channel, ChannelSource, NotifyChannels, ProviderAnswer, SettingsCheck,
+};
 use std::collections::BTreeMap;
+
+/// What `check` of unsaved settings was asked about: the provider and the keys, a secret one marked.
+type CheckedSettings = (String, Vec<String>);
 
 /// The fake [`NotifyChannels`].
 #[derive(Debug, Clone, Default)]
 pub struct FakeNotifyChannels {
     /// The channels as the text of their files, in the order they are listed: name, whether it is derived, text.
     pub channels: Vec<(String, bool, String)>,
+    /// What `check` of unsaved settings answers, by provider; a provider that is not here cannot run.
+    pub checks: BTreeMap<String, SettingsCheck>,
+    /// The settings `check` was asked about: provider, then the keys with a secret marked, newest last.
+    pub checked: std::sync::Arc<std::sync::Mutex<Vec<CheckedSettings>>>,
     /// The change calls.
     pub changes: crate::system::fake::Changes,
     /// The text of `.told`.
     pub told: Option<String>,
+    /// A write of a channel file fails.
+    pub write_fails: bool,
     /// The folder of the channels cannot be read by this caller.
     pub unreadable: bool,
     /// The lines of the last send of a channel.
@@ -30,6 +42,30 @@ impl NotifyChannels for FakeNotifyChannels {
             .iter()
             .map(|(name, _, _)| name.clone())
             .collect())
+    }
+
+    fn check_settings(
+        &self,
+        provider: &str,
+        texts: &[(String, String)],
+        secrets: &[(String, Secret)],
+    ) -> Result<Option<SettingsCheck>, SystemError> {
+        if let Ok(mut checked) = self.checked.lock() {
+            let mut keys: Vec<String> = texts.iter().map(|(key, _)| key.clone()).collect();
+            keys.extend(secrets.iter().map(|(key, _)| format!("{key} (secret)")));
+            checked.push((provider.to_string(), keys));
+        }
+        Ok(self.checks.get(provider).cloned())
+    }
+
+    fn migrate(&self) -> Result<bool, SystemError> {
+        self.changes.record("migrate".to_string());
+        Ok(!self.write_fails)
+    }
+
+    fn remove(&self, name: &str) -> Result<bool, SystemError> {
+        self.changes.record(format!("remove {name}"));
+        Ok(!self.write_fails)
     }
 
     fn prune_told(&self, keep: &[String]) -> Result<(), SystemError> {
