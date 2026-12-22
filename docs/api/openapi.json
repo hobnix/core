@@ -16906,8 +16906,8 @@
       "token",
       "list"
      ],
-     "script": "token.sh",
-     "args": "--list {rest}",
+     "script": "rust:token-store",
+     "args": "sys-list {rest}",
      "class": "read",
      "rest": true
     },

@@ -326,6 +326,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<users::UsersGroupEdit>(),
         Operation::of_change::<users::UsersPassword>(),
         Operation::of_change::<users::UsersUserAdd>(),
+        Operation::of_change::<users::UsersGroupAdd>(),
         Operation::of_change::<ssh_key::SshKeyAdd>(),
         Operation::of_change::<ssh_key::SshKeyRemove>(),
         Operation::read::<logs::LogsUnits>(),

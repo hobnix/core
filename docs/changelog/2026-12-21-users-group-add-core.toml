@@ -1,0 +1,6 @@
+date  = "2026-12-21"
+type  = "change"
+title = "Creating a group is done by the core"
+body  = """`hs sys users plan` and `hs sys users start` for the action group-add without an access to shares are now answered and run by the Rust core, with the same plan lines as before, for a server with a domain (`samba-tool group add` on the domain controller) and for one without (`groupadd` with an id of 2000 to 2999). A group that is given access to shares with `--access`, and every call the core does not take in its plain shape (a name that is not plain ASCII, say), is handed to the shell script, which stays as the way back.
+
+Not tested on hardware yet."""
