@@ -14,8 +14,10 @@ struct Tmp(PathBuf);
 impl Tmp {
     fn new() -> Tmp {
         let number = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir =
-            std::env::temp_dir().join(format!("hobnix-br-test-{}-{number}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "hobnix-brestore-test-{}-{number}",
+            std::process::id()
+        ));
         let _removed = fs::remove_dir_all(&dir);
         for folder in ["to", "repo", "state", "pub", "priv/hs-ext", "other"] {
             fs::create_dir_all(dir.join(folder)).unwrap();

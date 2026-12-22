@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":null,"label":null,"mountpoints":[null],"children":[{"path":"/dev/sdb1","fstype":"LVM2_member","label":null,"mountpoints":[null],"children":[{"path":"/dev/mapper/vg-root","fstype":"ext4","label":null,"mountpoints":["/"]}]}]}]}

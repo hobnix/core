@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":null,"label":null,"mountpoints":[null]},{"path":"/dev/sdc","fstype":"swap","label":null,"mountpoints":[null]}]}

@@ -4,14 +4,15 @@ use super::ShellTool;
 #[cfg(any(test, feature = "fake"))]
 use super::fake;
 use super::{
-    Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
-    Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders,
-    NotifyRoute, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors,
-    ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
+    Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, Git,
+    HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
+    NotifyProviders, NotifyRoute, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer,
+    Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs,
+    socket,
 };
 use super::{
-    accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
-    journal, kernel, lookups, machine,
+    accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
+    health_state, incus, journal, kernel, lookups, machine,
 };
 use super::{
     net_cards, notify_channels, notify_providers, notify_route, parts, pool_layout, restic_prune,
@@ -53,6 +54,7 @@ pub struct Host {
     restic: Box<dyn ResticRead>,
     restic_prune: Box<dyn ResticPrune>,
     restic_restore: Box<dyn ResticRestorer>,
+    disk_tree: Box<dyn DiskTree>,
     disk_reads: Box<dyn DiskReads>,
     share_acls: Box<dyn ShareAcls>,
     state_db: Box<dyn StateDb>,
@@ -95,6 +97,7 @@ impl Host {
             restic: Box::new(restic_read::ResticTool::new(config)),
             restic_prune: Box::new(restic_prune::ResticPruneTool::new(config)),
             restic_restore: Box::new(restic_restore::ResticRestorerTool::new(config)),
+            disk_tree: Box::new(disk_tree::LsblkTool::new(config)),
             disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
             share_acls: Box::new(share_acls::SambaTools::new(config)),
             state_db: Box::new(state_db::StateFile::new(config)),
@@ -262,6 +265,11 @@ impl Host {
         self.restic_restore.as_ref()
     }
 
+    /// `lsblk`, the tree of one disk.
+    pub fn disk_tree(&self) -> &dyn DiskTree {
+        self.disk_tree.as_ref()
+    }
+
     /// The facts the routing of a push message reads: quiet hours, clock, held messages, host name.
     pub fn notify_route(&self) -> &dyn NotifyRoute {
         self.notify_route.as_ref()
@@ -325,6 +333,7 @@ impl Host {
             restic: Box::new(fake::FakeResticRead::default()),
             restic_prune: Box::new(fake::FakeResticPrune::default()),
             restic_restore: Box::new(fake::FakeResticRestorer::default()),
+            disk_tree: Box::new(fake::FakeDiskTree::default()),
             disk_reads: Box::new(fake::FakeDiskReads::default()),
             share_acls: Box::new(fake::FakeShareAcls::default()),
             state_db: Box::new(fake::FakeStateDb::default()),

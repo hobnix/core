@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":null,"label":null,"mountpoints":[null],"children":[{"path":"/dev/sdb1","fstype":"zfs_member","label":"tank","mountpoints":[null]},{"path":"/dev/sdb9","fstype":null,"label":null,"mountpoints":[null]}]}]}

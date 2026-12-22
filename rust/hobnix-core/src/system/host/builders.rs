@@ -2,10 +2,10 @@
 
 use super::Host;
 use crate::system::{
-    Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
-    Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute, Parts,
-    PoolLayout, ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls, Shells, StateDb,
-    StatusReads, StorageProbe, Ups, Zfs,
+    Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, Git, HealthState,
+    Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute,
+    Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls, Shells,
+    StateDb, StatusReads, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -185,6 +185,12 @@ impl Host {
             restic_restore,
             ..self
         }
+    }
+
+    /// The same bundle with this `lsblk`.
+    #[must_use]
+    pub fn with_disk_tree(self, disk_tree: Box<dyn DiskTree>) -> Host {
+        Host { disk_tree, ..self }
     }
 
     /// The same bundle with these capacity questions.

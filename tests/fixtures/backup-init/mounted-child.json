@@ -1,0 +1,1 @@
+{"blockdevices": [{"path":"/dev/sdb","fstype":null,"label":null,"mountpoints":[null],"children":[{"path":"/dev/sdb1","fstype":"vfat","label":"EFI","mountpoints":["/boot"]},{"path":"/dev/sdb2","fstype":"ext4","label":null,"mountpoints":[null]}]}]}
