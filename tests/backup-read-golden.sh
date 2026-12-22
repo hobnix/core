@@ -6,9 +6,9 @@
 # `bash tests/backup-read-golden.sh --update` rewrites the fixtures (read the diff before you keep it).
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
-# The cases of "state, overview and shares", "snapshots" and "find" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
+# The cases of "state, overview and shares", "snapshots", "find" and the status cases that reach the repository (snapshot count, size) run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
 # backup.sh), once with the real hobnix binary when HOBNIX_REAL_BIN names one (the `rust` job of CI does; pass line ends in " (rust)"; without it
-# only the Bash pass runs: the test shards have no built binary and a skip fails there). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
+# only the Bash pass runs: the test shards have no built binary and a skip fails there). The other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`; its Rust pass uses a wrapper that hands only `backup-read` to the real binary). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -87,6 +87,16 @@ both_passes() {
   if [ -n "$REAL_BIN" ]; then CASE_SUFFIX=" (rust)" HOBNIX_BIN=$REAL_BIN run_case "$@"; fi
 }
 
+# status_passes <name>: status twice. The fake hobnix answers nothing for `backup-read stats`, so backup.sh falls back to its jq calls (the Bash way back);
+# the Rust pass uses a hobnix that hands only `backup-read` to the real binary (`backup-volumes list` stays the "no volumes" stand-in).
+status_passes() {
+  run_case "$1" status
+  if [ -n "$REAL_BIN" ]; then
+    printf '#!/usr/bin/env bash\n[ "${1:-}" = backup-read ] && exec "%s" "$@"\nexit 0\n' "$REAL_BIN" > "$BIN/hobnix-status"; chmod +x "$BIN/hobnix-status"
+    CASE_SUFFIX=" (rust)" HOBNIX_BIN=$BIN/hobnix-status run_case "$1" status
+  fi
+}
+
 echo "-- state"
 fresh; both_passes state-plain --state
 fresh; printf 'sftp:me@nas:/backup\n' > "$WORK/state/backup-offsite.repo"
@@ -121,12 +131,12 @@ fresh; both_passes find-no-word --find
 fresh; run_case find-plain find Rechnung
 
 echo "-- status and list"
-fresh; run_case status status
+fresh; status_passes status
 fresh; rm "$WORK/state/restic-password"; run_case status-not-set-up status
 fresh; rm "$WORK/state/restic-password"; ln -s "$WORK/vault/secrets/restic-password" "$WORK/state/restic-password"; echo uuid > "$WORK/state/vault-uuid"
 run_case status-vault-locked status
-fresh; sed -i '/^last_ok=/d' "$WORK/state/backup.state"; run_case status-never status
-fresh; sed -i 's/^status=ok/status=failed/' "$WORK/state/backup.state"; run_case status-failed status
+fresh; sed -i '/^last_ok=/d' "$WORK/state/backup.state"; status_passes status-never
+fresh; sed -i 's/^status=ok/status=failed/' "$WORK/state/backup.state"; status_passes status-failed
 fresh; run_case list list
 
 echo "-- now --dry-run"

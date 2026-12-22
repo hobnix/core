@@ -4,13 +4,15 @@ use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::restic_read::ResticRead;
 use std::path::Path;
 
-/// The fake [`ResticRead`]. It only reads, so it records nothing; `failing` makes both calls end with an exit code.
+/// The fake [`ResticRead`]. It only reads, so it records nothing; `failing` makes all calls end with an exit code.
 #[derive(Debug, Clone, Default)]
 pub struct FakeResticRead {
     /// The answer of `snapshots`.
     pub snapshots: Vec<u8>,
     /// The answer of `find`.
     pub find: Vec<u8>,
+    /// The answer of `stats --mode raw-data`.
+    pub stats: Vec<u8>,
     /// Whether restic ends with an error.
     pub failing: bool,
 }
@@ -36,5 +38,9 @@ impl ResticRead for FakeResticRead {
 
     fn find(&self, _: &Path, _: &Path, _: &str) -> Result<Vec<u8>, SystemError> {
         self.answer("search with", &self.find)
+    }
+
+    fn raw_data_stats(&self, _: &Path, _: &Path) -> Result<Vec<u8>, SystemError> {
+        self.answer("measure with", &self.stats)
     }
 }

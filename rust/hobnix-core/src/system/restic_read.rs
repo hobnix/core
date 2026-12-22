@@ -1,4 +1,4 @@
-//! `restic`, read only (ADR 0036 SA2, SA6): the list of the snapshots and the search for a file name in a local repository. The
+//! `restic`, read only (ADR 0036 SA2, SA6): the list of the snapshots, the size of the repository and the search for a file name in a local repository. The
 //! password is read by restic from a file; it never goes through the arguments or the environment of the call.
 
 use super::config::Config;
@@ -11,6 +11,8 @@ use std::time::Duration;
 
 /// Listing is quick; a search walks every snapshot of a big repository.
 const LIST_TIME_LIMIT: Duration = Duration::from_mins(10);
+/// Measuring reads the index of the whole repository.
+const STATS_TIME_LIMIT: Duration = Duration::from_mins(30);
 /// A search can take a while on a big repository (backup.sh has no limit either).
 const FIND_TIME_LIMIT: Duration = Duration::from_hours(1);
 
@@ -36,6 +38,16 @@ pub trait ResticRead: fmt::Debug + Send + Sync {
         repository: &Path,
         password_file: &Path,
         pattern: &str,
+    ) -> Result<Vec<u8>, SystemError>;
+
+    /// Read. The answer of `restic stats --mode raw-data --json`.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails, `Unparsable` when the answer is cut.
+    fn raw_data_stats(
+        &self,
+        repository: &Path,
+        password_file: &Path,
     ) -> Result<Vec<u8>, SystemError>;
 }
 
@@ -106,5 +118,28 @@ impl ResticRead for ResticTool {
         ];
         self.restic
             .succeeded(&self.search_path, "search with", &args, FIND_TIME_LIMIT)
+    }
+
+    fn raw_data_stats(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let args = [
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "stats",
+            "--mode",
+            "raw-data",
+            "--json",
+        ];
+        self.restic
+            .succeeded(&self.search_path, "measure with", &args, STATS_TIME_LIMIT)
     }
 }
