@@ -86,6 +86,7 @@ fn expiry_host(list: Option<&str>) -> Host {
     host().with_expiry(Box::new(FakeExpiry {
         text: list.map(str::to_string),
         today: Some("2026-10-11".to_string()),
+        ..FakeExpiry::default()
     }))
 }
 

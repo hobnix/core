@@ -12,6 +12,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod write;
+
 /// `date` answers at once; a hung one is stopped after this.
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 const OUTPUT_LIMIT: usize = 1 << 10;
@@ -31,12 +33,33 @@ pub trait Expiry: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn today(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The path of the script that keeps the list (`HS_EXPIRY`, else `expiry.sh` of the scripts folder), as the plan names it in its
+    /// command line.
+    ///
+    /// # Errors
+    /// None today.
+    fn script_path(&self) -> Result<String, SystemError>;
+
+    /// Change. Writes `name`, `date` and `how` as the line of the entry, in place of a line of that name (`hs expiry add`): the folder is made,
+    /// the new list is written to a staged file of mode 0644 and renamed over the old one. There is no lock (ADR 0035: as the script).
+    ///
+    /// # Errors
+    /// `Refused` when the list cannot be written.
+    fn set_entry(&self, name: &str, date: &str, how: &str) -> Result<(), SystemError>;
+
+    /// Change. Takes the lines of `name` out of the list (`hs expiry remove`); false, and nothing written, when there is no such line.
+    ///
+    /// # Errors
+    /// `Refused` when the list cannot be written.
+    fn remove_entry(&self, name: &str) -> Result<bool, SystemError>;
 }
 
 /// The [`Expiry`] of this machine.
 #[derive(Debug)]
 pub(crate) struct ExpiryFile {
     file: PathBuf,
+    script: Option<String>,
     today: Option<String>,
     date: Option<Program>,
     search_path: OsString,
@@ -47,6 +70,11 @@ impl ExpiryFile {
     pub(crate) fn new(config: &Config) -> ExpiryFile {
         ExpiryFile {
             file: config.state_folder().join("expiry"),
+            script: config.filled("HS_EXPIRY").map(str::to_string).or_else(|| {
+                config
+                    .scripts_folder()
+                    .map(|folder| format!("{folder}/expiry.sh"))
+            }),
             // `${HS_EXPIRY_TODAY:-$(date +%F)}`: an empty setting is no setting
             today: config.filled("HS_EXPIRY_TODAY").map(str::to_string),
             date: config.program("date"),
@@ -70,6 +98,21 @@ impl Expiry for ExpiryFile {
         Ok(read
             .ok()
             .map(|_| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    fn script_path(&self) -> Result<String, SystemError> {
+        Ok(self
+            .script
+            .clone()
+            .unwrap_or_else(|| "expiry.sh".to_string()))
+    }
+
+    fn set_entry(&self, name: &str, date: &str, how: &str) -> Result<(), SystemError> {
+        write::set_entry(&self.file, name, date, how)
+    }
+
+    fn remove_entry(&self, name: &str) -> Result<bool, SystemError> {
+        write::remove_entry(&self.file, name)
     }
 
     fn today(&self) -> Result<Option<String>, SystemError> {

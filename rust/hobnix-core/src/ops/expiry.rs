@@ -6,8 +6,12 @@ use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Targ
 use crate::system::Host;
 use crate::{Error, Result};
 
+mod change;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use change::{ExpiryAdd, ExpiryRemove};
+pub use change::{ExpiryRefusal, check_date, check_name, check_renew};
 
 /// The operation `expiry list`.
 pub(crate) struct ExpiryList;
