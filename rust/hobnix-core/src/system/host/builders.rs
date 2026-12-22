@@ -4,7 +4,7 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, Expiry, FirstRun, Git, HealthState, Incus,
     Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts, PoolLayout,
-    Sensors, ShareAcls, Shells, StateDb, StorageProbe, Ups, Zfs,
+    ResticRead, Sensors, ShareAcls, Shells, StateDb, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -160,6 +160,12 @@ impl Host {
     #[must_use]
     pub fn with_zfs(self, zfs: Box<dyn Zfs>) -> Host {
         Host { zfs, ..self }
+    }
+
+    /// The same bundle with this restic.
+    #[must_use]
+    pub fn with_restic(self, restic: Box<dyn ResticRead>) -> Host {
+        Host { restic, ..self }
     }
 
     /// The same bundle with these capacity questions.

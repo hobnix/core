@@ -7,6 +7,7 @@
 
 mod listing;
 mod sizes;
+mod snapshots;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -124,6 +125,7 @@ pub struct OverviewRow {
 }
 
 pub use listing::{instances, is_off, share_folders};
+pub use snapshots::{find_lines, snapshot_lines};
 pub use state::{OFFSITE_FILE, PassState, RESULT_FILE, StateSettings, TIMER, state_lines};
 
 /// The lines of `--shares`, without the line end.

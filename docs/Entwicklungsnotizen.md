@@ -241,7 +241,7 @@ Per-feature history and implementation details moved out of CLAUDE.md so that ev
   under /run/hs/backup-volumes/<pool>/<volume> and saved with the tags `volume` and `volume:<pool>:<volume>` (never `ct:`: restore ct takes
   the newest `ct:` snapshot). Block and ISO volumes are not covered; a known volume that vanished fails the run until `off`. The step comes
   before the host snapshot so that it holds the fresh list. ZFS names are from Incus' driver layout, not yet seen on hardware. tests/backup-volumes-rust.sh.
-- Since #1443b the share lists of `--shares` and `--overview` come from `hobnix backup-read`; since #1443c also `--state` (the password state and `offsite_adopt_old` stay in Bash, before the call); the Bash functions are the way back until the 0.15 beta box is ticked.
+- Since #1443b the share lists of `--shares` and `--overview` come from `hobnix backup-read`; since #1443c also `--state` (the password state and `offsite_adopt_old` stay in Bash, before the call); since #1443d also `--snapshots` and `--find` (Bash keeps `need_repo`, the argument checks and `--repo offsite`; Rust gets the repository and the password FILE, runs `restic ... --json` through `ResticRead`); the Bash functions are the way back until the 0.15 beta box is ticked.
 
 ## Encryption and vault
 

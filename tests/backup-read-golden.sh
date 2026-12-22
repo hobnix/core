@@ -6,7 +6,7 @@
 # `bash tests/backup-read-golden.sh --update` rewrites the fixtures (read the diff before you keep it).
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
-# The cases of "state, overview and shares" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
+# The cases of "state, overview and shares", "snapshots" and "find" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
 # backup.sh), once with the real hobnix binary when HOBNIX_REAL_BIN names one (the `rust` job of CI does; pass line ends in " (rust)"; without it
 # only the Bash pass runs: the test shards have no built binary and a skip fails there). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
@@ -110,14 +110,14 @@ fresh; HS_BACKUP_NEW_SHARES=off both_passes shares-new-off --shares
 fresh; HS_BACKUP_NEW_SHARES=off both_passes overview-new-off --overview
 
 echo "-- snapshots"
-fresh; run_case snapshots --snapshots
-fresh; run_case snapshots-host --snapshots host
-fresh; run_case snapshots-bad-tag --snapshots 'bad tag'
-fresh; rm "$WORK/state/restic-password"; run_case snapshots-not-set-up --snapshots
+fresh; both_passes snapshots --snapshots
+fresh; both_passes snapshots-host --snapshots host
+fresh; both_passes snapshots-bad-tag --snapshots 'bad tag'
+fresh; rm "$WORK/state/restic-password"; both_passes snapshots-not-set-up --snapshots
 
 echo "-- find"
-fresh; run_case find-hit --find Rechnung
-fresh; run_case find-no-word --find
+fresh; both_passes find-hit --find Rechnung
+fresh; both_passes find-no-word --find
 fresh; run_case find-plain find Rechnung
 
 echo "-- status and list"
