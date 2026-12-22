@@ -20,6 +20,7 @@ mod input;
 pub(crate) mod instance;
 pub(crate) mod logs;
 pub(crate) mod notify;
+pub(crate) mod overview;
 pub(crate) mod parts;
 mod pyformat;
 pub(crate) mod rebuild;
@@ -303,6 +304,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
         Operation::read::<state::problems::StateProblems>(),
+        Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),

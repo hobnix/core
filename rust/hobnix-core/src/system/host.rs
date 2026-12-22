@@ -6,8 +6,8 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, Parts,
-    PoolLayout, ResticRead, Scripts, Sensors, ShareAcls, Shells, StateDb, StorageProbe, Systemd,
-    Ups, Zfs, socket,
+    PoolLayout, ResticRead, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads,
+    StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, expiry, first_run, git, health_state, incus,
@@ -15,7 +15,7 @@ use super::{
 };
 use super::{
     net_cards, notify_channels, notify_providers, parts, pool_layout, restic_read, scripts,
-    sensors, share_acls, state_db, storage_probe, systemd, ups, zfs,
+    sensors, share_acls, state_db, status_reads, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -53,6 +53,7 @@ pub struct Host {
     disk_reads: Box<dyn DiskReads>,
     share_acls: Box<dyn ShareAcls>,
     state_db: Box<dyn StateDb>,
+    status_reads: Box<dyn StatusReads>,
     daemon_socket: Option<PathBuf>,
 }
 
@@ -91,6 +92,7 @@ impl Host {
             disk_reads: Box::new(disk_reads::DiskScripts::new(config)),
             share_acls: Box::new(share_acls::SambaTools::new(config)),
             state_db: Box::new(state_db::StateFile::new(config)),
+            status_reads: Box::new(status_reads::StatusScripts::new(config)),
             daemon_socket: Some(config.daemon_socket()),
         }
     }
@@ -243,6 +245,11 @@ impl Host {
         self.restic.as_ref()
     }
 
+    /// The sources of the facts the Overview shows.
+    pub fn status_reads(&self) -> &dyn StatusReads {
+        self.status_reads.as_ref()
+    }
+
     /// The state database of the disks.
     pub fn state_db(&self) -> &dyn StateDb {
         self.state_db.as_ref()
@@ -297,6 +304,7 @@ impl Host {
             disk_reads: Box::new(fake::FakeDiskReads::default()),
             share_acls: Box::new(fake::FakeShareAcls::default()),
             state_db: Box::new(fake::FakeStateDb::default()),
+            status_reads: Box::new(fake::FakeStatusReads::default()),
             daemon_socket: None,
         }
     }

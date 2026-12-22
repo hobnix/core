@@ -27,6 +27,7 @@ mod jobs;
 mod logs;
 mod notify;
 mod output;
+mod overview;
 mod packages;
 mod pair;
 mod parts;
@@ -67,6 +68,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
         Some("health") => health::run(rest, config),
+        Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),
         Some("help") => help::run(rest, config),
         Some("history") => history::run(rest, config),
