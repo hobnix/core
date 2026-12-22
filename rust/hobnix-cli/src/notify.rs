@@ -3,6 +3,7 @@
 //! are not ported yet.
 
 mod plan;
+mod start;
 
 use crate::ct::requester;
 use crate::output;
@@ -11,11 +12,11 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value, json};
 
-const USAGE: &str = "usage: hobnix notify --providers|--list|--show <name>|plan <action> ...";
+const USAGE: &str = "usage: hobnix notify --providers|--list|--show <name>|plan|start <action> ...";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    if words.first() == Some(&"plan") {
+    if matches!(words.first(), Some(&"plan" | &"start")) {
         return plan::run(args, config);
     }
     match words.as_slice() {

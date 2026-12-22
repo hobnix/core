@@ -379,7 +379,7 @@ sys	sys notify channels	rust:notify	--list	the notification channels, one per li
 sys	sys notify channel <name>	rust:notify	--show {1}	one channel as key<TAB>value lines; a secret is set or -, never its value (exit 1: unknown channel)	-	capability:notifications,fallback:notify-channel.sh
 sys	sys notify providers	rust:notify	--providers	the providers and their settings: provider, key, label, kind (text|secret), required|optional, pattern (or -), caps (comma separated)	-	capability:notifications,fallback:notify-channel.sh
 sys	sys notify plan <action>	rust:notify	plan {1} {rest}	what adding, changing, removing or testing a notification channel would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused, 2 = something is missing)	-	capability:notifications,fallback:notify-change.sh
-sys	sys notify start <action>	notify-change.sh	start {1} {rest}	do it (hs sys notify start add|set <name> ... | remove <name> | test <name> | migrate; one secret on stdin), answers status done	-	capability:notifications
+sys	sys notify start <action>	rust:notify	start {1} {rest}	do it (hs sys notify start add|set <name> ... | remove <name> | test <name> | migrate; one secret on stdin), answers status done	-	capability:notifications,fallback:notify-change.sh
 sys	sys users list	rust:users	--list	domain users	-	fallback:manage-users.sh
 sys	sys users groups	rust:users	--groups	domain groups and their members	-	fallback:manage-users.sh
 sys	sys users access <user>	user-access.sh	user {1}	the shares a user can reach, and through which entry	-

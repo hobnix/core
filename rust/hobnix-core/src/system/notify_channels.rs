@@ -5,6 +5,7 @@
 
 mod parse;
 mod told;
+mod write;
 
 use super::config::Config;
 use super::error::SystemError;
@@ -96,6 +97,20 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
         texts: &[(String, String)],
         secrets: &[(String, Secret)],
     ) -> Result<Option<SettingsCheck>, SystemError>;
+
+    /// Change. `chan_migrate`: writes the channels derived from the old settings as files and the marker `.migrated` (nothing when it is
+    /// there). False when a file could not be written.
+    ///
+    /// # Errors
+    /// None today.
+    fn migrate(&self) -> Result<bool, SystemError>;
+
+    /// Change. `chan_remove`: deletes the file of the channel (`rm -f`); with the name `heartbeat` it also clears the setting `heartbeatUrl`,
+    /// or the channel would be derived again. False when a file could not be removed.
+    ///
+    /// # Errors
+    /// None today.
+    fn remove(&self, name: &str) -> Result<bool, SystemError>;
 
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
@@ -311,6 +326,19 @@ impl NotifyChannels for ChannelFiles {
 
     fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
         Ok(self.folder.is_dir() && fs::read_dir(&self.folder).is_err())
+    }
+
+    fn migrate(&self) -> Result<bool, SystemError> {
+        Ok(self.migrate_files())
+    }
+
+    fn remove(&self, name: &str) -> Result<bool, SystemError> {
+        let removed = self.remove_file(name);
+        Ok(if name == "heartbeat" {
+            removed && self.unset_heartbeat()
+        } else {
+            removed
+        })
     }
 
     fn load(&self, name: &str) -> Result<Option<Channel>, SystemError> {

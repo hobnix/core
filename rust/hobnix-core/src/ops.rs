@@ -311,6 +311,8 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<health::HealthAck>(),
         Operation::of_change::<health::HealthUnack>(),
         Operation::of_change::<health::HealthResume>(),
+        Operation::of_change::<notify::start::NotifyRemove>(),
+        Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),

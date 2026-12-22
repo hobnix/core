@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "Removing a notification channel and writing the channels as files are done by the core"
+body  = """`hs sys notify start remove|migrate` (remove a notification channel, write the channels derived from the old settings as files) is now done by the Rust core, with the same files, the same modes, the same answers and the same refusals as before. `hs sys notify start add|set|test` still run the shell script (`notify-channel.sh`), now started by the core with the secret on its input only. When the shell script ends on an error of its own that it writes on its error output, the reason is empty. Every call the core does not take is handed to the script.
+
+Not tested on hardware yet."""

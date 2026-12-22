@@ -15,7 +15,7 @@ use std::io::BufRead as _;
 const EXIT_NEEDS: u8 = 2;
 
 /// `refuse_code` of the script: `status refused`, the reason and the code.
-fn refusal(code: &str, reason: &str) -> (String, u8) {
+pub(super) fn refusal(code: &str, reason: &str) -> (String, u8) {
     (
         format!("status\trefused\nreason\t{reason}\ncode\t{code}\n"),
         EXIT_REFUSED,
@@ -57,7 +57,8 @@ fn plain_value(
 }
 
 /// The words of the options of an `add` or `set`, as the loop of the script reads them.
-fn options(request: &mut NotifyRequest, words: &[String]) -> std::result::Result<(), Stop> {
+fn options(request: &mut NotifyRequest, words: &[String]) -> std::result::Result<String, Stop> {
+    let mut confirm = String::new();
     let mut rest = words.iter();
     while let Some(word) = rest.next() {
         let value = rest.next();
@@ -74,7 +75,7 @@ fn options(request: &mut NotifyRequest, words: &[String]) -> std::result::Result
                     "--secret needs a setting name",
                 ));
             }
-            ("--confirm", Some(_)) => {}
+            ("--confirm", Some(word)) => word.clone_into(&mut confirm),
             ("--confirm", None) => {
                 return Err(refusal("confirm.missing", "--confirm needs a value"));
             }
@@ -86,11 +87,11 @@ fn options(request: &mut NotifyRequest, words: &[String]) -> std::result::Result
             }
         }
     }
-    Ok(())
+    Ok(confirm)
 }
 
 /// The request from the words after `notify`, up to the checks that need no read.
-fn parse(args: &[String]) -> std::result::Result<NotifyRequest, (String, u8)> {
+fn parse(args: &[String]) -> std::result::Result<(NotifyRequest, String), (String, u8)> {
     let word = |index: usize| args.get(index).map_or("", String::as_str);
     let action = match word(1) {
         "add" => NotifyAction::Add,
@@ -131,11 +132,11 @@ fn parse(args: &[String]) -> std::result::Result<NotifyRequest, (String, u8)> {
         secrets: Vec::new(),
         secret: None,
     };
-    options(&mut request, args.get(first_option..).unwrap_or_default())?;
+    let confirm = options(&mut request, args.get(first_option..).unwrap_or_default())?;
     if let Some(stop) = check_options(&request) {
         return Err(stop_lines(&stop));
     }
-    Ok(request)
+    Ok((request, confirm))
 }
 
 /// The first line of the input without carriage returns: `IFS= read -r secret || true; secret=${secret//$'\r'/}`.
@@ -176,11 +177,14 @@ fn plan_lines(plan: &NotifyPlan) -> String {
 pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
     let (lines, code) = match parse(args) {
         Err(answer) => answer,
-        Ok(mut request) => {
+        Ok((mut request, confirm)) => {
             if !request.secrets.is_empty() {
                 request.secret = Some(read_secret());
             }
             match plan_notify(&Host::from_config(config), &request) {
+                Ok(_) if args.first().map(String::as_str) == Some("start") => {
+                    super::start::run(&request, &confirm, config)
+                }
                 Ok(plan) => (plan_lines(&plan), EXIT_OK),
                 Err(stop) => stop_lines(&stop),
             }

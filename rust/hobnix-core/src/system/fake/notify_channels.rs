@@ -23,6 +23,8 @@ pub struct FakeNotifyChannels {
     pub changes: crate::system::fake::Changes,
     /// The text of `.told`.
     pub told: Option<String>,
+    /// A write of a channel file fails.
+    pub write_fails: bool,
     /// The folder of the channels cannot be read by this caller.
     pub unreadable: bool,
     /// The lines of the last send of a channel.
@@ -54,6 +56,16 @@ impl NotifyChannels for FakeNotifyChannels {
             checked.push((provider.to_string(), keys));
         }
         Ok(self.checks.get(provider).cloned())
+    }
+
+    fn migrate(&self) -> Result<bool, SystemError> {
+        self.changes.record("migrate".to_string());
+        Ok(!self.write_fails)
+    }
+
+    fn remove(&self, name: &str) -> Result<bool, SystemError> {
+        self.changes.record(format!("remove {name}"));
+        Ok(!self.write_fails)
     }
 
     fn prune_told(&self, keep: &[String]) -> Result<(), SystemError> {

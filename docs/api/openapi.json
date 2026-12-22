@@ -9551,7 +9551,7 @@
       "start",
       "<action>"
      ],
-     "script": "notify-change.sh",
+     "script": "rust:notify",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
