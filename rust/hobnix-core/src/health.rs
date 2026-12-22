@@ -146,6 +146,40 @@ pub fn problems(host: &Host) -> Result<Vec<Problem>> {
     Ok(found)
 }
 
+/// One line of `health-check.sh --list` as the change scripts read it: the key, the text and whether it is acknowledged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The key of the problem.
+    pub key: String,
+    /// What it says.
+    pub text: String,
+    /// Whether an acknowledgement silences it now.
+    pub is_acked: bool,
+}
+
+/// The problems and their acknowledgements as `health-check.sh --list` lists them, without the record that a list run leaves (a plan only
+/// reads).
+///
+/// # Errors
+/// What a check cannot read.
+pub fn listed(host: &Host) -> Result<Vec<Listed>> {
+    let found = problems(host)?;
+    let now = host.health_state().check_seconds()?;
+    listing::listed(host, &found, now)
+}
+
+/// Whether an acknowledgement of `key` is in force at `now` (`is_acked` of scripts/health-ack.sh): a row of the list with that key whose end,
+/// when it has one, is not past.
+///
+/// # Errors
+/// What the list cannot be read.
+pub fn is_acked(host: &Host, key: &str, now: i64) -> Result<bool> {
+    let Some(text) = host.health_state().acknowledgements_text()? else {
+        return Ok(false);
+    };
+    Ok(listing::is_acked(&text, key, now))
+}
+
 /// The lines of `scripts/health-check.sh --info`: the info rows of the health checks of the packages that are on (package, check id, title,
 /// message), which are no problems. Nothing is counted, sent or written.
 ///

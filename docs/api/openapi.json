@@ -6294,7 +6294,7 @@
       "plan",
       "<action>"
      ],
-     "script": "health-change.sh",
+     "script": "rust:health",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -6355,7 +6355,7 @@
       "start",
       "<action>"
      ],
-     "script": "health-change.sh",
+     "script": "rust:health",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

@@ -86,6 +86,33 @@ fn told(text: Option<&str>, key: &str) -> String {
     }
 }
 
+/// `is_acked` of scripts/health-ack.sh: `awk -F'\t' '$1 == k && !($3 ~ /^[0-9]+$/ && $3 + 0 < now)'` over every line.
+pub(super) fn is_acked(text: &str, key: &str, now: i64) -> bool {
+    text.split('\n').any(|line| {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let until = columns.get(2).copied().unwrap_or_default();
+        columns.first() == Some(&key)
+            && !(is_number(until) && until.parse::<i64>().is_ok_and(|end| end < now))
+    })
+}
+
+/// The problems with their acknowledgements, as the change scripts read the list.
+pub(super) fn listed(host: &Host, problems: &[Problem], now: i64) -> Result<Vec<super::Listed>> {
+    let acks = host
+        .health_state()
+        .acknowledgements_text()?
+        .map(|text| parse_acks(&text, now))
+        .unwrap_or_default();
+    Ok(problems
+        .iter()
+        .map(|problem| super::Listed {
+            key: problem.key.clone(),
+            text: problem.text.clone(),
+            is_acked: acks.acked.contains_key(&problem.key),
+        })
+        .collect())
+}
+
 /// The lines of `--list` for these problems.
 pub(super) fn list_lines(host: &Host, problems: &[Problem], now: i64) -> Result<String> {
     let state = host.health_state();
