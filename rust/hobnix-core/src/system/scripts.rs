@@ -67,6 +67,7 @@ pub(crate) struct BashScripts {
     bump_environment: Environment,
     instance_environment: Environment,
     notify_environment: Environment,
+    channel_environment: Environment,
     spool_environment: Environment,
     overview_environment: Environment,
     /// The program and environment of `hs sys` reads.
@@ -93,6 +94,7 @@ impl BashScripts {
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
+            channel_environment: environment(environment::CHANNEL_SCRIPT, Caller::OrUi),
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
             sys: sys_read::SysRead::of(config),
@@ -350,6 +352,10 @@ impl Scripts for BashScripts {
 
     fn capability_on(&self, name: &str) -> bool {
         self.run_capability_on(name)
+    }
+
+    fn channel_script(&self, words: &[&str], stdin: Option<&Secret>) -> (i32, String) {
+        self.run_channel_script(words, stdin)
     }
 
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String) {

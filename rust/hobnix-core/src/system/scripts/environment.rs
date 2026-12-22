@@ -276,6 +276,8 @@ pub(super) const BUMP_JOB_RECORDS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JO
 pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 /// notify.sh (it sources lib/event.sh).
 pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
+/// notify-channel.sh (the channels and their providers; the same lists as notify.sh, which it sources the routing of).
+pub(super) const CHANNEL_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
 /// `event-notify.sh --spools`.
 pub(super) const EVENT_SPOOLS: &[&[&str]] = &[TOOLS, UI, SHARES, EVENT_SPOOL];
 /// overview-status.sh, the facts of the Overview and the sign-in page.
@@ -320,7 +322,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 9] = [
+    const ALL: [&[&[&str]]; 10] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -328,6 +330,7 @@ mod tests {
         REFRESH_LIVE,
         BUMP_JOB_RECORDS,
         NOTIFY_SCRIPT,
+        CHANNEL_SCRIPT,
         EVENT_SPOOLS,
         OVERVIEW_STATUS,
     ];
