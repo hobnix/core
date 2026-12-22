@@ -3,8 +3,11 @@
 //! channel are secrets: they are kept as [`Secret`] and reach a provider on its input only (`scripts/lib/channel-stdin.sh`), never in
 //! its environment or arguments. This is `scripts/lib/channels.sh`; nothing is sent and nothing is written.
 
+mod files;
 mod parse;
+mod records;
 mod told;
+mod types;
 mod write;
 
 use super::config::Config;
@@ -16,46 +19,11 @@ use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 
+use self::files::KNOBS;
 pub use self::parse::Channel;
 use self::parse::derived_conf;
 pub(crate) use self::parse::parse_conf;
-
-/// Where a channel is defined.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChannelSource {
-    /// A file `<name>.conf` in the folder of the channels.
-    File,
-    /// The old settings (`notifyUrl`, `notifyUrlSecond`, `heartbeatUrl`), as long as nothing is migrated.
-    Derived,
-}
-
-impl ChannelSource {
-    /// The word of the script.
-    pub fn word(self) -> &'static str {
-        match self {
-            ChannelSource::File => "file",
-            ChannelSource::Derived => "derived",
-        }
-    }
-}
-
-/// What a provider printed and whether it ended well.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProviderAnswer {
-    /// The standard output of the provider.
-    pub text: String,
-    /// Whether the provider ended with exit code 0.
-    pub is_good: bool,
-}
-
-/// What a provider said to `check` of settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsCheck {
-    /// Whether it ended with exit code 0.
-    pub is_good: bool,
-    /// What it said on its error output, without the line breaks at the end; empty when none is kept.
-    pub said: String,
-}
+pub use self::types::{ChannelSource, Delivery, ProviderAnswer, SendAnswer, SettingsCheck};
 
 /// The notification channels.
 pub trait NotifyChannels: fmt::Debug + Send + Sync {
@@ -112,6 +80,31 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     /// None today.
     fn remove(&self, name: &str) -> Result<bool, SystemError>;
 
+    /// Change. Hands one message to the provider of `channel`: `<provider>.sh send <priority> <title> <message>`, the settings on its input,
+    /// never in its environment. None when the provider cannot run.
+    ///
+    /// # Errors
+    /// None today.
+    fn send(
+        &self,
+        channel: &Channel,
+        delivery: &Delivery<'_>,
+    ) -> Result<Option<SendAnswer>, SystemError>;
+
+    /// Change. `chan_result_set`: what happened to the last send to the channel (`state` is `ok` or `failed`; the reason is cut down to one
+    /// short line). A write that fails is ignored.
+    ///
+    /// # Errors
+    /// None today.
+    fn record_result(&self, name: &str, state: &str, reason: &str) -> Result<(), SystemError>;
+
+    /// Change. `chan_told_set`: the channels took the last message about the problems in `keys` (comma separated). A write that fails is
+    /// ignored.
+    ///
+    /// # Errors
+    /// None today.
+    fn record_told(&self, keys: &str, channels: &[String]) -> Result<(), SystemError>;
+
     /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
     ///
     /// # Errors
@@ -147,15 +140,9 @@ pub(crate) struct ChannelFiles {
     /// The test knobs `HS_NOTIFY_URL`, `HS_NOTIFY_URL_SECOND`, `HS_NOTIFY_SECOND_MIN` and `HS_HEARTBEAT_URL`: set, also when empty, they win.
     knobs: BTreeMap<&'static str, String>,
     providers: ProviderScripts,
+    /// `HS_NOW`: the time a record gets when it is set (the test knob; an empty one is no knob).
+    now_knob: Option<String>,
 }
-
-/// The knobs, by the setting each stands in for.
-const KNOBS: [(&str, &str); 4] = [
-    ("notifyUrl", "HS_NOTIFY_URL"),
-    ("notifyUrlSecond", "HS_NOTIFY_URL_SECOND"),
-    ("notifySecondMinPriority", "HS_NOTIFY_SECOND_MIN"),
-    ("heartbeatUrl", "HS_HEARTBEAT_URL"),
-];
 
 impl ChannelFiles {
     pub(crate) fn new(config: &Config) -> ChannelFiles {
@@ -174,96 +161,8 @@ impl ChannelFiles {
                 .collect(),
             state_folder,
             providers: ProviderScripts::new(config),
+            now_knob: config.filled("HS_NOW").map(str::to_string),
         }
-    }
-
-    fn is_migrated(&self) -> bool {
-        fs::metadata(self.folder.join(".migrated")).is_ok()
-    }
-
-    /// The text of the setting as `_chan_setting` of the script reads it.
-    fn setting(&self, key: &str) -> String {
-        match key {
-            "notifyUrl" | "notifyUrlSecond" | "heartbeatUrl" => self.knob_or_stored(key),
-            "notifySecondMinPriority" => Some(self.knob_or_stored(key))
-                .filter(|text| !text.is_empty())
-                .unwrap_or_else(|| "high".to_string()),
-            other if is_setting_name(other) => self.stored(other),
-            _ => String::new(),
-        }
-    }
-
-    /// The test knob of the setting when it is set, else the stored value.
-    fn knob_or_stored(&self, key: &str) -> String {
-        self.knobs
-            .get(key)
-            .cloned()
-            .unwrap_or_else(|| self.stored(key))
-    }
-
-    /// `setting_get`: the first line of the settings file, else of the old file Nix writes; empty when set nowhere.
-    fn stored(&self, key: &str) -> String {
-        let (file, legacy) = match key {
-            "notifyUrl" => (self.state_folder.join("notify-url"), Some("notify-url")),
-            "heartbeatUrl" => (
-                self.state_folder.join("heartbeat-url"),
-                Some("heartbeat-url"),
-            ),
-            other => (self.settings_folder.join(other), legacy_file(other)),
-        };
-        let first_line = |path: PathBuf| {
-            fs::read(path).ok().map(|bytes| {
-                String::from_utf8_lossy(&bytes)
-                    .split('\n')
-                    .next()
-                    .unwrap_or_default()
-                    .to_string()
-            })
-        };
-        first_line(file)
-            .or_else(|| legacy.and_then(|name| first_line(self.etc_folder.join(name))))
-            .unwrap_or_default()
-    }
-
-    fn derived(&self, name: &str) -> Option<String> {
-        derived_conf(name, &|key| self.setting(key))
-    }
-
-    fn file_of(&self, name: &str) -> Option<PathBuf> {
-        // a name is one file name: one with a `/` is no channel
-        (!name.is_empty() && !name.contains('/')).then(|| self.folder.join(format!("{name}.conf")))
-    }
-
-    fn source_of(&self, name: &str) -> Option<ChannelSource> {
-        if self
-            .file_of(name)
-            .is_some_and(|file| fs::metadata(file).is_ok())
-        {
-            return Some(ChannelSource::File);
-        }
-        let derivable = name == "heartbeat" || !self.is_migrated();
-        (derivable && self.derived(name).is_some()).then_some(ChannelSource::Derived)
-    }
-}
-
-/// `^[A-Za-z][A-Za-z0-9]{0,40}$`.
-fn is_setting_name(key: &str) -> bool {
-    let mut characters = key.chars();
-    key.len() <= 41
-        && characters
-            .next()
-            .is_some_and(|first| first.is_ascii_alphabetic())
-        && characters.all(|character| character.is_ascii_alphanumeric())
-}
-
-/// The old file in `/etc/hs` of a setting (`_setting_legacy`), when it has one besides `notifyUrl` and `heartbeatUrl`.
-fn legacy_file(key: &str) -> Option<&'static str> {
-    match key {
-        "language" => Some("language"),
-        "icons" => Some("icons"),
-        "loginMessage" => Some("login-message"),
-        "backupNewShares" => Some("backup-new-shares"),
-        _ => None,
     }
 }
 
@@ -326,6 +225,40 @@ impl NotifyChannels for ChannelFiles {
 
     fn is_folder_unreadable(&self) -> Result<bool, SystemError> {
         Ok(self.folder.is_dir() && fs::read_dir(&self.folder).is_err())
+    }
+
+    fn send(
+        &self,
+        channel: &Channel,
+        delivery: &Delivery<'_>,
+    ) -> Result<Option<SendAnswer>, SystemError> {
+        if !is_provider_name(&channel.provider) {
+            return Ok(None);
+        }
+        let masks: Vec<Secret> = channel
+            .settings
+            .values()
+            .map(|value| Secret::new(value.expose()))
+            .collect();
+        Ok(self
+            .providers
+            .send(
+                &channel.provider,
+                &channel.delivery_input(delivery),
+                &masks,
+                delivery,
+            )
+            .map(|(is_good, said)| SendAnswer { is_good, said }))
+    }
+
+    fn record_result(&self, name: &str, state: &str, reason: &str) -> Result<(), SystemError> {
+        self.set_result(name, state, reason);
+        Ok(())
+    }
+
+    fn record_told(&self, keys: &str, channels: &[String]) -> Result<(), SystemError> {
+        self.set_told(keys, channels);
+        Ok(())
     }
 
     fn migrate(&self) -> Result<bool, SystemError> {

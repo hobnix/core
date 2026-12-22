@@ -102,7 +102,9 @@ pub use machine::Machine;
 pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
 pub use notify_channels::SettingsCheck;
-pub use notify_channels::{Channel, ChannelSource, NotifyChannels, ProviderAnswer};
+pub use notify_channels::{
+    Channel, ChannelSource, Delivery, NotifyChannels, ProviderAnswer, SendAnswer,
+};
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
 pub use parts::{Overlay, PartFolder, Parts, Switch};

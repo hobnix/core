@@ -47,7 +47,7 @@ pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use notify::plan::{
     NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
 };
-pub use notify::send::{SendWords, dry_run as notify_dry_run};
+pub use notify::send::{SendWords, deliver::send as notify_send, dry_run as notify_dry_run};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;

@@ -5,7 +5,7 @@
 #   - the time in the footer of the body (`_host · 2026-12-22 18:30_`): both ask `date`; it is replaced by `TIME` on both sides and the shape
 #     of the footer is checked on its own;
 #   - the sudo that the script asks for when it cannot read the channel files (`chan_need_root`): the test runs as the user that owns them;
-#   - the sending (no --dry-run): the program says nothing was done (exit 75) and the script sends (checked here: exit code 75, no output).
+#   - the sending (no --dry-run): tests/notify-send-rust.sh.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix. Without one or off Linux the test is skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${HOBNIX_BIN:-}
@@ -95,10 +95,7 @@ same "four words" 1 "T" "m" "high" "x"
 same "--category without a value" 1 --category
 same "--payload-file without a value" 1 --payload-file
 same "flush with words" 1 --flush "T" "m"
-echo "-- the footer and the sending"
+echo "-- the footer"
 footer=$("$bin" notify send --dry-run "T" "text" | tail -n1)
 case $footer in "  _Home · "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]" "[0-9][0-9]:[0-9][0-9]_) pass "the footer has host and time" ;; *) fail "the footer: $footer" ;; esac
-out=$("$bin" notify send "T" "text" 2>&1); rc=$?
-check_eq "a real send is left to the script (exit)" 75 "$rc"
-check_eq "a real send prints nothing" "" "$out"
 finish

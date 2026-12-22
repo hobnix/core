@@ -228,6 +228,46 @@ impl ProviderScripts {
         ))
     }
 
+    /// `bash <provider>.sh send <priority> <title> <message>` with the settings on the input (`HS_CHANNEL_STDIN`). Whether it ended well, and
+    /// the one scrubbed line of its error output (empty when nothing is left). None when the provider cannot run.
+    pub(crate) fn send(
+        &self,
+        name: &str,
+        input: &Secret,
+        masks: &[Secret],
+        delivery: &super::notify_channels::Delivery<'_>,
+    ) -> Option<(bool, String)> {
+        let program = self.bash.as_ref()?;
+        let script = self.folder.as_ref()?.join(format!("{name}.sh"));
+        let script = script.to_str()?;
+        let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
+        let call = Call {
+            program,
+            args: &[
+                script,
+                "send",
+                delivery.priority,
+                delivery.title,
+                delivery.message,
+            ],
+            search_path: &self.search_path,
+            env: &marker,
+            streams: Streams::SecretScrubbed {
+                stdin: input,
+                masks,
+            },
+            time_limit: Some(self.time_limit),
+            output_limit: OUTPUT_LIMIT,
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Notify, "run", name).ok()?;
+        let said = String::from_utf8_lossy(&finished.stderr).into_owned();
+        Some((
+            finished.code == Some(0),
+            if said == "-" { String::new() } else { said },
+        ))
+    }
+
     fn info(&self, name: String) -> ProviderInfo {
         let fields = self
             .ask(&name, "fields", None)

@@ -19,6 +19,7 @@ const KEPT_ERRORS_LIMIT: usize = 16 << 10;
 /// Ends kept error output that is not all the program wrote.
 const CUT_MARK: &[u8] = b"[cut]";
 
+pub(crate) use scrub::reduced;
 pub(crate) use streams::{Stderr, Stdin, Streams};
 
 /// The user and the group a program runs as, instead of those of this process. Only a process that runs as root can ask for it. The

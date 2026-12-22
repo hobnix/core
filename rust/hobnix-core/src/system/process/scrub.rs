@@ -174,7 +174,7 @@ fn hides_a_secret_across_lines(masked: &str, shapes: &[String]) -> bool {
 }
 
 /// `chan_scrub_reason`: one short line without an address or a long token.
-fn reduced(masked: &str) -> String {
+pub(crate) fn reduced(masked: &str) -> String {
     let first = masked.lines().next().unwrap_or_default();
     let line: String = first
         .chars()

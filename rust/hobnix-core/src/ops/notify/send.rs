@@ -3,6 +3,7 @@
 //! the script does it (ADR 0034: it stays a script that works without this program).
 
 mod body;
+pub(crate) mod deliver;
 #[cfg(test)]
 mod tests;
 
@@ -20,10 +21,16 @@ pub struct SendWords {
     pub category: String,
     /// The title, the message and the priority, as given.
     pub args: Vec<String>,
+    /// `--payload-file`; empty when not given.
+    pub payload_file: String,
+    /// `HS_NOTIFY_KEYS`: the problems this message is about, comma separated; empty when none.
+    pub keys: String,
+    /// `HS_NOTIFY_STRICT` is set: a message that no channel took ends with 1.
+    pub is_strict: bool,
 }
 
 /// `route_rank`: `min` 1, `low` 2, `high` 4, `urgent` 5, anything else 3.
-fn rank(priority: &str) -> u8 {
+pub(super) fn rank(priority: &str) -> u8 {
     match priority {
         "min" => 1,
         "low" => 2,
@@ -34,7 +41,7 @@ fn rank(priority: &str) -> u8 {
 }
 
 /// `chan_class`: the class of the channels that carry a message of this category.
-fn class_of(category: &str) -> &'static str {
+pub(super) fn class_of(category: &str) -> &'static str {
     match category {
         "alarm" | "lock" | "problem" => "alarm",
         "heartbeat" => "heartbeat",
@@ -55,7 +62,7 @@ fn minutes(text: &str) -> Option<u32> {
 }
 
 /// `route_quiet_now`: whether the quiet hours (`HH:MM-HH:MM`, may cross midnight) hold now.
-fn is_quiet(host: &Host) -> Result<bool> {
+pub(super) fn is_quiet(host: &Host) -> Result<bool> {
     let route = host.notify_route();
     let spec = route.quiet_hours()?;
     let shape = Regex::new("^([0-9:]+)-([0-9:]+)$");
@@ -81,7 +88,7 @@ fn is_quiet(host: &Host) -> Result<bool> {
 }
 
 /// `wanted_channels`: the enabled channels that carry the class, have the quiet rule (or any, for `all`) and want a message of this priority.
-fn wanted(host: &Host, priority: &str, mode: &str, class: &str) -> Result<Vec<String>> {
+pub(super) fn wanted(host: &Host, priority: &str, mode: &str, class: &str) -> Result<Vec<String>> {
     let channels = host.notify_channels();
     let mut going = Vec::new();
     for name in channels.names()? {
@@ -102,19 +109,30 @@ fn wanted(host: &Host, priority: &str, mode: &str, class: &str) -> Result<Vec<St
     Ok(going)
 }
 
-/// The lines `notify.sh --dry-run` prints; None when the words are not usable (the script prints its usage and ends with 1).
-///
-/// # Errors
-/// What the reads of the machine report.
-pub fn dry_run(host: &Host, words: &SendWords) -> Result<Option<String>> {
-    if words.flush {
+/// What the words of a message come to, before any channel is asked.
+struct Routed {
+    title: String,
+    message: String,
+    category: String,
+    icon: &'static str,
+    priority: String,
+    class: &'static str,
+    is_quiet: bool,
+    is_held: bool,
+}
+
+/// The routing of the words; None when they are not usable (the script prints its usage and ends with 1). A flush is a message of `flush`.
+fn route(host: &Host, words: &SendWords) -> Result<Option<Routed>> {
+    let flush = ["flush".to_string(), "flush".to_string()];
+    let args: &[String] = if words.flush {
         if !words.args.is_empty() {
             return Ok(None);
         }
-        let held = host.notify_route().held_count()?;
-        return Ok(Some(format!("held: {held} message(s)\n")));
-    }
-    let [title, message, rest @ ..] = words.args.as_slice() else {
+        &flush
+    } else {
+        &words.args
+    };
+    let [title, message, rest @ ..] = args else {
         return Ok(None);
     };
     if rest.len() > 1 {
@@ -131,10 +149,41 @@ pub fn dry_run(host: &Host, words: &SendWords) -> Result<Option<String>> {
         default_priority
     } else {
         given
-    };
+    }
+    .to_string();
     let class = class_of(&category);
-    let hold = is_quiet(host)? && rank(priority) < 4 && class != "heartbeat";
-    let going = wanted(host, priority, if hold { "ignore" } else { "all" }, class)?;
+    let is_quiet = is_quiet(host)?;
+    let is_held = is_quiet && rank(&priority) < 4 && class != "heartbeat";
+    Ok(Some(Routed {
+        title: title.clone(),
+        message: message.clone(),
+        category,
+        icon,
+        priority,
+        class,
+        is_quiet,
+        is_held,
+    }))
+}
+
+/// The lines `notify.sh --dry-run` prints; None when the words are not usable (the script prints its usage and ends with 1).
+///
+/// # Errors
+/// What the reads of the machine report.
+pub fn dry_run(host: &Host, words: &SendWords) -> Result<Option<String>> {
+    if words.flush && words.args.is_empty() {
+        let held = host.notify_route().held_count()?;
+        return Ok(Some(format!("held: {held} message(s)\n")));
+    }
+    let Some(routed) = route(host, words)? else {
+        return Ok(None);
+    };
+    let going = wanted(
+        host,
+        &routed.priority,
+        if routed.is_held { "ignore" } else { "all" },
+        routed.class,
+    )?;
     let mut lines = vec![if host.notify_channels().names()?.is_empty() {
         "No notifyUrl set, would only write to the journal:".to_string()
     } else if let Some(first) = going.first() {
@@ -142,10 +191,13 @@ pub fn dry_run(host: &Host, words: &SendWords) -> Result<Option<String>> {
     } else {
         "Would send to no channel:".to_string()
     }];
-    lines.push(format!("  {:<10}{title}", "title:"));
-    lines.push(format!("  {:<10}{priority}", "priority:"));
-    lines.push(format!("  {:<10}{category} ({icon})", "category:"));
-    if hold {
+    lines.push(format!("  {:<10}{}", "title:", routed.title));
+    lines.push(format!("  {:<10}{}", "priority:", routed.priority));
+    lines.push(format!(
+        "  {:<10}{} ({})",
+        "category:", routed.category, routed.icon
+    ));
+    if routed.is_held {
         lines.push("  route:    held until the quiet hours end".to_string());
     }
     lines.extend(
@@ -154,7 +206,7 @@ pub fn dry_run(host: &Host, words: &SendWords) -> Result<Option<String>> {
             .skip(1)
             .map(|name| format!("  also to:  {name}")),
     );
-    let text = body::body(host, message, &category)?;
+    let text = body::body(host, &routed.message, &routed.category)?;
     let mut answer: String = lines.into_iter().map(|line| line + "\n").collect();
     // `sed` of the script keeps a missing line break at the end of its input: the last line of the body has none, and an empty body no line
     if !text.is_empty() {
