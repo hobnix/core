@@ -22,7 +22,7 @@ has() { grep -q -- "$1" <<<"$out"; }
 
 echo "-- registry rows"
 reg=$SCRIPTS/lib/registry.tsv
-check "sys health list row" grep -q "^sys.sys health list.health-check.sh.--list." "$reg"
+check "sys health list row" grep -q "^sys.sys health list.rust:health.--list." "$reg"
 check "sys health plan row" grep -q "^sys.sys health plan <action>.health-change.sh.plan {1} {rest}" "$reg"
 check "sys health start row" grep -q "^sys.sys health start <action>.health-change.sh.start {1} {rest}" "$reg"
 

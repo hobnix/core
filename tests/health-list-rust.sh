@@ -68,7 +68,7 @@ same() {   # same <what>: the lists and the leftovers of the two sides are equal
 }
 run_sides() {
   rm -f "$WORK/events.log" "$WORK/events.rs" "$WORK/events.sh"
-  use rs; "$bin" health list </dev/null >"$WORK/rs.out" 2>"$WORK/rs.err" || true
+  use rs; "$bin" health --list </dev/null >"$WORK/rs.out" 2>"$WORK/rs.err" || true
   mv "$WORK/events.log" "$WORK/events.rs" 2>/dev/null || true
   use sh; bash "$SCRIPTS/health-check.sh" --list </dev/null >"$WORK/sh.out" 2>/dev/null || true
   mv "$WORK/events.log" "$WORK/events.sh" 2>/dev/null || true

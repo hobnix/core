@@ -27,6 +27,8 @@ pub enum DiskRead {
     LiveState,
     /// `lib/pkg_slots.py problems`: the `[[health]]` checks of the packages that are on.
     Packages,
+    /// `lib/pkg_slots.py info`: the info rows of those checks (package, check, title, message), which are no problems.
+    PackageInfo,
 }
 
 /// The disk reads of the health check.
@@ -129,13 +131,18 @@ impl DiskReads for DiskScripts {
         let script = |name: &str| folder.join(name);
         let text = |path: &PathBuf| path.to_str().map(str::to_string);
         Ok(match read {
-            DiskRead::Packages => {
+            DiskRead::Packages | DiskRead::PackageInfo => {
+                let word = if read == DiskRead::Packages {
+                    "problems"
+                } else {
+                    "info"
+                };
                 let path = script("lib/pkg_slots.py");
                 match (self.python.as_ref(), text(&path)) {
                     (Some(python), Some(path))
                         if fs::metadata(&path).is_ok_and(|meta| meta.is_file()) =>
                     {
-                        self.run(python, &[&path, "problems"])
+                        self.run(python, &[&path, word])
                     }
                     _ => String::new(),
                 }
