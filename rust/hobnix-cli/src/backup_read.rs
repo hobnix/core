@@ -1,15 +1,17 @@
-//! `hobnix backup-read shares|overview`: the read modes `--shares` and `--overview` of scripts/backup.sh (#1443).
+//! `hobnix backup-read shares|overview|state`: the read modes `--shares`, `--overview` and `--state` of scripts/backup.sh (#1443).
 //!
 //! The lines are the contract of `hs sys backup shares|overview`. Everything backup.sh resolves (the tier roots, the setting of new
-//! shares, the DC name, `$BULK`, `$FAST`) comes as an option: this file reads no environment.
+//! shares, the DC name, `$BULK`, `$FAST`, the disk and mount paths) comes as an option: this file reads no environment.
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
-use hobnix_core::backup_read::{self, BULK_TYPE_FILE, NewShares, ReadSettings};
+use hobnix_core::backup_read::{
+    self, BULK_TYPE_FILE, NewShares, PassState, ReadSettings, StateSettings,
+};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]...";
+const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes]";
 
 fn refused() -> Error {
     Error::refused(USAGE.to_string())
@@ -24,6 +26,11 @@ struct Options {
     bulk: Option<PathBuf>,
     fast: Option<PathBuf>,
     roots: Vec<PathBuf>,
+    pass_state: Option<PassState>,
+    device: Option<PathBuf>,
+    mount: Option<PathBuf>,
+    browse: Option<PathBuf>,
+    no_mount: Option<bool>,
 }
 
 /// Sets `slot` once: a second time is a duplicate.
@@ -48,6 +55,11 @@ fn parse(rest: &[String], allowed: &[&str]) -> Result<Options> {
             "--dc" => once(&mut options.dc, value.clone())?,
             "--bulk" => once(&mut options.bulk, PathBuf::from(value))?,
             "--fast" => once(&mut options.fast, PathBuf::from(value))?,
+            "--pass-state" => once(&mut options.pass_state, PassState::parse(value)?)?,
+            "--device" => once(&mut options.device, PathBuf::from(value))?,
+            "--mount" => once(&mut options.mount, PathBuf::from(value))?,
+            "--browse" => once(&mut options.browse, PathBuf::from(value))?,
+            "--no-mount" if value == "yes" => once(&mut options.no_mount, true)?,
             "--root" => options.roots.push(PathBuf::from(value)),
             _ => return Err(refused()),
         }
@@ -85,7 +97,30 @@ fn print_lines(lines: &[String]) -> u8 {
     EXIT_OK
 }
 
-/// `hobnix backup-read shares|overview ...`.
+/// `state`: every option but `--no-mount` is required.
+fn state(rest: &[String], config: &Config) -> Result<u8> {
+    let allowed = [
+        "--state-dir",
+        "--pass-state",
+        "--device",
+        "--mount",
+        "--browse",
+        "--no-mount",
+    ];
+    let mut options = parse(rest, &allowed)?;
+    let settings = StateSettings {
+        state_dir: options.state_dir.take().ok_or_else(refused)?,
+        pass_state: options.pass_state.ok_or_else(refused)?,
+        device: options.device.take().ok_or_else(refused)?,
+        mount: options.mount.take().ok_or_else(refused)?,
+        browse: options.browse.take().ok_or_else(refused)?,
+        no_mount: options.no_mount.unwrap_or(false),
+    };
+    let lines = backup_read::state_lines(&Host::from_config(config), &settings)?;
+    Ok(print_lines(&lines))
+}
+
+/// `hobnix backup-read shares|overview|state ...`.
 pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
     let (word, options) = rest.split_first().ok_or_else(refused)?;
     match word.as_str() {
@@ -103,6 +138,7 @@ pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
             let lines: Vec<String> = rows.iter().map(backup_read::overview_line).collect();
             Ok(print_lines(&lines))
         }
+        "state" => state(options, config),
         _ => Err(refused()),
     }
 }
@@ -126,6 +162,11 @@ mod tests {
             "shares --state-dir /s --new-shares maybe --dc x",
             "overview --state-dir /s --new-shares on --bulk /b",
             "overview --state-dir /s --new-shares on --bulk /b --fast /f --dc x",
+            "state --state-dir /s --pass-state ok --device /d --mount /m",
+            "state --state-dir /s --pass-state maybe --device /d --mount /m --browse /b",
+            "state --state-dir /s --pass-state ok --device /d --mount /m --browse /b --no-mount no",
+            "state --state-dir /s --pass-state ok --device /d --mount /m --browse /b --dc x",
+            "state --state-dir /s --pass-state ok --device /d --mount /m --mount /n --browse /b",
             "other",
             "",
         ] {

@@ -1,4 +1,4 @@
-//! The questions of the health check about storage, asked of the tools that know (ADR 0036 SA9, SA1): `zpool`, `df`, `mountpoint`, `find`,
+//! The questions of the health check and the backup read about storage, asked of the tools that know (ADR 0036 SA9, SA1): `zpool`, `df`, `mountpoint`, `find`,
 //! `systemctl list-unit-files` and `date`, and the files of the `SnapRAID` pool. Read only: no tool here changes anything, and which tools
 //! may be asked is a list in this file, not an argument of the caller.
 
@@ -72,7 +72,7 @@ pub struct SnapraidFiles {
     pub content_changed: Option<i64>,
 }
 
-/// The storage as the health check asks about it.
+/// The storage as the health check and the backup read ask about it.
 pub trait StorageProbe: fmt::Debug + Send + Sync {
     /// Read. Whether the tool is installed (`command -v`).
     ///

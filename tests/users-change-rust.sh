@@ -34,7 +34,7 @@ f=$WORK/$1; [ -f "$f" ] || exit 2
 if [ $# -eq 1 ]; then cat "$f"; exit 0; fi
 grep -m1 "^$2:" "$f" || exit 2
 FAKE
-for tool in gpasswd net usermod userdel; do
+for tool in gpasswd net usermod userdel groupadd; do
   cat > "$WORK/bin/$tool" <<'FAKE'
 #!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$WORK/calls"
@@ -151,6 +151,18 @@ both "plan membership, a good change and then a bad one" plan anna membership --
 both "plan membership, other case" plan anna membership --change ANNA:Staff=add
 both "plan membership without a change: needs" plan anna membership
 both "plan lock with --confirm" plan anna lock --confirm anna
+both "plan group-add" plan newgrp group-add
+both "plan group-add, a name with a capital" plan Newgrp group-add
+both "plan group-add, a name with a space" plan "new grp" group-add
+both "plan group-add, a name of 32 letters" plan "$(printf 'a%.0s' $(seq 1 32))" group-add
+both "plan group-add, a name of 33 letters" plan "$(printf 'a%.0s' $(seq 1 33))" group-add
+both "plan group-add, a name that starts with a digit" plan 1grp group-add
+both "plan group-add, a group of the shares that exists" plan staff group-add
+both "plan group-add, a Unix group that exists" plan users group-add
+both "plan group-add with --confirm" plan newgrp group-add --confirm x
+both "plan group-add with an access (the script's)" plan newgrp group-add --access docs=read
+both "plan group-add with an option of another action" plan newgrp group-add --full X
+both "plan group-add, a name that is not ASCII" plan "gruppé" group-add
 both "plan user-add" plan newbie user-add
 both "plan user-add with a full name" plan newbie user-add --full "New Bee"
 both "plan user-add with groups, in their order" plan newbie user-add --full "New Bee" --group staff --group kids
@@ -239,6 +251,15 @@ both "plan unlock of Administrator" plan Administrator unlock
 both "plan lock of nobody" plan nobody lock
 both "plan flush" plan "" flush
 both "plan membership" plan anna membership --change anna:Family=remove --change Administrator:Family=add
+both "plan group-add" plan "New Group" group-add
+both "plan group-add, a single word" plan newgrp group-add
+both "plan group-add, a name with a character that is not allowed" plan "New;Group" group-add
+both "plan group-add, a name that starts with a space" plan " Group" group-add
+both "plan group-add, a name of 63 characters" plan "$(printf 'a%.0s' $(seq 1 63))" group-add
+both "plan group-add, a name of 64 characters" plan "$(printf 'a%.0s' $(seq 1 64))" group-add
+both "plan group-add, a group that exists" plan Family group-add
+both "plan group-add, a group that exists in other case" plan FAMILY group-add
+both "plan group-add with an access (the script's)" plan "New Group" group-add --access docs=read
 both "plan user-add" plan newbie user-add
 both "plan user-add with a full name and groups" plan newbie user-add --full "New Bee Third" --group Family --group "Domain Admins"
 both "plan user-add, Domain Users is no choice" plan newbie user-add --group "Domain Users"
@@ -285,6 +306,7 @@ both "plan membership, there is no controller" plan anna membership --change ann
 both "plan user-edit, there is no controller" plan anna user-edit --full Anna
 both "plan password, there is no controller" plan anna password
 both "plan user-add, there is no controller" plan newbie user-add
+both "plan group-add, there is no controller" plan "New Group" group-add
 both "plan user-add with a group, there is no controller" plan newbie user-add --group Family
 both "plan group-edit, there is no controller" plan Family group-edit --description x
 printf '[{"name":"dc1","type":"container","status":"Running","expanded_devices":{}}]\n' > "$WORK/instances.json"
@@ -364,6 +386,9 @@ same_calls "the full name of a local account" "$(cat "$WORK/calls")" bash "$SCRI
 check_out "and it is not empty" "usermod -c Anna Muster -- anna" cat "$WORK/calls"
 start_and_run bob user-edit --full -
 same_calls "a cleared full name of a local account" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --edit user bob --full -
+start_and_run newgrp group-add
+same_calls "a local group-add" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --group-add newgrp
+check_out "and it is not empty" "groupadd -K GID_MIN=2000 -K GID_MAX=2999 -- newgrp" cat "$WORK/calls"
 start_and_run "" flush
 same_calls "a flush without a domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
 export HS_USERS_BACKEND=ad; echo ad > "$WORK/backend"
@@ -387,6 +412,9 @@ same_calls "unlock in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-u
 start_and_run anna membership --change anna:Family=remove
 same_calls "membership in the domain, then the flush" "$(cat "$WORK/calls")" bash "$SCRIPTS/user-change.sh" apply anna:Family=remove
 check_out "and they are not empty" "samba-tool group removemembers Family anna" cat "$WORK/calls"
+start_and_run "New Group" group-add
+same_calls "a group-add in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --group-add "New Group"
+check_out "and it is not empty" "samba-tool group add New Group" cat "$WORK/calls"
 start_and_run "" flush
 same_calls "a flush in the domain" "$(cat "$WORK/calls")" bash "$SCRIPTS/manage-users.sh" --flush
 start_and_run anna user-edit --full "Anna Muster" --mail anna@home.lan --description "the mother"

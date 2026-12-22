@@ -7,6 +7,7 @@ use super::flock::{self, FlockMode};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::Read;
+use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 
 const RANDOM_DEVICE: &str = "/dev/urandom";
@@ -36,6 +37,9 @@ pub trait Kernel: fmt::Debug + Send + Sync {
 
     /// Read. The flock mode by which process `pid` holds `file`, None when it holds none or cannot be asked.
     fn flock_mode(&self, pid: u32, file: &Path) -> Option<FlockMode>;
+
+    /// Read. Whether `path`, followed through links, is a block device (`[ -b <path> ]`); false when it is not there or cannot be asked.
+    fn is_block_device(&self, path: &Path) -> bool;
 }
 
 /// The [`Kernel`] of this machine.
@@ -109,6 +113,10 @@ impl Kernel for ProcKernel {
 
     fn flock_mode(&self, pid: u32, file: &Path) -> Option<FlockMode> {
         flock::flock_mode(pid, file)
+    }
+
+    fn is_block_device(&self, path: &Path) -> bool {
+        fs::metadata(path).is_ok_and(|meta| meta.file_type().is_block_device())
     }
 }
 
@@ -193,6 +201,17 @@ mod tests {
         assert_eq!(cpu_seconds_of("123 (x) S 1 2"), None);
         assert_eq!(cpu_seconds_of("no brackets"), None);
         assert_eq!(cpu_seconds_of("1 (x) S 1 2 3 4 5 6 7 8 9 10 a b c d"), None);
+    }
+
+    #[test]
+    fn only_a_block_device_is_one() {
+        let kernel = kernel_reading("/nonexistent/uptime");
+        assert!(!kernel.is_block_device(Path::new("/nonexistent")));
+        assert!(!kernel.is_block_device(Path::new("/dev/null")));
+        let file = std::env::temp_dir().join(format!("hobnix-blockdev-{}", std::process::id()));
+        fs::write(&file, "x").expect("write");
+        assert!(!kernel.is_block_device(&file));
+        fs::remove_file(&file).expect("remove");
     }
 
     #[test]

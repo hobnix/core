@@ -260,7 +260,7 @@ sys	sys jobs answer <id>	jobs-answer.sh	{1} {rest}	answer the question an intera
 sys	sys ssh-key list	rust:ssh-key	--list	the SSH keys of adminuser, one per line: id (fingerprint), type, comment, session (yes = this session's key); never the key itself	-	fallback:ssh-key.sh
 sys	sys ssh-key plan <action>	rust:ssh-key	plan {1} {rest}	what adding or removing an SSH key would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:ssh-key-change.sh
 sys	sys ssh-key start <action>	rust:ssh-key	start {1} {rest}	do it (hs sys ssh-key start add <public key line> | remove <id> --confirm remove); takes effect with hs rebuild	-	fallback:ssh-key-change.sh
-sys	sys token list	token.sh	--list {rest}	the API tokens: id, name, owner, realm domain|local, role, created and expires (epoch seconds), state active|expired; never the token; --owner <user> for one person	-	-
+sys	sys token list	rust:token-store	sys-list {rest}	the API tokens: id, name, owner, realm domain|local, role, created and expires (epoch seconds), state active|expired; never the token; --owner <user> for one person	-	fallback:token.sh
 sys	sys token plan <action>	rust:token	plan {1} {rest}	what creating or revoking an API token would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:token-change.sh
 sys	sys token start <action>	token-change.sh	start {1} {rest}	do it (hs sys token start create <name> --role R --days N | revoke <name> --confirm <name>); the web interface adds --by and --cap; create prints the token once as a secret line	-	changes
 sys	sys recipes list	recipes-list.sh	--list	the app recipes: name, description, instances, state (installed|partly|not installed|parked|unknown)	-

@@ -47,14 +47,9 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
             | "group-edit"
             | "password"
             | "user-add"
+            | "group-add"
     );
-    let is_flush = action == "flush";
-    let name_fits = if is_flush {
-        !name.contains(['\t', '\n'])
-    } else {
-        !name.is_empty() && !name.contains(['\t', '\n'])
-    };
-    if !ported || !name_fits {
+    if !ported || !name_fits(action, name) {
         return None;
     }
     let mut changes = Vec::new();
@@ -95,6 +90,13 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     })
 }
 
+/// Whether the core can answer for this name: no tab or line end, a name for every action but `flush`, and for a group that is plain
+/// ASCII (the script's letters depend on its locale).
+fn name_fits(action: &str, name: &str) -> bool {
+    let is_plain_name = action != "group-add" || is_plain(name);
+    (action == "flush" || !name.is_empty()) && !name.contains(['\t', '\n']) && is_plain_name
+}
+
 /// A value the core can check as the script does: ASCII without control characters (what `[[:alnum:]]` and `[[:cntrl:]]` accept depends
 /// on the locale of the script), and no word that the script's note about the login name would find in it.
 fn is_plain(value: &str) -> bool {
@@ -107,6 +109,7 @@ fn operation_of(request: &Request<'_>) -> (&'static str, Value) {
         "lock" => ("users lock", json!({"name": request.name})),
         "unlock" => ("users unlock", json!({"name": request.name})),
         "password" => ("users password", json!({"name": request.name})),
+        "group-add" => ("users group-add", json!({"name": request.name})),
         "user-add" => (
             "users user-add",
             json!({"name": request.name, "full": request.full, "groups": request.groups}),

@@ -21,6 +21,8 @@ pub struct FakeAccounts {
     pub full_names: BTreeMap<String, String>,
     /// The folder of the scripts (`HS_SCRIPTS`); empty is none.
     pub scripts: String,
+    /// The Unix groups that exist besides those of the ids 2000 to 2999.
+    pub unix_groups: Vec<String>,
     /// The Unix accounts that exist besides the password database.
     pub unix_accounts: Vec<String>,
     /// What each [`Accounts::set_local_password`] was given on its input, as `<user> <text>`.
@@ -92,6 +94,15 @@ impl Accounts for FakeAccounts {
             ));
         }
         self.changed(format!("password {user}"))
+    }
+
+    fn has_unix_group(&self, group: &str) -> Result<bool, SystemError> {
+        let shared = self.groups.iter().any(|known| known.name == group);
+        Ok(shared || self.unix_groups.iter().any(|known| known == group))
+    }
+
+    fn add_local_group(&self, group: &str) -> Result<(), SystemError> {
+        self.changed(format!("groupadd {group}"))
     }
 
     fn add_local_user(&self, user: &str, full_name: &str) -> Result<(), SystemError> {

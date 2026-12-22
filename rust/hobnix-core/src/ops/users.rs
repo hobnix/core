@@ -17,12 +17,14 @@ mod tests_change;
 #[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
+mod tests_group;
+#[cfg(test)]
 mod tests_password;
 
 pub use change::{USER_PASSWORD, UserRefusal};
 pub(crate) use change::{
-    UsersFlush, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword, UsersUnlock,
-    UsersUserAdd, UsersUserEdit,
+    UsersFlush, UsersGroupAdd, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword,
+    UsersUnlock, UsersUserAdd, UsersUserEdit,
 };
 pub(crate) use details::{UsersDetails, UsersGroupDetails};
 pub(crate) use domain::controller_name;

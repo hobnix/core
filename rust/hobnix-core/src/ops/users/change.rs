@@ -4,6 +4,7 @@
 
 mod add;
 mod edit;
+mod group_add;
 mod lock;
 mod membership;
 mod password;
@@ -14,6 +15,7 @@ pub(crate) use add::UsersUserAdd;
 #[cfg(test)]
 pub(crate) use edit::EditInput;
 pub(crate) use edit::{UsersGroupEdit, UsersUserEdit};
+pub(crate) use group_add::UsersGroupAdd;
 pub(crate) use lock::{UsersFlush, UsersLock, UsersUnlock};
 #[cfg(test)]
 pub(crate) use membership::MembershipInput;

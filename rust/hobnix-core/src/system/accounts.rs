@@ -3,8 +3,10 @@
 //! choose the back end and the domain controller (`HS_USERS_BACKEND`, `HS_DC`) are read here once (SA3).
 
 mod parse;
+mod types;
 
 use self::parse::{parse_full_name, parse_groups, parse_passdb};
+pub use self::types::{PassdbAccount, SharedGroup, UsersBackend};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
@@ -21,33 +23,6 @@ const OUTPUT_LIMIT: usize = 4 << 20;
 /// The ids of the groups this back end manages.
 const FIRST_GROUP_ID: u64 = 2000;
 const LAST_GROUP_ID: u64 = 2999;
-
-/// Where the users of the server live.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UsersBackend {
-    /// On the domain controller (`ad`).
-    Domain,
-    /// Unix accounts with a Samba password.
-    Local,
-}
-
-/// One account of the Samba password database.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PassdbAccount {
-    /// The Unix name.
-    pub name: String,
-    /// False when the account is locked (a `D` in its flags).
-    pub is_enabled: bool,
-}
-
-/// One group of the ids 2000 to 2999.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SharedGroup {
-    /// The name.
-    pub name: String,
-    /// The members as the group file writes them, comma separated, maybe empty.
-    pub members: String,
-}
 
 /// The accounts of the server.
 pub trait Accounts: fmt::Debug + Send + Sync {
@@ -82,6 +57,18 @@ pub trait Accounts: fmt::Debug + Send + Sync {
     /// As [`Accounts::set_local_lock`].
     fn set_local_member(&self, user: &str, group: &str, is_member: bool)
     -> Result<(), SystemError>;
+
+    /// Read. Whether a Unix group of this name exists, whatever its id (`getent group`).
+    ///
+    /// # Errors
+    /// `TimedOut`.
+    fn has_unix_group(&self, group: &str) -> Result<bool, SystemError>;
+
+    /// Change. Creates a local group with an id of 2000 to 2999 (`groupadd`).
+    ///
+    /// # Errors
+    /// As [`Accounts::set_local_lock`].
+    fn add_local_group(&self, group: &str) -> Result<(), SystemError>;
 
     /// Change. Creates a local account for the file server only: no shell, no home, the group `users`, an id of 2000 to 2999
     /// (`useradd`). Its Samba password is set next with [`Accounts::set_local_password`].
@@ -144,6 +131,7 @@ pub(crate) struct AccountsTool {
     gpasswd: Option<Program>,
     usermod: Option<Program>,
     useradd: Option<Program>,
+    groupadd: Option<Program>,
     userdel: Option<Program>,
     nologin: String,
     net: Option<Program>,
@@ -163,6 +151,7 @@ impl AccountsTool {
             gpasswd: config.program("gpasswd"),
             usermod: config.program("usermod"),
             useradd: config.program("useradd"),
+            groupadd: config.program("groupadd"),
             userdel: config.program("userdel"),
             nologin: config
                 .filled("HS_NOLOGIN")
@@ -289,6 +278,20 @@ impl Accounts for AccountsTool {
         } else {
             Err(fail(SystemErrorKind::Exited(finished.code)))
         }
+    }
+
+    fn has_unix_group(&self, group: &str) -> Result<bool, SystemError> {
+        Ok(self
+            .printed(self.getent.as_ref(), &["group", group])?
+            .is_some())
+    }
+
+    fn add_local_group(&self, group: &str) -> Result<(), SystemError> {
+        self.change(
+            self.groupadd.as_ref(),
+            "groupadd",
+            &["-K", "GID_MIN=2000", "-K", "GID_MAX=2999", "--", group],
+        )
     }
 
     fn add_local_user(&self, user: &str, full_name: &str) -> Result<(), SystemError> {

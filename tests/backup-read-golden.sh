@@ -6,7 +6,7 @@
 # `bash tests/backup-read-golden.sh --update` rewrites the fixtures (read the diff before you keep it).
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
-# The 9 cases of "overview and shares" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
+# The cases of "state, overview and shares" run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
 # backup.sh), once with the real hobnix binary when HOBNIX_REAL_BIN names one (the `rust` job of CI does; pass line ends in " (rust)"; without it
 # only the Bash pass runs: the test shards have no built binary and a skip fails there). All other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
@@ -88,14 +88,18 @@ both_passes() {
 }
 
 echo "-- state"
-fresh; run_case state-plain --state
+fresh; both_passes state-plain --state
 fresh; printf 'sftp:me@nas:/backup\n' > "$WORK/state/backup-offsite.repo"
 printf 'offsite_ok=1699900000\nlast_drill=1699800000\ndrill_ok=1699800000\ndrill_ct_ok=1699700000\ndrill_ct_name=web\ndrill_ct_partial=jellyfin\n' >> "$WORK/state/backup.state"
-run_case state-offsite-drill --state
-fresh; printf 'rest:https://bob:hunter2@nas.example:8000/repo\n' > "$WORK/state/backup-offsite.repo"; run_case state-offsite-masked --state
-fresh; rm -rf "$WORK/state"; mkdir -p "$WORK/state"; run_case state-not-configured --state
+both_passes state-offsite-drill --state
+fresh; printf 'rest:https://bob:hunter2@nas.example:8000/repo\n' > "$WORK/state/backup-offsite.repo"; both_passes state-offsite-masked --state
+fresh; rm -rf "$WORK/state"; mkdir -p "$WORK/state"; both_passes state-not-configured --state
 fresh; rm "$WORK/state/restic-password"; ln -s "$WORK/vault/secrets/restic-password" "$WORK/state/restic-password"; echo uuid > "$WORK/state/vault-uuid"
-run_case state-vault-locked --state
+both_passes state-vault-locked --state
+fresh; HS_BACKUP_NO_MOUNT='' HS_BACKUP_DEV=$WORK/no-disk both_passes state-disk-absent --state
+printf '#!/usr/bin/env bash\ncase "$*" in *NextElapseUSecRealtime*) echo "Mon 2026-12-21 04:00:00 UTC" ;; esac\n' > "$BIN/systemctl"
+fresh; both_passes state-next --state
+printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/systemctl"
 
 echo "-- overview and shares"
 fresh; both_passes overview --overview
