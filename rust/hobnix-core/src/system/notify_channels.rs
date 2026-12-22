@@ -86,8 +86,8 @@ pub trait NotifyChannels: fmt::Debug + Send + Sync {
     fn prune_told(&self, keep: &[String]) -> Result<(), SystemError>;
 
     /// Read. What the provider says to `check` of settings that are not saved yet (`notify plan add`): whether it ended well and what it said on
-    /// its error output. A secret never goes in the environment, and when one is among the settings no error output is kept (it could repeat
-    /// the secret): the text is empty then. None when the provider cannot run.
+    /// its error output. A secret never goes in the environment, and when one is among the settings the error output is kept as one line with
+    /// every secret taken out of it (the process runner's scrubbed mode): empty when nothing is left. None when the provider cannot run.
     ///
     /// # Errors
     /// None today.
