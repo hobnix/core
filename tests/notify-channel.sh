@@ -3,6 +3,8 @@
 # fan-out in scripts/notify.sh. Fake curl and logger, fake providers; no network, no root.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
+# these test the script: a program on the PATH (or HOBNIX_BIN) would send in its place (tests/notify-send-rust.sh compares the two)
+export HOBNIX_BIN=$WORK/no-program
 export HS_PLAIN=1 HS_LANG=en
 unset HS_CALLER HS_GUIDED_TTY HS_NOTIFY_URL HS_NOTIFY_URL_SECOND HS_NOTIFY_SECOND_MIN HS_QUIET_HOURS
 T=$'\t'

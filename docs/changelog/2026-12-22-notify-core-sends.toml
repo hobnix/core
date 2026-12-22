@@ -1,0 +1,6 @@
+date  = "2026-12-22"
+type  = "change"
+title = "Push messages are sent by the core, with the script as the fallback"
+body  = """`hs notify` (and everything that calls `notify.sh`: the health check, the unlock alarm, a failed job's `hs-notify-failure@`, the update messages) now hands the message to the `hobnix` program when it is installed. It sends it the way the script did: the same channels, the same quiet hours and held messages, the same `.results` and events; the channel settings (the topic address is a secret) reach a provider on its input and no longer in its environment. When the program is missing, cannot start, says it did nothing or crashes, the script sends the message itself, so an alarm is never lost: in the worst case, a crash right after a send, one message can come twice. A failed send now writes one short line of the provider's error (with addresses and tokens hidden) into the event and the journal, where the script wrote all of it.
+
+Not tested on hardware yet."""
