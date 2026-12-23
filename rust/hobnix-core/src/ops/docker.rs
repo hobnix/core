@@ -5,7 +5,7 @@
 
 use crate::Result;
 use crate::locks::InstanceName;
-use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
+use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
 use crate::system::Host;
 use std::time::Duration;
 
@@ -115,13 +115,4 @@ fn running_container(host: &Host) -> Option<InstanceName> {
 /// What a command prints inside the container; None when it fails or takes longer than the limit.
 fn inside(host: &Host, container: &InstanceName, command: &[&str]) -> Option<String> {
     host.incus().exec_within(container, command, LIMIT).ok()
-}
-
-/// The Docker reads, kept apart so that the list in `ops::all` stays short.
-pub(crate) fn operations() -> Vec<Operation> {
-    vec![
-        Operation::read::<DockerList>(),
-        Operation::read::<DockerContainers>(),
-        Operation::read::<DockerStatus>(),
-    ]
 }

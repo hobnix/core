@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: packages (recipes and extensions): list them with their version, see which have an update, check the manifests
 # help.de: Pakete (Rezepte und Erweiterungen): mit Version auflisten, Updates sehen, die Manifeste prüfen
-# args: index build|validate|sign|verify|tree | --integrations [<name>] | --market | --cards | --market-cards | --show <name> [--repo R] | --history <name> [--repo R] | --asset <name> <file> [--repo R] | --states [--kind K] | --capabilities | --repos | --available | integrations [<name>] | list [--all] [--kind recipe|extension|capability] | updates | validate | new <name> --template recipe|extension|capability [--dir <path>] | fetch | available | install <name> | update <name> | remove <name> [--dry-run] | rollback <name> | repo list|add|remove | --list
+# args: index build|validate|sign|verify|tree | --integrations [<name>] | --market | --cards | --market-cards | --show <name> [--repo R] | --history <name> [--repo R] | --asset <name> <file> [--repo R] | --states [--kind K] | --capabilities | --repos | --available | --updates [--waits] | integrations [<name>] | list [--all] [--kind recipe|extension|capability] | updates | validate | new <name> --template recipe|extension|capability [--dir <path>] | fetch | available | install <name> | update <name> | remove <name> [--dry-run] | rollback <name> | repo list|add|remove | --list
 # A package is a recipe (packages/<name>/package.toml) or an extension (capabilities/<name>/package.toml) with a semver `version`
 # (docs/PLAN-packages.md). This is step 1: the manifests of this repository only; repositories and `install` come later.
 #   list        name, kind, version in the tree, version last applied here, who it is for; personal ones only with --all
@@ -35,6 +35,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/pkg-deps.sh"
 export HS_BASH=${BASH:-bash}   # the bash that runs pkg-stage-check.sh for pkg_repo.py
 py() { python3 -I "$here/pkg.py" "$@"; }
+# >>> program first (ADR 0034). The lines of `py updates [--waits]` from the program when it is there (HOBNIX_BIN, else hobnix on the PATH): the
+# program's answer is final, except when it did not run (126, 127), says it did nothing (75) or died (101 panic, or a signal: above 128): then the
+# script below it answers. A read: nothing changed, so the way back is always safe.
+updates_rows() {
+  local bin=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)} out rc=0
+  if [ -n "$bin" ] && [ -x "$bin" ]; then
+    out=$(HS_SCRIPTS=${HS_SCRIPTS:-$here} "$bin" pkg --updates "$@") || rc=$?
+    case "$rc" in
+      0) printf '%s' "$out"; return 0 ;;
+      126|127|75|101) ;;
+      *) [ "$rc" -gt 128 ] || return "$rc" ;;
+    esac
+  fi
+  py updates "$@"
+}
+# <<< program first
 # A coded refusal of pkg_repo.py (HS_PKG_REFUSAL = a file it writes "code TAB reason" to): shown the ADR 0028 way, through refuse_code
 pkg_refusal_file() { HS_PKG_REFUSAL=$(mktemp); export HS_PKG_REFUSAL; }
 pkg_refused() {
@@ -119,6 +135,7 @@ case "${1:-list}" in
     fi ;;
   --capabilities) py capabilities ;;
   --repos) py repo list ;;
+  --updates) shift; py updates "$@" ;;   # the lines `hs pkg updates` shows as a table (the way back of updates_rows): name, applied, available; --waits: name, available, what it waits for
   --available) py available ;;   # the same as data (hs sys pkg available): repo, package, kind, version, applied version (- = none)
   list)
     shift
@@ -128,8 +145,8 @@ case "${1:-list}" in
     bash "$here/pkg-refresh.sh" --warn || true   # no fetch for 3 days, or the index expired
     next_step "hs pkg updates" ;;
   updates)
-    rows=$(py updates)
-    waits=$(py updates --waits)
+    rows=$(updates_rows)
+    waits=$(updates_rows --waits)
     if [ -z "$rows" ] && [ -z "$waits" ]; then ok "$(t 'Every package is up to date.')"; exit 0; fi
     if [ -n "$rows" ]; then { thead 'Package' 'Applied' 'Available'; printf '%s\n' "$rows"; } | table; fi
     while IFS=$'\t' read -r n v w; do

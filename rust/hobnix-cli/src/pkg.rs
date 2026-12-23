@@ -8,21 +8,27 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix pkg --list|--repos|--available";
+const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--updates [--waits]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
-    // the script ignores what follows the flag
-    let name = match args.first().map(String::as_str) {
-        Some("--list") => "pkg list",
-        Some("--repos") => "pkg repos",
-        Some("--available") => "pkg available",
+    // the script ignores what follows the flag, except `--waits` of `--updates`
+    let (name, input) = match args.first().map(String::as_str) {
+        Some("--list") => ("pkg list", Value::Object(Map::new())),
+        Some("--repos") => ("pkg repos", Value::Object(Map::new())),
+        Some("--available") => ("pkg available", Value::Object(Map::new())),
+        Some("--updates") => {
+            let mut input = Map::new();
+            if args.iter().skip(1).any(|word| word == "--waits") {
+                input.insert("waits".to_string(), Value::Bool(true));
+            }
+            ("pkg updates", Value::Object(input))
+        }
         _ => return Err(Error::refused(USAGE)),
     };
     let operation =
         ops::find(name).ok_or_else(|| Error::failed(format!("there is no operation {name}")))?;
     let requester = requester(|variable| std::env::var(variable).ok());
-    let no_input = Value::Object(Map::new());
-    let answer = operation.call(&requester, &no_input, &Host::from_config(config))?;
+    let answer = operation.call(&requester, &input, &Host::from_config(config))?;
     output::answer(answer.sys_lines())?;
     Ok(EXIT_OK)
 }

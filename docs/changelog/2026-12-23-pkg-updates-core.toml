@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "hs pkg updates is worked out by the core"
+body  = """`hs pkg updates` (and `--waits`, the updates that wait for a newer core or Nix API level) is now answered by the Rust core, which checks each repository's signed index again on every read. The script still answers when the program is missing or crashes. The lines and the table are the same as before
+
+Not tested on hardware yet."""
