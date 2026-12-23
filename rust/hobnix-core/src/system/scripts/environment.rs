@@ -278,6 +278,8 @@ pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
 /// notify-channel.sh (the channels and their providers; the same lists as notify.sh, which it sources the routing of).
 pub(super) const CHANNEL_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
+/// `docker-registry-change.sh --internal ...`: what it sources reads the lists of [`VAULT`] (lib/secret.sh, lib/vault.sh) and the state folder.
+pub(super) const REGISTRY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// `event-notify.sh --spools`.
 pub(super) const EVENT_SPOOLS: &[&[&str]] = &[TOOLS, UI, SHARES, EVENT_SPOOL];
 /// overview-status.sh, the facts of the Overview and the sign-in page.
@@ -322,7 +324,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 10] = [
+    const ALL: [&[&[&str]]; 11] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -331,6 +333,7 @@ mod tests {
         BUMP_JOB_RECORDS,
         NOTIFY_SCRIPT,
         CHANNEL_SCRIPT,
+        REGISTRY_SCRIPT,
         EVENT_SPOOLS,
         OVERVIEW_STATUS,
     ];
