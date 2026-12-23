@@ -12545,7 +12545,7 @@
       "preset",
       "list"
      ],
-     "script": "preset.sh",
+     "script": "rust:preset",
      "args": "--list",
      "class": "read",
      "rest": false
