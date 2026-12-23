@@ -525,8 +525,8 @@ sys	sys expiry start <action>	rust:expiry	start {1} {rest}	do it (hs sys expiry 
 user	iso	iso.sh	list	the ISO library: install images for virtual machines, with checksum and where they are used	die ISO-Bibliothek: Installationsabbilder für virtuelle Maschinen, mit Prüfsumme und Verwendung	topic:instances,reads,capability:incus
 user	iso add	iso.sh	add {rest}	add an image from a file or URL as a background job: hs iso add <file-or-url> (--checksum <sha256|sha512> | --no-checksum) [--name <name.iso>]	ein Abbild aus einer Datei oder URL als Hintergrundjob hinzufügen: hs iso add <Datei-oder-URL> (--checksum <sha256|sha512> | --no-checksum) [--name <Name.iso>]	topic:instances,changes,capability:incus
 user	iso remove	iso.sh	remove {rest}	delete an image from the library (type its name): hs iso remove <name>	ein Abbild aus der Bibliothek löschen (Namen eintippen): hs iso remove <Name>	topic:instances,changes,capability:incus
-sys	sys iso list	iso.sh	--list	images as name, bytes, algo, checksum, checked (yes|no), source, added, used by (instances or -)	-	topic:instances,reads,capability:incus
-sys	sys iso dir	iso.sh	--dir	the folder of the library (setting isoDir)	-	capability:incus
+sys	sys iso list	rust:iso	--list	images as name, bytes, algo, checksum, checked (yes|no), source, added, used by (instances or -)	-	topic:instances,reads,capability:incus,fallback:iso.sh
+sys	sys iso dir	rust:iso	--dir	the folder of the library (setting isoDir)	-	capability:incus,fallback:iso.sh
 sys	sys iso plan <action>	iso-change.sh	plan {1} {rest}	what adding or removing an image would do, as data: status, plan lines (never asks; exit 2 = the checksum is missing)	-	capability:incus
 sys	sys iso start <action>	iso-change.sh	start {1} {rest}	do it (hs sys iso start add <file-or-url> (--checksum <hex> | --no-checksum) [--name <n>] | remove <name> --confirm <n>); add answers status started and the unit, remove status done	-	capability:incus
 sys	sys recipes plan <recipe> <action>	recipe-change.sh	plan {1} {2} {rest}	what running a recipe would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused, also for a recipe that needs something typed)	-
@@ -561,7 +561,7 @@ user	pkg list	pkg.sh	list {rest}	list the packages (recipes and extensions) with
 user	pkg updates	pkg.sh	updates	the packages whose version in the tree is newer than the one last applied	die Pakete, deren Version im Baum neuer ist als die zuletzt angewendete	topic:system,reads
 user	pkg validate	pkg.sh	validate	check every package manifest	alle Paket-Manifeste prüfen	topic:system,reads
 user	pkg integrations	pkg.sh	integrations {rest}	what installed packages offer to each other (package.toml [integrations.<name>]): package, integration, source, API, state of the key file	was installierte Pakete einander anbieten (package.toml [integrations.<Name>]): Paket, Integration, Quelle, API, Zustand der Schlüsseldatei	topic:system,reads
-sys	sys pkg list	pkg.sh	--list	every package as data: name, kind, version, applied version (- = never), audience, title	-
+sys	sys pkg list	rust:pkg	--list	every package as data: name, kind, version, applied version (- = never), audience, title	-	fallback:pkg.sh
 sys	sys pkg index	pkg-refresh.sh	--state	the state of the package index as key TAB value lines: repo, last_ok, last_try (epoch seconds), error (- = none), expires (- = unknown), notified; nothing before the first fetch	-
 user	pkg index	pkg.sh	index {rest}	build, check, sign or verify the signed package index of a repository (CI does it): hs pkg index build|validate|sign|verify|tree	den signierten Paket-Index eines Repositorys bauen, prüfen, signieren oder verifizieren (macht die CI): hs pkg index build|validate|sign|verify|tree	topic:system,changes
 user	pkg fetch	pkg.sh	fetch {rest}	update the package repositories and find the newest verified release	die Paket-Repositories aktualisieren und das neueste geprüfte Release finden	topic:system,changes

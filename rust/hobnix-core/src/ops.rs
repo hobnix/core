@@ -18,10 +18,12 @@ pub(crate) mod hardware;
 pub(crate) mod health;
 mod input;
 pub(crate) mod instance;
+pub(crate) mod iso;
 pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
 pub(crate) mod parts;
+pub(crate) mod pkg;
 pub(crate) mod preset;
 mod pyformat;
 pub(crate) mod rebuild;
@@ -316,12 +318,15 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyRemove>(),
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
+        Operation::read::<pkg::list::PkgList>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<preset::PresetList>(),
+        Operation::read::<iso::IsoList>(),
+        Operation::read::<iso::IsoDir>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),

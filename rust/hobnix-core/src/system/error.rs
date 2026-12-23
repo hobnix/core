@@ -61,6 +61,8 @@ pub enum SystemName {
     Expiry,
     /// The preset files of the checkout, `presets/<name>.toml`.
     Presets,
+    /// The ISO library, its folder and the instances that use an image.
+    Iso,
     /// The UPS, through its settings file and `upsc`.
     Ups,
     /// The providers of the notification channels, `scripts/notify/<provider>.sh`.
@@ -77,6 +79,8 @@ pub enum SystemName {
     Shares,
     /// The state database of the disks.
     State,
+    /// The manifests of the packages and the record of what was applied.
+    Packages,
     /// The sources of the facts the Overview shows.
     Status,
 }
@@ -97,6 +101,7 @@ impl fmt::Display for SystemName {
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
             SystemName::Presets => "presets",
+            SystemName::Iso => "iso",
             SystemName::Ups => "ups",
             SystemName::Notify => "notify",
             SystemName::Health => "health",
@@ -105,6 +110,7 @@ impl fmt::Display for SystemName {
             SystemName::Disks => "disks",
             SystemName::Shares => "shares",
             SystemName::State => "state",
+            SystemName::Packages => "packages",
             SystemName::Status => "status",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",

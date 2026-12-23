@@ -25,6 +25,7 @@ mod hardware;
 mod health;
 mod help;
 mod history;
+mod iso;
 mod job;
 mod jobs;
 mod logs;
@@ -34,6 +35,7 @@ mod overview;
 mod packages;
 mod pair;
 mod parts;
+mod pkg;
 mod pools;
 mod preset;
 mod rebuild;
@@ -75,6 +77,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
         Some("preset") => preset::run(rest, config),
+        Some("iso") => iso::run(rest, config),
         Some("health") => health::run(rest, config),
         Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),
@@ -96,6 +99,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("parts") => parts::run(rest, config),
+        Some("pkg") => pkg::run(rest, config),
         Some("pools") => pools::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("system") => system::run(rest, config),
