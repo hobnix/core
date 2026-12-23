@@ -45,14 +45,16 @@ impl Change for IsoRemove {
         role: Role::Admin,
         callers: &[Caller::Cli, Caller::Web],
     };
-    /// Two file deletions; starting it again for an image that is gone is refused, and a failed one can be started again.
+    /// Two file deletions. After an interruption a person looks at which of the two files are still in the library, then starts it again.
     const CHANGE: ChangeDeclaration = ChangeDeclaration {
         run: RunMode::Inline,
         danger: Danger::Destructive,
         cancel: CancelClass::Never,
         push_on_success: false,
         time_rule: TimeRule::Limit { seconds: 60 },
-        after_interrupt: AfterInterrupt::SafeToRepeat,
+        after_interrupt: AfterInterrupt::InspectFirst {
+            how: "look which of the image and its .meta record are still in the library folder",
+        },
     };
     const FIELDS: &'static [Field] = &[
         Field {
