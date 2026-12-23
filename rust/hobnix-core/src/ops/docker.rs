@@ -5,10 +5,13 @@
 
 use crate::Result;
 use crate::locks::InstanceName;
-use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
+use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
 use crate::system::Host;
 use std::time::Duration;
 
+mod apps;
+mod apps_parse;
+mod apps_script;
 mod health;
 mod logs;
 mod rows;
@@ -16,6 +19,7 @@ mod status;
 #[cfg(test)]
 mod status_tests;
 
+pub(crate) use apps::DockerApps;
 pub(crate) use health::DockerHealth;
 pub(crate) use logs::DockerLogs;
 pub(crate) use status::DockerStatus;
@@ -119,4 +123,16 @@ pub(super) fn running_container(host: &Host) -> Option<InstanceName> {
 /// What a command prints inside the container; None when it fails or takes longer than the limit.
 fn inside(host: &Host, container: &InstanceName, command: &[&str]) -> Option<String> {
     host.incus().exec_within(container, command, LIMIT).ok()
+}
+
+/// The Docker reads, kept apart so that the list in `ops::all` stays short.
+pub(crate) fn operations() -> Vec<Operation> {
+    vec![
+        Operation::read::<DockerList>(),
+        Operation::read::<DockerContainers>(),
+        Operation::read::<DockerApps>(),
+        Operation::read::<DockerHealth>(),
+        Operation::read::<DockerStatus>(),
+        Operation::read::<DockerLogs>(),
+    ]
 }

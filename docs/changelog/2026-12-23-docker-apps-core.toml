@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The apps in Docker come from the core"
+body  = """`hs sys docker apps` (every app with its state, ports, images, how it is managed and whether its files changed) is now answered by the Rust core, with the same lines as before. The shell that looks inside the container is the same one as before. The other Docker reads and everything that changes Docker still run the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

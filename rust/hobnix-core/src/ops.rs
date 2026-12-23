@@ -312,6 +312,7 @@ impl Operation {
 pub fn all() -> Vec<Operation> {
     let mut operations = first_half();
     operations.extend(second_half());
+    operations.extend(docker::operations());
     operations
 }
 
@@ -339,11 +340,6 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<iso::IsoList>(),
         Operation::read::<iso::IsoDir>(),
-        Operation::read::<docker::DockerList>(),
-        Operation::read::<docker::DockerContainers>(),
-        Operation::read::<docker::DockerHealth>(),
-        Operation::read::<docker::DockerStatus>(),
-        Operation::read::<docker::DockerLogs>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
