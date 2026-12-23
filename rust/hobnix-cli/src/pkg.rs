@@ -8,13 +8,14 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix pkg --list|--repos";
+const USAGE: &str = "usage: hobnix pkg --list|--repos|--available";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     // the script ignores what follows the flag
     let name = match args.first().map(String::as_str) {
         Some("--list") => "pkg list",
         Some("--repos") => "pkg repos",
+        Some("--available") => "pkg available",
         _ => return Err(Error::refused(USAGE)),
     };
     let operation =

@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "What the package repositories offer comes from the core"
+body  = """`hs sys pkg available` now prints what its help promises: one line of data per package (repository, package, kind, version, installed version), read and checked by the Rust core, which verifies the signature of each repository's index again on every read. It printed the table for people before; nothing read that
+
+Not tested on hardware yet."""
