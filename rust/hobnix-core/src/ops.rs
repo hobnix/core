@@ -320,6 +320,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
         Operation::read::<pkg::list::PkgList>(),
+        Operation::read::<pkg::available::PkgAvailable>(),
         Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),

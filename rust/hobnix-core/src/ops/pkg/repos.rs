@@ -23,11 +23,12 @@ impl SysLines for RepositoryRows {
 }
 
 /// One repository of the two lists.
-struct Repository {
-    name: String,
+pub(super) struct Repository {
+    pub(super) name: String,
     address: String,
-    unsigned: bool,
-    default: bool,
+    pub(super) unsigned: bool,
+    pub(super) default: bool,
+    pub(super) index: bool,
 }
 
 /// Python's truth of a value: what `if r.get("unsigned")` takes as set.
@@ -80,6 +81,7 @@ fn rows(file: Option<&str>, default: bool, strict: bool) -> Result<Vec<Repositor
                 name: text(row, "name")?,
                 address: text(row, "url")?,
                 unsigned: is_truthy(row.get("unsigned")),
+                index: is_truthy(row.get("index")),
                 default,
             })
         })
@@ -103,18 +105,7 @@ impl Read for PkgRepos {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<RepositoryRows> {
-        let files = host.packages().repositories()?;
-        let mut all: Vec<Repository> = Vec::new();
-        let listed = rows(files.defaults.as_deref(), true, true)?
-            .into_iter()
-            .chain(rows(files.added.as_deref(), false, false)?);
-        // `{r["name"]: r for r in ...}`: a name keeps the place of its first row and the content of its last
-        for repository in listed {
-            match all.iter_mut().find(|known| known.name == repository.name) {
-                Some(known) => *known = repository,
-                None => all.push(repository),
-            }
-        }
+        let all = all(host)?;
         let mut lines = String::new();
         for repository in &all {
             let signed = if repository.unsigned {
@@ -134,4 +125,20 @@ impl Read for PkgRepos {
         }
         Ok(RepositoryRows(lines))
     }
+}
+
+/// Every repository, defaults first: `all()` of `pkg_repo.py`. A name keeps the place of its first row and the content of its last.
+pub(super) fn all(host: &Host) -> Result<Vec<Repository>> {
+    let files = host.packages().repositories()?;
+    let mut all: Vec<Repository> = Vec::new();
+    let listed = rows(files.defaults.as_deref(), true, true)?
+        .into_iter()
+        .chain(rows(files.added.as_deref(), false, false)?);
+    for repository in listed {
+        match all.iter_mut().find(|known| known.name == repository.name) {
+            Some(known) => *known = repository,
+            None => all.push(repository),
+        }
+    }
+    Ok(all)
 }

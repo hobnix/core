@@ -10029,8 +10029,8 @@
       "pkg",
       "available"
      ],
-     "script": "pkg.sh",
-     "args": "available",
+     "script": "rust:pkg",
+     "args": "--available",
      "class": "read",
      "rest": false
     },
