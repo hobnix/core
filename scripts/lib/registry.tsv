@@ -561,7 +561,7 @@ user	pkg list	pkg.sh	list {rest}	list the packages (recipes and extensions) with
 user	pkg updates	pkg.sh	updates	the packages whose version in the tree is newer than the one last applied	die Pakete, deren Version im Baum neuer ist als die zuletzt angewendete	topic:system,reads
 user	pkg validate	pkg.sh	validate	check every package manifest	alle Paket-Manifeste prüfen	topic:system,reads
 user	pkg integrations	pkg.sh	integrations {rest}	what installed packages offer to each other (package.toml [integrations.<name>]): package, integration, source, API, state of the key file	was installierte Pakete einander anbieten (package.toml [integrations.<Name>]): Paket, Integration, Quelle, API, Zustand der Schlüsseldatei	topic:system,reads
-sys	sys pkg list	pkg.sh	--list	every package as data: name, kind, version, applied version (- = never), audience, title	-
+sys	sys pkg list	rust:pkg	--list	every package as data: name, kind, version, applied version (- = never), audience, title	-	fallback:pkg.sh
 sys	sys pkg index	pkg-refresh.sh	--state	the state of the package index as key TAB value lines: repo, last_ok, last_try (epoch seconds), error (- = none), expires (- = unknown), notified; nothing before the first fetch	-
 user	pkg index	pkg.sh	index {rest}	build, check, sign or verify the signed package index of a repository (CI does it): hs pkg index build|validate|sign|verify|tree	den signierten Paket-Index eines Repositorys bauen, prüfen, signieren oder verifizieren (macht die CI): hs pkg index build|validate|sign|verify|tree	topic:system,changes
 user	pkg fetch	pkg.sh	fetch {rest}	update the package repositories and find the newest verified release	die Paket-Repositories aktualisieren und das neueste geprüfte Release finden	topic:system,changes

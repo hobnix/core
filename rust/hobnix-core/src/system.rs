@@ -56,6 +56,7 @@ mod net_cards;
 mod notify_channels;
 mod notify_providers;
 mod notify_route;
+mod packages;
 mod parts;
 mod pool_layout;
 mod process;
@@ -110,6 +111,7 @@ pub use notify_channels::{
 };
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
+pub use packages::{PackageFile, Packages};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
 pub use restic_prune::{ResticPrune, Retention};

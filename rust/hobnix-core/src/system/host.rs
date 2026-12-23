@@ -6,18 +6,18 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, Git,
     HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
-    NotifyProviders, NotifyRoute, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer,
-    Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs,
-    socket,
+    NotifyProviders, NotifyRoute, Packages, Parts, PoolLayout, ResticPrune, ResticRead,
+    ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe,
+    Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
     health_state, incus, journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, notify_route, parts, pool_layout, restic_prune,
-    restic_read, restic_restore, scripts, sensors, share_acls, state_db, status_reads,
-    storage_probe, systemd, ups, zfs,
+    net_cards, notify_channels, notify_providers, notify_route, packages, parts, pool_layout,
+    restic_prune, restic_read, restic_restore, scripts, sensors, share_acls, state_db,
+    status_reads, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -37,6 +37,7 @@ pub struct Host {
     first_run: Box<dyn FirstRun>,
     net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
+    packages: Box<dyn Packages>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -80,6 +81,7 @@ impl Host {
             first_run: Box::new(first_run::FirstRunFile::new(config)),
             net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
+            packages: Box::new(packages::PackageFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -280,6 +282,11 @@ impl Host {
         self.status_reads.as_ref()
     }
 
+    /// The manifests of the packages and what was applied.
+    pub fn packages(&self) -> &dyn Packages {
+        self.packages.as_ref()
+    }
+
     /// The state database of the disks.
     pub fn state_db(&self) -> &dyn StateDb {
         self.state_db.as_ref()
@@ -316,6 +323,7 @@ impl Host {
             first_run: Box::new(fake::FakeFirstRun::default()),
             net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),
+            packages: Box::new(fake::FakePackages::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),

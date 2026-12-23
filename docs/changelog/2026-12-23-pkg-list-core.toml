@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The list of packages comes from the core"
+body  = """`hs sys pkg list` (every package with its version, the version that was applied, audience and title) is now answered by the Rust core; the script stays as the way back
+
+Not tested on hardware yet."""
