@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "hs sys pkg states is merged by the core"
+body  = """`hs sys pkg states`, the lifecycle stage of every package (available, installed, on, running) that the Apps and Marketplace pages show, is now merged by the Rust core from the market, the parts, the recipes and the instances of Incus. The lines are the same as before; the script still answers when the program is missing or crashes. The recipe rows that `hs apps` reads with `--kind recipe` and the health check stay with the script for now
+
+Not tested on hardware yet."""
