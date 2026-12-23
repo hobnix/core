@@ -19,6 +19,7 @@ const INSTALLED_FILE: &str = "packages/installed.toml";
 /// The repositories that were added, under the state folder.
 const ADDED_FILE: &str = "packages/repos.toml";
 /// The default repositories, in the tree.
+const NIX_LEVEL_FILE: &str = "capabilities/nix-api-level";
 const DEFAULTS_FILE: &str = "config/package-repos.toml";
 /// The file that tells a tree is the one with `config/` (`root()` of pkg.py).
 const MARK: &str = "config/package-repos.toml";
@@ -41,6 +42,15 @@ pub struct RepositoryFiles {
     pub added: Option<String>,
 }
 
+/// The levels of this core that a release asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiLevels {
+    /// The API level of the core (`scripts/lib/api-level`).
+    pub core: u64,
+    /// The Nix interface level (`capabilities/nix-api-level`); 1 when no file says.
+    pub nix: u64,
+}
+
 /// The package manifests of this machine.
 pub trait Packages: fmt::Debug + Send + Sync {
     /// Read. Every `package.toml`: of the folders `packages/` and `capabilities/` of the checkout, then of the packages installed from a
@@ -61,6 +71,12 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn repositories(&self) -> Result<RepositoryFiles, SystemError>;
+
+    /// Read. The API level of the core and the Nix interface level.
+    ///
+    /// # Errors
+    /// `NotFound` when the file of the core level is not there, `Unparsable` when it holds no whole number (pkg.py stops there too).
+    fn api_levels(&self) -> Result<ApiLevels, SystemError>;
 }
 
 /// The [`Packages`] of this machine.
@@ -70,11 +86,18 @@ pub(crate) struct PackageFiles {
     installed: PathBuf,
     defaults: PathBuf,
     added: PathBuf,
+    core_level_file: Option<PathBuf>,
+    nix_level_files: Vec<PathBuf>,
 }
 
 impl PackageFiles {
     pub(crate) fn new(config: &Config) -> PackageFiles {
         let root = tree_root(config);
+        let scripts = config.scripts_folder().map(PathBuf::from);
+        let scripts_tree = scripts
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
         let state = config.state_folder();
         let mut folders: Vec<PathBuf> = CHECKOUT_FOLDERS
             .iter()
@@ -86,6 +109,12 @@ impl PackageFiles {
             installed: state.join(INSTALLED_FILE),
             defaults: root.join(DEFAULTS_FILE),
             added: state.join(ADDED_FILE),
+            core_level_file: scripts.map(|folder| folder.join("lib/api-level")),
+            nix_level_files: [Some(root.clone()), scripts_tree]
+                .into_iter()
+                .flatten()
+                .map(|tree| tree.join(NIX_LEVEL_FILE))
+                .collect(),
         }
     }
 }
@@ -153,6 +182,31 @@ impl Packages for PackageFiles {
 
     fn installed(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.installed).ok())
+    }
+
+    fn api_levels(&self) -> Result<ApiLevels, SystemError> {
+        let whole = |path: &Path| -> Option<u64> {
+            fs::read_to_string(path)
+                .ok()?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        };
+        let Some(file) = &self.core_level_file else {
+            return Err(failure(
+                Path::new("lib/api-level"),
+                SystemErrorKind::NotFound,
+            ));
+        };
+        let core = whole(file).ok_or_else(|| failure(file, SystemErrorKind::Unparsable))?;
+        // `nix_api_level()`: the first file that holds a whole number, else 1
+        let nix = self
+            .nix_level_files
+            .iter()
+            .find_map(|path| whole(path))
+            .unwrap_or(1);
+        Ok(ApiLevels { core, nix })
     }
 
     fn repositories(&self) -> Result<RepositoryFiles, SystemError> {
