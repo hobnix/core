@@ -329,6 +329,7 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<pkg::updates::PkgUpdates>(),
         Operation::read::<pkg::available::PkgAvailable>(),
         Operation::read::<pkg::market::PkgMarket>(),
+        Operation::read::<pkg::states::PkgStates>(),
         Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),

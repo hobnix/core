@@ -11594,7 +11594,7 @@
       "pkg",
       "states"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--states",
      "class": "read",
      "rest": false
