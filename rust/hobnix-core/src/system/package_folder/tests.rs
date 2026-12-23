@@ -1,5 +1,5 @@
 use super::listing::{Entry, MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, problem};
-use super::tests_support::{GOOD, fixture, good_tree};
+use super::tests_support::{GOOD, fixture, git, good_tree};
 use super::*;
 
 fn entry(path: &str, size: u64) -> Entry {
@@ -308,5 +308,42 @@ fn a_half_built_scratch_folder_of_a_killed_read_is_no_cache_and_does_not_get_in_
     assert_eq!(text(read), "name = \"x\"\n");
     assert!(cached.join("tree").is_file());
     assert!(!cached.join("pkg/sub").exists() || cached.join("pkg/sub/note.txt").is_file());
+    let _gone = fs::remove_dir_all(&fixture.root);
+}
+
+#[test]
+fn a_file_at_a_release_tag_is_read_with_its_size_checked_first() {
+    let Some(fixture) = fixture("tagged", GOOD, false) else {
+        return;
+    };
+    let clone = fixture.root.join("state/packages/repos/official");
+    assert!(git(&clone, &["tag", "v1.0.0"]).is_some());
+    let read = |file: &str, limit: Option<usize>| {
+        text(
+            fixture
+                .folders
+                .read_tagged("official", "v1.0.0", "recipes/x", file, limit)
+                .expect("read"),
+        )
+    };
+    assert_eq!(read("sub/note.txt", None), "hello");
+    assert_eq!(read("sub/note.txt", Some(5)), "hello");
+    assert!(read("sub/note.txt", Some(4)).contains("larger than 4 bytes"));
+    assert!(read("nothing", None).contains("is not in the package"));
+    assert!(read("../x", None).contains("outside the package folder"));
+    let other = text(
+        fixture
+            .folders
+            .read_tagged("official", "v9", "recipes/x", "package.toml", None)
+            .expect("read"),
+    );
+    assert!(other.contains("is not in the package"), "{other}");
+    let option = text(
+        fixture
+            .folders
+            .read_tagged("official", "--all", "recipes/x", "package.toml", None)
+            .expect("read"),
+    );
+    assert!(option.contains("not allowed"), "{option}");
     let _gone = fs::remove_dir_all(&fixture.root);
 }

@@ -46,6 +46,8 @@ pub struct Offer {
     pub entry: Value,
     /// Why it is not offered although the index lists it (its commit could not be fetched); None for an offer.
     pub unavailable: Option<String>,
+    /// The release tag of a repository without an index that the catalog verified; None for an index package.
+    pub tag: Option<String>,
 }
 
 /// A step that may end in a refusal, which says why and leaves the repository out.
@@ -198,6 +200,7 @@ impl CatalogFiles {
                 package: package.clone(),
                 entry: entry.clone(),
                 unavailable: unavailable_reason(&unfetchable, package, entry),
+                tag: None,
             })
             .collect();
         Ok(Verdict::Accepted(offers))
@@ -239,6 +242,7 @@ impl CatalogFiles {
                     package: package.clone(),
                     entry: serde_json::to_value(entry).ok()?,
                     unavailable: None,
+                    tag: Some(tag.clone()),
                 })
             })
             .collect();

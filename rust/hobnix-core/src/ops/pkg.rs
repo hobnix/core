@@ -1,8 +1,24 @@
 //! The reads of the package manager (`hs sys pkg ...`, scripts/pkg.sh and scripts/pkg.py).
 
 pub(crate) mod available;
+pub(crate) mod cards;
 pub(crate) mod list;
 pub(crate) mod market;
 pub(crate) mod repos;
 pub(crate) mod states;
 pub(crate) mod updates;
+
+use super::Operation;
+
+/// The operations of `hs pkg` that only read.
+pub(super) fn reads() -> Vec<Operation> {
+    vec![
+        Operation::read::<list::PkgList>(),
+        Operation::read::<updates::PkgUpdates>(),
+        Operation::read::<available::PkgAvailable>(),
+        Operation::read::<market::PkgMarket>(),
+        Operation::read::<states::PkgStates>(),
+        Operation::read::<cards::PkgCards>(),
+        Operation::read::<repos::PkgRepos>(),
+    ]
+}

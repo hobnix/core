@@ -8,6 +8,7 @@ fn offer(package: &str, entry: Value) -> Offer {
         package: package.to_string(),
         entry,
         unavailable: None,
+        tag: None,
     }
 }
 

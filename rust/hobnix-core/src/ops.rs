@@ -313,6 +313,7 @@ impl Operation {
 pub fn all() -> Vec<Operation> {
     let mut operations = first_half();
     operations.extend(second_half());
+    operations.extend(pkg::reads());
     operations.extend(docker::operations());
     operations
 }
@@ -328,12 +329,6 @@ fn first_half() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyRemove>(),
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
-        Operation::read::<pkg::list::PkgList>(),
-        Operation::read::<pkg::updates::PkgUpdates>(),
-        Operation::read::<pkg::available::PkgAvailable>(),
-        Operation::read::<pkg::market::PkgMarket>(),
-        Operation::read::<pkg::states::PkgStates>(),
-        Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),

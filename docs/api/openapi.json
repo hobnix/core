@@ -10300,7 +10300,7 @@
       "pkg",
       "cards"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--cards",
      "class": "read",
      "rest": false
