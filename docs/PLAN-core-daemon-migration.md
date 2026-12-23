@@ -73,6 +73,13 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 
 **P7 (#1435), what stays bash in 0.15 and why.** `docker follow` (a live stream the web reads through `sys_follow`; an operation gives one finished answer), `docker app` and `docker rev` (the parse of the app document has no owner yet), `blueprint list` (needs `verified_package`, the signed tag and manifest check of `pkg_repo.py`), `docker-registry add` (the token would have to reach an inline change; ADR 0046 C5 says an inline change has no passwords, the owner question #1775 shares with notify add/set) and `iso start add` (a background job with progress, cancel and partial-file cleanup around curl, cp and the checksum tools). Their `plan` steps, where they have one, come from Rust; `docker-registry remove` is done in Rust and calls the script only for its vault step (`--internal forget`).
 
+Parked after the P7 specs (the orchestrator decided each; none is a "not yet specified"):
+
+- **`docker-app` (plan and start, all nine actions).** `app-save` and `app-write` are the web editor Test: they parse the compose and env files of the app (the app-doc parse has no owner) and run `compose config` in a temporary folder inside the container. `start`, `stop`, `restart` and `pull` are background jobs inside the Docker container, `delete` removes the app folder and takes snapshots, `rebuild` and `recreate` change the running app. A plan-only port would add one new exec read (`compose config --images`) for a small gain, so all of it stays bash.
+- **`docker` setup group (`sys docker plan|start setup|mount|move-apps`, `hs docker enable`).** Owner first: it creates and locks the Incus container `docker`, makes the share `apps` on the SSD pool (ZFS, Samba, snapshots), changes the container's `raw.idmap` (which restarts the container and every app in it) and moves app folders. A plan port that could drift from the start is worse than none, so neither is ported.
+- **`blueprint` (`list`, `plan`, `start`).** Every fact comes from `hs pkg blueprint show` (signed index, tree hash: `verified_package`), which has no Rust reader yet. The plan also needs `lib/bundle-resolve.sh` (the part and dependency resolver) and the Docker setup plan above; `start` is one background job over config, parts, one rebuild, `docker enable` and the apps, holding the lock over all instances. Port after the package verification exists in Rust (the `pkg` area) and the Docker setup has an owner.
+
+
 ### Packages (P3 host, P7 manager)
 
 | Rows | Current behaviour | New owner | Step | Test | Old part removed when |
