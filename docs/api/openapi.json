@@ -4320,7 +4320,7 @@
       "docker",
       "registries"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "--list",
      "class": "read",
      "rest": false

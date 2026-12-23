@@ -94,7 +94,7 @@ pub use config::Config;
 pub use dc::Dc;
 pub use disk_reads::{DiskRead, DiskReads};
 pub use disk_tree::DiskTree;
-pub use docker_state::DockerState;
+pub use docker_state::{DockerState, TokenFile};
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};
