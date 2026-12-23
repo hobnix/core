@@ -1,0 +1,137 @@
+//! `pkg repos`: the package repositories as `hs sys pkg repos` prints them (`repo list` of `scripts/pkg_repo.py`): name, address, `signed` or
+//! `unsigned`, `default` or `added`, tab separated. The lines are those of the script, byte for byte (tests/pkg-repos-rust.sh compares
+//! them). Read only.
+
+use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
+use crate::system::Host;
+use crate::{Error, Result};
+use toml::{Table, Value};
+
+#[cfg(test)]
+mod tests;
+
+/// The operation `pkg repos`.
+pub(crate) struct PkgRepos;
+
+/// The lines, each ended by a newline.
+pub(crate) struct RepositoryRows(String);
+
+impl SysLines for RepositoryRows {
+    fn sys_lines(&self) -> String {
+        self.0.clone()
+    }
+}
+
+/// One repository of the two lists.
+struct Repository {
+    name: String,
+    address: String,
+    unsigned: bool,
+    default: bool,
+}
+
+/// Python's truth of a value: what `if r.get("unsigned")` takes as set.
+fn is_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None => false,
+        Some(Value::Boolean(flag)) => *flag,
+        Some(Value::Integer(number)) => *number != 0,
+        Some(Value::Float(number)) => *number != 0.0,
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Table(table)) => !table.is_empty(),
+        Some(Value::Datetime(_)) => true,
+    }
+}
+
+fn text(table: &Table, key: &str) -> Result<String> {
+    match table.get(key) {
+        Some(Value::String(text)) => Ok(text.clone()),
+        _ => Err(Error::failed(format!("a repository has no text {key}"))),
+    }
+}
+
+/// The `[[repo]]` rows of a file. None for a text that is not there; `strict` makes a text that does not parse an error, as for the
+/// default list (`defaults()` of `pkg_repo.py` does not catch it, `added()` does).
+fn rows(file: Option<&str>, default: bool, strict: bool) -> Result<Vec<Repository>> {
+    let Some(file) = file else {
+        return Ok(Vec::new());
+    };
+    let table: Table = match file.parse() {
+        Ok(table) => table,
+        Err(error) if strict => {
+            return Err(Error::failed(format!(
+                "the list of repositories does not parse: {error}"
+            )));
+        }
+        Err(_) => return Ok(Vec::new()),
+    };
+    let rows = match table.get("repo") {
+        None => return Ok(Vec::new()),
+        Some(Value::Array(rows)) => rows,
+        Some(_) => return Err(Error::failed("repo in the list of repositories is no list")),
+    };
+    rows.iter()
+        .map(|row| {
+            let Value::Table(row) = row else {
+                return Err(Error::failed("a repository is no table"));
+            };
+            Ok(Repository {
+                name: text(row, "name")?,
+                address: text(row, "url")?,
+                unsigned: is_truthy(row.get("unsigned")),
+                default,
+            })
+        })
+        .collect()
+}
+
+impl Read for PkgRepos {
+    type Input = NoInput;
+    type Output = RepositoryRows;
+
+    const DECLARATION: Declaration = Declaration {
+        name: "pkg repos",
+        summary: "The package repositories: the defaults and the ones that were added",
+        role: Role::Viewer,
+        callers: &[Caller::Cli, Caller::Web],
+    };
+    const FIELDS: &'static [Field] = &[];
+
+    fn targets(_input: &NoInput) -> Vec<Target> {
+        Vec::new()
+    }
+
+    fn read(_input: &NoInput, host: &Host) -> Result<RepositoryRows> {
+        let files = host.packages().repositories()?;
+        let mut all: Vec<Repository> = Vec::new();
+        let listed = rows(files.defaults.as_deref(), true, true)?
+            .into_iter()
+            .chain(rows(files.added.as_deref(), false, false)?);
+        // `{r["name"]: r for r in ...}`: a name keeps the place of its first row and the content of its last
+        for repository in listed {
+            match all.iter_mut().find(|known| known.name == repository.name) {
+                Some(known) => *known = repository,
+                None => all.push(repository),
+            }
+        }
+        let mut lines = String::new();
+        for repository in &all {
+            let signed = if repository.unsigned {
+                "unsigned"
+            } else {
+                "signed"
+            };
+            let from = if repository.default {
+                "default"
+            } else {
+                "added"
+            };
+            lines.push_str(
+                &[repository.name.as_str(), &repository.address, signed, from].join("\t"),
+            );
+            lines.push('\n');
+        }
+        Ok(RepositoryRows(lines))
+    }
+}

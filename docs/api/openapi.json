@@ -10957,7 +10957,7 @@
       "pkg",
       "repos"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--repos",
      "class": "read",
      "rest": false
@@ -12823,7 +12823,7 @@
       "recipes",
       "list"
      ],
-     "script": "recipes-list.sh",
+     "script": "rust:recipes",
      "args": "--list",
      "class": "read",
      "rest": false
