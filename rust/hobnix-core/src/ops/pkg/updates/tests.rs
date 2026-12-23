@@ -69,6 +69,7 @@ fn offer(package: &str, version: &str, requires: &str) -> Offer {
     Offer {
         package: package.to_string(),
         entry: json!({"version": version, "requires_core": requires, "yanked": false}),
+        unavailable: None,
     }
 }
 

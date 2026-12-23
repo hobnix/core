@@ -27,7 +27,7 @@ impl SysLines for AvailableRows {
 }
 
 /// Python's truth of an entry field.
-fn is_truthy(value: Option<&Value>) -> bool {
+pub(super) fn is_truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
@@ -39,7 +39,7 @@ fn is_truthy(value: Option<&Value>) -> bool {
 }
 
 /// `str(value)` as Python prints it; None for what is not a scalar (the script would print a repr of a list, which no index holds).
-fn python_text(value: Option<&Value>) -> Option<String> {
+pub(super) fn python_text(value: Option<&Value>) -> Option<String> {
     match value {
         None | Some(Value::Null) => Some("None".to_string()),
         Some(Value::String(text)) => Some(text.clone()),

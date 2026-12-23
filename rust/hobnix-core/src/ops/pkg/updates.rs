@@ -39,7 +39,7 @@ impl SysLines for UpdateRows {
 }
 
 /// `semver_key(v)`: the numbers of `1.2.3`, which compare one after the other.
-fn version_key(version: &str) -> Result<Vec<u64>> {
+pub(super) fn version_key(version: &str) -> Result<Vec<u64>> {
     version
         .split('.')
         .map(|part| {
@@ -66,22 +66,24 @@ fn required_level(entry: &Value) -> Option<u128> {
     Some(found.unwrap_or(u128::MAX))
 }
 
+/// The upper bound of `core_range(entry)`: None when there is none or the range is malformed (the bound counts only next to a well formed
+/// lower one, and not below it).
+pub(super) fn core_high(entry: &Value) -> Option<i128> {
+    let low = i128::try_from(required_level(entry)?).unwrap_or(i128::MAX);
+    let high = i128::from(entry.get("requires_core_max")?.as_i64()?);
+    (high >= low).then_some(high)
+}
+
 /// `waits_for(entry)`: empty when this core meets what a release needs, else the words for what it waits for.
-fn waits_for(entry: &Value, levels: ApiLevels) -> String {
+pub(super) fn waits_for(entry: &Value, levels: ApiLevels) -> String {
     let core = u128::from(levels.core);
     if let Some(level) = required_level(entry)
         && level > core
     {
         return format!("core API level {level}");
     }
-    // `core_range`: the upper bound counts only next to a well formed lower one
-    let high = entry
-        .get("requires_core_max")
-        .filter(|_| required_level(entry).is_some())
-        .and_then(Value::as_i64);
-    if let (Some(high), Some(low)) = (high, required_level(entry))
-        && i128::from(high) >= i128::try_from(low).unwrap_or(i128::MAX)
-        && i128::from(high) < i128::from(levels.core)
+    if let Some(high) = core_high(entry)
+        && high < i128::from(levels.core)
     {
         return format!(
             "a release for core API level {} (it works up to {high})",

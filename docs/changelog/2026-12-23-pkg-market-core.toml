@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "hs sys pkg market is read by the core"
+body  = """`hs sys pkg market`, the list the store page shows (every package that can be installed, its state on this server and what waits for a newer core), is now read by the Rust core, which verifies each repository's signed index again on every read. The lines are the same as before; the script still answers when the program is missing or crashes
+
+Not tested on hardware yet."""
