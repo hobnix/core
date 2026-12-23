@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The log of a Docker app comes from the core"
+body  = """`hs sys docker logs <app> [lines]` (the last lines of an app's log, with time stamps) is now answered by the Rust core, with the same lines as before. The other Docker reads and everything that changes Docker still run the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""
