@@ -341,6 +341,7 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<iso::IsoDir>(),
         Operation::read::<docker::DockerList>(),
         Operation::read::<docker::DockerContainers>(),
+        Operation::read::<docker::DockerApps>(),
         Operation::read::<docker::DockerStatus>(),
         Operation::read::<docker::DockerLogs>(),
         Operation::read::<expiry::ExpiryList>(),

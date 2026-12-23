@@ -3967,7 +3967,7 @@
       "docker",
       "apps"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--apps",
      "class": "read",
      "rest": false

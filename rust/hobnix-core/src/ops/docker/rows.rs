@@ -29,7 +29,7 @@ pub(super) const KEPT_APPS: [&str; 3] = [
 ];
 
 /// `^[a-z0-9][a-z0-9_-]*$`: a compose project that is an app.
-fn is_app_name(name: &str) -> bool {
+pub(super) fn is_app_name(name: &str) -> bool {
     let mut characters = name.chars();
     matches!(characters.next(), Some('a'..='z' | '0'..='9'))
         && characters.all(|character| matches!(character, 'a'..='z' | '0'..='9' | '_' | '-'))
@@ -54,7 +54,7 @@ pub(super) fn kept_names(listing: &str) -> Vec<String> {
 }
 
 /// The ports a container publishes: every `:<digits>->` of the text, as the text of the digits.
-fn published_ports(text: &str) -> Vec<&str> {
+pub(super) fn published_ports(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut ports = Vec::new();
     let mut from = 0;
@@ -114,7 +114,7 @@ fn collect(raw: &str, skip: &str) -> BTreeMap<String, App> {
 }
 
 /// The ports as numbers in ascending order, comma separated; `-` for none.
-fn port_list(ports: &[String]) -> String {
+pub(super) fn port_list(ports: &[String]) -> String {
     let mut numbers: Vec<u64> = ports
         .iter()
         .map(|port| port.parse::<u64>().unwrap_or(u64::MAX))
