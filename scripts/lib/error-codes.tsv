@@ -298,6 +298,7 @@ iso.exists	script	An image with this name is in the library already.	Remove it f
 iso.checksum-conflict	script	Both --checksum and --no-checksum were given.	Give one of them, not both.	-
 iso.checksum-invalid	script	The checksum is not hexadecimal text, or its length or prefix does not fit.	The checksum is not valid.	-
 iso.no-room	script	The image does not fit in the free space of the folder.	There is not enough room for the image.	-
+iso.delete-failed	script	The image file or its checksum record could not be deleted.	The image could not be deleted.	-
 release.channel-unknown	script	The channel is not stable, beta or edge.	The channel is stable, beta or edge.	-
 release.unchanged	script	The server is on this channel already.	The server is on this channel already.	-
 release.signature-invalid	script	The signature of the release is not valid for a trusted release key.	The release is not signed by a trusted key.	-

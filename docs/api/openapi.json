@@ -7044,7 +7044,7 @@
       "start",
       "<action>"
      ],
-     "script": "iso-change.sh",
+     "script": "rust:iso",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

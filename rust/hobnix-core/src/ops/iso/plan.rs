@@ -13,7 +13,7 @@ pub use refusal::IsoRefusal;
 use self::source::{Kind, check, derived_name, is_valid_name};
 use crate::Result;
 use crate::ops::{Caller, Declaration, Field, FieldKind, Read, Role, SysLines, Target};
-use crate::system::Host;
+use crate::system::{Host, IsoImage};
 use serde::{Deserialize, Serialize};
 
 /// The operation `iso plan`.
@@ -118,7 +118,8 @@ impl Read for IsoPlan {
     }
 }
 
-fn remove_lines(name: &str, host: &Host) -> Result<String> {
+/// The checks of a removal, in the order of the script: a usable name, an image of that name, and no instance that has it attached.
+pub(super) fn check_removal(name: &str, host: &Host) -> Result<IsoImage> {
     if !is_valid_name(name) {
         return Err(IsoRefusal::NameInvalid.refused(format!("invalid image name '{name}'")));
     }
@@ -133,6 +134,11 @@ fn remove_lines(name: &str, host: &Host) -> Result<String> {
             image.used_by.join(",")
         )));
     }
+    Ok(image.clone())
+}
+
+fn remove_lines(name: &str, host: &Host) -> Result<String> {
+    check_removal(name, host)?;
     Ok(format!(
         "status\tok\nheading\tremove {name} from the ISO library\nstep\tdelete the image file and its checksum record\n\
          danger\t{name} is deleted for good. Download it again to get it back.\n\
