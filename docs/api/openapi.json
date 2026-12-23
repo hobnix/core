@@ -10811,7 +10811,7 @@
       "pkg",
       "list"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--list",
      "class": "read",
      "rest": false

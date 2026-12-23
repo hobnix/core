@@ -22,6 +22,7 @@ pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
 pub(crate) mod parts;
+pub(crate) mod pkg;
 mod pyformat;
 pub(crate) mod rebuild;
 pub(crate) mod release;
@@ -315,6 +316,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyRemove>(),
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
+        Operation::read::<pkg::list::PkgList>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
