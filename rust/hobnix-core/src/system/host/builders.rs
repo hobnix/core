@@ -4,8 +4,8 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute,
-    Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls, Shells,
-    StateDb, StatusReads, StorageProbe, Ups, Zfs,
+    Packages, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls,
+    Shells, StateDb, StatusReads, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -230,6 +230,12 @@ impl Host {
             notify_route,
             ..self
         }
+    }
+
+    /// The same bundle with these package manifests.
+    #[must_use]
+    pub fn with_packages(self, packages: Box<dyn Packages>) -> Host {
+        Host { packages, ..self }
     }
 
     /// The same bundle with this state database.

@@ -34,6 +34,7 @@ mod overview;
 mod packages;
 mod pair;
 mod parts;
+mod pkg;
 mod pools;
 mod rebuild;
 mod recipes;
@@ -96,6 +97,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("registry") => registry::run(rest, config),
         Some("pair") => pair::run(rest, config),
         Some("parts") => parts::run(rest, config),
+        Some("pkg") => pkg::run(rest, config),
         Some("pools") => pools::run(rest, config),
         Some("poke") => poke(rest, config),
         Some("system") => system::run(rest, config),
