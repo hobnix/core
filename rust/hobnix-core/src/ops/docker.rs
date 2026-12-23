@@ -10,13 +10,18 @@ use crate::system::Host;
 use std::time::Duration;
 
 mod rows;
+mod status;
+#[cfg(test)]
+mod status_tests;
+
+pub(crate) use status::DockerStatus;
 
 /// The container the capability owns.
-const CONTAINER: &str = "docker";
+pub(super) const CONTAINER: &str = "docker";
 /// A call into the container is stopped after this (`timeout 8`).
 const LIMIT: Duration = Duration::from_secs(8);
 /// The capability that owns the container (`user.hs.managed_by`).
-const OWNER: &str = "docker";
+pub(super) const OWNER: &str = "docker";
 
 /// The operation `docker list`.
 pub(crate) struct DockerList;
@@ -50,20 +55,21 @@ impl Read for DockerList {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<DockerLines> {
-        let Some(container) = running_container(host) else {
-            return Ok(DockerLines(String::new()));
-        };
-        let Some(raw) = inside(host, &container, &rows::PS_APPS) else {
-            return Ok(DockerLines(String::new()));
-        };
-        let skip = host.docker_state().manager_project()?;
-        let kept = inside(host, &container, &rows::KEPT_APPS).unwrap_or_default();
-        Ok(DockerLines(rows::apps(
-            &raw,
-            &skip,
-            &rows::kept_names(&kept),
-        )))
+        app_rows(host).map(DockerLines)
     }
+}
+
+/// The lines of `docker list`; nothing when Docker is off, stopped or does not answer.
+pub(super) fn app_rows(host: &Host) -> Result<String> {
+    let Some(container) = running_container(host) else {
+        return Ok(String::new());
+    };
+    let Some(raw) = inside(host, &container, &rows::PS_APPS) else {
+        return Ok(String::new());
+    };
+    let skip = host.docker_state().manager_project()?;
+    let kept = inside(host, &container, &rows::KEPT_APPS).unwrap_or_default();
+    Ok(rows::apps(&raw, &skip, &rows::kept_names(&kept)))
 }
 
 impl Read for DockerContainers {

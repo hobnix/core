@@ -20,12 +20,21 @@ pub trait DockerState: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn manager_project(&self) -> Result<String, SystemError>;
+
+    /// Read. The manager of the status row (`manager_name` of scripts/docker.sh): the first line of the legacy file, else the setting
+    /// `dockerManager`, else `portainer` or `arcane` (in this order) when the installed package of that name provides a docker manager;
+    /// empty when none.
+    ///
+    /// # Errors
+    /// None today.
+    fn manager_name(&self) -> Result<String, SystemError>;
 }
 
 /// The [`DockerState`] of this machine.
 #[derive(Debug)]
 pub(crate) struct DockerFiles {
     legacy: PathBuf,
+    packages: PathBuf,
     parts: PartFiles,
 }
 
@@ -33,6 +42,7 @@ impl DockerFiles {
     pub(crate) fn new(config: &Config) -> DockerFiles {
         DockerFiles {
             legacy: config.state_folder().join("docker-manager-legacy"),
+            packages: config.state_folder().join("packages/current"),
             parts: PartFiles::new(config),
         }
     }
@@ -51,6 +61,22 @@ fn first_line(path: &std::path::Path) -> Option<String> {
 }
 
 impl DockerState for DockerFiles {
+    fn manager_name(&self) -> Result<String, SystemError> {
+        let mut manager = first_line(&self.legacy).unwrap_or_default();
+        if manager.is_empty() {
+            manager = self.parts.setting("dockerManager")?.unwrap_or_default();
+        }
+        if manager.is_empty() {
+            for name in ["portainer", "arcane"] {
+                let manifest = self.packages.join(name).join("package.toml");
+                if fs::read(&manifest).is_ok_and(|bytes| contains(&bytes, b"docker-manager")) {
+                    return Ok(name.to_string());
+                }
+            }
+        }
+        Ok(manager)
+    }
+
     fn manager_project(&self) -> Result<String, SystemError> {
         let mut manager = self.parts.setting("dockerManager")?.unwrap_or_default();
         if let Some(legacy) = first_line(&self.legacy).filter(|line| !line.is_empty()) {
@@ -61,4 +87,9 @@ impl DockerState for DockerFiles {
             _ => String::new(),
         })
     }
+}
+
+/// `grep -q`: the text is somewhere in the bytes.
+fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|window| window == needle)
 }

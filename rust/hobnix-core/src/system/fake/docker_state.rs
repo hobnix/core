@@ -14,4 +14,8 @@ impl DockerState for FakeDockerState {
     fn manager_project(&self) -> Result<String, SystemError> {
         Ok(self.manager.clone())
     }
+
+    fn manager_name(&self) -> Result<String, SystemError> {
+        Ok(self.manager.clone())
+    }
 }
