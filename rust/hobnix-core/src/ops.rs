@@ -307,8 +307,14 @@ impl Operation {
     }
 }
 
-/// Every operation, in one hand-written list (OP2).
+/// Every operation, in one hand-written list (OP2), kept in two halves so that no function grows past the line limit.
 pub fn all() -> Vec<Operation> {
+    let mut operations = first_half();
+    operations.extend(second_half());
+    operations
+}
+
+fn first_half() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
@@ -320,6 +326,7 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
         Operation::read::<pkg::list::PkgList>(),
+        Operation::read::<pkg::updates::PkgUpdates>(),
         Operation::read::<pkg::available::PkgAvailable>(),
         Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
@@ -341,6 +348,11 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<config::ConfigSync>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+    ]
+}
+
+fn second_half() -> Vec<Operation> {
+    vec![
         Operation::read::<dc::DcState>(),
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),

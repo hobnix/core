@@ -1,7 +1,7 @@
 //! A fake of the package manifests: what a test puts in is what it gets.
 
 use crate::system::error::SystemError;
-use crate::system::packages::{PackageFile, Packages, RepositoryFiles};
+use crate::system::packages::{ApiLevels, PackageFile, Packages, RepositoryFiles};
 
 /// The fake [`Packages`].
 #[derive(Debug, Clone, Default)]
@@ -12,6 +12,8 @@ pub struct FakePackages {
     pub installed: Option<String>,
     /// The files that list the repositories.
     pub repositories: RepositoryFiles,
+    /// The levels; the core is at 11 and the Nix interface at 1 unless a test says otherwise.
+    pub levels: Option<ApiLevels>,
 }
 
 impl Packages for FakePackages {
@@ -21,6 +23,10 @@ impl Packages for FakePackages {
 
     fn installed(&self) -> Result<Option<String>, SystemError> {
         Ok(self.installed.clone())
+    }
+
+    fn api_levels(&self) -> Result<ApiLevels, SystemError> {
+        Ok(self.levels.unwrap_or(ApiLevels { core: 11, nix: 1 }))
     }
 
     fn repositories(&self) -> Result<RepositoryFiles, SystemError> {
