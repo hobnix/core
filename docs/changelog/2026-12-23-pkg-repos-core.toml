@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The list of package repositories comes from the core"
+body  = """`hs sys pkg repos` (the default repositories and the ones that were added, signed or unsigned) is now answered by the Rust core; the script stays as the way back
+
+Not tested on hardware yet."""

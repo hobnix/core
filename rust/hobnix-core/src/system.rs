@@ -111,7 +111,7 @@ pub use notify_channels::{
 };
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
-pub use packages::{PackageFile, Packages};
+pub use packages::{PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
 pub use restic_prune::{ResticPrune, Retention};

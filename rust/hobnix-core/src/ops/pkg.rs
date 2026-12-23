@@ -1,3 +1,4 @@
 //! The reads of the package manager (`hs sys pkg ...`, scripts/pkg.sh and scripts/pkg.py).
 
 pub(crate) mod list;
+pub(crate) mod repos;
