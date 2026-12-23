@@ -6,17 +6,17 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, Git,
     HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
-    NotifyProviders, NotifyRoute, Packages, Parts, PoolLayout, ResticPrune, ResticRead,
-    ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe,
-    Systemd, Ups, Zfs, socket,
+    NotifyProviders, NotifyRoute, PackageCatalog, Packages, Parts, PoolLayout, ResticPrune,
+    ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads,
+    StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
     health_state, incus, iso, journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, notify_route, packages, parts, pool_layout,
-    restic_prune, restic_read, restic_restore, scripts, sensors, share_acls, state_db,
+    net_cards, notify_channels, notify_providers, notify_route, package_catalog, packages, parts,
+    pool_layout, restic_prune, restic_read, restic_restore, scripts, sensors, share_acls, state_db,
     status_reads, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
@@ -39,6 +39,7 @@ pub struct Host {
     parts: Box<dyn Parts>,
     recipes: Box<dyn super::Recipes>,
     packages: Box<dyn Packages>,
+    package_catalog: Box<dyn PackageCatalog>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -46,6 +47,7 @@ pub struct Host {
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
     presets: Box<dyn super::Presets>,
+    docker_state: Box<dyn super::DockerState>,
     iso: Box<dyn super::Iso>,
     ups: Box<dyn Ups>,
     notify_providers: Box<dyn NotifyProviders>,
@@ -86,6 +88,7 @@ impl Host {
             parts: Box::new(parts::PartFiles::new(config)),
             recipes: Box::new(super::recipes::RecipeFiles::new(config)),
             packages: Box::new(packages::PackageFiles::new(config)),
+            package_catalog: Box::new(package_catalog::CatalogFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -93,6 +96,7 @@ impl Host {
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
             presets: Box::new(super::presets::PresetFolder::new(config)),
+            docker_state: Box::new(super::docker_state::DockerFiles::new(config)),
             iso: Box::new(iso::IsoFolder::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
             notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
@@ -228,6 +232,11 @@ impl Host {
         self.iso.as_ref()
     }
 
+    /// What the host keeps about Docker.
+    pub fn docker_state(&self) -> &dyn super::DockerState {
+        self.docker_state.as_ref()
+    }
+
     /// The list of things that run out on a date, and today's date.
     pub fn expiry(&self) -> &dyn Expiry {
         self.expiry.as_ref()
@@ -303,6 +312,11 @@ impl Host {
         self.status_reads.as_ref()
     }
 
+    /// What the package repositories offer.
+    pub fn package_catalog(&self) -> &dyn PackageCatalog {
+        self.package_catalog.as_ref()
+    }
+
     /// The manifests of the packages and what was applied.
     pub fn packages(&self) -> &dyn Packages {
         self.packages.as_ref()
@@ -346,6 +360,7 @@ impl Host {
             parts: Box::new(fake::FakeParts::default()),
             recipes: Box::new(fake::FakeRecipes::default()),
             packages: Box::new(fake::FakePackages::default()),
+            package_catalog: Box::new(fake::FakePackageCatalog::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),
@@ -353,6 +368,7 @@ impl Host {
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
             presets: Box::new(fake::FakePresets::default()),
+            docker_state: Box::new(fake::FakeDockerState::default()),
             iso: Box::new(fake::FakeIso::default()),
             ups: Box::new(fake::FakeUps::default()),
             notify_providers: Box::new(fake::FakeNotifyProviders::default()),

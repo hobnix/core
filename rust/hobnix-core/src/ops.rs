@@ -12,6 +12,7 @@ pub(crate) mod config;
 pub(crate) mod dc;
 mod declaration;
 mod dispatch;
+pub(crate) mod docker;
 mod effect;
 pub(crate) mod expiry;
 pub(crate) mod hardware;
@@ -309,7 +310,7 @@ impl Operation {
 
 /// Every operation, in one hand-written list (OP2).
 pub fn all() -> Vec<Operation> {
-    vec![
+    let mut operations = vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
@@ -320,15 +321,15 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
         Operation::read::<pkg::list::PkgList>(),
+        Operation::read::<pkg::available::PkgAvailable>(),
         Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
-        Operation::read::<preset::PresetList>(),
-        Operation::read::<iso::IsoList>(),
-        Operation::read::<iso::IsoDir>(),
+        Operation::read::<docker::DockerList>(),
+        Operation::read::<docker::DockerContainers>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
@@ -339,6 +340,17 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<config::ConfigSync>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+    ];
+    operations.extend(later_operations());
+    for group in [iso::operations(), preset::operations()] {
+        operations.extend(group);
+    }
+    operations
+}
+
+/// The second half of the list, apart so that each function stays short.
+fn later_operations() -> Vec<Operation> {
+    vec![
         Operation::read::<dc::DcState>(),
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),

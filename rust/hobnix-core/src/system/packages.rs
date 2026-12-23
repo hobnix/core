@@ -92,7 +92,7 @@ impl PackageFiles {
 
 /// `root()` of pkg.py: `HS_PACKAGES_ROOT` when it is a folder, else the first of the tree of the scripts and `HS_NIXOS_DIR` (`/etc/nixos`)
 /// that has `config/package-repos.toml`, else the tree of the scripts.
-fn tree_root(config: &Config) -> PathBuf {
+pub(super) fn tree_root(config: &Config) -> PathBuf {
     if let Some(root) = config.filled("HS_PACKAGES_ROOT").map(PathBuf::from)
         && root.is_dir()
     {

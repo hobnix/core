@@ -4007,7 +4007,7 @@
       "docker",
       "containers"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--containers",
      "class": "read",
      "rest": false
@@ -4132,7 +4132,7 @@
       "docker",
       "list"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -10029,8 +10029,8 @@
       "pkg",
       "available"
      ],
-     "script": "pkg.sh",
-     "args": "available",
+     "script": "rust:pkg",
+     "args": "--available",
      "class": "read",
      "rest": false
     },
