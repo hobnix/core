@@ -62,6 +62,7 @@ mod package_catalog;
 mod packages;
 mod parts;
 mod pool_layout;
+mod presets;
 mod process;
 mod program;
 mod recipes;
@@ -121,6 +122,7 @@ pub use package_catalog::{CatalogRepository, Catalogued, Offer, PackageCatalog, 
 pub use packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
+pub use presets::{PresetFile, Presets};
 pub use recipes::{RecipeFolder, Recipes};
 pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;

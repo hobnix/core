@@ -280,7 +280,7 @@ sys	sys setup start <action>	rust:setup	start {1} {rest}	do it (hs sys setup sta
 sys	sys blueprint list	blueprint.sh	--list	the blueprints: name, repo, version, roles (csv), packages (csv, in order), state (new|applied|update|waits), title; - = empty	-
 sys	sys blueprint plan <action>	blueprint-change.sh	plan {1} {rest}	what applying a blueprint would do, as data: status, blueprint, part lines, step|note|warn, confirm_name (never asks; exit 0 ok, 1 refused)	-
 sys	sys blueprint start <action>	blueprint-change.sh	start {1} {rest}	apply it as one background job (hs sys blueprint start apply <name> [--confirm <name>]...); fills only what is not set; status started, unit, job	-
-sys	sys preset list	preset.sh	--list	the presets: name, title, description, capabilities (space separated, - = none)	-
+sys	sys preset list	rust:preset	--list	the presets: name, title, description, capabilities (space separated, - = none)	-	fallback:preset.sh
 sys	sys preset plan <action>	preset-change.sh	plan {1} {rest}	what applying a preset would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys preset start <action>	preset-change.sh	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-
 sys	sys config list	rust:config	list	every option of machine.toml.example: section, key, current value, default, type, help, settable (secrets only as (set))	-	fallback:config-read.sh
