@@ -35,6 +35,7 @@ mod packages;
 mod pair;
 mod parts;
 mod pools;
+mod preset;
 mod rebuild;
 mod registry;
 mod release;
@@ -73,6 +74,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
+        Some("preset") => preset::run(rest, config),
         Some("health") => health::run(rest, config),
         Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),

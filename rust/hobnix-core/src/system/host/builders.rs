@@ -100,6 +100,12 @@ impl Host {
         Host { sensors, ..self }
     }
 
+    /// The same bundle with these preset files.
+    #[must_use]
+    pub fn with_presets(self, presets: Box<dyn crate::system::Presets>) -> Host {
+        Host { presets, ..self }
+    }
+
     /// The same bundle with this list of expiry dates.
     #[must_use]
     pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {

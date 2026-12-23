@@ -22,6 +22,7 @@ pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
 pub(crate) mod parts;
+pub(crate) mod preset;
 mod pyformat;
 pub(crate) mod rebuild;
 pub(crate) mod release;
@@ -320,6 +321,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
+        Operation::read::<preset::PresetList>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
