@@ -44,6 +44,8 @@ pub struct Offer {
     pub package: String,
     /// The entry (the fields of the index; for a repository of tags, the table of `index.toml`).
     pub entry: Value,
+    /// Why it is not offered although the index lists it (its commit could not be fetched); None for an offer.
+    pub unavailable: Option<String>,
 }
 
 /// A step that may end in a refusal, which says why and leaves the repository out.
@@ -60,11 +62,29 @@ pub type Catalogued = Verdict<Vec<Offer>>;
 
 /// The offers of the repositories.
 pub trait PackageCatalog: fmt::Debug + Send + Sync {
-    /// Read. What the repository offers, verified. A repository that cannot be verified is `Refused`, never read without its check.
+    /// Read. What the repository lists, verified, with the packages whose commit could not be fetched marked (`catalog(True)` of
+    /// `pkg_repo.py`): for what must know an installed copy, never for an offer. A repository that cannot be verified is `Refused`, never
+    /// read without its check.
     ///
     /// # Errors
     /// `NotFound` when `ssh-keygen` or `git` is needed and missing, `TimedOut` or `Exited` when one of them does not finish.
-    fn offers(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError>;
+    fn listed(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError>;
+
+    /// Read. What the repository offers: [`listed`](Self::listed) without the packages that cannot be had.
+    ///
+    /// # Errors
+    /// The errors of [`listed`](Self::listed).
+    fn offers(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
+        Ok(match self.listed(repository)? {
+            Verdict::Accepted(listed) => Verdict::Accepted(
+                listed
+                    .into_iter()
+                    .filter(|offer| offer.unavailable.is_none())
+                    .collect(),
+            ),
+            refused @ Verdict::Refused(_) => refused,
+        })
+    }
 }
 
 /// The [`PackageCatalog`] of this machine.
@@ -174,10 +194,10 @@ impl CatalogFiles {
         let offers = packages
             .into_iter()
             .flatten()
-            .filter(|(package, entry)| !is_unfetchable(&unfetchable, package, entry))
             .map(|(package, entry)| Offer {
                 package: package.clone(),
                 entry: entry.clone(),
+                unavailable: unavailable_reason(&unfetchable, package, entry),
             })
             .collect();
         Ok(Verdict::Accepted(offers))
@@ -218,6 +238,7 @@ impl CatalogFiles {
                 Some(Offer {
                     package: package.clone(),
                     entry: serde_json::to_value(entry).ok()?,
+                    unavailable: None,
                 })
             })
             .collect();
@@ -225,10 +246,18 @@ impl CatalogFiles {
     }
 }
 
-/// Whether the last fetch could not get the commit this entry pins (`bad[n][0] == e["commit"]`).
-fn is_unfetchable(unfetchable: &Value, package: &str, entry: &Value) -> bool {
-    let pinned = unfetchable.get(package).and_then(|row| row.get(0));
-    pinned.is_some() && pinned == entry.get("commit")
+/// Why this entry cannot be had when the last fetch could not get the commit it pins (`bad[n][0] == e["commit"]`).
+fn unavailable_reason(unfetchable: &Value, package: &str, entry: &Value) -> Option<String> {
+    let row = unfetchable.get(package)?;
+    let pinned = row.get(0);
+    if pinned.is_none() || pinned != entry.get("commit") {
+        return None;
+    }
+    let why = match row.get(1) {
+        Some(Value::String(text)) => text.clone(),
+        other => other.map_or_else(|| "None".to_string(), Value::to_string),
+    };
+    Some(format!("its commit could not be fetched: {why}"))
 }
 
 pub(super) fn failure(kind: SystemErrorKind, object: &str) -> SystemError {
@@ -236,7 +265,7 @@ pub(super) fn failure(kind: SystemErrorKind, object: &str) -> SystemError {
 }
 
 impl PackageCatalog for CatalogFiles {
-    fn offers(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
+    fn listed(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
         if repository.index {
             self.index_offers(repository)
         } else {

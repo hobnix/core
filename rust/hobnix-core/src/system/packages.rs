@@ -51,6 +51,17 @@ pub struct ApiLevels {
     pub nix: u64,
 }
 
+/// One entry of the folder of the packages installed from a repository (`current/`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledCopy {
+    /// The name of the entry.
+    pub name: String,
+    /// Whether it is a folder (`os.path.isdir`, which follows a link).
+    pub is_folder: bool,
+    /// The text of its `package.toml`; None when it is not a folder, has none or it cannot be read as text.
+    pub manifest: Option<String>,
+}
+
 /// The package manifests of this machine.
 pub trait Packages: fmt::Debug + Send + Sync {
     /// Read. Every `package.toml`: of the folders `packages/` and `capabilities/` of the checkout, then of the packages installed from a
@@ -77,12 +88,20 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// # Errors
     /// `NotFound` when the file of the core level is not there, `Unparsable` when it holds no whole number (pkg.py stops there too).
     fn api_levels(&self) -> Result<ApiLevels, SystemError>;
+
+    /// Read. What is in the folder of the packages installed from a repository, by name (`sorted(os.listdir())`); none when the folder is
+    /// not there or cannot be listed.
+    ///
+    /// # Errors
+    /// None today.
+    fn copies(&self) -> Result<Vec<InstalledCopy>, SystemError>;
 }
 
 /// The [`Packages`] of this machine.
 #[derive(Debug)]
 pub(crate) struct PackageFiles {
     folders: Vec<PathBuf>,
+    current: PathBuf,
     installed: PathBuf,
     defaults: PathBuf,
     added: PathBuf,
@@ -106,6 +125,7 @@ impl PackageFiles {
         folders.push(state.join(INSTALLED_FOLDER));
         PackageFiles {
             folders,
+            current: state.join(INSTALLED_FOLDER),
             installed: state.join(INSTALLED_FILE),
             defaults: root.join(DEFAULTS_FILE),
             added: state.join(ADDED_FILE),
@@ -207,6 +227,28 @@ impl Packages for PackageFiles {
             .find_map(|path| whole(path))
             .unwrap_or(1);
         Ok(ApiLevels { core, nix })
+    }
+
+    fn copies(&self) -> Result<Vec<InstalledCopy>, SystemError> {
+        let Ok(listing) = fs::read_dir(&self.current) else {
+            return Ok(Vec::new());
+        };
+        let mut copies: Vec<InstalledCopy> = listing
+            .filter_map(Result::ok)
+            .map(|entry| {
+                let path = entry.path();
+                let is_folder = path.is_dir();
+                InstalledCopy {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    is_folder,
+                    manifest: is_folder
+                        .then(|| fs::read_to_string(path.join("package.toml")).ok())
+                        .flatten(),
+                }
+            })
+            .collect();
+        copies.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(copies)
     }
 
     fn repositories(&self) -> Result<RepositoryFiles, SystemError> {

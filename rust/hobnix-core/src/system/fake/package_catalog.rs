@@ -12,7 +12,7 @@ pub struct FakePackageCatalog {
 }
 
 impl PackageCatalog for FakePackageCatalog {
-    fn offers(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
+    fn listed(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
         Ok(self
             .offers
             .get(&repository.name)

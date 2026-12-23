@@ -12,21 +12,15 @@ fn a_beta_tag_is_below_its_release_and_only_counts_when_allowed() {
 }
 
 #[test]
-fn an_unfetchable_commit_hides_only_its_own_entry() {
+fn an_unfetchable_commit_marks_only_its_own_entry() {
     let missing = serde_json::json!({"arr": ["abc", "no such commit"]});
-    assert!(is_unfetchable(
-        &missing,
-        "arr",
-        &serde_json::json!({"commit": "abc"})
-    ));
-    assert!(!is_unfetchable(
-        &missing,
-        "arr",
-        &serde_json::json!({"commit": "def"})
-    ));
-    assert!(!is_unfetchable(
-        &missing,
-        "other",
-        &serde_json::json!({"commit": "abc"})
-    ));
+    let reason = |package: &str, commit: &str| {
+        unavailable_reason(&missing, package, &serde_json::json!({"commit": commit}))
+    };
+    assert_eq!(
+        reason("arr", "abc").as_deref(),
+        Some("its commit could not be fetched: no such commit")
+    );
+    assert_eq!(reason("arr", "def"), None);
+    assert_eq!(reason("other", "abc"), None);
 }

@@ -10845,7 +10845,7 @@
       "pkg",
       "market"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--market",
      "class": "read",
      "rest": false
