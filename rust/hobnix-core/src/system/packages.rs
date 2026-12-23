@@ -16,6 +16,10 @@ const CHECKOUT_FOLDERS: [&str; 2] = ["packages", "capabilities"];
 const INSTALLED_FOLDER: &str = "packages/current";
 /// The record of what was applied, under the state folder.
 const INSTALLED_FILE: &str = "packages/installed.toml";
+/// The repositories that were added, under the state folder.
+const ADDED_FILE: &str = "packages/repos.toml";
+/// The default repositories, in the tree.
+const DEFAULTS_FILE: &str = "config/package-repos.toml";
 /// The file that tells a tree is the one with `config/` (`root()` of pkg.py).
 const MARK: &str = "config/package-repos.toml";
 
@@ -26,6 +30,15 @@ pub struct PackageFile {
     pub path: String,
     /// The text.
     pub text: String,
+}
+
+/// The two files that list the package repositories.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RepositoryFiles {
+    /// The text of `config/package-repos.toml` (the default repositories); None when it cannot be read.
+    pub defaults: Option<String>,
+    /// The text of `repos.toml` in the packages folder of the state folder (the ones that were added); None when it cannot be read.
+    pub added: Option<String>,
 }
 
 /// The package manifests of this machine.
@@ -42,6 +55,12 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn installed(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The files that list the repositories.
+    ///
+    /// # Errors
+    /// None today.
+    fn repositories(&self) -> Result<RepositoryFiles, SystemError>;
 }
 
 /// The [`Packages`] of this machine.
@@ -49,6 +68,8 @@ pub trait Packages: fmt::Debug + Send + Sync {
 pub(crate) struct PackageFiles {
     folders: Vec<PathBuf>,
     installed: PathBuf,
+    defaults: PathBuf,
+    added: PathBuf,
 }
 
 impl PackageFiles {
@@ -63,6 +84,8 @@ impl PackageFiles {
         PackageFiles {
             folders,
             installed: state.join(INSTALLED_FILE),
+            defaults: root.join(DEFAULTS_FILE),
+            added: state.join(ADDED_FILE),
         }
     }
 }
@@ -130,5 +153,12 @@ impl Packages for PackageFiles {
 
     fn installed(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.installed).ok())
+    }
+
+    fn repositories(&self) -> Result<RepositoryFiles, SystemError> {
+        Ok(RepositoryFiles {
+            defaults: fs::read_to_string(&self.defaults).ok(),
+            added: fs::read_to_string(&self.added).ok(),
+        })
     }
 }

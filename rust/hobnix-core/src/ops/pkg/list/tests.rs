@@ -18,6 +18,7 @@ fn host(manifests: &[&str], installed: Option<&str>) -> Host {
     .with_packages(Box::new(FakePackages {
         manifests: manifests.iter().map(|text| file(text)).collect(),
         installed: installed.map(str::to_string),
+        ..FakePackages::default()
     }))
 }
 

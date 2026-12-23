@@ -10957,7 +10957,7 @@
       "pkg",
       "repos"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--repos",
      "class": "read",
      "rest": false
