@@ -114,3 +114,72 @@ fn an_incus_that_does_not_answer_makes_every_state_unknown() {
     let text = lines(recipes, FakeIncus::failing(SystemErrorKind::NotFound));
     assert!(text.ends_with("\tradarr\tunknown\n"), "{text}");
 }
+
+mod versions {
+    use super::*;
+
+    fn toml_recipe(name: &str, package_toml: &str) -> RecipeFolder {
+        RecipeFolder {
+            package_toml: Some(package_toml.to_string()),
+            ..recipe(name, "")
+        }
+    }
+
+    fn rows(recipes: Vec<RecipeFolder>, installed: Option<&str>) -> String {
+        let mut fake = FakeRecipes {
+            recipes,
+            ..FakeRecipes::default()
+        };
+        if let Some(text) = installed {
+            fake.installed = Some(text.to_string());
+        }
+        let host = Host::with(
+            Box::new(crate::system::fake::FakeSystemd::default()),
+            Box::new(crate::system::fake::FakeKernel::default()),
+            Box::new(crate::system::fake::FakeScripts::default()),
+        )
+        .with_recipes(Box::new(fake));
+        let requester = Requester::person("root", Role::Viewer, FrontEnd::Cli);
+        let operation = find("recipes versions").expect("the operation");
+        let answer = operation
+            .call(&requester, &serde_json::json!({}), &host)
+            .expect("lines");
+        answer.sys_lines().to_string()
+    }
+
+    #[test]
+    fn equal_versions_are_current_and_different_ones_need_an_update() {
+        let installed = "[package.a]\napplied = \"1.0\"\n[package.b]\napplied = \"0.9\"\n";
+        let recipes = vec![
+            toml_recipe("a", "version = \"1.0\"\n"),
+            toml_recipe("b", "version = \"1.1\"\n"),
+        ];
+        assert_eq!(
+            rows(recipes, Some(installed)),
+            "a\t1.0\t1.0\tcurrent\nb\t1.1\t0.9\tupdate\n"
+        );
+    }
+
+    #[test]
+    fn a_version_that_is_not_known_is_a_dash_and_the_state_unknown() {
+        let recipes = vec![
+            toml_recipe("none", "title = \"x\"\n"),
+            toml_recipe("open", "version = \"1.0\n"),
+            toml_recipe("empty", "version = \"\"\n"),
+            recipe("nofile", ""),
+        ];
+        assert_eq!(
+            rows(recipes, None),
+            "none\t-\t-\tunknown\nopen\t-\t-\tunknown\nempty\t-\t-\tunknown\nnofile\t-\t-\tunknown\n"
+        );
+    }
+
+    #[test]
+    fn the_first_line_that_starts_with_version_counts() {
+        let recipes = vec![toml_recipe(
+            "a",
+            "versions = \"9\"\nversion  =   \"2.0\" # x\nversion = \"3.0\"\n",
+        )];
+        assert_eq!(rows(recipes, None), "a\t2.0\t-\tunknown\n");
+    }
+}

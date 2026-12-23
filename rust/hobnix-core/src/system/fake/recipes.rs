@@ -11,6 +11,8 @@ pub struct FakeRecipes {
     pub recipes: Vec<RecipeFolder>,
     /// The files of the state folder, by name.
     pub state: BTreeMap<String, String>,
+    /// The text of `packages/installed.toml`; None is no file.
+    pub installed: Option<String>,
     /// Names that exist in the state folder without a text a test needs (a folder, say).
     pub existing: Vec<String>,
 }
@@ -22,6 +24,10 @@ impl Recipes for FakeRecipes {
 
     fn state_text(&self, file: &str) -> Result<Option<String>, SystemError> {
         Ok(self.state.get(file).cloned())
+    }
+
+    fn installed_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.installed.clone())
     }
 
     fn state_exists(&self, file: &str) -> Result<bool, SystemError> {

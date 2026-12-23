@@ -38,6 +38,13 @@ pub trait Recipes: fmt::Debug + Send + Sync {
     /// None today.
     fn state_text(&self, file: &str) -> Result<Option<String>, SystemError>;
 
+    /// Read. The text of `packages/installed.toml` in the state folder (what `hs pkg` knows about the installed packages); None when it
+    /// is not there or cannot be read.
+    ///
+    /// # Errors
+    /// None today.
+    fn installed_text(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. Whether a file or folder of the state folder exists (`[ -e ]`).
     ///
     /// # Errors
@@ -160,6 +167,12 @@ impl Recipes for RecipeFiles {
             return Ok(None);
         }
         Ok(fs::read(self.state.join(file))
+            .ok()
+            .map(|text| String::from_utf8_lossy(&text).into_owned()))
+    }
+
+    fn installed_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(fs::read(self.state.join("packages").join("installed.toml"))
             .ok()
             .map(|text| String::from_utf8_lossy(&text).into_owned()))
     }
