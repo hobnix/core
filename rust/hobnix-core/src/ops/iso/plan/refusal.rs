@@ -38,6 +38,10 @@ pub enum IsoRefusal {
     ChecksumInvalid,
     /// There is not enough room for the image (`iso.no-room`).
     NoRoom,
+    /// The name typed to confirm a removal is not the name of the image (`confirm.missing`).
+    ConfirmMissing,
+    /// The image or its checksum record could not be deleted (`iso.delete-failed`).
+    DeleteFailed,
 }
 
 impl IsoRefusal {
@@ -60,11 +64,13 @@ impl IsoRefusal {
             IsoRefusal::ChecksumConflict => "iso.checksum-conflict",
             IsoRefusal::ChecksumInvalid => "iso.checksum-invalid",
             IsoRefusal::NoRoom => "iso.no-room",
+            IsoRefusal::ConfirmMissing => "confirm.missing",
+            IsoRefusal::DeleteFailed => "iso.delete-failed",
         }
     }
 
     /// The error of a refusal: the reason and this code as its cause.
-    pub(super) fn refused(self, reason: impl Into<String>) -> Error {
+    pub(crate) fn refused(self, reason: impl Into<String>) -> Error {
         Error::refused(reason.into()).because(self)
     }
 }

@@ -3,7 +3,7 @@
 //! not answer gives no number, as the script's `|| size=0` and `|| free=""` do.
 
 use super::config::Config;
-use super::error::SystemName;
+use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
 use std::ffi::{OsStr, OsString};
@@ -78,6 +78,28 @@ impl IsoProbe {
             is_readable: fs::File::open(path).is_ok(),
             bytes: fs::symlink_metadata(path).map_or(0, |data| data.len()),
         }
+    }
+
+    /// `rm -f -- DIR/NAME DIR/NAME.meta`: both are tried, one that is not there is no failure, a link is removed and never followed, and a name
+    /// that is not one plain file name (empty, `.`, `..`, a `/` in it) is refused before anything is touched.
+    ///
+    /// # Errors
+    /// `Refused` for such a name, and when one of the two could not be removed (a folder, no right to write in the library).
+    pub(crate) fn remove_image(dir: &Path, name: &str) -> Result<(), SystemError> {
+        let refused =
+            || SystemError::new(SystemName::Iso, "remove", name, SystemErrorKind::Refused);
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
+            return Err(refused());
+        }
+        let mut failed = false;
+        for file in [name.to_string(), format!("{name}.meta")] {
+            match fs::remove_file(dir.join(file)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => failed = true,
+            }
+        }
+        if failed { Err(refused()) } else { Ok(()) }
     }
 
     /// The bytes free on the filesystem that holds `dir`, or of the nearest folder above it that is there (the script makes the folder first).
@@ -172,6 +194,31 @@ mod tests {
         assert_eq!(content_length("Content-Length: 12abc\n"), 12);
         assert_eq!(content_length("Content-Length:\n"), 0);
         assert_eq!(content_length("X-Content-Length: 5\n"), 0);
+    }
+
+    #[test]
+    fn an_image_and_its_record_go_a_link_goes_alone_and_a_bad_name_touches_nothing() {
+        let work = std::env::temp_dir().join(format!("hs-iso-probe-{}", std::process::id()));
+        let library = work.join("lib");
+        fs::create_dir_all(&library).expect("library");
+        let outside = work.join("outside.bin");
+        fs::write(&outside, "x").expect("outside");
+        fs::write(library.join("a.iso"), "x").expect("image");
+        fs::write(library.join("a.iso.meta"), "x").expect("meta");
+        std::os::unix::fs::symlink(&outside, library.join("link.iso")).expect("link");
+        fs::create_dir(library.join("folder.iso")).expect("folder");
+        assert!(IsoProbe::remove_image(&library, "a.iso").is_ok());
+        assert!(!library.join("a.iso").exists() && !library.join("a.iso.meta").exists());
+        assert!(IsoProbe::remove_image(&library, "a.iso").is_ok());
+        assert!(IsoProbe::remove_image(&library, "link.iso").is_ok());
+        assert!(!library.join("link.iso").exists() && outside.exists());
+        assert!(IsoProbe::remove_image(&library, "folder.iso").is_err());
+        assert!(library.join("folder.iso").exists());
+        for bad in ["", ".", "..", "../outside.bin", "sub/a.iso"] {
+            assert!(IsoProbe::remove_image(&library, bad).is_err(), "{bad}");
+        }
+        assert!(outside.exists());
+        fs::remove_dir_all(&work).expect("clean");
     }
 
     #[test]

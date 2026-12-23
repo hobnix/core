@@ -87,6 +87,13 @@ pub trait Iso: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn remote_size(&self, url: &str) -> Result<u64, SystemError>;
+
+    /// Change. Deletes an image and its checksum record from the library folder: `rm -f -- DIR/NAME DIR/NAME.meta`. A link is removed, never
+    /// followed; a name that is not one plain file name is refused before anything is touched.
+    ///
+    /// # Errors
+    /// `Refused` for such a name, and when a file that is there could not be removed.
+    fn remove_image(&self, name: &str) -> Result<(), SystemError>;
 }
 
 /// The [`Iso`] of this machine.
@@ -269,6 +276,10 @@ impl Iso for IsoFolder {
 
     fn remote_size(&self, url: &str) -> Result<u64, SystemError> {
         Ok(self.probe.remote_size(url))
+    }
+
+    fn remove_image(&self, name: &str) -> Result<(), SystemError> {
+        IsoProbe::remove_image(&self.dir()?, name)
     }
 }
 

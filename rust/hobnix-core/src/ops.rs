@@ -339,6 +339,7 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<iso::IsoList>(),
         Operation::read::<iso::IsoDir>(),
         Operation::read::<iso::IsoPlan>(),
+        Operation::of_change::<iso::IsoRemove>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
