@@ -106,6 +106,15 @@ impl Host {
         Host { iso, ..self }
     }
 
+    /// The same bundle with this state of Docker.
+    #[must_use]
+    pub fn with_docker_state(self, docker_state: Box<dyn crate::system::DockerState>) -> Host {
+        Host {
+            docker_state,
+            ..self
+        }
+    }
+
     /// The same bundle with this list of expiry dates.
     #[must_use]
     pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {

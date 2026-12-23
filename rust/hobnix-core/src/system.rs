@@ -36,6 +36,7 @@ mod config;
 mod dc;
 mod disk_reads;
 mod disk_tree;
+mod docker_state;
 mod error;
 mod expiry;
 #[cfg(any(test, feature = "fake"))]
@@ -89,6 +90,7 @@ pub use config::Config;
 pub use dc::Dc;
 pub use disk_reads::{DiskRead, DiskReads};
 pub use disk_tree::DiskTree;
+pub use docker_state::DockerState;
 pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};

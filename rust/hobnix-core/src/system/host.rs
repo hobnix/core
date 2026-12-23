@@ -44,6 +44,7 @@ pub struct Host {
     journal: Box<dyn Journal>,
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
+    docker_state: Box<dyn super::DockerState>,
     iso: Box<dyn super::Iso>,
     ups: Box<dyn Ups>,
     notify_providers: Box<dyn NotifyProviders>,
@@ -89,6 +90,7 @@ impl Host {
             journal: Box::new(journal::JournalTool::new(config)),
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
+            docker_state: Box::new(super::docker_state::DockerFiles::new(config)),
             iso: Box::new(iso::IsoFolder::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
             notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
@@ -214,6 +216,11 @@ impl Host {
         self.iso.as_ref()
     }
 
+    /// What the host keeps about Docker.
+    pub fn docker_state(&self) -> &dyn super::DockerState {
+        self.docker_state.as_ref()
+    }
+
     /// The list of things that run out on a date, and today's date.
     pub fn expiry(&self) -> &dyn Expiry {
         self.expiry.as_ref()
@@ -337,6 +344,7 @@ impl Host {
             journal: Box::new(fake::FakeJournal::default()),
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
+            docker_state: Box::new(fake::FakeDockerState::default()),
             iso: Box::new(fake::FakeIso::default()),
             ups: Box::new(fake::FakeUps::default()),
             notify_providers: Box::new(fake::FakeNotifyProviders::default()),
