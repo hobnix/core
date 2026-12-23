@@ -12,6 +12,7 @@ use std::time::Duration;
 mod apps;
 mod apps_parse;
 mod apps_script;
+mod health;
 mod logs;
 mod registries;
 mod rows;
@@ -21,6 +22,7 @@ mod status;
 mod status_tests;
 
 pub(crate) use apps::DockerApps;
+pub(crate) use health::DockerHealth;
 pub(crate) use logs::DockerLogs;
 pub(crate) use registries::DockerRegistries;
 pub(crate) use status::DockerStatus;
@@ -132,6 +134,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation::read::<DockerList>(),
         Operation::read::<DockerContainers>(),
         Operation::read::<DockerApps>(),
+        Operation::read::<DockerHealth>(),
         Operation::read::<DockerRegistries>(),
         Operation::read::<DockerStatus>(),
         Operation::read::<DockerLogs>(),

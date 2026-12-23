@@ -43,6 +43,12 @@ pub trait DockerState: fmt::Debug + Send + Sync {
     /// None today.
     fn manager_name(&self) -> Result<String, SystemError>;
 
+    /// Read. Where the share `apps` is mounted inside the container (`DOCKER_APPS_ROOT`, the knob `HS_DOCKER_APPS_ROOT`).
+    ///
+    /// # Errors
+    /// None today.
+    fn apps_root(&self) -> Result<String, SystemError>;
+
     /// Read. The lines of the list of registry logins (`host<TAB>user`), as they are in the file; none when it is missing or empty.
     ///
     /// # Errors
@@ -60,6 +66,7 @@ pub trait DockerState: fmt::Debug + Send + Sync {
 #[derive(Debug)]
 pub(crate) struct DockerFiles {
     legacy: PathBuf,
+    apps_root: String,
     state: PathBuf,
     packages: PathBuf,
     parts: PartFiles,
@@ -69,6 +76,10 @@ impl DockerFiles {
     pub(crate) fn new(config: &Config) -> DockerFiles {
         DockerFiles {
             legacy: config.state_folder().join("docker-manager-legacy"),
+            apps_root: config
+                .filled("HS_DOCKER_APPS_ROOT")
+                .unwrap_or("/shares/apps")
+                .to_string(),
             state: config.state_folder().clone(),
             packages: config.state_folder().join("packages/current"),
             parts: PartFiles::new(config),
@@ -103,6 +114,10 @@ impl DockerState for DockerFiles {
             }
         }
         Ok(manager)
+    }
+
+    fn apps_root(&self) -> Result<String, SystemError> {
+        Ok(self.apps_root.clone())
     }
 
     fn registry_lines(&self) -> Result<Vec<String>, SystemError> {

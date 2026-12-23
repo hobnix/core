@@ -141,3 +141,50 @@ pub fn snap_root(host: &Host) -> Result<String> {
             |pool| format!("{}/{}", layout.pools_root().unwrap_or_default(), pool.name),
         ))
 }
+
+/// `share_root <pool>`: `HS_BULK` or `/bulk` for the legacy `bulk`, `HS_FAST` or `/fast` for the legacy `fast`, else the folder of the pool.
+fn share_root(host: &Host, pool: &str) -> Result<String> {
+    let layout = host.pool_layout();
+    Ok(match pool {
+        "bulk" => layout
+            .bulk_view_override()?
+            .unwrap_or_else(|| "/bulk".to_string()),
+        "fast" => layout
+            .fast_view_override()?
+            .unwrap_or_else(|| "/fast".to_string()),
+        other => format!("{}/{other}", layout.pools_root()?),
+    })
+}
+
+/// `share_tier_role <share>`: the role (`data` or `apps`) of the pool that holds the share in its `shares` or `sensitive` folder; None when no pool does.
+/// The data pools are looked at first, then the apps pools, each by name.
+///
+/// # Errors
+/// What the adapters cannot read.
+pub fn share_role(host: &Host, share: &str) -> Result<Option<String>> {
+    let all = pools(host)?;
+    let order: Vec<&Pool> = ["data", "apps"]
+        .iter()
+        .flat_map(|role| all.iter().filter(move |pool| pool.role == *role))
+        .collect();
+    let mut folder = None;
+    'pools: for pool in &order {
+        let root = share_root(host, &pool.name)?;
+        for parent in ["shares", "sensitive"] {
+            let path = format!("{root}/{parent}/{share}");
+            if host.pool_layout().is_folder(&path)? {
+                folder = Some(path);
+                break 'pools;
+            }
+        }
+    }
+    let Some(path) = folder else {
+        return Ok(None);
+    };
+    for pool in &order {
+        if path.starts_with(&format!("{}/", share_root(host, &pool.name)?)) {
+            return Ok(Some(pool.role.clone()));
+        }
+    }
+    Ok(None)
+}
