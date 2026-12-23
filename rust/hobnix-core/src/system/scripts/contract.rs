@@ -190,6 +190,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// when it could not run, 124 when it did not end in time.
     fn channel_script(&self, words: &[&str], stdin: Option<&Secret>) -> (i32, String);
 
+    /// Change. Runs `docker-registry-change.sh --internal <words>` (`forget <host>`, `store <host> <user>`): the shape that only the core uses, with `stdin`
+    /// (the token, one line) on its input; never in `words`. The exit code and the output, in one minute at most; 127 and no output when it could
+    /// not run, 124 when it did not end in time.
+    fn registry_script(&self, words: &[&str], stdin: Option<&Secret>) -> (i32, String);
+
     /// Change. Unlocks the storage: `hs sys unlock stdin` with `line` (the passphrase and its line end) on its input, in 180 s at most, in
     /// a transient unit of its own (`HS_WEB_UNLOCK_IN_UNIT` is not `0`): a service with a private mount namespace would mount the vault
     /// for itself alone. The exit code and output as [`Scripts::sys_read`] gives them; the output may repeat the passphrase.

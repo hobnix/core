@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "Removing a registry login is done by the core"
+body  = """`hs sys docker-registry start remove <host> --confirm <host>` (forget the user and delete the token of a registry login for the apps in Docker) is now done by the Rust core, with the same answers and the same files as before. The host has to be typed again; a closed vault, an unknown login, a wrong name or Docker not running refuse before anything is changed. The token and the list are removed by the script's own `forget` step, so the vault stays handled in one place. Adding a login still runs the script. The script is the way back and runs only when the program is missing.
+
+Not tested on hardware yet."""
