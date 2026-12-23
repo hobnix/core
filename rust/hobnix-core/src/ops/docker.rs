@@ -9,11 +9,13 @@ use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Targ
 use crate::system::Host;
 use std::time::Duration;
 
+mod logs;
 mod rows;
 mod status;
 #[cfg(test)]
 mod status_tests;
 
+pub(crate) use logs::DockerLogs;
 pub(crate) use status::DockerStatus;
 
 /// The container the capability owns.
@@ -100,7 +102,7 @@ impl Read for DockerContainers {
 }
 
 /// The container when the capability owns it and it runs (`owned && running`); None when Incus does not answer.
-fn running_container(host: &Host) -> Option<InstanceName> {
+pub(super) fn running_container(host: &Host) -> Option<InstanceName> {
     let instances = host.incus().instances().ok()?;
     let found = instances
         .iter()

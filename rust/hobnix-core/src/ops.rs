@@ -25,6 +25,7 @@ pub(crate) mod notify;
 pub(crate) mod overview;
 pub(crate) mod parts;
 pub(crate) mod pkg;
+pub(crate) mod preset;
 mod pyformat;
 pub(crate) mod rebuild;
 pub(crate) mod recipes;
@@ -340,6 +341,7 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<docker::DockerList>(),
         Operation::read::<docker::DockerContainers>(),
         Operation::read::<docker::DockerStatus>(),
+        Operation::read::<docker::DockerLogs>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
@@ -356,6 +358,7 @@ fn first_half() -> Vec<Operation> {
 fn second_half() -> Vec<Operation> {
     vec![
         Operation::read::<dc::DcState>(),
+        Operation::read::<preset::PresetList>(),
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),

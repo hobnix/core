@@ -4173,7 +4173,7 @@
       "logs",
       "<app>"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--logs {1} {rest}",
      "class": "change",
      "rest": true
@@ -12545,7 +12545,7 @@
       "preset",
       "list"
      ],
-     "script": "preset.sh",
+     "script": "rust:preset",
      "args": "--list",
      "class": "read",
      "rest": false

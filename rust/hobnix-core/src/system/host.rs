@@ -47,6 +47,7 @@ pub struct Host {
     journal: Box<dyn Journal>,
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
+    presets: Box<dyn super::Presets>,
     docker_state: Box<dyn super::DockerState>,
     iso: Box<dyn super::Iso>,
     ups: Box<dyn Ups>,
@@ -96,6 +97,7 @@ impl Host {
             journal: Box::new(journal::JournalTool::new(config)),
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
+            presets: Box::new(super::presets::PresetFolder::new(config)),
             docker_state: Box::new(super::docker_state::DockerFiles::new(config)),
             iso: Box::new(iso::IsoFolder::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
@@ -220,6 +222,11 @@ impl Host {
     /// The processor and the sensors of the board.
     pub fn sensors(&self) -> &dyn Sensors {
         self.sensors.as_ref()
+    }
+
+    /// The preset files of the checkout.
+    pub fn presets(&self) -> &dyn super::Presets {
+        self.presets.as_ref()
     }
 
     /// The ISO library: its folder, the images and the instances that use them.
@@ -369,6 +376,7 @@ impl Host {
             journal: Box::new(fake::FakeJournal::default()),
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
+            presets: Box::new(fake::FakePresets::default()),
             docker_state: Box::new(fake::FakeDockerState::default()),
             iso: Box::new(fake::FakeIso::default()),
             ups: Box::new(fake::FakeUps::default()),

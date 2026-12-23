@@ -280,7 +280,7 @@ sys	sys setup start <action>	rust:setup	start {1} {rest}	do it (hs sys setup sta
 sys	sys blueprint list	blueprint.sh	--list	the blueprints: name, repo, version, roles (csv), packages (csv, in order), state (new|applied|update|waits), title; - = empty	-
 sys	sys blueprint plan <action>	blueprint-change.sh	plan {1} {rest}	what applying a blueprint would do, as data: status, blueprint, part lines, step|note|warn, confirm_name (never asks; exit 0 ok, 1 refused)	-
 sys	sys blueprint start <action>	blueprint-change.sh	start {1} {rest}	apply it as one background job (hs sys blueprint start apply <name> [--confirm <name>]...); fills only what is not set; status started, unit, job	-
-sys	sys preset list	preset.sh	--list	the presets: name, title, description, capabilities (space separated, - = none)	-
+sys	sys preset list	rust:preset	--list	the presets: name, title, description, capabilities (space separated, - = none)	-	fallback:preset.sh
 sys	sys preset plan <action>	preset-change.sh	plan {1} {rest}	what applying a preset would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-
 sys	sys preset start <action>	preset-change.sh	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-
 sys	sys config list	rust:config	list	every option of machine.toml.example: section, key, current value, default, type, help, settable (secrets only as (set))	-	fallback:config-read.sh
@@ -603,7 +603,7 @@ sys	sys docker plan <action>	docker-setup.sh	plan {1} {rest}	what turning Docker
 sys	sys docker start <action>	docker-setup.sh	start {1} {rest}	do it (hs sys docker start setup --set key=value ... | mount <share|remote:peer> --path <p> [--as uid:gid] | move-apps): hs docker enable, hs docker mount and hs docker move-apps run as a background job (status started, unit)	-
 sys	sys docker apps	docker.sh	--apps	the apps in Docker as name, parent, project, state, running/total, ports, address, images, managed, update, files (same|changed|new|invalid|-; - when empty; kind unmanaged = a container without a compose project; no row when Docker is off or does not answer)	-
 sys	sys docker containers	rust:docker	--containers	every container in Docker as name, project, state (- when empty; no row when Docker is off or does not answer): the editor checks container_name against it	-	fallback:docker.sh
-sys	sys docker logs <app>	docker.sh	--logs {1} {rest}	the Compose log of one app: name parent project state ports, then log lines (--tail 200 by default, up to 2000)	-	changes
+sys	sys docker logs <app>	rust:docker	--logs {1} {rest}	the Compose log of one app: name parent project state ports, then log lines (--tail 200 by default, up to 2000)	-	changes,fallback:docker.sh
 sys	sys docker follow <app>	docker.sh	--follow-logs {1} {rest}	the Compose log of one app, then every new line until the reader goes (the web log stream; plain lines, 200 first by default)	-
 sys	sys docker app <app>	docker.sh	--app {1}	the app as JSON: rev, managed (web|recipe|other), env NAMES only, compose text (no env values; compose may hold secrets)	-
 sys	sys docker rev <app>	docker.sh	--rev {1}	the revision of the compose file and .env of one app, one line (what hs sys docker app prints as rev): the open editor polls it for "changed on disk"	-

@@ -106,6 +106,12 @@ impl Host {
         Host { sensors, ..self }
     }
 
+    /// The same bundle with these preset files.
+    #[must_use]
+    pub fn with_presets(self, presets: Box<dyn crate::system::Presets>) -> Host {
+        Host { presets, ..self }
+    }
+
     /// The same bundle with this ISO library.
     #[must_use]
     pub fn with_iso(self, iso: Box<dyn crate::system::Iso>) -> Host {

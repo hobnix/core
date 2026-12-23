@@ -59,6 +59,8 @@ pub enum SystemName {
     NetCards,
     /// The list of expiry dates and the date of today.
     Expiry,
+    /// The preset files of the checkout, `presets/<name>.toml`.
+    Presets,
     /// The ISO library, its folder and the instances that use an image.
     Iso,
     /// The UPS, through its settings file and `upsc`.
@@ -98,6 +100,7 @@ impl fmt::Display for SystemName {
             SystemName::FirstRun => "first-run",
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
+            SystemName::Presets => "presets",
             SystemName::Iso => "iso",
             SystemName::Ups => "ups",
             SystemName::Notify => "notify",
