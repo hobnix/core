@@ -12,6 +12,10 @@ pub struct FakePoolLayout {
     pub root: String,
     /// `HS_BULK`.
     pub bulk_view: Option<String>,
+    /// `HS_FAST`.
+    pub fast_view: Option<String>,
+    /// The paths that are folders.
+    pub folders: Vec<String>,
 }
 
 impl PoolLayout for FakePoolLayout {
@@ -25,5 +29,13 @@ impl PoolLayout for FakePoolLayout {
 
     fn bulk_view_override(&self) -> Result<Option<String>, SystemError> {
         Ok(self.bulk_view.clone())
+    }
+
+    fn fast_view_override(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.fast_view.clone())
+    }
+
+    fn is_folder(&self, path: &str) -> Result<bool, SystemError> {
+        Ok(self.folders.iter().any(|folder| folder == path))
     }
 }

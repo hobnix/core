@@ -29,6 +29,18 @@ pub trait PoolLayout: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn bulk_view_override(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. `HS_FAST`: the folder of the legacy pool `fast` when a test or a unit names one; None when it is not set or empty.
+    ///
+    /// # Errors
+    /// None today.
+    fn fast_view_override(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. Whether the path is a folder (`[ -d path ]`).
+    ///
+    /// # Errors
+    /// None today.
+    fn is_folder(&self, path: &str) -> Result<bool, SystemError>;
 }
 
 /// The [`PoolLayout`] of this machine.
@@ -37,6 +49,7 @@ pub(crate) struct PoolLayoutFiles {
     bulk_type_file: PathBuf,
     pools_root: String,
     bulk_view: Option<String>,
+    fast_view: Option<String>,
 }
 
 impl PoolLayoutFiles {
@@ -52,6 +65,7 @@ impl PoolLayoutFiles {
                 .unwrap_or_default()
                 .to_string(),
             bulk_view: config.filled("HS_BULK").map(str::to_string),
+            fast_view: config.filled("HS_FAST").map(str::to_string),
         }
     }
 }
@@ -77,5 +91,13 @@ impl PoolLayout for PoolLayoutFiles {
 
     fn bulk_view_override(&self) -> Result<Option<String>, SystemError> {
         Ok(self.bulk_view.clone())
+    }
+
+    fn fast_view_override(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.fast_view.clone())
+    }
+
+    fn is_folder(&self, path: &str) -> Result<bool, SystemError> {
+        Ok(std::path::Path::new(path).is_dir())
     }
 }

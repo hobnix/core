@@ -28,12 +28,19 @@ pub trait DockerState: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn manager_name(&self) -> Result<String, SystemError>;
+
+    /// Read. Where the share `apps` is mounted inside the container (`DOCKER_APPS_ROOT`, the knob `HS_DOCKER_APPS_ROOT`).
+    ///
+    /// # Errors
+    /// None today.
+    fn apps_root(&self) -> Result<String, SystemError>;
 }
 
 /// The [`DockerState`] of this machine.
 #[derive(Debug)]
 pub(crate) struct DockerFiles {
     legacy: PathBuf,
+    apps_root: String,
     packages: PathBuf,
     parts: PartFiles,
 }
@@ -42,6 +49,10 @@ impl DockerFiles {
     pub(crate) fn new(config: &Config) -> DockerFiles {
         DockerFiles {
             legacy: config.state_folder().join("docker-manager-legacy"),
+            apps_root: config
+                .filled("HS_DOCKER_APPS_ROOT")
+                .unwrap_or("/shares/apps")
+                .to_string(),
             packages: config.state_folder().join("packages/current"),
             parts: PartFiles::new(config),
         }
@@ -75,6 +86,10 @@ impl DockerState for DockerFiles {
             }
         }
         Ok(manager)
+    }
+
+    fn apps_root(&self) -> Result<String, SystemError> {
+        Ok(self.apps_root.clone())
     }
 
     fn manager_project(&self) -> Result<String, SystemError> {
