@@ -4,6 +4,8 @@
 use super::config::Config;
 use super::error::{SystemError, SystemName};
 use super::incus::INCUS_ENVIRONMENT;
+use super::iso_probe::IsoProbe;
+pub use super::iso_probe::SourceFile;
 use super::parts::{PartFiles, Parts};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
@@ -59,6 +61,32 @@ pub trait Iso: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn images(&self) -> Result<Vec<IsoImage>, SystemError>;
+
+    /// Read. Whether anything is in the library folder under this file name, a link that leads somewhere included (`-e`).
+    ///
+    /// # Errors
+    /// None today.
+    fn exists(&self, name: &str) -> Result<bool, SystemError>;
+
+    /// Read. What the file at an absolute path is, as the plan of an add looks at it (`-f`, `-r`, `stat -c %s`).
+    ///
+    /// # Errors
+    /// None today.
+    fn source_file(&self, path: &str) -> Result<SourceFile, SystemError>;
+
+    /// Read. The bytes free where the library is (`df -PB1`, on the folder or the nearest one above it that is there); None when `df` gives
+    /// no number.
+    ///
+    /// # Errors
+    /// None today.
+    fn free_bytes(&self) -> Result<Option<u64>, SystemError>;
+
+    /// Read. The size an http(s) server says an image has (`curl -sIL --max-time 8 --proto =http,https`, `HS_CURL` for the program); 0
+    /// when it says none or does not answer. The one network request of a plan.
+    ///
+    /// # Errors
+    /// None today.
+    fn remote_size(&self, url: &str) -> Result<u64, SystemError>;
 }
 
 /// The [`Iso`] of this machine.
@@ -70,6 +98,7 @@ pub(crate) struct IsoFolder {
     incus_name: String,
     search_path: OsString,
     environment: Vec<(&'static str, OsString)>,
+    probe: IsoProbe,
 }
 
 impl IsoFolder {
@@ -85,6 +114,7 @@ impl IsoFolder {
                 .named(INCUS_ENVIRONMENT)
                 .map(|(name, value)| (name, value.to_os_string()))
                 .collect(),
+            probe: IsoProbe::new(config),
         }
     }
 
@@ -223,6 +253,22 @@ impl Iso for IsoFolder {
             });
         }
         Ok(images)
+    }
+
+    fn exists(&self, name: &str) -> Result<bool, SystemError> {
+        Ok(IsoProbe::exists(&self.dir()?.join(name)))
+    }
+
+    fn source_file(&self, path: &str) -> Result<SourceFile, SystemError> {
+        Ok(IsoProbe::source_file(std::path::Path::new(path)))
+    }
+
+    fn free_bytes(&self) -> Result<Option<u64>, SystemError> {
+        Ok(self.probe.free_bytes(&self.dir()?))
+    }
+
+    fn remote_size(&self, url: &str) -> Result<u64, SystemError> {
+        Ok(self.probe.remote_size(url))
     }
 }
 

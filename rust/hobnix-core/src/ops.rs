@@ -50,6 +50,7 @@ pub use docker::RegistryRefusal;
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
+pub use iso::IsoRefusal;
 pub use notify::plan::{
     NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
 };
@@ -337,6 +338,7 @@ fn first_half() -> Vec<Operation> {
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<iso::IsoList>(),
         Operation::read::<iso::IsoDir>(),
+        Operation::read::<iso::IsoPlan>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
