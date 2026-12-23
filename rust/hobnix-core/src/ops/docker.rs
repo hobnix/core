@@ -9,12 +9,16 @@ use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Targ
 use crate::system::Host;
 use std::time::Duration;
 
+mod apps;
+mod apps_parse;
+mod apps_script;
 mod logs;
 mod rows;
 mod status;
 #[cfg(test)]
 mod status_tests;
 
+pub(crate) use apps::DockerApps;
 pub(crate) use logs::DockerLogs;
 pub(crate) use status::DockerStatus;
 
