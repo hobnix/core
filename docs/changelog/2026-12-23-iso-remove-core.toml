@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "Removing an ISO image comes from the core"
+body  = """`hs sys iso start remove <name> --confirm <name>` (delete an image of the ISO library and its checksum record) is now done by the Rust core. It makes the same checks in the same order as before, answers the same lines and exit codes, and deletes nothing unless the name is typed again. A link in the library is removed and never followed. One new case: when a file cannot be deleted, the answer is now `status refused` with the code `iso.delete-failed` instead of a bare error. Adding an image (`start add`) still runs the script, as a background job. The script is the way back and runs only when the program is missing.
+
+Not tested on hardware yet."""

@@ -69,7 +69,7 @@ fn parse_remove(args: &[String]) -> Option<Value> {
     Some(Value::Object(input))
 }
 
-pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {: &[String], config: &Config) -> Result<u8> {
+pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let requester = requester(|variable| std::env::var(variable).ok());
     let host = Host::from_config(config);
     let read = |name: &str, input: &Value| -> Result<ops::Answer> {
@@ -117,8 +117,8 @@ fn plan(answer: Result<ops::Answer>) -> Result<u8> {
 /// `start remove`: the operation `iso remove`, inline, with no lock (as in the script). A refusal leaves `status refused` and its code;
 /// nothing is handed to the script from here: it may have changed something already.
 fn remove(config: &Config, host: &Host, requester: &ops::Requester, input: &Value) -> Result<u8> {
-    let operation = ops::find("iso remove")
-        .ok_or_else(|| Error::failed("there is no operation iso remove"))?;
+    let operation =
+        ops::find("iso remove").ok_or_else(|| Error::failed("there is no operation iso remove"))?;
     let locker = KernelLocker {
         paths: config.lock_paths(),
         host,

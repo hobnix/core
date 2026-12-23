@@ -237,7 +237,7 @@ answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/l
 check_eq "the plan row runs hobnix iso plan add ..." "iso plan add $SRC/debian.iso --no-checksum" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
 rm -f "$WORK/hobnix-words"
 answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys iso start remove free.iso --confirm free.iso
-check_eq "the start row stays on the script" "" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
+check_eq "the start row runs hobnix iso start remove ... (tests/iso-start-remove-rust.sh does the rest)" "iso start remove free.iso --confirm free.iso" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
 if command -v hobnix >/dev/null 2>&1; then skip "a hobnix on PATH: the fallback is not reached"
 else
   answer sh bash "$SCRIPTS/iso-change.sh" plan add "$SRC/debian.iso" --no-checksum
