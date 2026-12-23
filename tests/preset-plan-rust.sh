@@ -183,6 +183,4 @@ else
   answer rs env HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys preset plan apply ok
   same_answer "hs sys preset plan without the program runs preset-change.sh"
 fi
-echo "-- start is not the program's"
-check_eq "the row of start is the script" "preset-change.sh" "$(awk -F'\t' '$2 == "sys preset start <action>" { print $3 }' "$SCRIPTS/lib/registry.tsv")"
 finish

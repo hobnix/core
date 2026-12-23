@@ -7,9 +7,11 @@ use crate::system::{Host, PresetFile};
 use crate::{Error, Result};
 use toml::{Table, Value};
 
+mod apply;
 mod plan;
 mod rows;
 
+pub(crate) use apply::PresetApply;
 pub(crate) use plan::PresetPlan;
 pub use plan::PresetRefusal;
 

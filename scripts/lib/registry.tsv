@@ -282,7 +282,7 @@ sys	sys blueprint plan <action>	blueprint-change.sh	plan {1} {rest}	what applyin
 sys	sys blueprint start <action>	blueprint-change.sh	start {1} {rest}	apply it as one background job (hs sys blueprint start apply <name> [--confirm <name>]...); fills only what is not set; status started, unit, job	-
 sys	sys preset list	rust:preset	--list	the presets: name, title, description, capabilities (space separated, - = none)	-	fallback:preset.sh
 sys	sys preset plan <action>	rust:preset	plan {1} {rest}	what applying a preset would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:preset-change.sh
-sys	sys preset start <action>	preset-change.sh	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-
+sys	sys preset start <action>	rust:preset	start {1} {rest}	do it (hs sys preset start apply <name>); fills only what is not set, answers done	-	fallback:preset-change.sh
 sys	sys config list	rust:config	list	every option of machine.toml.example: section, key, current value, default, type, help, settable (secrets only as (set))	-	fallback:config-read.sh
 sys	sys config check	config-read.sh	check	the result of hs config check as plain text	-
 sys	sys config plan <action>	rust:config	plan {1} {rest}	what changing a setting of machine.toml would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:config-change.sh

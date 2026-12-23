@@ -12670,7 +12670,7 @@
       "start",
       "<action>"
      ],
-     "script": "preset-change.sh",
+     "script": "rust:preset",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

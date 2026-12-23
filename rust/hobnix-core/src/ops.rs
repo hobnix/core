@@ -354,6 +354,7 @@ fn second_half() -> Vec<Operation> {
         Operation::read::<dc::DcState>(),
         Operation::read::<preset::PresetList>(),
         Operation::read::<preset::PresetPlan>(),
+        Operation::of_change::<preset::PresetApply>(),
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),
