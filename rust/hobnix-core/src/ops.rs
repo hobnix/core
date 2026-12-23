@@ -12,6 +12,7 @@ pub(crate) mod config;
 pub(crate) mod dc;
 mod declaration;
 mod dispatch;
+pub(crate) mod docker;
 mod effect;
 pub(crate) mod expiry;
 pub(crate) mod hardware;
@@ -327,6 +328,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<iso::IsoList>(),
         Operation::read::<iso::IsoDir>(),
+        Operation::read::<docker::DockerList>(),
+        Operation::read::<docker::DockerContainers>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
