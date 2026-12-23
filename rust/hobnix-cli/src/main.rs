@@ -38,6 +38,7 @@ mod parts;
 mod pkg;
 mod pools;
 mod rebuild;
+mod recipes;
 mod registry;
 mod release;
 mod resolve;
@@ -68,6 +69,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("recipes") => recipes::run(rest, config),
         Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),
         Some("event-emit") => events::run(rest),

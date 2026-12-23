@@ -26,6 +26,7 @@ pub(crate) mod parts;
 pub(crate) mod pkg;
 mod pyformat;
 pub(crate) mod rebuild;
+pub(crate) mod recipes;
 pub(crate) mod release;
 mod requester;
 pub(crate) mod setup;
@@ -361,6 +362,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<parts::PartsPending>(),
         Operation::of_change::<parts::PartsSwitch>(),
         Operation::read::<rebuild::RebuildPending>(),
+        Operation::read::<recipes::RecipesList>(),
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
         Operation::of_change::<setup::SetupWizardDone>(),
@@ -541,6 +543,7 @@ mod tests {
         ("parts pending", "parts pending"),
         ("parts switch", "parts plan <action>"),
         ("rebuild pending", "rebuild pending"),
+        ("recipes list", "recipes list"),
         ("release show", "release show"),
         ("setup wizard-done", "setup plan <action>"),
         ("system updates", "system updates"),
