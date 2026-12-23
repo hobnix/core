@@ -1,12 +1,15 @@
-//! `hobnix iso --list|--dir` and `hobnix iso plan add|remove ...`: call the operations `iso list`, `iso dir` and `iso plan` and write their
-//! `hs sys iso list|dir|plan` lines (`--list` and `--dir` of scripts/iso.sh and `plan` of scripts/iso-change.sh, which the rows keep as their
-//! fallbacks). A plan that still needs the checksum ends with 2, as the script does. Only the plain shapes of a plan are answered here: an
-//! action and a source, and options that each have their value; every other call, and every `start`, is handed to the script with the same
-//! words, before anything is read or changed.
+//! `hobnix iso --list|--dir`, `hobnix iso plan add|remove ...` and `hobnix iso start remove <name> [--confirm <name>]`: call the operations
+//! `iso list`, `iso dir`, `iso plan` and `iso remove` and write their `hs sys iso list|dir|plan|start` lines (`--list` and `--dir` of
+//! scripts/iso.sh and `plan` and `start` of scripts/iso-change.sh, which the rows keep as their fallbacks). A plan that still needs the
+//! checksum ends with 2, as the script does. Only the plain shapes are answered here: an action and a source, and options that each have
+//! their value; every other call, and every `start add` (a background job that stays in the script), is handed to the script with the same
+//! words, before anything is read or changed. Nothing is handed to the script once a removal has started.
 
 use crate::ct::requester;
 use crate::output;
+use hobnix_core::locks::Busy;
 use hobnix_core::ops::{self, IsoRefusal};
+use hobnix_core::runner::KernelLocker;
 use hobnix_core::system::{Config, Host, SystemError, hand_off};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value, json};
@@ -43,6 +46,29 @@ fn parse(args: &[String]) -> Option<Value> {
     Some(Value::Object(input))
 }
 
+/// The words of a removal this module answers: the input of `iso remove`. A repeated `--confirm` counts the last time, as in the script;
+/// the options of `add` are the script's to refuse.
+fn parse_remove(args: &[String]) -> Option<Value> {
+    let [verb, action, name, rest @ ..] = args else {
+        return None;
+    };
+    if verb != "start" || action != "remove" {
+        return None;
+    }
+    let mut input = Map::new();
+    input.insert("name".to_string(), json!(name));
+    let mut options = rest.iter();
+    while let Some(option) = options.next() {
+        match option.as_str() {
+            "--confirm" => {
+                input.insert("confirm".to_string(), json!(options.next()?));
+            }
+            _ => return None,
+        }
+    }
+    Some(Value::Object(input))
+}
+
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let requester = requester(|variable| std::env::var(variable).ok());
     let host = Host::from_config(config);
@@ -55,7 +81,11 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args {
         [word] if word == "--list" => print(&read("iso list", &no_input)?),
         [word] if word == "--dir" => print(&read("iso dir", &no_input)?),
-        [verb, ..] if verb == "plan" || verb == "start" => match parse(args) {
+        [verb, ..] if verb == "start" => match parse_remove(args) {
+            Some(input) => remove(config, &host, &requester, &input),
+            None => Err(Error::failed(hand_to_script(config, args).to_string())),
+        },
+        [verb, ..] if verb == "plan" => match parse(args) {
             Some(input) => plan(read("iso plan", &input)),
             None => Err(Error::failed(hand_to_script(config, args).to_string())),
         },
@@ -84,6 +114,35 @@ fn plan(answer: Result<ops::Answer>) -> Result<u8> {
     }
 }
 
+/// `start remove`: the operation `iso remove`, inline, with no lock (as in the script). A refusal leaves `status refused` and its code;
+/// nothing is handed to the script from here: it may have changed something already.
+fn remove(config: &Config, host: &Host, requester: &ops::Requester, input: &Value) -> Result<u8> {
+    let operation =
+        ops::find("iso remove").ok_or_else(|| Error::failed("there is no operation iso remove"))?;
+    let locker = KernelLocker {
+        paths: config.lock_paths(),
+        host,
+    };
+    match operation.run_inline(requester, input, host, &locker) {
+        Ok(()) => {
+            output::answer("status\tdone\n")?;
+            Ok(EXIT_OK)
+        }
+        Err(error) if is_refusal(&error) => {
+            output::answer(&refused_lines(&error))?;
+            Ok(EXIT_REFUSED)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// A refusal of the operation, of its lock or of the runner.
+fn is_refusal(error: &Error) -> bool {
+    matches!(error, Error::Refused(_))
+        || std::error::Error::source(error)
+            .is_some_and(|cause| cause.downcast_ref::<Busy>().is_some())
+}
+
 /// The lines of `refuse_code`: `status`, `reason`, `code`.
 fn refused_lines(error: &Error) -> String {
     let mut text = format!("status\trefused\nreason\t{}\n", error.message());
@@ -109,7 +168,7 @@ fn hand_to_script(config: &Config, args: &[String]) -> SystemError {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{parse, parse_remove};
     use serde_json::json;
 
     fn words(text: &str) -> Vec<String> {
@@ -144,6 +203,29 @@ mod tests {
             "plan add /a.iso x",
         ] {
             assert_eq!(parse(&words(odd)), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn a_removal_is_read_with_the_last_confirmation_and_the_rest_is_the_scripts() {
+        assert_eq!(
+            parse_remove(&words("start remove a.iso --confirm b.iso --confirm a.iso")),
+            Some(json!({"name": "a.iso", "confirm": "a.iso"}))
+        );
+        assert_eq!(
+            parse_remove(&words("start remove a.iso")),
+            Some(json!({"name": "a.iso"}))
+        );
+        for odd in [
+            "start",
+            "start remove",
+            "start add a.iso",
+            "plan remove a.iso",
+            "start remove a.iso --confirm",
+            "start remove a.iso --name x.iso",
+            "start remove a.iso a.iso",
+        ] {
+            assert_eq!(parse_remove(&words(odd)), None, "{odd}");
         }
     }
 }

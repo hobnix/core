@@ -7,9 +7,11 @@ use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Targ
 use crate::system::{Host, IsoImage};
 
 mod plan;
+mod remove;
 
 pub(crate) use plan::IsoPlan;
 pub use plan::IsoRefusal;
+pub(crate) use remove::IsoRemove;
 
 /// The operation `iso list`.
 pub(crate) struct IsoList;

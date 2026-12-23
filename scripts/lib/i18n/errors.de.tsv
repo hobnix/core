@@ -293,6 +293,7 @@ iso.exists	Entferne es zuerst oder verwende einen anderen Namen.
 iso.checksum-conflict	Gib nur eines davon an, nicht beides.
 iso.checksum-invalid	Die Prüfsumme ist nicht gültig.
 iso.no-room	Für das Abbild ist nicht genug Platz.
+iso.delete-failed	Das Abbild konnte nicht gelöscht werden.
 release.channel-unknown	Der Kanal ist stable, beta oder edge.
 release.unchanged	Der Server ist bereits auf diesem Kanal.
 release.signature-invalid	Die Version ist nicht mit einem vertrauenswürdigen Schlüssel signiert.
