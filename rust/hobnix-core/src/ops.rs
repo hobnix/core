@@ -46,6 +46,7 @@ pub use change::{
 };
 pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
+pub use docker::RegistryRefusal;
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};

@@ -42,7 +42,7 @@ fn login(line: &str) -> (&str, &str) {
 }
 
 /// The apps whose images name the host (`<host>/...`), comma separated; `-` for none.
-fn used_by(apps: &str, registry: &str) -> String {
+pub(super) fn used_by(apps: &str, registry: &str) -> String {
     let mut names: Vec<&str> = Vec::new();
     for row in apps.lines() {
         let mut fields = row.split('\t');

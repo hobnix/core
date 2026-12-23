@@ -3771,7 +3771,7 @@
       "plan",
       "<action>"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
