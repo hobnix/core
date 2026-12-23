@@ -58,6 +58,7 @@ mod net_cards;
 mod notify_channels;
 mod notify_providers;
 mod notify_route;
+mod package_catalog;
 mod packages;
 mod parts;
 mod pool_layout;
@@ -116,6 +117,7 @@ pub use notify_channels::{
 };
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
+pub use package_catalog::{CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict};
 pub use packages::{PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;

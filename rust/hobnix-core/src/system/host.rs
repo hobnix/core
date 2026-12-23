@@ -6,17 +6,17 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, Git,
     HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
-    NotifyProviders, NotifyRoute, Packages, Parts, PoolLayout, ResticPrune, ResticRead,
-    ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe,
-    Systemd, Ups, Zfs, socket,
+    NotifyProviders, NotifyRoute, PackageCatalog, Packages, Parts, PoolLayout, ResticPrune,
+    ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads,
+    StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
     health_state, incus, iso, journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, notify_route, packages, parts, pool_layout,
-    restic_prune, restic_read, restic_restore, scripts, sensors, share_acls, state_db,
+    net_cards, notify_channels, notify_providers, notify_route, package_catalog, packages, parts,
+    pool_layout, restic_prune, restic_read, restic_restore, scripts, sensors, share_acls, state_db,
     status_reads, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
@@ -39,6 +39,7 @@ pub struct Host {
     parts: Box<dyn Parts>,
     recipes: Box<dyn super::Recipes>,
     packages: Box<dyn Packages>,
+    package_catalog: Box<dyn PackageCatalog>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -86,6 +87,7 @@ impl Host {
             parts: Box::new(parts::PartFiles::new(config)),
             recipes: Box::new(super::recipes::RecipeFiles::new(config)),
             packages: Box::new(packages::PackageFiles::new(config)),
+            package_catalog: Box::new(package_catalog::CatalogFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -303,6 +305,11 @@ impl Host {
         self.status_reads.as_ref()
     }
 
+    /// What the package repositories offer.
+    pub fn package_catalog(&self) -> &dyn PackageCatalog {
+        self.package_catalog.as_ref()
+    }
+
     /// The manifests of the packages and what was applied.
     pub fn packages(&self) -> &dyn Packages {
         self.packages.as_ref()
@@ -346,6 +353,7 @@ impl Host {
             parts: Box::new(fake::FakeParts::default()),
             recipes: Box::new(fake::FakeRecipes::default()),
             packages: Box::new(fake::FakePackages::default()),
+            package_catalog: Box::new(fake::FakePackageCatalog::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),
