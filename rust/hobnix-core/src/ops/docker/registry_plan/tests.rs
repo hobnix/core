@@ -45,6 +45,8 @@ fn every_refusal_has_a_code_of_the_table_and_only_the_closed_vault_has_a_fix() {
         RegistryRefusal::UserInvalid,
         RegistryRefusal::Unknown,
         RegistryRefusal::VaultLocked,
+        RegistryRefusal::ConfirmMissing,
+        RegistryRefusal::ForgetFailed,
     ] {
         let row = table
             .lines()

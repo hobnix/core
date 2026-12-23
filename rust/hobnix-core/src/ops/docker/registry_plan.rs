@@ -56,6 +56,10 @@ pub enum RegistryRefusal {
     Unknown,
     /// The vault is closed (`vault.locked`).
     VaultLocked,
+    /// The host typed to confirm is not the registry (`confirm.missing`).
+    ConfirmMissing,
+    /// The login could not be removed (`registry.forget-failed`).
+    ForgetFailed,
 }
 
 impl RegistryRefusal {
@@ -68,6 +72,8 @@ impl RegistryRefusal {
             RegistryRefusal::UserInvalid => "registry.user-invalid",
             RegistryRefusal::Unknown => "registry.unknown",
             RegistryRefusal::VaultLocked => "vault.locked",
+            RegistryRefusal::ConfirmMissing => "confirm.missing",
+            RegistryRefusal::ForgetFailed => "registry.forget-failed",
         }
     }
 
@@ -79,11 +85,13 @@ impl RegistryRefusal {
             | RegistryRefusal::NameInvalid
             | RegistryRefusal::DockerOff
             | RegistryRefusal::UserInvalid
-            | RegistryRefusal::Unknown => None,
+            | RegistryRefusal::Unknown
+            | RegistryRefusal::ConfirmMissing
+            | RegistryRefusal::ForgetFailed => None,
         }
     }
 
-    fn refused(self, reason: impl Into<String>) -> Error {
+    pub(super) fn refused(self, reason: impl Into<String>) -> Error {
         Error::refused(reason.into()).because(self)
     }
 }
@@ -146,11 +154,17 @@ impl Read for DockerRegistryPlan {
         let vault = VaultState::from_usage(&host.scripts().vault_usage());
         match input.action.as_str() {
             "add" => {
-                check(input, true, vault, host)?;
+                check(
+                    registry,
+                    input.user.as_deref().unwrap_or_default(),
+                    true,
+                    vault,
+                    host,
+                )?;
                 Ok(PlanLines(add_lines(registry, vault, host)?))
             }
             "remove" => {
-                check(input, false, vault, host)?;
+                check(registry, "", false, vault, host)?;
                 Ok(PlanLines(remove_lines(registry, host)))
             }
             _ => Err(RegistryRefusal::ActionUnknown.refused("Action must be add or remove.")),
@@ -208,8 +222,13 @@ fn is_known(host: &Host, registry: &str) -> Result<bool> {
 }
 
 /// `common_checks`, in the order of the script.
-fn check(input: &RegistryPlanInput, is_add: bool, vault: VaultState, host: &Host) -> Result<()> {
-    let registry = input.host.as_str();
+pub(super) fn check(
+    registry: &str,
+    user: &str,
+    is_add: bool,
+    vault: VaultState,
+    host: &Host,
+) -> Result<()> {
     let blocked = vault == VaultState::Closed;
     if !is_add && blocked && is_host(registry) {
         return Err(RegistryRefusal::VaultLocked.refused(format!(
@@ -223,7 +242,7 @@ fn check(input: &RegistryPlanInput, is_add: bool, vault: VaultState, host: &Host
         return Err(RegistryRefusal::DockerOff.refused("Docker is not on or not running."));
     }
     if is_add {
-        if !is_user(input.user.as_deref().unwrap_or_default()) {
+        if !is_user(user) {
             return Err(RegistryRefusal::UserInvalid.refused("The user name is not valid."));
         }
         if blocked {

@@ -3843,7 +3843,7 @@
       "start",
       "<action>"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

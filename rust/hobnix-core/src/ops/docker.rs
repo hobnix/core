@@ -16,6 +16,7 @@ mod health;
 mod logs;
 mod registries;
 mod registry_plan;
+mod registry_remove;
 mod rows;
 mod status;
 
@@ -28,6 +29,7 @@ pub(crate) use logs::DockerLogs;
 pub(crate) use registries::DockerRegistries;
 pub(crate) use registry_plan::DockerRegistryPlan;
 pub use registry_plan::RegistryRefusal;
+pub(crate) use registry_remove::DockerRegistryRemove;
 pub(crate) use status::DockerStatus;
 
 /// The container the capability owns.
@@ -140,6 +142,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation::read::<DockerHealth>(),
         Operation::read::<DockerRegistries>(),
         Operation::read::<DockerRegistryPlan>(),
+        Operation::of_change::<DockerRegistryRemove>(),
         Operation::read::<DockerStatus>(),
         Operation::read::<DockerLogs>(),
     ]

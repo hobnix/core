@@ -167,7 +167,7 @@ answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/l
 check_eq "the plan row runs hobnix docker-registry plan add ghcr.io --user wolf" "docker-registry plan add ghcr.io --user wolf" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
 rm -f "$WORK/hobnix-words"
 answer rs env HOBNIX_BIN="$WORK/hobnix-words.sh" HS_CALLER=test bash "$SCRIPTS/lib/hs.sh" sys docker-registry start add ghcr.io --user wolf
-check_eq "the start row stays on the script" "" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
+check_eq "the start row runs the program, which hands add to the script" "docker-registry start add ghcr.io --user wolf" "$(cat "$WORK/hobnix-words" 2>/dev/null)"
 if command -v hobnix >/dev/null 2>&1; then skip "a hobnix on PATH: the fallback is not reached"
 else
   answer sh bash "$SCRIPTS/docker-registry-change.sh" plan remove ghcr.io
