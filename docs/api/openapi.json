@@ -12823,7 +12823,7 @@
       "recipes",
       "list"
      ],
-     "script": "recipes-list.sh",
+     "script": "rust:recipes",
      "args": "--list",
      "class": "read",
      "rest": false

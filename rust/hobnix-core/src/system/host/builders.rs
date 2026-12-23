@@ -40,6 +40,12 @@ impl Host {
         Host { parts, ..self }
     }
 
+    /// The same bundle with these recipes.
+    #[must_use]
+    pub fn with_recipes(self, recipes: Box<dyn super::super::Recipes>) -> Host {
+        Host { recipes, ..self }
+    }
+
     /// The same bundle with these shells.
     #[must_use]
     pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {

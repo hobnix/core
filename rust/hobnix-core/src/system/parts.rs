@@ -180,7 +180,7 @@ fn roots(config: &Config) -> Vec<PathBuf> {
 
 /// The checkout the registry file belongs to: two folders above the one that holds it (`_ext_base`). Empty, as in the shell, when it
 /// cannot be entered.
-fn checkout_of(config: &Config) -> PathBuf {
+pub(super) fn checkout_of(config: &Config) -> PathBuf {
     let Some(registry) = config.registry_file() else {
         return PathBuf::new();
     };

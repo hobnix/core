@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The list of app recipes is read by the core"
+body  = """`hs sys recipes list` (the recipes with their description, the instances each one sets up and whether they are there) is now read by the Rust core, with the same lines as before. The shell script `recipes-list.sh` stays as the way back while the binary is missing. Words after `--list` are refused now; the script ignored them.
+
+Not tested on hardware yet."""

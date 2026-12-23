@@ -37,6 +37,7 @@ pub struct Host {
     first_run: Box<dyn FirstRun>,
     net_cards: Box<dyn NetCards>,
     parts: Box<dyn Parts>,
+    recipes: Box<dyn super::Recipes>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -80,6 +81,7 @@ impl Host {
             first_run: Box::new(first_run::FirstRunFile::new(config)),
             net_cards: Box::new(net_cards::NetCardFiles::new(config)),
             parts: Box::new(parts::PartFiles::new(config)),
+            recipes: Box::new(super::recipes::RecipeFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -153,6 +155,11 @@ impl Host {
     /// The folders of the optional parts and the capabilities the system was built with.
     pub fn parts(&self) -> &dyn Parts {
         self.parts.as_ref()
+    }
+
+    /// The app recipes and the files they leave in the state folder.
+    pub fn recipes(&self) -> &dyn super::Recipes {
+        self.recipes.as_ref()
     }
 
     /// The shell of the browser terminal.
@@ -316,6 +323,7 @@ impl Host {
             first_run: Box::new(fake::FakeFirstRun::default()),
             net_cards: Box::new(fake::FakeNetCards::default()),
             parts: Box::new(fake::FakeParts::default()),
+            recipes: Box::new(fake::FakeRecipes::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),
