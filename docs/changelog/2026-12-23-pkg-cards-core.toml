@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "hs sys pkg cards is read by the core"
+body  = """`hs sys pkg cards`, what a Marketplace card shows beyond the list (category, icon, the day a release last ran on a real server, what it needs), is now read by the Rust core. It reads the `package.toml` of each release through a new checked package folder: the files at the commit the signed index names must match the tree hash of the index before one of them is used, and a folder that does not match gives `-` as before. The lines are the same as before; the script still answers when the program is missing or crashes. The folders it keeps are the ones the script keeps, so each reads the other's. The tree hash is now checked without `git archive`, and a package folder with more than 10,000 files, a file over 32 MiB or more than 64 MiB in all is refused
+
+Not tested on hardware yet."""

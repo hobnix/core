@@ -8,6 +8,7 @@ fn offer(package: &str, entry: Value, unavailable: Option<&str>) -> Offer {
         package: package.to_string(),
         entry,
         unavailable: unavailable.map(str::to_string),
+        tag: None,
     }
 }
 

@@ -18,6 +18,7 @@ mod cache;
 mod git;
 mod hash;
 mod listing;
+mod tagged;
 
 #[cfg(test)]
 mod interchange;
@@ -54,6 +55,21 @@ pub trait PackageFolders: fmt::Debug + Send + Sync {
     fn read(
         &self,
         pin: &PackagePin,
+        file: &str,
+        limit: Option<usize>,
+    ) -> Result<Verdict<Vec<u8>>, SystemError>;
+
+    /// Read. The bytes of `file` of the package folder `path` at a release tag of a repository without an index (the tag is the one the catalog
+    /// verified): `git show <tag>:<path>/<file>`, a larger file than `limit` refused before it is read. Same refusals for a name that leaves the
+    /// folder and for a file that is not there.
+    ///
+    /// # Errors
+    /// `NotFound` when `git` is needed and missing, `TimedOut` or `Exited` when it does not finish.
+    fn read_tagged(
+        &self,
+        repository: &str,
+        tag: &str,
+        path: &str,
         file: &str,
         limit: Option<usize>,
     ) -> Result<Verdict<Vec<u8>>, SystemError>;
@@ -194,6 +210,15 @@ fn inside(file: &str) -> bool {
         || drive)
 }
 
+/// Whether the folder of a package may be named in a path of `git`: letters, digits and `._/-`, no `..` part.
+fn path_allowed(path: &str) -> bool {
+    !path.is_empty()
+        && path
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
+        && !path.split('/').any(|part| part == "..")
+}
+
 /// A file of a folder that was checked and kept; the name is resolved, so a link cannot lead out of the folder.
 fn read_kept(name: &str, base: &Path, file: &str, limit: Option<usize>) -> Verdict<Vec<u8>> {
     let missing = || Verdict::Refused(format!("{name}: {file} is not in the package"));
@@ -240,13 +265,7 @@ impl PackageFolders for GitFolders {
                 "{name}: '{file}' is outside the package folder"
             )));
         }
-        let allowed = !pin.path.is_empty()
-            && pin
-                .path
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
-            && !pin.path.split('/').any(|part| part == "..");
-        if !allowed {
+        if !path_allowed(&pin.path) {
             return Ok(Verdict::Refused(format!(
                 "{name}: the path '{}' in index.toml is not allowed",
                 pin.path
@@ -279,6 +298,35 @@ impl PackageFolders for GitFolders {
                     _ => Verdict::Accepted(content.clone()),
                 },
             },
+        )
+    }
+
+    fn read_tagged(
+        &self,
+        repository: &str,
+        tag: &str,
+        path: &str,
+        file: &str,
+        limit: Option<usize>,
+    ) -> Result<Verdict<Vec<u8>>, SystemError> {
+        if !inside(file) {
+            return Ok(Verdict::Refused(format!(
+                "{repository}: '{file}' is outside the package folder"
+            )));
+        }
+        if !path_allowed(path) || tag.starts_with('-') || tag.contains(':') {
+            return Ok(Verdict::Refused(format!(
+                "{repository}: the path '{path}' in index.toml is not allowed"
+            )));
+        }
+        let spec = format!("{tag}:{path}/{file}");
+        tagged::read(
+            &self.git,
+            &self.clone_of(repository),
+            repository,
+            &spec,
+            file,
+            limit,
         )
     }
 }

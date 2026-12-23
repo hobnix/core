@@ -31,7 +31,7 @@ impl SysLines for MarketRows {
 
 /// `tsv_row`: no field adds a column or a line (a tab becomes a space, a control character, DEL, C1 and the line and paragraph separators
 /// become `?`).
-fn tsv_row(fields: &[&str]) -> String {
+pub(super) fn tsv_row(fields: &[&str]) -> String {
     let clean = |field: &str| -> String {
         field
             .chars()
@@ -47,10 +47,12 @@ fn tsv_row(fields: &[&str]) -> String {
 }
 
 /// A package a repository lists, with where it came from.
-struct Listed {
-    repository: String,
-    index: bool,
-    offer: Offer,
+pub(super) struct Listed {
+    pub(super) repository: String,
+    pub(super) index: bool,
+    /// The official repository as the core configures it, with signed releases: the only one whose `verified` day counts.
+    pub(super) is_official: bool,
+    pub(super) offer: Offer,
 }
 
 impl Listed {
@@ -240,7 +242,7 @@ fn row_of(
 }
 
 /// `catalog(True)`: every package of every repository that verifies, by package name, the repositories in the order of the list.
-fn catalog(host: &Host) -> Result<Vec<(String, Listed)>> {
+pub(super) fn catalog(host: &Host) -> Result<Vec<(String, Listed)>> {
     let mut all = Vec::new();
     for repository in repos::all(host)? {
         let described = CatalogRepository {
@@ -256,6 +258,9 @@ fn catalog(host: &Host) -> Result<Vec<(String, Listed)>> {
                     Listed {
                         repository: repository.name.clone(),
                         index: repository.index,
+                        is_official: repository.name == "official"
+                            && repository.default
+                            && !repository.unsigned,
                         offer,
                     },
                 ));
