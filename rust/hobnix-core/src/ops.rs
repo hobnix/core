@@ -338,6 +338,16 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
         Operation::read::<dc::DcState>(),
+    ];
+    operations.extend(later_operations());
+    operations.extend(docker::operations());
+    operations.extend(iso::operations());
+    operations
+}
+
+/// The second half of the list, apart so that each function stays short.
+fn later_operations() -> Vec<Operation> {
+    vec![
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),
@@ -366,10 +376,7 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
         Operation::of_change::<setup::SetupWizardDone>(),
-    ];
-    operations.extend(docker::operations());
-    operations.extend(iso::operations());
-    operations
+    ]
 }
 
 /// The operation called `name`.
