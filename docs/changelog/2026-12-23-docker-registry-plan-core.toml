@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The plan to add or remove a registry login comes from the core"
+body  = """`hs sys docker-registry plan add|remove <host>` (what adding or removing a registry login for the apps in Docker would do) is now answered by the Rust core, with the same lines and the same refusals as before. The plan reads no token and writes nothing; adding and removing themselves still run the script. The script is the way back and runs only when the program is missing.
+
+Not tested on hardware yet."""

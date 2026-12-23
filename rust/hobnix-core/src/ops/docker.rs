@@ -15,6 +15,7 @@ mod apps_script;
 mod health;
 mod logs;
 mod registries;
+mod registry_plan;
 mod rows;
 mod status;
 
@@ -25,6 +26,8 @@ pub(crate) use apps::DockerApps;
 pub(crate) use health::DockerHealth;
 pub(crate) use logs::DockerLogs;
 pub(crate) use registries::DockerRegistries;
+pub(crate) use registry_plan::DockerRegistryPlan;
+pub use registry_plan::RegistryRefusal;
 pub(crate) use status::DockerStatus;
 
 /// The container the capability owns.
@@ -136,6 +139,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation::read::<DockerApps>(),
         Operation::read::<DockerHealth>(),
         Operation::read::<DockerRegistries>(),
+        Operation::read::<DockerRegistryPlan>(),
         Operation::read::<DockerStatus>(),
         Operation::read::<DockerLogs>(),
     ]
