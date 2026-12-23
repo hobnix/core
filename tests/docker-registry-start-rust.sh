@@ -143,8 +143,8 @@ both "the old remove for people without a terminal" plain remove ghcr.io
 
 echo "-- the internal shapes of the script"
 for words in "--internal" "--internal forget" "--internal forget Bad_Host" "--internal forget ghcr.io extra" "--internal store ghcr.io wolf" "--internal frobnicate x"; do
-  # shellcheck disable=SC2086
-  fixture plain; before=$(snap); answer sh bash "$SCRIPTS/docker-registry-change.sh" $words
+  read -ra shape <<<"$words"
+  fixture plain; before=$(snap); answer sh bash "$SCRIPTS/docker-registry-change.sh" "${shape[@]}"
   rc=$(cat "$WORK/sh.rc"); [ "$rc" != 0 ] && pass "refused ($rc): $words" || fail "not refused: $words"
   check_eq "nothing changed: $words" "$before" "$(snap)"
 done
