@@ -100,6 +100,12 @@ impl Host {
         Host { sensors, ..self }
     }
 
+    /// The same bundle with this ISO library.
+    #[must_use]
+    pub fn with_iso(self, iso: Box<dyn crate::system::Iso>) -> Host {
+        Host { iso, ..self }
+    }
+
     /// The same bundle with this list of expiry dates.
     #[must_use]
     pub fn with_expiry(self, expiry: Box<dyn Expiry>) -> Host {
