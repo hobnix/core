@@ -1,5 +1,6 @@
 //! What the host keeps about Docker, read only (ADR 0036 SA1): the compose project of the manager (scripts/lib/docker-apps.sh
-//! `docker_manager_project`): the first line of `docker-manager-legacy` in the state folder, else the setting `dockerManager`.
+//! `docker_manager_project`): the first line of `docker-manager-legacy` in the state folder, else the setting `dockerManager`; and the registry
+//! logins (scripts/lib/docker-auth.sh): the list `docker-registries.tsv` and what is at the token file of each, whose content is never read.
 
 use super::config::Config;
 use super::error::SystemError;
@@ -11,6 +12,19 @@ use std::path::PathBuf;
 
 /// The file is one word; more than this is not read.
 const FILE_LIMIT: u64 = 4096;
+/// The list of registry logins is small; more than this is not read.
+const REGISTRIES_LIMIT: u64 = 1024 * 1024;
+
+/// What is at the token file `docker-registry-<host>` of a registry login; its content is never read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenFile {
+    /// The file is there (a link to the vault that can be followed too).
+    Present,
+    /// A link whose target is not there: the vault is closed, or the secret is gone.
+    Dangling,
+    /// Nothing.
+    Absent,
+}
 
 /// The state of Docker kept on the host.
 pub trait DockerState: fmt::Debug + Send + Sync {
@@ -34,6 +48,18 @@ pub trait DockerState: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn apps_root(&self) -> Result<String, SystemError>;
+
+    /// Read. The lines of the list of registry logins (`host<TAB>user`), as they are in the file; none when it is missing or empty.
+    ///
+    /// # Errors
+    /// None today.
+    fn registry_lines(&self) -> Result<Vec<String>, SystemError>;
+
+    /// Read. What is at the token file of the registry; only the file's kind is looked at, never its content.
+    ///
+    /// # Errors
+    /// None today.
+    fn token_file(&self, host: &str) -> Result<TokenFile, SystemError>;
 }
 
 /// The [`DockerState`] of this machine.
@@ -41,6 +67,7 @@ pub trait DockerState: fmt::Debug + Send + Sync {
 pub(crate) struct DockerFiles {
     legacy: PathBuf,
     apps_root: String,
+    state: PathBuf,
     packages: PathBuf,
     parts: PartFiles,
 }
@@ -53,6 +80,7 @@ impl DockerFiles {
                 .filled("HS_DOCKER_APPS_ROOT")
                 .unwrap_or("/shares/apps")
                 .to_string(),
+            state: config.state_folder().clone(),
             packages: config.state_folder().join("packages/current"),
             parts: PartFiles::new(config),
         }
@@ -90,6 +118,33 @@ impl DockerState for DockerFiles {
 
     fn apps_root(&self) -> Result<String, SystemError> {
         Ok(self.apps_root.clone())
+    }
+
+    fn registry_lines(&self) -> Result<Vec<String>, SystemError> {
+        let mut bytes = Vec::new();
+        let read = fs::File::open(self.state.join("docker-registries.tsv"))
+            .and_then(|file| file.take(REGISTRIES_LIMIT).read_to_end(&mut bytes));
+        if read.is_err() {
+            return Ok(Vec::new());
+        }
+        Ok(String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(str::to_string)
+            .collect())
+    }
+
+    fn token_file(&self, host: &str) -> Result<TokenFile, SystemError> {
+        let path = self.state.join(["docker-registry-", host].concat());
+        if path.exists() {
+            return Ok(TokenFile::Present);
+        }
+        Ok(
+            if fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink()) {
+                TokenFile::Dangling
+            } else {
+                TokenFile::Absent
+            },
+        )
     }
 
     fn manager_project(&self) -> Result<String, SystemError> {

@@ -35,7 +35,7 @@ impl Read for DockerApps {
 }
 
 /// The rows; nothing when Docker is off, stopped or the script does not finish in time.
-fn app_lines(host: &Host) -> Result<String> {
+pub(super) fn app_lines(host: &Host) -> Result<String> {
     let Some(container) = running_container(host) else {
         return Ok(String::new());
     };
