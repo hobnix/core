@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The list of ISO images and the library folder come from the core"
+body  = """`hs sys iso list` (the images of the library with checksum and the instances that use them) and `hs sys iso dir` (the folder of the library) are now answered by the Rust core, with the same lines as before. Adding and removing an image still run the shell scripts. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

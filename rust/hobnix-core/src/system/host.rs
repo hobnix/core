@@ -12,7 +12,7 @@ use super::{
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
-    health_state, incus, journal, kernel, lookups, machine,
+    health_state, incus, iso, journal, kernel, lookups, machine,
 };
 use super::{
     net_cards, notify_channels, notify_providers, notify_route, packages, parts, pool_layout,
@@ -44,6 +44,7 @@ pub struct Host {
     journal: Box<dyn Journal>,
     sensors: Box<dyn Sensors>,
     expiry: Box<dyn Expiry>,
+    iso: Box<dyn super::Iso>,
     ups: Box<dyn Ups>,
     notify_providers: Box<dyn NotifyProviders>,
     notify_channels: Box<dyn NotifyChannels>,
@@ -88,6 +89,7 @@ impl Host {
             journal: Box::new(journal::JournalTool::new(config)),
             sensors: Box::new(sensors::SensorFiles::new(config)),
             expiry: Box::new(expiry::ExpiryFile::new(config)),
+            iso: Box::new(iso::IsoFolder::new(config)),
             ups: Box::new(ups::UpsTool::new(config)),
             notify_providers: Box::new(notify_providers::ProviderScripts::new(config)),
             notify_channels: Box::new(notify_channels::ChannelFiles::new(config)),
@@ -205,6 +207,11 @@ impl Host {
     /// The processor and the sensors of the board.
     pub fn sensors(&self) -> &dyn Sensors {
         self.sensors.as_ref()
+    }
+
+    /// The ISO library: its folder, the images and the instances that use them.
+    pub fn iso(&self) -> &dyn super::Iso {
+        self.iso.as_ref()
     }
 
     /// The list of things that run out on a date, and today's date.
@@ -330,6 +337,7 @@ impl Host {
             journal: Box::new(fake::FakeJournal::default()),
             sensors: Box::new(fake::FakeSensors::default()),
             expiry: Box::new(fake::FakeExpiry::default()),
+            iso: Box::new(fake::FakeIso::default()),
             ups: Box::new(fake::FakeUps::default()),
             notify_providers: Box::new(fake::FakeNotifyProviders::default()),
             notify_channels: Box::new(fake::FakeNotifyChannels::default()),

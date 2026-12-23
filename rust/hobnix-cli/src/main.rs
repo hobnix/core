@@ -25,6 +25,7 @@ mod hardware;
 mod health;
 mod help;
 mod history;
+mod iso;
 mod job;
 mod jobs;
 mod logs;
@@ -74,6 +75,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
+        Some("iso") => iso::run(rest, config),
         Some("health") => health::run(rest, config),
         Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),

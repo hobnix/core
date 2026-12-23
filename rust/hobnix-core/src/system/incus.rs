@@ -31,7 +31,7 @@ const CHANGE_TIME_LIMIT: Duration = Duration::from_mins(10);
 /// How much of an answer is kept; a longer one counts as unreadable.
 const OUTPUT_LIMIT: usize = 64 << 20;
 /// What the client reads to find its server, its project and what it keeps about its user.
-const INCUS_ENVIRONMENT: [&str; 6] = [
+pub(super) const INCUS_ENVIRONMENT: [&str; 6] = [
     "HOME",
     "INCUS_CONF",
     "INCUS_DIR",

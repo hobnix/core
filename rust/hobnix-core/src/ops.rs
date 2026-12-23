@@ -18,6 +18,7 @@ pub(crate) mod hardware;
 pub(crate) mod health;
 mod input;
 pub(crate) mod instance;
+pub(crate) mod iso;
 pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
@@ -322,6 +323,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
+        Operation::read::<iso::IsoList>(),
+        Operation::read::<iso::IsoDir>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
