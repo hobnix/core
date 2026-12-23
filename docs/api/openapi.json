@@ -12609,7 +12609,7 @@
       "plan",
       "<action>"
      ],
-     "script": "preset-change.sh",
+     "script": "rust:preset",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true

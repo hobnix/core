@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The plan of a preset comes from the core"
+body  = """`hs sys preset plan apply <name>` (what applying a preset would set and what it keeps) is now answered by the Rust core, with the same lines as before. Applying a preset (`sys preset start`) still runs the shell script. The script is the way back and runs when the program is missing. One difference: a preset with an option that is not in the schema, or a value that cannot be written, is refused as a whole (`preset.unreadable`) instead of showing the rows before the broken one.
+
+Not tested on hardware yet."""

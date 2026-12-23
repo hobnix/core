@@ -7,6 +7,12 @@ use crate::system::{Host, PresetFile};
 use crate::{Error, Result};
 use toml::{Table, Value};
 
+mod plan;
+mod rows;
+
+pub(crate) use plan::PresetPlan;
+pub use plan::PresetRefusal;
+
 /// The operation `preset list`.
 pub(crate) struct PresetList;
 
