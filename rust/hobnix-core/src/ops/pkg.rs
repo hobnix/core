@@ -3,3 +3,4 @@
 pub(crate) mod available;
 pub(crate) mod list;
 pub(crate) mod repos;
+pub(crate) mod updates;

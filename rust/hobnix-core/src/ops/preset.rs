@@ -2,7 +2,7 @@
 //! title, description and the capabilities of the `[machine]` table (space separated), tab separated, never translated, `-` for an empty
 //! field. The lines are those of the script, byte for byte (tests/preset-rust.sh compares them). Read only.
 
-use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
+use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
 use crate::system::{Host, PresetFile};
 use crate::{Error, Result};
 use toml::{Table, Value};
@@ -115,11 +115,6 @@ fn row(file: &PresetFile) -> Result<String> {
         dash(description),
         dash(&capabilities.join(" "))
     ))
-}
-
-/// The preset reads, kept apart so that the list in `ops::all` stays short.
-pub(crate) fn operations() -> Vec<Operation> {
-    vec![Operation::read::<PresetList>()]
 }
 
 #[cfg(test)]

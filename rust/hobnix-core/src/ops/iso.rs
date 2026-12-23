@@ -3,7 +3,7 @@
 //! field. The lines are those of the script, byte for byte (tests/iso-rust.sh compares them). Read only.
 
 use crate::Result;
-use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
+use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
 use crate::system::{Host, IsoImage};
 
 /// The operation `iso list`.
@@ -90,11 +90,6 @@ fn row(image: &IsoImage) -> String {
         shown(image.added.as_deref(), "-"),
         if used.is_empty() { "-" } else { &used },
     )
-}
-
-/// The ISO reads, kept apart so that the list in `ops::all` stays short.
-pub(crate) fn operations() -> Vec<Operation> {
-    vec![Operation::read::<IsoList>(), Operation::read::<IsoDir>()]
 }
 
 #[cfg(test)]
