@@ -45,6 +45,8 @@ pub enum PresetRefusal {
     Unknown,
     /// The preset has a key or a value that cannot be read (`preset.unreadable`).
     Unreadable,
+    /// A write of the start failed; the options before it stay set (`preset.apply-failed`).
+    ApplyFailed,
 }
 
 impl PresetRefusal {
@@ -54,6 +56,7 @@ impl PresetRefusal {
             PresetRefusal::ActionUnknown => "action.unknown",
             PresetRefusal::Unknown => "preset.unknown",
             PresetRefusal::Unreadable => "preset.unreadable",
+            PresetRefusal::ApplyFailed => "preset.apply-failed",
         }
     }
 
