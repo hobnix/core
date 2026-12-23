@@ -71,6 +71,8 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 | sys `iso` (4); user `iso` (3) | `iso.sh`, `iso-change.sh` | core | P7 | iso | P7 |
 | sys `blueprint` (3), `preset` (3); user `blueprint` (3), `preset` (3) | `blueprint.sh`, `blueprint-change.sh`, `preset.sh`, `preset-change.sh` (presets also serve the installer) | core; the installer path of `preset.py` stays (PLAN-rust inventory) | P7 | blueprint, preset, preset-change | P7; the installer part stays bash/Python until PLAN-rust step 8 |
 
+**P7 (#1435), what stays bash in 0.15 and why.** `docker follow` (a live stream the web reads through `sys_follow`; an operation gives one finished answer), `docker app` and `docker rev` (the parse of the app document has no owner yet), `blueprint list` (needs `verified_package`, the signed tag and manifest check of `pkg_repo.py`), `docker-registry add` (the token would have to reach an inline change; ADR 0046 C5 says an inline change has no passwords, the owner question #1775 shares with notify add/set) and `iso start add` (a background job with progress, cancel and partial-file cleanup around curl, cp and the checksum tools). Their `plan` steps, where they have one, come from Rust; `docker-registry remove` is done in Rust and calls the script only for its vault step (`--internal forget`).
+
 ### Packages (P3 host, P7 manager)
 
 | Rows | Current behaviour | New owner | Step | Test | Old part removed when |

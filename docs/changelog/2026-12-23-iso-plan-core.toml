@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The plan to add or remove an ISO image comes from the core"
+body  = """`hs sys iso plan add|remove ...` (what adding an image to the ISO library, or removing one, would do) is now answered by the Rust core, with the same lines, the same refusals and the same exit codes as before (2 still means the checksum is missing). The plan changes nothing; to size an image behind a URL it asks the server once, with the same `curl` call as before. Adding and removing themselves still run the script. The script is the way back and runs only when the program is missing.
+
+Not tested on hardware yet."""
