@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The status of Docker comes from the core"
+body  = """`hs sys docker status` (on or off, the container, who owns it, the manager, the size, memory and cpus, the number of apps, the address and the mapped user) is now answered by the Rust core, with the same lines as before. The other Docker reads and everything that changes Docker still run the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

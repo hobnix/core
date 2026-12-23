@@ -4474,7 +4474,7 @@
       "docker",
       "status"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--status",
      "class": "read",
      "rest": false

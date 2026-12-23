@@ -309,7 +309,7 @@ impl Operation {
 
 /// Every operation, in one hand-written list (OP2).
 pub fn all() -> Vec<Operation> {
-    vec![
+    let mut operations = vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
@@ -326,10 +326,6 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::providers::NotifyProviders>(),
         Operation::read::<notify::channels::NotifyChannels>(),
         Operation::read::<notify::channel::NotifyChannel>(),
-        Operation::read::<iso::IsoList>(),
-        Operation::read::<iso::IsoDir>(),
-        Operation::read::<docker::DockerList>(),
-        Operation::read::<docker::DockerContainers>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
@@ -369,7 +365,10 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
         Operation::of_change::<setup::SetupWizardDone>(),
-    ]
+    ];
+    operations.extend(docker::operations());
+    operations.extend(iso::operations());
+    operations
 }
 
 /// The operation called `name`.
