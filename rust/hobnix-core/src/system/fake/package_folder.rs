@@ -24,4 +24,18 @@ impl PackageFolders for FakePackageFolders {
             Verdict::Refused(format!("{}: {file} is not in the package", pin.repository))
         }))
     }
+
+    fn read_tagged(
+        &self,
+        repository: &str,
+        _tag: &str,
+        path: &str,
+        file: &str,
+        _limit: Option<usize>,
+    ) -> Result<Verdict<Vec<u8>>, SystemError> {
+        let key = (repository.to_string(), path.to_string(), file.to_string());
+        Ok(self.files.get(&key).cloned().unwrap_or_else(|| {
+            Verdict::Refused(format!("{repository}: {file} is not in the package"))
+        }))
+    }
 }

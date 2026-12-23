@@ -10,7 +10,7 @@ pub(super) struct Fixture {
     pub(super) commit: String,
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
