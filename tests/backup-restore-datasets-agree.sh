@@ -62,7 +62,7 @@ case_ok() {
   [ -z "$REAL_BIN" ] || {
     run_pass rust "$REAL_BIN"
     if cmp -s "$WORK/t.bash" "$WORK/t.rust"; then pass "$name: Rust and Bash print and do the same"
-    else fail "$name: Rust differs from Bash"; diff "$WORK/t.bash" "$WORK/t.rust" | head -n 8; fi
+    else fail "$name: Rust differs from Bash"; diff "$WORK/t.bash" "$WORK/t.rust" | head -n 8; head -n 6 "$WORK/t.rust"; fi
   }
 }
 
