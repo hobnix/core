@@ -2248,7 +2248,24 @@ cmd_verify() {
   step "$(t 'Opening the backup repository')"
   need_repo
   step "$(t 'Reading a tenth of the stored data')"
-  R check --read-data-subset=10%
+  # Rust first (hobnix backup-verify run; restic's text goes to stderr while it runs); the old call is the way back when it did not run
+  verify_rust || R check --read-data-subset=10%
+}
+# verify_rust: the check in Rust, ONCE, on the local repository (the off-site repository and the read-only copy of a restore keep the old call).
+# Returns 1 when nothing ran (no hobnix, exit 3, 126, 127): the caller runs the old call. Any other end is final: it reports and ends with a
+# failure, and the old check NEVER runs after a run that started.
+verify_rust() {
+  local bin rc=0
+  ! $want_off || return 1
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  "$bin" backup-verify run --repo "$REPO" --password-file "$R_PASSFILE" </dev/null || rc=$?
+  case $rc in
+    0) return 0 ;;
+    3|126|127) return 1 ;;
+    *) exit "$rc" ;;
+  esac
 }
 
 # Give space back now (the nightly run only does it on Sundays, and a full backup disk cannot even get that far): remove the temporary files a run that

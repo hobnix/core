@@ -67,6 +67,16 @@ impl ResticPrune for Shared {
         self.0
             .forget_and_prune(repository, password_file, keep, on_line)
     }
+    fn check_subset(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        percent: u32,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Answer<()> {
+        self.0
+            .check_subset(repository, password_file, percent, on_line)
+    }
 }
 
 struct Run {

@@ -7,11 +7,13 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod admin;
+mod apps;
 mod backup_init;
 mod backup_prune;
 mod backup_read;
 mod backup_restore;
 mod backup_restore_ct;
+mod backup_verify;
 mod backup_volumes;
 mod changes;
 mod complete;
@@ -57,15 +59,19 @@ mod ui;
 mod ups;
 mod users;
 
+/// `hobnix --version`: one line.
+fn print_version() -> u8 {
+    let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
+    output::exit_with(written, EXIT_OK)
+}
+
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
-        None | Some("--version") => {
-            let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
-            Ok(output::exit_with(written, EXIT_OK))
-        }
+        None | Some("--version") => Ok(print_version()),
         Some("backup-init") => backup_init::run(rest, config),
         Some("backup-prune") => backup_prune::run(rest, config),
+        Some("backup-verify") => backup_verify::run(rest, config),
         Some("backup-read") => backup_read::run(rest, config),
         Some("backup-restore") => backup_restore::run(rest, config),
         Some("backup-restore-ct") => backup_restore_ct::run(rest, config),
@@ -74,6 +80,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("apps") => apps::run(rest, config),
         Some("recipes") => recipes::run(rest, config),
         Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),

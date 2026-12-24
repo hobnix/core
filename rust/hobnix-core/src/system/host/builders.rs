@@ -55,6 +55,12 @@ impl Host {
         }
     }
 
+    /// The same bundle with this look at an app.
+    #[must_use]
+    pub fn with_probe(self, probe: Box<dyn super::super::Probe>) -> Host {
+        Host { probe, ..self }
+    }
+
     /// The same bundle with these storage pools.
     #[must_use]
     pub fn with_storage_pools(self, storage_pools: Box<dyn super::super::StoragePools>) -> Host {

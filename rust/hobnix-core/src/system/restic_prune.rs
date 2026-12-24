@@ -61,6 +61,19 @@ pub trait ResticPrune: fmt::Debug + Send + Sync {
         keep: Retention,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), SystemError>;
+
+    /// Read, long (`hs backup verify`). `restic check --read-data-subset=<percent>%`: checks the structure and reads a part of the
+    /// stored data; restic takes a shared lock and changes nothing. Output as for [`ResticPrune::forget_and_prune`]; no time limit.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails or is ended by a signal.
+    fn check_subset(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        percent: u32,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), SystemError>;
 }
 
 /// What restic reads: its cache, and how often it reports progress (`hs backup prune` sets it for a log that is not a terminal).
@@ -154,10 +167,6 @@ impl ResticPrune for ResticPruneTool {
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), SystemError> {
         const ACTION: &str = "forget and prune with";
-        let program = self
-            .program
-            .as_ref()
-            .ok_or_else(|| failure(ACTION, SystemErrorKind::NotFound))?;
         let (repository, password_file) = (
             repository.to_string_lossy(),
             password_file.to_string_lossy(),
@@ -183,6 +192,46 @@ impl ResticPrune for ResticPruneTool {
             monthly.as_str(),
             "--prune",
         ];
+        self.stream(ACTION, &args, on_line)
+    }
+
+    fn check_subset(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        percent: u32,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), SystemError> {
+        const ACTION: &str = "check with";
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let subset = format!("--read-data-subset={percent}%");
+        let args = [
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "check",
+            subset.as_str(),
+        ];
+        self.stream(ACTION, &args, on_line)
+    }
+}
+
+impl ResticPruneTool {
+    /// Runs restic with `args` and gives each line of its standard output to `on_line` while it is written; no time limit.
+    fn stream(
+        &self,
+        action: &'static str,
+        args: &[&str],
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), SystemError> {
+        let program = self
+            .program
+            .as_ref()
+            .ok_or_else(|| failure(action, SystemErrorKind::NotFound))?;
         let environment: Vec<(&str, &OsStr)> = self
             .environment
             .iter()
@@ -190,11 +239,11 @@ impl ResticPrune for ResticPruneTool {
             .collect();
         let mut follower = Follower::start(&Watch {
             program,
-            args: &args,
+            args,
             search_path: &self.search_path,
             env: &environment,
             system: SystemName::Volumes,
-            action: ACTION,
+            action,
             object: "restic",
             in_group: false,
             errors: Stderr::Terminal,
@@ -208,7 +257,7 @@ impl ResticPrune for ResticPruneTool {
         }
         match follower.finish() {
             Some(0) => Ok(()),
-            code => Err(failure(ACTION, SystemErrorKind::Exited(code))),
+            code => Err(failure(action, SystemErrorKind::Exited(code))),
         }
     }
 }
@@ -256,6 +305,30 @@ mod tests {
             ]
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_argv_of_check_is_the_subset_and_a_failure_is_passed_on() {
+        let (good, dir) = tool(0, "check");
+        let mut lines = Vec::new();
+        good.check_subset(Path::new("/r"), Path::new("/p"), 10, &mut |line| {
+            lines.push(line.to_string());
+        })
+        .unwrap();
+        assert_eq!(
+            lines,
+            [
+                "-r /r --password-file /p check --read-data-subset=10%",
+                "second"
+            ]
+        );
+        fs::remove_dir_all(dir).unwrap();
+        let (failing, folder) = tool(1, "checkfail");
+        let error = failing
+            .check_subset(Path::new("/r"), Path::new("/p"), 10, &mut |_| {})
+            .unwrap_err();
+        assert!(matches!(error.kind(), SystemErrorKind::Exited(Some(1))));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
