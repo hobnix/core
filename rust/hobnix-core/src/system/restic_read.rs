@@ -1,4 +1,4 @@
-//! `restic`, read only (ADR 0036 SA2, SA6): the list of the snapshots, the size of the repository and the search for a file name in a local repository. The
+//! `restic`, read only (ADR 0036 SA2, SA6): the list of the snapshots, the files of a snapshot, the size of the repository and the search for a file name in a local repository. The
 //! password is read by restic from a file; it never goes through the arguments or the environment of the call.
 
 use super::config::Config;
@@ -38,6 +38,19 @@ pub trait ResticRead: fmt::Debug + Send + Sync {
         repository: &Path,
         password_file: &Path,
         pattern: &str,
+    ) -> Result<Vec<u8>, SystemError>;
+
+    /// Read. The answer of `restic ls <snapshot> [--tag <tag>] <path>`: one path per line (restic may put a line about the snapshot in front).
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails (also for a path that is not in the snapshot), `Unparsable` when the answer is cut.
+    fn ls(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+        tag: Option<&str>,
+        path: &str,
     ) -> Result<Vec<u8>, SystemError>;
 
     /// Read. The answer of `restic stats --mode raw-data --json`.
@@ -131,6 +144,34 @@ impl ResticRead for ResticTool {
             .succeeded(&self.search_path, "search with", &args, FIND_TIME_LIMIT)
     }
 
+    fn ls(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+        tag: Option<&str>,
+        path: &str,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let mut args = vec![
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "ls",
+            snapshot,
+        ];
+        if let Some(tag) = tag {
+            args.extend(["--tag", tag]);
+        }
+        args.push(path);
+        self.restic
+            .succeeded(&self.search_path, "list files with", &args, LIST_TIME_LIMIT)
+    }
+
     fn raw_data_stats(
         &self,
         repository: &Path,
@@ -185,6 +226,30 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_ls_argv_is_exact() {
+        let dir = std::env::temp_dir().join(format!("hobnix-rread-ls-{}", std::process::id()));
+        let _removed = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("restic");
+        fs::write(&script, "#!/bin/sh\necho \"$*\"\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config::from_variables([("PATH", dir.as_os_str())]);
+        let tool = ResticTool::new(&config);
+        let (repository, password) = (Path::new("/r"), Path::new("/p"));
+        let plain = tool.ls(repository, password, "abc12345", None, "/etc/nixos");
+        assert_eq!(
+            String::from_utf8(plain.unwrap()).unwrap().trim(),
+            "-r /r --password-file /p ls abc12345 /etc/nixos"
+        );
+        let tagged = tool.ls(repository, password, "latest", Some("shares"), "/b/s");
+        assert_eq!(
+            String::from_utf8(tagged.unwrap()).unwrap().trim(),
+            "-r /r --password-file /p ls latest --tag shares /b/s"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn the_restore_size_argv_is_exact() {

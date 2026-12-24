@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 mod admin;
 mod apps;
+mod backup_config;
 mod backup_init;
 mod backup_prune;
 mod backup_read;
@@ -69,13 +70,8 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("--version") => Ok(print_version()),
-        Some("backup-init") => backup_init::run(rest, config),
-        Some("backup-prune") => backup_prune::run(rest, config),
-        Some("backup-verify") => backup_verify::run(rest, config),
-        Some("backup-read") => backup_read::run(rest, config),
-        Some("backup-restore") => backup_restore::run(rest, config),
-        Some("backup-restore-ct") => backup_restore_ct::run(rest, config),
         Some("backup-volumes") => backup_volumes::run_command(rest),
+        Some(name) if name.starts_with("backup-") => run_backup(name, rest, config),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
@@ -123,6 +119,20 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("token-store") => token_store::run(rest, config),
         Some("users") => users::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
+    }
+}
+
+/// The `backup-*` subcommands; a name outside the list is an unknown subcommand like any other.
+fn run_backup(name: &str, rest: &[String], config: &Config) -> hobnix_core::Result<u8> {
+    match name {
+        "backup-config" => backup_config::run(rest, config),
+        "backup-init" => backup_init::run(rest, config),
+        "backup-prune" => backup_prune::run(rest, config),
+        "backup-verify" => backup_verify::run(rest, config),
+        "backup-read" => backup_read::run(rest, config),
+        "backup-restore" => backup_restore::run(rest, config),
+        "backup-restore-ct" => backup_restore_ct::run(rest, config),
+        other => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
 

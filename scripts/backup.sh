@@ -1615,8 +1615,33 @@ cmd_find() {
 # In-place restore of shares on the ZFS layout: every share is its own dataset (hs share add), but restic brings folders back as
 # plain folders of the parent dataset. Create the datasets that are missing first, so restic writes into them (hs share repair
 # publishes them afterwards). Only creates; nothing is destroyed or overwritten.
-restore_make_datasets() {   # restore_make_datasets <snapshot> <tag> <path>
-  local snap=$1 tag=$2 path=${3%/} parent name names="" listed d want=() skipped=()
+# restore_datasets_plan_rust <snapshot> <tag> <path>: the plan from `hobnix backup-restore datasets` (it only reads). Fills parent, want and skipped like
+# restore_datasets_plan_bash; returns 0 when it answered (also `none`: nothing to do, want stays empty), 1 when there is no answer (no program,
+# a failure, the off-site repository): the caller makes the plan itself.
+restore_datasets_plan_rust() {
+  local bin out kind rest
+  $want_off && return 1
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  out=$("$bin" backup-restore datasets --repo "$REPO" --password-file "$R_PASSFILE" --snapshot "$1" --tag "$2" --path "${3%/}" \
+    --bulk "$BULK" --bulk-type-file "${HS_BULK_TYPE_FILE:-/etc/hs/bulk-type}" 2>/dev/null </dev/null) || {
+    warn "$(t 'The Rust read of the backup failed; the old code answered.')" >&2
+    return 1
+  }
+  while IFS=$'\t' read -r kind rest; do
+    case "$kind" in
+      none|'') ;;
+      create) case "$rest" in */*/?*) parent=${rest#*/}; parent=${parent%%/*}; want+=("${rest##*/}") ;; *) want=(); return 1 ;; esac ;;
+      skip) skipped+=("$rest") ;;
+      *) want=(); skipped=(); return 1 ;;
+    esac
+  done <<<"$out"
+  return 0
+}
+# restore_datasets_plan_bash <snapshot> <tag> <path>: the old decision, the way back. Sets parent, want and skipped (the variables of the caller).
+restore_datasets_plan_bash() {
+  local snap=$1 tag=$2 path=${3%/} name names="" listed d
   case "$path" in
     "$BULK/shares"|"$BULK/sensitive") parent=${path##*/} ;;
     "$BULK/shares/"*|"$BULK/sensitive/"*)
@@ -1644,6 +1669,10 @@ restore_make_datasets() {   # restore_make_datasets <snapshot> <tag> <path>
     if [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ]; then skipped+=("$d"); continue; fi
     want+=("$name")
   done <<<"$names"
+}
+restore_make_datasets() {   # restore_make_datasets <snapshot> <tag> <path>
+  local parent="" name d want=() skipped=()
+  if ! restore_datasets_plan_rust "$@"; then want=(); skipped=(); restore_datasets_plan_bash "$@"; fi
   for d in "${skipped[@]}"; do note "$(t '%s is a plain folder with files, left as it is.' "$d")"; done
   [ "${#want[@]}" -gt 0 ] || return 0
   note "$(t 'Share datasets that are missing and will be created first:')"
@@ -2010,9 +2039,31 @@ svc_state_row() {  # svc_state_row <absolute path>: 0 + SVC_TOP, SVC_REL for a f
   SVC_TOP=$EXT_PUB/$name SVC_REL=${rel#*/}
 }
 
+# config_list_rust: the rows of the table from `hobnix backup-config list` (one restic call per snapshot instead of one per file). Prints them and
+# returns 0; returns 1 when there is no answer (no program, a failure, the off-site repository): the caller reads the snapshots itself.
+config_list_rust() {
+  local bin out file args=()
+  $want_off && return 1
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  for file in "${CONFIG_FILES[@]}"; do args+=(--file "$file"); done
+  if out=$("$bin" backup-config list --repo "$REPO" --password-file "$R_PASSFILE" --nixos-dir "$NIXOS_DIR" "${args[@]}" 2>/dev/null </dev/null); then
+    [ -z "$out" ] || printf '%s\n' "$out"
+    return 0
+  fi
+  warn "$(t 'The Rust read of the backup failed; the old code answered.')" >&2
+  return 1
+}
 cmd_config_list() {
   need_repo
-  local snaps id time f held
+  local snaps id time f held rows
+  if rows=$(config_list_rust); then
+    step "$(t 'Host snapshots (the settings of this server)')"
+    { thead 'Snapshot' 'When' 'Settings files'; [ -z "$rows" ] || printf '%s\n' "$rows"; } | table
+    note "$(t 'Put them back with: hs backup config restore --dry-run')"
+    return 0
+  fi
   snaps=$(R snapshots --tag host --json) || die "$(t 'Could not read the snapshots.')"
   step "$(t 'Host snapshots (the settings of this server)')"
   {

@@ -13,7 +13,7 @@ use std::path::Path;
 const FIND_ROW_LIMIT: usize = 200;
 
 /// A text as `@tsv` of jq writes a cell: tab, line feed, carriage return and backslash are escaped.
-fn tsv_text(text: &str) -> String {
+pub(crate) fn tsv_text(text: &str) -> String {
     let mut cell = String::with_capacity(text.len());
     for character in text.chars() {
         match character {
@@ -28,12 +28,12 @@ fn tsv_text(text: &str) -> String {
 }
 
 /// The first `count` characters (jq slices by characters).
-fn head(text: &str, count: usize) -> String {
+pub(crate) fn head(text: &str, count: usize) -> String {
     text.chars().take(count).collect()
 }
 
 /// The first `T` of a time becomes a space (`sub("T"; " ")`).
-fn time_cell(text: &str) -> String {
+pub(crate) fn time_cell(text: &str) -> String {
     text.replacen('T', " ", 1)
 }
 

@@ -4,17 +4,21 @@
 //! `ok` or `refused<TAB>code<TAB>detail`. `apply --repo <dir> --password-file <file> --snapshot <s> --tag <t> --target <dir> --path <p>`
 //! runs `restic restore` and prints `restored<TAB>yes|no`; what restic writes goes to standard error while it runs.
 //!
+//! `datasets --repo <dir> --password-file <file> --snapshot <s> --tag <t> --path <p> --bulk <dir> --bulk-type-file <file>` only reads and
+//! prints the plan of the share datasets a restore in place creates first: `none`, or `create<TAB>dataset` and `skip<TAB>folder` lines. It ends
+//! with 1 when it cannot answer like the old Bash code (the caller then runs that code).
+//!
 //! Exit codes of `apply`, which scripts/backup.sh reads: 0 done; 1 failed after restic started (the caller never runs its own call then);
 //! 3 refused before restic started; 101 a line could not be written. `check` ends with 1 on any failure, with 0 after its line.
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
-use hobnix_core::backup_restore::{self, RestoreCheck, RestoreRequest};
+use hobnix_core::backup_restore::{self, DatasetRequest, RestoreCheck, RestoreRequest};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::cell::Cell;
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix backup-restore check --snapshot <s> --tag <t> --target <dir> --path <p> --state-dir <dir> --ext-pub <dir> --ext-priv <dir> | apply --repo <dir> --password-file <file> --snapshot <s> --tag <t> --target <dir> --path <p>";
+const USAGE: &str = "usage: hobnix backup-restore check --snapshot <s> --tag <t> --target <dir> --path <p> --state-dir <dir> --ext-pub <dir> --ext-priv <dir> | apply --repo <dir> --password-file <file> --snapshot <s> --tag <t> --target <dir> --path <p> | datasets --repo <dir> --password-file <file> --snapshot <s> --tag <t> --path <p> --bulk <dir> --bulk-type-file <file>";
 /// Refused before restic started.
 const EXIT_NOT_RUN: u8 = 3;
 /// Failed after restic started.
@@ -50,6 +54,50 @@ fn parse(rest: &[String], allowed: &[&str]) -> Option<Vec<String>> {
         }
     }
     values.into_iter().collect()
+}
+
+const DATASETS_OPTIONS: [&str; 7] = [
+    "--repo",
+    "--password-file",
+    "--snapshot",
+    "--tag",
+    "--path",
+    "--bulk",
+    "--bulk-type-file",
+];
+
+fn datasets(rest: &[String], config: &Config) -> Result<u8> {
+    let values = parse(rest, &DATASETS_OPTIONS).ok_or_else(|| Error::refused(USAGE))?;
+    let [
+        repo,
+        password_file,
+        snapshot,
+        tag,
+        path,
+        bulk,
+        bulk_type_file,
+    ] = values.as_slice()
+    else {
+        return Err(Error::refused(USAGE));
+    };
+    let steps = backup_restore::dataset_plan(
+        &Host::from_config(config),
+        &DatasetRequest {
+            repository: &PathBuf::from(repo),
+            password_file: &PathBuf::from(password_file),
+            snapshot,
+            tag,
+            path,
+            bulk,
+            bulk_type_file: &PathBuf::from(bulk_type_file),
+        },
+    )?;
+    for line in backup_restore::dataset_lines(steps.as_deref()) {
+        if output::line(line).is_err() {
+            return Ok(EXIT_OUTPUT_LOST);
+        }
+    }
+    Ok(EXIT_OK)
 }
 
 fn check(rest: &[String]) -> Result<u8> {
@@ -114,11 +162,12 @@ fn refused(error: &Error) -> u8 {
     output::exit_with(said, EXIT_NOT_RUN)
 }
 
-/// `hobnix backup-restore check|apply ...`.
+/// `hobnix backup-restore check|apply|datasets ...`.
 pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
     match rest.split_first() {
         Some((word, options)) if word == "check" => check(options),
         Some((word, options)) if word == "apply" => Ok(apply(options, config)),
+        Some((word, options)) if word == "datasets" => datasets(options, config),
         _ => Err(Error::refused(USAGE)),
     }
 }
@@ -142,6 +191,22 @@ mod tests {
             "--repo /r --password-file /p --snapshot latest --tag shares --target /t --path",
         ] {
             assert_eq!(apply(&words(line), &config), EXIT_NOT_RUN, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_bad_line_of_datasets_is_refused() {
+        let config = Config::from_env();
+        for line in [
+            "",
+            "--repo /r --password-file /p --snapshot latest --tag shares --path /a --bulk /b",
+            "--repo /r --password-file /p --snapshot latest --tag shares --path /a --bulk /b --bulk-type-file /t --bogus 1",
+            "--repo /r --repo /s --password-file /p --snapshot latest --tag shares --path /a --bulk /b --bulk-type-file /t",
+        ] {
+            assert!(
+                matches!(datasets(&words(line), &config), Err(Error::Refused(_))),
+                "{line}"
+            );
         }
     }
 

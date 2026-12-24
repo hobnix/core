@@ -1,4 +1,4 @@
-//! ZFS, read only (ADR 0036 SA2, SA6): the space a dataset uses, from `zfs list -Hp -o used <dataset>`. A program that is not there,
+//! ZFS, read only (ADR 0036 SA2, SA6): the space a dataset uses, from `zfs list -Hp -o used <dataset>`, and whether a dataset exists. A program that is not there,
 //! a dataset that does not exist and an answer that is not a number all mean "no size": the callers show `-`.
 
 use super::config::Config;
@@ -21,6 +21,15 @@ pub trait Zfs: fmt::Debug + Send + Sync {
     /// # Errors
     /// `TimedOut` when the program does not answer in time.
     fn used_bytes(&self, dataset: &str) -> Result<Option<u64>, SystemError>;
+
+    /// Read. Whether the `zfs` program is installed (`command -v zfs`).
+    fn is_installed(&self) -> bool;
+
+    /// Read. Whether `zfs list -H -o name <dataset>` succeeds: the dataset exists. Nothing is created.
+    ///
+    /// # Errors
+    /// `NotFound` without the program, `TimedOut` when it does not answer in time.
+    fn dataset_exists(&self, dataset: &str) -> Result<bool, SystemError>;
 }
 
 /// A name that cannot be taken for an option or hold a control character.
@@ -85,6 +94,35 @@ impl Zfs for ZfsTool {
         }
         Ok(parse_used(&String::from_utf8_lossy(&finished.stdout)))
     }
+
+    fn is_installed(&self) -> bool {
+        self.zfs.is_some()
+    }
+
+    fn dataset_exists(&self, dataset: &str) -> Result<bool, SystemError> {
+        let program = self.zfs.as_ref().ok_or_else(|| {
+            SystemError::new(SystemName::Zfs, "list", dataset, SystemErrorKind::NotFound)
+        })?;
+        if !is_safe_name(dataset) {
+            return Ok(false);
+        }
+        let args = ["list", "-H", "-o", "name", dataset];
+        let call = Call {
+            program,
+            args: &args,
+            search_path: &self.search_path,
+            env: &[],
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(TIME_LIMIT),
+            output_limit: OUTPUT_LIMIT,
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Zfs, "list", dataset)?;
+        Ok(finished.code == Some(0))
+    }
 }
 
 #[cfg(test)]
@@ -107,6 +145,17 @@ mod tests {
         assert!(!is_safe_name("-r"));
         assert!(!is_safe_name(""));
         assert!(!is_safe_name("bulk/a\nb"));
+    }
+
+    #[test]
+    fn without_the_program_a_dataset_cannot_be_asked_for() {
+        let tool = ZfsTool {
+            zfs: None,
+            search_path: OsString::new(),
+        };
+        assert!(!tool.is_installed());
+        let error = tool.dataset_exists("bulk/shares/a").unwrap_err();
+        assert_eq!(*error.kind(), SystemErrorKind::NotFound);
     }
 
     #[test]

@@ -1,0 +1,6 @@
+
+── Host snapshots (the settings of this server) ──
+Snapshot  When              Settings files
+12345678  2026-10-21 04:00  machine.toml, machine.nix, vendor/
+abcdef01  2026-10-20 04:00  machine.toml
+    Put them back with: hs backup config restore --dry-run
