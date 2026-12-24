@@ -12773,8 +12773,8 @@
       "asks",
       "<recipe>"
      ],
-     "script": "recipe-asks.sh",
-     "args": "{1}",
+     "script": "rust:recipes",
+     "args": "asks {1}",
      "class": "read",
      "rest": false
     },

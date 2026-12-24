@@ -170,11 +170,13 @@ fn state_of(
     })
 }
 
+mod asks;
 mod steps;
 #[cfg(test)]
 mod tests;
 mod versions;
 
+pub(crate) use asks::RecipesAsks;
 pub(crate) use steps::RecipesSteps;
 pub(crate) use versions::RecipesVersions;
 
@@ -184,6 +186,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation::read::<RecipesList>(),
         Operation::read::<RecipesVersions>(),
         Operation::read::<RecipesSteps>(),
+        Operation::read::<RecipesAsks>(),
     ]
 }
 

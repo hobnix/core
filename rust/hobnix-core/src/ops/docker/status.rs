@@ -88,6 +88,15 @@ fn mapped(host: &Host, container: &InstanceName) -> String {
     }
 }
 
+/// Whether the row `state` of `docker status` says `on`: hobnix owns the container and the capability is on.
+pub(crate) fn is_state_on(host: &Host) -> Result<bool> {
+    let instances = host.incus().instances().unwrap_or_default();
+    let owned = instances.iter().any(|instance| {
+        instance.name == CONTAINER && instance.managed_by.as_deref() == Some(OWNER)
+    });
+    Ok(owned && is_on("docker", host)?)
+}
+
 pub(super) fn status(host: &Host) -> Result<String> {
     let instances = host.incus().instances().unwrap_or_default();
     let found: Option<&Instance> = instances.iter().find(|instance| instance.name == CONTAINER);

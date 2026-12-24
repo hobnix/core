@@ -1,0 +1,6 @@
+date  = "2026-12-24"
+type  = "change"
+title = "The questions of an app recipe are read by the core"
+body  = """`hs sys recipes asks <recipe>` (the questions a recipe wants answered, with the choice where it runs) is now read by the Rust core, with the same lines and the same refusals as before. The shell script `recipe-asks.sh` stays as the way back while the binary is missing. The core asks the Docker state of its own `docker status` read; the test knob `HS_DOCKER_STATUS` only belongs to the script.
+
+Not tested on hardware yet."""
