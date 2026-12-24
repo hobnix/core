@@ -1,5 +1,5 @@
-//! `hobnix apps --health`: calls the operation `apps health` and writes its `hs sys apps health` lines
-//! (the same lines as scripts/apps-list.sh --health, which the row keeps as its fallback).
+//! `hobnix apps --list|--health`: calls the operation `apps list` or `apps health` and writes its `hs sys apps list|health` lines
+//! (the same lines as `scripts/apps-list.sh`, which the rows keep as their fallback).
 
 use crate::ct::requester;
 use crate::output;
@@ -8,10 +8,11 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix apps --health";
+const USAGE: &str = "usage: hobnix apps --list|--health";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let name = match args {
+        [word] if word == "--list" => "apps list",
         [word] if word == "--health" => "apps health",
         _ => return Err(Error::refused(USAGE)),
     };

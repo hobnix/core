@@ -551,6 +551,7 @@ mod tests {
     const SYS_ROWS: &[(&str, &str)] = &[
         ("changes list", "changes list"),
         ("apps health", "apps health"),
+        ("apps list", "apps list"),
         ("config list", "config list"),
         ("config apply", "config plan <action>"),
         ("config set", "config plan <action>"),
