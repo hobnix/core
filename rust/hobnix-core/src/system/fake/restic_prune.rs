@@ -18,6 +18,10 @@ pub struct FakeResticPrune {
     pub lines: Vec<String>,
     /// Whether `forget --prune` ends with an error.
     pub failing_forget: bool,
+    /// The lines `check` writes.
+    pub check_lines: Vec<String>,
+    /// The exit code `check` ends with when it fails.
+    pub check_exit: Option<i32>,
     /// The calls so far; use [`FakeResticPrune::calls`] to read them.
     pub calls: Mutex<Vec<String>>,
 }
@@ -87,6 +91,28 @@ impl ResticPrune for FakeResticPrune {
         }
         if self.failing_forget {
             return Err(exited("forget and prune with"));
+        }
+        Ok(())
+    }
+
+    fn check_subset(
+        &self,
+        _: &Path,
+        _: &Path,
+        percent: u32,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), SystemError> {
+        self.record(format!("check subset {percent}%"));
+        for line in &self.check_lines {
+            on_line(line);
+        }
+        if let Some(code) = self.check_exit {
+            return Err(SystemError::new(
+                SystemName::Volumes,
+                "check with",
+                "restic",
+                SystemErrorKind::Exited(Some(code)),
+            ));
         }
         Ok(())
     }
