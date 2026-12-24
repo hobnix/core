@@ -146,7 +146,7 @@
       "apps",
       "health"
      ],
-     "script": "apps-list.sh",
+     "script": "rust:apps",
      "args": "--health",
      "class": "read",
      "rest": false

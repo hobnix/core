@@ -46,6 +46,12 @@ impl Host {
         Host { recipes, ..self }
     }
 
+    /// The same bundle with this look at an app.
+    #[must_use]
+    pub fn with_probe(self, probe: Box<dyn super::super::Probe>) -> Host {
+        Host { probe, ..self }
+    }
+
     /// The same bundle with these shells.
     #[must_use]
     pub fn with_shells(self, shells: Box<dyn Shells>) -> Host {

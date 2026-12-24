@@ -1,11 +1,10 @@
 //! The operations of the core (ADR 0036 OP1 to OP6). Each is declared once, in plain Rust, and front ends reach it only through
-//! [`all`] or [`find`].
-//!
-//! A read implements `Read`, a change implements [`Change`] (OP7 to OP12); a change joins [`all`] with the job start (#1339). The
-//! operation types are private to the crate and are named only in [`all`], so one that is missing there is dead code and fails the
-//! build.
+//! [`all`] or [`find`]. A read implements `Read`, a change implements [`Change`] (OP7 to OP12); a change joins [`all`] with the job
+//! start (#1339). The operation types are private to the crate and are named only in [`all`], so one that is missing there is dead
+//! code and fails the build.
 
 mod admin;
+pub(crate) mod apps;
 mod change;
 pub(crate) mod changes;
 pub(crate) mod config;
@@ -317,6 +316,7 @@ pub fn all() -> Vec<Operation> {
     operations.extend(second_half());
     operations.extend(pkg::reads());
     operations.extend(docker::operations());
+    operations.extend(apps::operations());
     operations
 }
 
@@ -552,6 +552,7 @@ mod tests {
     /// Each operation that also answers a `hs sys` row, with the words of that row in scripts/lib/sys-roles.tsv.
     const SYS_ROWS: &[(&str, &str)] = &[
         ("changes list", "changes list"),
+        ("apps health", "apps health"),
         ("config list", "config list"),
         ("config apply", "config plan <action>"),
         ("config set", "config plan <action>"),
