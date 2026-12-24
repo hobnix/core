@@ -34,6 +34,16 @@ fn health(
     instances: Vec<crate::system::Instance>,
     probe: &FakeProbe,
 ) -> String {
+    call("apps health", manifests, recipes, instances, probe)
+}
+
+fn call(
+    operation: &str,
+    manifests: Vec<PackageFile>,
+    recipes: Vec<RecipeFolder>,
+    instances: Vec<crate::system::Instance>,
+    probe: &FakeProbe,
+) -> String {
     let host = Host::with(
         Box::new(FakeSystemd::default()),
         Box::new(FakeKernel::default()),
@@ -50,7 +60,7 @@ fn health(
     .with_incus(Box::new(FakeIncus::with(instances)))
     .with_probe(Box::new(probe.clone()));
     let requester = Requester::person("root", Role::Viewer, FrontEnd::Cli);
-    find("apps health")
+    find(operation)
         .expect("the operation")
         .call(&requester, &serde_json::json!({}), &host)
         .expect("lines")
@@ -163,4 +173,33 @@ fn an_unknown_check_or_a_missing_port_is_unhealthy_and_never_looked_at() {
         "odd\tunhealthy\nnoport\tunhealthy\nbigport\tunhealthy\n"
     );
     assert!(probe.seen().is_empty());
+}
+
+#[test]
+fn a_failing_check_keeps_a_running_app_at_on_with_the_flag_unhealthy() {
+    let mut probe = FakeProbe::default();
+    probe.answering.insert("10.0.0.5:7878".to_string());
+    let manifests = vec![
+        manifest("up", "check = \"tcp\"\nport = 7878"),
+        manifest("down", "check = \"tcp\"\nport = 9"),
+    ];
+    let recipes = vec![recipe("up", "a"), recipe("down", "b")];
+    let instances = vec![
+        instance("a", "Running", Some("10.0.0.5")),
+        instance("b", "Running", Some("10.0.0.6")),
+    ];
+    let text = call("apps list", manifests, recipes, instances, &probe);
+    let stage_of = |name: &str| {
+        text.lines()
+            .find(|line| line.starts_with(name))
+            .map(|line| {
+                line.split('\t')
+                    .skip(2)
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+    };
+    assert_eq!(stage_of("up").as_deref(), Some("running -"));
+    assert_eq!(stage_of("down").as_deref(), Some("on unhealthy"));
 }
