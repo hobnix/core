@@ -235,3 +235,69 @@ fn the_stop_plan_names_the_services_that_go_down_when_it_can() {
     let started = InstanceStart::plan(&start("web"), &host).expect("a plan");
     assert_eq!(started.notes, Vec::<String>::new());
 }
+
+mod pools {
+    use crate::ops::{FrontEnd, Requester, Role, find};
+    use crate::system::fake::{FakeScripts, FakeStoragePools};
+    use crate::system::{Host, StoragePool, SystemErrorKind};
+
+    fn pool(
+        name: &str,
+        driver: &str,
+        source: Option<&str>,
+        space: Option<(i64, i64)>,
+    ) -> StoragePool {
+        StoragePool {
+            name: name.to_string(),
+            driver: driver.to_string(),
+            source: source.map(str::to_string),
+            total: space.map(|(_, total)| total),
+            used: space.map(|(used, _)| used),
+        }
+    }
+
+    fn lines(fake: FakeStoragePools) -> String {
+        let host = Host::with(
+            Box::new(crate::system::fake::FakeSystemd::default()),
+            Box::new(crate::system::fake::FakeKernel::default()),
+            Box::new(FakeScripts::default()),
+        )
+        .with_storage_pools(Box::new(fake));
+        let requester = Requester::person("root", Role::Viewer, FrontEnd::Cli);
+        let operation = find("instance pools").expect("the operation");
+        operation
+            .call(&requester, &serde_json::json!({}), &host)
+            .expect("lines")
+            .sys_lines()
+            .to_string()
+    }
+
+    #[test]
+    fn a_pool_has_its_kind_and_its_free_space() {
+        let fake = FakeStoragePools {
+            pools: vec![
+                pool("default", "zfs", Some("fast/incus"), Some((40, 100))),
+                pool("bulk1", "dir", Some("/bulk/data-01"), Some((1000, 4000))),
+                pool("gone", "dir", None, None),
+                pool("system", "dir", Some("/var/lib/incus"), Some((1, 2))),
+            ],
+            ..FakeStoragePools::default()
+        };
+        assert_eq!(
+            lines(fake),
+            "default\tzfs\tfast\t60\t100\tfast/incus\n\
+             bulk1\tdir\tbulk\t3000\t4000\t/bulk/data-01\n\
+             gone\tdir\tother\t-\t-\t-\n\
+             system\tdir\tother\t1\t2\t/var/lib/incus\n"
+        );
+    }
+
+    #[test]
+    fn an_incus_that_does_not_answer_lists_no_pool() {
+        let fake = FakeStoragePools {
+            failure: Some(SystemErrorKind::NotFound),
+            ..FakeStoragePools::default()
+        };
+        assert_eq!(lines(fake), "");
+    }
+}

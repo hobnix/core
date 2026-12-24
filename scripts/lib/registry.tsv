@@ -419,7 +419,7 @@ sys	sys ct storage <ct>	manage-ct.sh	{1} --storage	storage of one instance	-
 sys	sys ct users <ct>	manage-ct.sh	{1} --users	users inside one instance	-
 sys	sys ct snapshots <ct>	manage-ct.sh	{1} --snapshots	snapshots of one instance	-
 sys	sys ct profiles	manage-ct.sh	--profiles	network profiles an instance can be created on: name, network, description	-
-sys	sys ct pools	ct-pools.sh	-	the Incus storage pools to put a disk on: name, driver, kind (fast|bulk|other), free bytes, total bytes, source (- when unknown)	-
+sys	sys ct pools	rust:ct	--pools	the Incus storage pools to put a disk on: name, driver, kind (fast|bulk|other), free bytes, total bytes, source (- when unknown)	-	fallback:ct-pools.sh
 sys	sys ct bindings <ct>	ct-bindings.sh	{1}	the storage of an instance with pool, disks, size, backup, cache and who else mounts it	-
 sys	sys ct plan <ct> <action>	ct-change.sh	plan {1} {2} {rest}	what a change of an instance would do, as data: status, plan lines, confirm_name (never asks; exit 2 = something is missing)	-
 sys	sys ct start <ct> <action>	ct-change.sh	start {1} {2} {rest}	do a change of an instance as a background job; needs --confirm <name> when the plan has a danger line	-
