@@ -9,7 +9,7 @@
 export HS_PLAIN=1 HS_LANG=en HS_BACKUP_NO_MOUNT=1 TZ=UTC LC_ALL=C
 unset HS_CALLER HS_BACKUP_YES HOBNIX_BIN
 BULKD=$WORK/bulk
-export HS_STATE_DIR=$WORK/state HS_BACKUP_REPO=$WORK/repo HS_BULK=$BULKD HS_BULK_TYPE_FILE=$WORK/bulk-type HS_AUDIT_OFF=1
+export HS_STATE_DIR=$WORK/state HS_BACKUP_REPO=$WORK/repo HS_BULK=$BULKD HS_BULK_TYPE_FILE=$WORK/bulk-type HS_AUDIT_OFF=1 HS_EXT_STATE_DIR=$WORK/ext HS_PRIVATE_DIR=$WORK/private
 export CALLS=$WORK/calls DS=$WORK/datasets NAMES=$WORK/names
 REAL_BIN=${HOBNIX_REAL_BIN:-}
 [ -z "$REAL_BIN" ] || [ -x "$REAL_BIN" ] || { fail "HOBNIX_REAL_BIN is not executable: $REAL_BIN"; REAL_BIN=; }
@@ -62,7 +62,7 @@ case_ok() {
   [ -z "$REAL_BIN" ] || {
     run_pass rust "$REAL_BIN"
     if cmp -s "$WORK/t.bash" "$WORK/t.rust"; then pass "$name: Rust and Bash print and do the same"
-    else fail "$name: Rust differs from Bash"; diff "$WORK/t.bash" "$WORK/t.rust" | head -n 8; head -n 6 "$WORK/t.rust"; fi
+    else fail "$name: Rust differs from Bash"; diff "$WORK/t.bash" "$WORK/t.rust" | head -n 8; fi
   }
 }
 
