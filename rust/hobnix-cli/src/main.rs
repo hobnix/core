@@ -60,13 +60,16 @@ mod ui;
 mod ups;
 mod users;
 
+/// `hobnix --version`: one line.
+fn print_version() -> u8 {
+    let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
+    output::exit_with(written, EXIT_OK)
+}
+
 fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
-        None | Some("--version") => {
-            let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
-            Ok(output::exit_with(written, EXIT_OK))
-        }
+        None | Some("--version") => Ok(print_version()),
         Some(name) if name.starts_with("backup-") => run_backup(name, rest, config),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),

@@ -2,6 +2,10 @@
 
 mod list;
 mod pools;
+mod profiles;
+#[cfg(test)]
+mod reads_tests;
+mod snapshots;
 pub(crate) mod start;
 pub(crate) mod stop;
 #[cfg(test)]
@@ -9,6 +13,8 @@ pub(crate) mod tests;
 
 pub(crate) use list::InstanceList;
 pub(crate) use pools::InstancePools;
+pub(crate) use profiles::InstanceProfiles;
+pub(crate) use snapshots::InstanceSnapshots;
 pub(crate) use start::InstanceStart;
 pub(crate) use stop::InstanceStop;
 
@@ -26,6 +32,8 @@ pub(crate) fn operations() -> Vec<Operation> {
     vec![
         Operation::read::<InstanceList>(),
         Operation::read::<InstancePools>(),
+        Operation::read::<InstanceProfiles>(),
+        Operation::read::<InstanceSnapshots>(),
         Operation::of_change::<InstanceStart>(),
         Operation::of_change::<InstanceStop>(),
     ]
