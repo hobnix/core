@@ -1,4 +1,4 @@
-//! `hobnix ct --list|--pools`: calls the operation `instance list` or `instance pools` and writes its `hs sys ct list|pools` lines. `hobnix ct plan|start ...`:
+//! `hobnix ct --list|--pools|--profiles|<ct> --snapshots`: calls the operation `instance list|pools|profiles|snapshots` and writes its `hs sys ct ...` lines. `hobnix ct plan|start ...`:
 //! instance start and stop as core jobs (power.rs).
 
 use crate::output;
@@ -9,12 +9,12 @@ use serde_json::{Map, Value};
 
 pub(crate) mod power;
 
-const USAGE: &str =
-    "usage: hobnix ct --list|--pools | hobnix ct plan|start <ct> start|stop [--autostart off|no]";
+const USAGE: &str = "usage: hobnix ct --list|--pools|--profiles | hobnix ct <ct> --snapshots | hobnix ct plan|start <ct> start|stop [--autostart off|no]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let requester = requester(|name| std::env::var(name).ok());
-    if matches!(args.first().map(String::as_str), Some("plan" | "start")) {
+    let is_snapshots = matches!(args, [_, word] if word == "--snapshots");
+    if !is_snapshots && matches!(args.first().map(String::as_str), Some("plan" | "start")) {
         return match power::parse(args) {
             Ok(request) => power::run(&request, &requester, config),
             Err(refusal) => {
@@ -23,15 +23,22 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             }
         };
     }
-    let name = match args {
-        [word] if word == "--list" => "instance list",
-        [word] if word == "--pools" => "instance pools",
+    let (name, input) = match args {
+        [word] if word == "--list" => ("instance list", Value::Object(Map::new())),
+        [word] if word == "--pools" => ("instance pools", Value::Object(Map::new())),
+        [word] if word == "--profiles" => ("instance profiles", Value::Object(Map::new())),
+        [instance, word] if word == "--snapshots" => (
+            "instance snapshots",
+            Value::Object(Map::from_iter([(
+                "instance".to_string(),
+                Value::String(instance.clone()),
+            )])),
+        ),
         _ => return Err(Error::refused(USAGE)),
     };
     let operation =
         ops::find(name).ok_or_else(|| Error::failed(format!("there is no operation {name}")))?;
-    let no_input = Value::Object(Map::new());
-    let answer = operation.call(&requester, &no_input, &Host::from_config(config))?;
+    let answer = operation.call(&requester, &input, &Host::from_config(config))?;
     output::answer(answer.sys_lines())?;
     Ok(EXIT_OK)
 }

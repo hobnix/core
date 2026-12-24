@@ -2492,7 +2492,7 @@
       "ct",
       "profiles"
      ],
-     "script": "manage-ct.sh",
+     "script": "rust:ct",
      "args": "--profiles",
      "class": "read",
      "rest": false
@@ -2567,7 +2567,7 @@
       "snapshots",
       "<ct>"
      ],
-     "script": "manage-ct.sh",
+     "script": "rust:ct",
      "args": "{1} --snapshots",
      "class": "read",
      "rest": false

@@ -1,0 +1,6 @@
+date  = "2026-12-24"
+type  = "change"
+title = "The network profiles and the snapshots of an instance are read by the core"
+body  = """`hs sys ct profiles` (the network profiles an instance can be created on) and `hs sys ct snapshots <instance>` (its snapshots, with the day and minute) are now read by the Rust core, with the same lines as before. Both only ask the Incus API for a list. The shell script `manage-ct.sh` stays as the way back while the binary is missing, and it still answers when the core cannot read Incus.
+
+Not tested on hardware yet."""

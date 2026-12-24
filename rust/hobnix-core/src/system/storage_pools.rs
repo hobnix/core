@@ -3,16 +3,9 @@
 
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
-use super::process::{self, Call, Stderr, Stdin, Streams};
-use super::program::Program;
+use super::incus_query::IncusQuery;
 use serde_json::Value;
-use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::time::Duration;
-
-/// A slow Incus is not waited for longer than the web server waits for the read.
-const TIME_LIMIT: Duration = Duration::from_secs(25);
-const OUTPUT_LIMIT: usize = 4 << 20;
 
 /// One pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,58 +35,20 @@ pub trait StoragePools: fmt::Debug + Send + Sync {
 /// The [`StoragePools`] of this machine: the client program.
 #[derive(Debug)]
 pub(crate) struct StoragePoolTool {
-    name: String,
-    program: Option<Program>,
-    search_path: OsString,
+    client: IncusQuery,
 }
 
 impl StoragePoolTool {
     pub(crate) fn new(config: &Config) -> StoragePoolTool {
-        let client = config.incus_name().to_string();
         StoragePoolTool {
-            program: config.program(&client),
-            name: client,
-            search_path: config.search_path().to_os_string(),
+            client: IncusQuery::new(config),
         }
-    }
-
-    /// The answer of `incus query <path>`.
-    fn query(&self, path: &str) -> Result<Vec<u8>, SystemError> {
-        let failure = |kind| SystemError::new(SystemName::Incus, "query", path, kind);
-        let program = self.program.as_ref().ok_or_else(|| {
-            SystemError::new(
-                SystemName::Incus,
-                "query",
-                &self.name,
-                SystemErrorKind::NotFound,
-            )
-        })?;
-        let args = ["query", path];
-        let environment: Vec<(&str, &OsStr)> = Vec::new();
-        let call = Call {
-            program,
-            args: &args,
-            search_path: &self.search_path,
-            env: &environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(TIME_LIMIT),
-            output_limit: OUTPUT_LIMIT,
-            run_as: None,
-        };
-        let finished = process::run(&call, SystemName::Incus, "query", path)?;
-        if finished.code != Some(0) {
-            return Err(failure(SystemErrorKind::Exited(finished.code)));
-        }
-        Ok(finished.stdout)
     }
 }
 
 impl StoragePools for StoragePoolTool {
     fn pools(&self) -> Result<Vec<StoragePool>, SystemError> {
-        let list = self.query("/1.0/storage-pools?recursion=1")?;
+        let list = self.client.run("/1.0/storage-pools?recursion=1")?;
         let unparsable = || {
             SystemError::new(
                 SystemName::Incus,
@@ -113,7 +68,8 @@ impl StoragePools for StoragePoolTool {
                 continue;
             }
             let space = self
-                .query(&format!("/1.0/storage-pools/{name}/resources"))
+                .client
+                .run(&format!("/1.0/storage-pools/{name}/resources"))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
             let number = |key: &str| {
