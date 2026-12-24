@@ -13078,8 +13078,8 @@
       "recipes",
       "versions"
      ],
-     "script": "recipes-versions.sh",
-     "args": "--list",
+     "script": "rust:recipes",
+     "args": "--versions",
      "class": "read",
      "rest": false
     },
