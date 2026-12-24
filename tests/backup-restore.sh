@@ -52,7 +52,9 @@ fresh() {
   : > "$MARK"; : > "$LOG"
 }
 RC=0; OUT=""
-restore() { RC=0; OUT=$(bash "$SCRIPTS/backup.sh" restore "$@" 2>&1 </dev/null) || RC=$?; }
+# the cases run as after the typed path (HS_BACKUP_YES: a restore to / asks for it otherwise); `ask_restore <typed line> <args>` runs the prompt itself
+restore() { RC=0; OUT=$(HS_BACKUP_YES=1 bash "$SCRIPTS/backup.sh" restore "$@" 2>&1 </dev/null) || RC=$?; }
+ask_restore() { local typed=$1; shift; RC=0; OUT=$(printf '%s\n' "$typed" | bash "$SCRIPTS/backup.sh" restore "$@" 2>&1) || RC=$?; }
 has() { grep -q "$1" <<<"$OUT"; }
 restic_restores() { grep -c '^restic .* restore ' "$LOG" || true; }
 solo=$WORK/solo; mkdir -p "$solo"; ln -sf "$BIN/restic" "$BIN/chown" "$BIN/systemctl" "$solo/"   # a PATH without the fake hobnix
@@ -121,6 +123,29 @@ fresh
 HOBNIX_BIN=$BIN/hobnix restore latest /data/a.txt --to "$WORK/to" --repo offsite
 if [ "$(grep -c apply "$MARK")" = 0 ]; then pass "--repo offsite: apply is not called"
 else fail "--repo offsite called apply"; fi
+
+# a restore in place (--to /) shows the plan and asks for the path BEFORE the repository is opened or restic runs (ADR 0036); other targets ask nothing
+in_place_cases() {   # in_place_cases <label> <HOBNIX_BIN value>
+  local label=$1 bin=$2
+  fresh; HOBNIX_BIN=$bin ask_restore wrong latest $WORK/to --to /
+  if [ "$RC" -ne 0 ] && has 'Restore in place' && has "This overwrites the files at $WORK/to on this server" && has 'cancelled' && [ "$(restic_restores)" = 0 ] && ! grep -q '^chown' "$LOG" && ! grep -q apply "$MARK"; then
+    pass "$label: --to / with a wrong path cancels, restic is not called"
+  else fail "$label: --to / wrong path (rc $RC)"; echo "$OUT" | head -n 8; fi
+  fresh; RC=0; OUT=$(HOBNIX_BIN=$bin bash "$SCRIPTS/backup.sh" restore latest $WORK/to --to / 2>&1 </dev/null) || RC=$?
+  if [ "$RC" -ne 0 ] && has 'cancelled' && [ "$(restic_restores)" = 0 ]; then pass "$label: --to / without a terminal and without HS_BACKUP_YES is refused"
+  else fail "$label: --to / no terminal (rc $RC)"; fi
+  fresh; HOBNIX_BIN=$bin ask_restore $WORK/to latest $WORK/to --to /
+  if [ "$RC" -eq 0 ] && { [ "$(restic_restores)" = 1 ] || grep -q apply "$MARK"; } && has 'Restore in place' && has 'latest (tag shares)'; then pass "$label: --to / with the right path restores"
+  else fail "$label: --to / right path (rc $RC)"; echo "$OUT" | head -n 8; fi
+  fresh; HOBNIX_BIN=$bin restore latest $WORK/to --to /
+  if [ "$RC" -eq 0 ] && ! has 'Restore in place'; then pass "$label: HS_BACKUP_YES skips the plan and the prompt"
+  else fail "$label: --to / HS_BACKUP_YES (rc $RC)"; fi
+  fresh; RC=0; OUT=$(HOBNIX_BIN=$bin bash "$SCRIPTS/backup.sh" restore latest /data/a.txt --to "$WORK/to" 2>&1 </dev/null) || RC=$?
+  if [ "$RC" -eq 0 ] && ! has 'Restore in place' && ! has 'Type '; then pass "$label: another target asks nothing"
+  else fail "$label: another target (rc $RC)"; echo "$OUT" | head -n 6; fi
+}
+HOBNIX_BIN="" PATH=$PATH_SOLO in_place_cases "no hobnix" ""
+in_place_cases "fake hobnix" "$BIN/hobnix"
 
 if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a shard has none, and a skip fails there)
   # the table of guard cases: the Bash guard and `hobnix backup-restore check` say the same
@@ -197,6 +222,7 @@ if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a s
   if [ "$RC" -eq 0 ] && grep -qxF "restic -r $WORK/repo --password-file $WORK/state/restic-password restore 0123abcd --tag ct:web --target $WORK/to --include /data/a.txt" "$LOG" && ! grep -q '^chown' "$LOG" && has 'Owners kept'; then
     pass "real binary: tag, snapshot id and --keep-owner"
   else fail "real binary, tag and id (rc $RC)"; echo "$OUT" | head -n 8; fi
+  in_place_cases "real binary" "$REAL_BIN"
   # in place: restic runs with --target /, no chown, the check lets an unrelated path pass
   fresh
   HOBNIX_BIN=$REAL_BIN restore latest /srv/other --to /

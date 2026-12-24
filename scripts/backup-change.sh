@@ -23,10 +23,13 @@
 #   init --disk <id>                                           RED: make a free disk (its name under /dev/disk/by-id, see `hs sys pool disks`) the backup disk: it is ERASED,
 #                                                              formatted ext4 with the label `backup`, the backup password is created (or reused) and the repository initialised;
 #                                                              the plan's confirm_name is the kernel name of the disk (sdc), `start` needs it in --confirm
+#   prune                                                      (above) is red as well: its plan's confirm_name is the kernel name of the backup disk (the same word as
+#                                                              `hs backup prune` asks for), `start prune` needs it in --confirm
 #
 # plan: exit 0 = allowed, 1 = refused, 2 = something is missing. Output: status ok|refused|needs, then needs<TAB><input>
-#   | reason<TAB><text> | heading|step|note|warn|danger|command<TAB><line>, confirm_name<TAB><disk> (only init), long<TAB>yes|no. Only init is red.
-# start: the same checks, then the work runs as a background job (status started, unit).
+#   | reason<TAB><text> | heading|step|note|warn|danger|command<TAB><line>, confirm_name<TAB><disk> (init and prune), long<TAB>yes|no. Only init and prune are red.
+# start: the same checks (init and prune: --confirm must be the plan's confirm_name, else refuse_code confirm.missing), then the work runs as a background job
+# (status started, unit); the prune job gets HS_BACKUP_YES=1, so it never asks again.
 # Test knobs: HS_BACKUP (stand-in for backup.sh), HS_BACKUP_NEXT (epoch of the next timer run), HS_INCUS, HS_STATE_DIR, HS_DISK_BYID (the directory of the by-id links).
 set -euo pipefail
 here=$(dirname "$0")
@@ -34,6 +37,7 @@ backup=${HS_BACKUP:-$here/backup.sh}
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
 . "$here/lib/refuse-code.sh"   # refuse_code (ADR 0028)
+. "$here/lib/backup-disk.sh"  # backup_disk_name: the word typed to confirm a prune
 
 verb=${1:-}; action=${2:-}
 case "$verb" in plan|start) ;; *) echo "usage: backup-change.sh plan|start <toggle|now|verify|drill|browse> [options]" >&2; exit 1 ;; esac
@@ -142,7 +146,7 @@ case "$action" in
     cmd=(bash "$backup" ct "$name" apply "${sets[@]}") ;;
   now)    needs_disk; cmd=(bash "$backup" now) ;;
   verify) needs_disk; cmd=(bash "$backup" verify) ;;
-  prune)  needs_disk; cmd=(bash "$backup" prune) ;;
+  prune)  needs_disk; diskname=$(backup_disk_name); cmd=(bash "$backup" prune) ;;
   drill)  needs_disk; cmd=(bash "$backup" drill "$count") ;;
   init)
     [ "$(st vault)" != closed ] || refuse_code vault.locked "The vault is closed: unlock it first (hs unlock)."
@@ -199,8 +203,10 @@ if [ "$verb" = start ] && [ "$action" = offsite-config ]; then
   exit 0
 fi
 if [ "$verb" = start ]; then
-  if [ "$action" = init ] && [ "$confirm" != "$diskname" ]; then refuse_code confirm.missing "type the name of the disk to confirm: $diskname"; fi
+  if { [ "$action" = init ] || [ "$action" = prune ]; } && [ "$confirm" != "$diskname" ]; then refuse_code confirm.missing "type the name of the disk to confirm: $diskname"; fi
   . "$here/lib/job.sh"
+  # the typed name was checked above: the prune job must not ask for it again (--yes stays refused on the command line)
+  if [ "$action" = prune ]; then export HS_JOB_ENV="HS_BACKUP_YES=1"; fi
   unit=$(hs_job "backup-$action" "hs backup $action" -- "${cmd[@]}") || refuse_code job.start-failed "the job could not be started"
   printf 'status\tstarted\nunit\t%s\n' "$unit"
   exit 0
@@ -295,6 +301,9 @@ esac
 printf 'command\t%s\n' "${cmd[*]}"
 if [ "$action" = init ]; then
   printf 'danger\tThis ERASES everything on %s and makes it the backup disk.\nconfirm_name\t%s\n' "$diskname" "$diskname"
+fi
+if [ "$action" = prune ]; then
+  printf 'danger\tThis deletes backup snapshots older than the retention, and the data nothing else needs, for good. It can take hours.\nconfirm_name\t%s\n' "$diskname"
 fi
 case "$action" in toggle|browse|rules|offsite-off|offsite-config|init) printf 'long\tno\n' ;; *) printf 'long\tyes\n' ;; esac
 exit 0

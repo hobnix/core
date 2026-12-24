@@ -51,7 +51,7 @@ restic -r "$REPO" --password-file "$ST/restic-password" backup --tag host "$PRIV
 b() { bash "$SCRIPTS/backup.sh" "$@" </dev/null 2>&1; }
 for spec in "hs-ext" "$PRIV/hs-ext" "$PRIV/hs-e*" "$PRIV/hs-ext/**" "$PRIV/hs-ex[t]" "hs-ext/svc/f" "$PRIV" "$WORK" "/" "$PRIV/hs-ext/../hs-ext" "$PRIV/hs-ext/"; do
   echo live-edit > "$PRIV/hs-ext/svc/f"
-  out=$(b restore latest "$spec" --tag host --to / || true)
+  out=$(HS_BACKUP_YES=1 b restore latest "$spec" --tag host --to / || true)
   check_eq "restore latest '$spec' --to /: the live service file is untouched" "live-edit" "$(cat "$PRIV/hs-ext/svc/f")"
   case $out in *"Not restored"*) pass "...and it was refused, not left to restic" ;; *) fail "'$spec' was not refused: $(echo "$out" | tail -2)" ;; esac
 done
@@ -65,7 +65,7 @@ echo "-- what reaches restic is checked: the snapshot is latest or a hex id (no 
 mkdir -p "$WORK/out"
 echo live-edit > "$PRIV/hs-ext/svc/f"
 for snap in "latest:/var/lib" "latest:/" "abc:def" "-x" "ABCDEF12" "" "latest/" "deadbee" "latest:$WORK" "0123456789abcdef:/"; do
-  out=$(b restore "$snap" "$PRIV/hs-ext/svc" --tag host --to / || true)
+  out=$(HS_BACKUP_YES=1 b restore "$snap" "$PRIV/hs-ext/svc" --tag host --to / || true)
   case $out in *"is not a snapshot"*|*usage*|*Usage*) pass "restore '$snap' is refused" ;; *) fail "restore '$snap' was not refused: $(echo "$out" | tail -2)" ;; esac
   check_eq "...the live service file is untouched" "live-edit" "$(cat "$PRIV/hs-ext/svc/f")"
   out=$(b config restore "$snap" --with-state --yes --dry-run || true)
@@ -85,7 +85,7 @@ head -c 5000000 /dev/zero > "$WORK/bigsrc"
 python3 -I "$SP" put "$WORK/bigsrc" "$T" bigcopy s9 && check_eq "the copy is complete" "5000000" "$(stat -c %s "$T/bigcopy")"
 
 echo plain-live > "$ST/plain"
-out=$(b restore latest "$ST/plain" --tag host --to / || true)
+out=$(HS_BACKUP_YES=1 b restore latest "$ST/plain" --tag host --to / || true)
 check_eq "a file that is not service state is still restored in place" "plain" "$(cat "$ST/plain")"
 
 finish

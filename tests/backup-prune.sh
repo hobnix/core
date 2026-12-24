@@ -43,7 +43,12 @@ fresh() {
   : > "$MARK"; : > "$LOG"
 }
 RC=0; OUT=""
-prune() { RC=0; OUT=$(bash "$SCRIPTS/backup.sh" prune 2>&1 </dev/null) || RC=$?; }
+# the cases of the changes run as after the typed name (HS_BACKUP_YES); `ask` below runs the prompt itself
+prune() { RC=0; OUT=$(HS_BACKUP_YES=1 bash "$SCRIPTS/backup.sh" prune 2>&1 </dev/null) || RC=$?; }
+# ask <typed line>: prune without HS_BACKUP_YES, the answer on stdin (no terminal: the prompt reads a line)
+ask() { RC=0; OUT=$(printf '%s\n' "$1" | env -u HS_BACKUP_YES bash "$SCRIPTS/backup.sh" prune 2>&1) || RC=$?; }
+mkdir -p "$WORK/dev"; : > "$WORK/dev/sdq"; ln -sf "$WORK/dev/sdq" "$WORK/dev/backup"
+export HS_BACKUP_DEV=$WORK/dev/backup
 forgot() { grep -c ' forget .*--keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune' "$LOG" || true; }
 has() { grep -q "$1" <<<"$OUT"; }
 
@@ -91,6 +96,34 @@ HOBNIX_BIN=$BIN/hobnix bash "$SCRIPTS/backup.sh" prune --dry-run > "$WORK/dry.ou
 if [ "$(cat "$MARK")" = plan ] && grep -q '2 leftover temporary file(s) from a run that ran out of space would be deleted' "$WORK/dry.out" && [ -e "$WORK/repo/data/0a/ab-tmp-1" ]; then pass "dry run: plan only, nothing changed"
 else fail "dry run"; fi
 
+# the typed name of the backup disk (ADR 0036): asked before anything changes, the same for the old code and for the binary. The word is the kernel name (sdq).
+asked_cases() {   # asked_cases <label> <HOBNIX_BIN value>
+  local label=$1 bin=$2
+  fresh; HOBNIX_BIN=$bin ask wrong
+  if [ "$RC" -ne 0 ] && has 'cancelled' && has 'would be deleted' && has 'This deletes backup snapshots' && ! grep -q -e '--prune' "$LOG" \
+    && [ -e "$WORK/repo/data/0a/ab-tmp-1" ] && ! grep -q apply "$MARK" && ! grep -q '^pruned=' "$WORK/state/backup.state" 2>/dev/null && grep -q 'forget --dry-run' "$LOG"; then
+    pass "$label: a wrong name cancels, nothing is deleted, no forget --prune"
+  else fail "$label: wrong name (rc $RC)"; echo "$OUT" | head -n 12; fi
+  fresh; RC=0; OUT=$(env -u HS_BACKUP_YES HOBNIX_BIN=$bin bash "$SCRIPTS/backup.sh" prune 2>&1 </dev/null) || RC=$?
+  if [ "$RC" -ne 0 ] && has 'cancelled' && [ -e "$WORK/repo/data/0a/ab-tmp-1" ] && ! grep -q -e '--prune' "$LOG"; then pass "$label: no terminal and no HS_BACKUP_YES is refused"
+  else fail "$label: no terminal (rc $RC)"; fi
+  fresh; HOBNIX_BIN=$bin ask sdq
+  if [ "$RC" -eq 0 ] && { [ "$(forgot)" = 1 ] || grep -q apply "$MARK"; } && has 'This deletes backup snapshots' && has 'Free space on the backup disk'; then pass "$label: the right name runs the prune"
+  else fail "$label: right name (rc $RC)"; echo "$OUT" | head -n 12; fi
+  fresh; HOBNIX_BIN=$bin prune
+  if [ "$RC" -eq 0 ] && { [ "$(forgot)" = 1 ] || grep -q apply "$MARK"; } && ! has 'This deletes backup snapshots'; then pass "$label: HS_BACKUP_YES skips the plan and the prompt"
+  else fail "$label: HS_BACKUP_YES (rc $RC)"; fi
+}
+mkdir -p "$WORK/solo"; ln -sf "$BIN/restic" "$BIN/df" "$BIN/systemctl" "$BIN/pgrep" "$WORK/solo/"
+PATH_FULL=$PATH; PATH=$WORK/solo:/usr/bin:/bin
+asked_cases "no hobnix" ""
+PATH=$PATH_FULL
+asked_cases "fake hobnix" "$BIN/hobnix"
+# --dry-run asks nothing and prints no plan prompt
+fresh; RC=0; OUT=$(env -u HS_BACKUP_YES HOBNIX_BIN=$BIN/hobnix bash "$SCRIPTS/backup.sh" prune --dry-run 2>&1 </dev/null) || RC=$?
+if [ "$RC" -eq 0 ] && ! has 'Type the' && ! has 'This deletes backup snapshots' && has 'dry run, nothing changed'; then pass "dry run: no prompt"
+else fail "dry run without HS_BACKUP_YES (rc $RC)"; fi
+
 if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a shard has none, and a skip fails there)
   # the real binary: leftovers go (only regular files named *-tmp-* under data/), links and everything else stay, restic gets the argv
   fresh
@@ -104,6 +137,7 @@ if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a s
     && has '2 leftover temporary file(s) from a run that ran out of space deleted' && has 'restic says: forgetting' && has 'Retention: 7 daily'; then
     pass "real binary (rust): deletes only the leftovers, runs forget --prune, restic's text reaches the terminal"
   else fail "real binary (rust) (rc $RC)"; echo "$OUT" | head -n 12; cat "$LOG"; fi
+  asked_cases "real binary (rust)" "$REAL_BIN"
   # a failing restic is final: the leftovers are gone, Bash reports it, restic ran once
   fresh
   echo 1 > "$WORK/restic-rc"

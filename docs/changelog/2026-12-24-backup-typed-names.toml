@@ -1,0 +1,8 @@
+date  = "2026-12-24"
+type  = "change"
+title = "Backup prune and restore in place ask you to type a name"
+body  = """`hs backup prune` now shows the plan and asks for the name of the backup disk before it deletes anything (`--dry-run` still only shows what would go). `hs backup restore ... --to /` (a restore in place over the live files) now shows a plan and asks for the path first. Restores into another folder ask nothing.
+
+For scripts and the web interface: `hs sys backup start prune` now needs `--confirm <disk name>` (the plan prints it as `confirm_name`, next to a `danger` line), as `start init` does.
+
+Not tested on hardware yet."""
