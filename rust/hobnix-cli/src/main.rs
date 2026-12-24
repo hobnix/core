@@ -7,12 +7,14 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod admin;
+mod apps;
 mod backup_config;
 mod backup_init;
 mod backup_prune;
 mod backup_read;
 mod backup_restore;
 mod backup_restore_ct;
+mod backup_verify;
 mod backup_volumes;
 mod changes;
 mod complete;
@@ -65,17 +67,12 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
             let written = output::line(format_args!("hobnix {}", hobnix_core::version()));
             Ok(output::exit_with(written, EXIT_OK))
         }
-        Some("backup-config") => backup_config::run(rest, config),
-        Some("backup-init") => backup_init::run(rest, config),
-        Some("backup-prune") => backup_prune::run(rest, config),
-        Some("backup-read") => backup_read::run(rest, config),
-        Some("backup-restore") => backup_restore::run(rest, config),
-        Some("backup-restore-ct") => backup_restore_ct::run(rest, config),
-        Some("backup-volumes") => backup_volumes::run_command(rest),
+        Some(name) if name.starts_with("backup-") => run_backup(name, rest, config),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("apps") => apps::run(rest, config),
         Some("recipes") => recipes::run(rest, config),
         Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),
@@ -118,6 +115,21 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("token-store") => token_store::run(rest, config),
         Some("users") => users::run(rest, config),
         Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
+    }
+}
+
+/// The `backup-*` subcommands; a name outside the list is an unknown subcommand like any other.
+fn run_backup(name: &str, rest: &[String], config: &Config) -> hobnix_core::Result<u8> {
+    match name {
+        "backup-config" => backup_config::run(rest, config),
+        "backup-init" => backup_init::run(rest, config),
+        "backup-prune" => backup_prune::run(rest, config),
+        "backup-verify" => backup_verify::run(rest, config),
+        "backup-read" => backup_read::run(rest, config),
+        "backup-restore" => backup_restore::run(rest, config),
+        "backup-restore-ct" => backup_restore_ct::run(rest, config),
+        "backup-volumes" => backup_volumes::run_command(rest),
+        other => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
 

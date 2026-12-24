@@ -1,0 +1,6 @@
+date  = "2026-12-24"
+type  = "change"
+title = "The declared health of the apps is checked by the core"
+body  = """`hs sys apps health` (healthy, unhealthy or stopped for each app that declares `[app.health]`) is now read by the Rust core, with the same lines as before. The port or page is looked at only on the address Incus reports for the app's own instance, never on a host or URL written in the package; a page check reads the status line only, follows no redirect and stops at the time limit of the package (5 seconds by default). The shell script `apps-list.sh` stays as the way back while the binary is missing. The test knob `HS_APP_HEALTH_HOST` only belongs to the script.
+
+Not tested on hardware yet."""
