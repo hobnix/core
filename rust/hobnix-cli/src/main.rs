@@ -70,6 +70,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("--version") => Ok(print_version()),
+        Some("backup-volumes") => backup_volumes::run_command(rest),
         Some(name) if name.starts_with("backup-") => run_backup(name, rest, config),
         Some("changes") => changes::run(rest, config),
         Some("complete") => complete::run(rest, config),
@@ -131,7 +132,6 @@ fn run_backup(name: &str, rest: &[String], config: &Config) -> hobnix_core::Resu
         "backup-read" => backup_read::run(rest, config),
         "backup-restore" => backup_restore::run(rest, config),
         "backup-restore-ct" => backup_restore_ct::run(rest, config),
-        "backup-volumes" => backup_volumes::run_command(rest),
         other => Err(Error::refused(format!("unknown subcommand: {other}"))),
     }
 }
