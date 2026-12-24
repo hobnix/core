@@ -38,6 +38,7 @@ FAKE
 chmod +x "$WORK/backup" "$WORK/incus"
 export WORK_LOG=$WORK
 export HS_BACKUP=$WORK/backup HS_INCUS=$WORK/incus
+: > "$WORK/sdq"; ln -sf "$WORK/sdq" "$WORK/bylabel"; export HS_BACKUP_DEV=$WORK/bylabel   # the backup disk of the prune plan
 run() { rc=0; out=$(timeout 20 bash "$SCRIPTS/backup-change.sh" "$@" </dev/null 2>/dev/null) || rc=$?; }
 runin() { rc=0; out=$(timeout 20 bash "$SCRIPTS/backup-change.sh" "$@" 2>/dev/null) || rc=$?; }   # stdin stays: the secrets of offsite-config
 has() { grep -q -- "$1" <<<"$out"; }
@@ -97,6 +98,17 @@ run plan verify
 has "^command${T}bash .*backup verify$" && has "^long${T}yes$" && pass "verify" || fail "verify: $out"
 run plan prune
 has "^command${T}bash .*backup prune$" && has "^long${T}yes$" && has "keep 7 daily" && pass "prune" || fail "prune: $out"
+has "^danger${T}This deletes backup snapshots older than the retention" && has "^confirm_name${T}sdq$" && pass "prune is red and asks for the kernel name of the backup disk" || fail "prune danger: $out"
+: > "$WORK/jobcalls"
+run start prune
+check_eq "start prune without the name is refused" 1 "$rc"
+check_match "start prune without the name: confirm.missing" $'code	confirm.missing' "$out"
+run start prune --confirm sdc
+check_eq "start prune with the wrong name is refused" 1 "$rc"
+[ ! -s "$WORK/jobcalls" ] && pass "no prune job was started" || fail "a prune job was started"
+run start prune --confirm sdq
+check_eq "start prune with the disk name" 0 "$rc"
+grep -q 'backup prune' "$WORK/jobcalls" && grep -q 'HS_BACKUP_YES=1' "$WORK/jobcalls" && pass "the prune job runs without asking again (HS_BACKUP_YES)" || fail "prune job: $(cat "$WORK/jobcalls")"
 run plan drill
 has "restore 5 random file" && has "^command${T}bash .*backup drill 5$" && pass "drill: five files by default" || fail "drill: $out"
 run plan drill --count 12

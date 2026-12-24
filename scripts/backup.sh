@@ -11,6 +11,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/ilock.sh"    # ilock_hold, ict: every change to an instance is made under its lock
 adm="$(admin_user)"
 . "$(dirname "$0")/lib/backup-dump.sh"   # dump_cmds: the commands of a container's dump descriptor
+. "$(dirname "$0")/lib/backup-disk.sh"   # backup_disk_name: the word typed to confirm a prune (the web interface asks for the same)
 
 usage() {
   while IFS= read -r _l; do say "$_l"; done <<'EOF'
@@ -33,7 +34,8 @@ usage: hs backup [status]                    what is in the backup, last run, sp
        hs backup restore <snapshot|latest> <path> [--tag T] [--to DIR] [--keep-owner]
                                              restore one file or folder, by default
                                              into /bulk/shares/restored (never over the live copy), owned by the admin account;
-                                             --keep-owner keeps the owners of the snapshot, --to / (in place) always does
+                                             --keep-owner keeps the owners of the snapshot, --to / (in place) always does;
+                                             --to / shows a plan and you type the path first
        hs backup config                      the host snapshots and which settings files each holds
        hs backup config restore [<snapshot|latest>] [--with-state] [--dry-run]
        hs backup config restore --from-disk <device> [<snapshot|latest>] [--with-samba] [--dry-run]
@@ -50,7 +52,8 @@ usage: hs backup [status]                    what is in the backup, last run, sp
                                              a partial container (only some parts in the backup): run its recipe again, then put
                                              the backed-up parts back while the app is stopped (plan first, you type the name)
        hs backup prune [--dry-run]         give space back now: delete leftovers of a run that ran out of space, apply the
-                                             retention (7 daily, 4 weekly, 6 monthly) and prune
+                                             retention (7 daily, 4 weekly, 6 monthly) and prune (plan first, you type the
+                                             name of the backup disk; --dry-run only shows what would go)
        hs backup volume <pool>/<volume> restore [<snapshot|latest>] [--as <name>] [--repo offsite]
                                              put a volume of the backup into a NEW volume of the same pool (plan first, you type
                                              the new name); the original is not touched
@@ -1874,6 +1877,27 @@ restore_apply() {
   esac
 }
 
+# restore_confirm_in_place <snapshot> <tag> <path>: `--to /` overwrites the live files: the plan and the typed path, BEFORE need_repo and restic. Nothing is
+# asked when HS_BACKUP_YES is set (the background job started after the path was typed). Returns 0 to go on, 1 when it was handed to a background job;
+# a wrong path or no terminal dies "cancelled" with nothing changed. The snapshot time is not known yet (no restic call before the prompt).
+restore_confirm_in_place() {
+  local here unit jargs
+  [ -z "${HS_BACKUP_YES:-}" ] || return 0
+  here=$(dirname "$0")
+  step "$(t 'Restore in place')"
+  kv "Snapshot" "$(t '%s (tag %s)' "$1" "$2")"
+  kv "Path" "$(t '%s on this server' "$3")"
+  danger "$(t 'This overwrites the files at %s on this server with the version of the snapshot (as root, owners as in the snapshot). Newer files there are lost. Files that are only here stay.' "$3")"
+  confirm_name "$3" "$(t 'the path')" || die "$(t 'cancelled')"
+  if [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && confirm "$(t 'Run the work as a background job? (recommended: it keeps going if the terminal closes; follow it with: hs job follow)')"; then
+    . "$here/lib/job.sh"
+    jargs=(restore "$1" "$3" --tag "$2" --to /)
+    if $want_off; then jargs+=(--repo offsite); fi
+    unit=$(HS_JOB_ENV="HS_BACKUP_YES=1" hs_job "backup-restore" "hs backup restore $1 $3" -- bash "$here/backup.sh" "${jargs[@]}") || exit 1
+    ok "$(t 'Started as job %s. Follow it: hs job follow %s' "$unit" "$unit")"
+    return 1
+  fi
+}
 cmd_restore() {
   local snap="" path="" tag=shares to=$BULK/shares/restored keep=false restore_checked=false restore_found=""
   if [ "${1:-}" = ct ]; then shift; cmd_restore_ct "$@"; return; fi
@@ -1893,7 +1917,12 @@ cmd_restore() {
     [ -d "$to" ] || restore_refuse no_target "$snap" "$tag" "$to" "$path"
     restore_guard_state "$to" "$path"
   fi
-  steps 2   # a background job shows "step n of m" (#389)
+  if [ -n "${to%/}" ]; then
+    steps 2   # a background job shows "step n of m" (#389)
+  else
+    steps 3
+    restore_confirm_in_place "$snap" "$tag" "$path" || return 0
+  fi
   step "$(t 'Preparing the target')"
   need_repo
   [ -n "${to%/}" ] || restore_make_datasets "$snap" "$tag" "$path"
@@ -2261,6 +2290,26 @@ prune_apply() {
     *) die "$(t 'Pruning failed. Is the disk too full even to prune? Delete a large snapshot with: restic forget <id> (hs backup list shows them), then run this again.')" ;;
   esac
 }
+# prune_confirm <leftover files>: the plan of a prune and the typed name of the backup disk, BEFORE anything is deleted. Nothing is shown or asked when
+# HS_BACKUP_YES is set (the interface's review, or the background job that was started after the name was typed). Returns 0 to go on, 1 when it was
+# handed to a background job (the caller ends); a wrong name or no terminal dies "cancelled" with nothing changed. Same for the Rust and the Bash way.
+prune_confirm() {
+  local here unit
+  [ -z "${HS_BACKUP_YES:-}" ] || return 0
+  here=$(dirname "$0")
+  if [ "$1" -gt 0 ]; then note "$(t '%s leftover temporary file(s) from a run that ran out of space would be deleted' "$1")"; fi
+  step "$(t 'Retention: 7 daily, 4 weekly, 6 monthly per kind')"
+  R forget --dry-run --group-by tags --keep-daily 7 --keep-weekly 4 --keep-monthly 6 || die "$(t 'Could not work out what to forget.')"
+  danger "$(t 'This deletes backup snapshots older than the retention, and the data nothing else needs, for good. It can take hours.')"
+  confirm_name "$(backup_disk_name)" "$(t 'the backup disk')" || die "$(t 'cancelled')"
+  if [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && confirm "$(t 'Run the work as a background job? (recommended: it keeps going if the terminal closes; follow it with: hs job follow)')"; then
+    . "$here/lib/job.sh"
+    exec 9>&-   # the job takes the backup lock itself
+    unit=$(HS_JOB_ENV="HS_BACKUP_YES=1" hs_job "backup-prune" "hs backup prune" -- bash "$here/backup.sh" prune) || exit 1
+    ok "$(t 'Started as job %s. Follow it: hs job follow %s' "$unit" "$unit")"
+    return 1
+  fi
+}
 cmd_prune() {
   need_repo
   local lock=/run/hs-backup.lock
@@ -2274,9 +2323,13 @@ cmd_prune() {
   # Rust (hobnix backup-prune) first; the old code below is the way back while nothing has changed
   if prune_plan; then
     tmpn=$prune_tmpn
-    if ! $dry && prune_apply; then rust_done=true; fi
+    if ! $dry; then
+      prune_confirm "$tmpn" || return 0
+      if prune_apply; then rust_done=true; fi
+    fi
   else
     tmpn=$(find "$REPO/data" -type f -name '*-tmp-*' 2>/dev/null | wc -l | tr -d ' ')
+    if ! $dry; then prune_confirm "$tmpn" || return 0; fi
   fi
   if ! $rust_done; then
     if [ "$tmpn" -gt 0 ]; then

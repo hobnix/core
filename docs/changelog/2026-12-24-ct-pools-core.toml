@@ -1,0 +1,6 @@
+date  = "2026-12-24"
+type  = "change"
+title = "The list of Incus storage pools is read by the core"
+body  = """`hs sys ct pools` (the Incus storage pools to put an instance's disk on, with kind and free space) is now read by the Rust core, with the same lines as before. The shell script `ct-pools.sh` stays as the way back while the binary is missing. The core uses the folders `/bulk`, `/mnt/bulk` and `/var/lib/hs/disks` for the data disks; the test knobs `HS_MNT_BULK` and `HS_DISKS_ROOT` only belong to the script.
+
+Not tested on hardware yet."""

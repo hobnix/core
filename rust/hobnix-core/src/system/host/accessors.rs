@@ -6,7 +6,7 @@ use crate::system::{
     FirstRun, Git, HealthState, Incus, Iso, Journal, Kernel, Lookups, Machine, NetCards,
     NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts,
     PoolLayout, Presets, Probe, Recipes, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors,
-    ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Systemd, Tokens, Ups, Zfs,
+    ShareAcls, Shells, StateDb, StatusReads, StoragePools, StorageProbe, Systemd, Tokens, Ups, Zfs,
 };
 
 impl Host {
@@ -58,6 +58,11 @@ impl Host {
     /// The look at an app: a port, a page.
     pub fn probe(&self) -> &dyn Probe {
         self.probe.as_ref()
+    }
+
+    /// The storage pools of Incus with their space.
+    pub fn storage_pools(&self) -> &dyn StoragePools {
+        self.storage_pools.as_ref()
     }
 
     /// The shell of the browser terminal.

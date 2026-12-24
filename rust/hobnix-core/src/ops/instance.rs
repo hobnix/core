@@ -1,23 +1,35 @@
 //! The operations on instances: containers and virtual machines.
 
 mod list;
+mod pools;
 pub(crate) mod start;
 pub(crate) mod stop;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub(crate) use list::InstanceList;
+pub(crate) use pools::InstancePools;
 pub(crate) use start::InstanceStart;
 pub(crate) use stop::InstanceStop;
 
 use crate::locks::InstanceName;
 use crate::ops::{
-    Access, AfterInterrupt, CancelClass, ChangeDeclaration, Danger, Resource, RunMode, Target,
-    TimeRule,
+    Access, AfterInterrupt, CancelClass, ChangeDeclaration, Danger, Operation, Resource, RunMode,
+    Target, TimeRule,
 };
 use crate::system::{Host, InstanceType};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
+
+/// The operations on instances.
+pub(crate) fn operations() -> Vec<Operation> {
+    vec![
+        Operation::read::<InstanceList>(),
+        Operation::read::<InstancePools>(),
+        Operation::of_change::<InstanceStart>(),
+        Operation::of_change::<InstanceStop>(),
+    ]
+}
 
 /// The change half of start and stop: quick, safe to run again (the state is read from Incus, never from the record), and a push
 /// when it ends (owner answer of 2026-12-04, #1339 step 11b).

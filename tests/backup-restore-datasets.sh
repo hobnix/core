@@ -39,7 +39,7 @@ sed -i "s|/bulk/|$BULKARG/|g" "$WORK/bin/restic"
 
 echo "-- parent restore: only missing, valid names get a dataset"
 echo "bulk/shares/fine" > "$DS"; : > "$CALLS"
-out=$(hsb restore latest "$BULKD/shares" --to / 2>&1) || true
+out=$(HS_BACKUP_YES=1 hsb restore latest "$BULKD/shares" --to / 2>&1) || true
 check_out "plan printed" "bulk/shares/docs" echo "$out"
 check_eq "creates docs and old only" "create create -p bulk/shares/docs
 create create -p bulk/shares/old" "$(grep '^create' "$CALLS")"
@@ -49,17 +49,17 @@ check_eq "restic restore ran after" "1" "$(grep -c '^restore' "$CALLS")"
 
 echo "-- all there already: nothing created"
 : > "$CALLS"
-hsb restore latest "$BULKD/shares/docs" --to / >/dev/null 2>&1 || true
+HS_BACKUP_YES=1 hsb restore latest "$BULKD/shares/docs" --to / >/dev/null 2>&1 || true
 check_eq "existing dataset skipped" "0" "$(grep -c '^create' "$CALLS" || true)"
 
 echo "-- one share folder"
 : > "$CALLS"; : > "$DS"
-hsb restore latest "$BULKD/shares/solo" --to / >/dev/null 2>&1 || true
+HS_BACKUP_YES=1 hsb restore latest "$BULKD/shares/solo" --to / >/dev/null 2>&1 || true
 check_eq "one dataset" "create create -p bulk/shares/solo" "$(grep '^create' "$CALLS")"
 
 echo "-- snapraid: nothing"
 echo snapraid > "$HS_BULK_TYPE_FILE"; : > "$CALLS"; : > "$DS"
-hsb restore latest "$BULKD/shares" --to / >/dev/null 2>&1 || true
+HS_BACKUP_YES=1 hsb restore latest "$BULKD/shares" --to / >/dev/null 2>&1 || true
 check_eq "no dataset" "0" "$(grep -c '^create' "$CALLS" || true)"
 check_eq "restore still ran" "1" "$(grep -c '^restore' "$CALLS")"
 rm -f "$HS_BULK_TYPE_FILE"
@@ -71,7 +71,7 @@ check_eq "no dataset" "0" "$(grep -c '^create' "$CALLS" || true)"
 
 echo "-- creation fails: no restore"
 : > "$CALLS"; : > "$DS"
-out=$(ZFS_FAIL=1 hsb restore latest "$BULKD/shares" --to / 2>&1) || true
+out=$(ZFS_FAIL=1 HS_BACKUP_YES=1 hsb restore latest "$BULKD/shares" --to / 2>&1) || true
 check_out "clear message" "Could not create the dataset" echo "$out"
 check_eq "restic did not run" "0" "$(grep -c '^restore' "$CALLS" || true)"
 finish
