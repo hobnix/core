@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The pages of an app recipe's questions are read by the core"
+body  = """`hs sys recipes steps <recipe>` (the pages a recipe groups its questions into, for the web interface) is now read by the Rust core, with the same lines and the same refusals as before. The shell script `recipe-steps.sh` stays as the way back while the binary is missing.
+
+Not tested on hardware yet."""

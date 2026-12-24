@@ -183,3 +183,65 @@ mod versions {
         assert_eq!(rows(recipes, None), "a\t2.0\t-\tunknown\n");
     }
 }
+
+mod steps {
+    use super::*;
+
+    fn rows(script: &str, input: &serde_json::Value) -> Result<String> {
+        let host = Host::with(
+            Box::new(crate::system::fake::FakeSystemd::default()),
+            Box::new(crate::system::fake::FakeKernel::default()),
+            Box::new(crate::system::fake::FakeScripts::default()),
+        )
+        .with_recipes(Box::new(FakeRecipes {
+            recipes: vec![recipe("arr", script)],
+            ..FakeRecipes::default()
+        }));
+        let requester = Requester::person("root", Role::Viewer, FrontEnd::Cli);
+        let operation = find("recipes steps").expect("the operation");
+        operation
+            .call(&requester, input, &host)
+            .map(|answer| answer.sys_lines().to_string())
+    }
+
+    const SCRIPT: &str = "# step: one|First page\n# help: one|Some | text\n# step: empty|\n\
+        # ask: A|a|text|||| one\n# ask: B|b|text||||one\n# ask: C|c|text|||||\n# ask: D|d|text|x|y|z|one\n\
+        # step: one|again\n# step: Bad Id|x\n";
+
+    #[test]
+    fn a_step_lists_its_help_and_the_keys_asked_in_it() {
+        let answer = rows(SCRIPT, &serde_json::json!({"recipe": "arr"})).expect("rows");
+        assert_eq!(
+            answer,
+            "one\tFirst page\tSome | text\tB,D\nempty\t-\t-\t-\n"
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_no_name_or_no_recipe_is_refused() {
+        for (input, said) in [
+            (
+                serde_json::json!({"recipe": "A"}),
+                "usage: hs sys recipes steps <recipe> [<container>]",
+            ),
+            (
+                serde_json::json!({"recipe": "arr", "container": "X"}),
+                "usage: hs sys recipes steps <recipe> [<container>]",
+            ),
+            (
+                serde_json::json!({"recipe": "nope"}),
+                "There is no recipe called 'nope'.",
+            ),
+        ] {
+            let error = rows(SCRIPT, &input).expect_err("refused");
+            assert_eq!(error.message(), said);
+        }
+        assert!(
+            rows(
+                SCRIPT,
+                &serde_json::json!({"recipe": "arr", "container": ""})
+            )
+            .is_ok()
+        );
+    }
+}
