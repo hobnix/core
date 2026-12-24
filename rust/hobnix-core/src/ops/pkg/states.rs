@@ -122,6 +122,7 @@ fn recipe_stage(
     facts: &Facts<'_>,
     has_copy: bool,
     running: &BTreeMap<String, String>,
+    unhealthy: bool,
     flags: &mut BTreeSet<&'static str>,
 ) -> (&'static str, Vec<String>) {
     let containers: Vec<String> = if facts.recipe.is_none() || col(facts.recipe, 2) == "-" {
@@ -163,6 +164,11 @@ fn recipe_stage(
         return ("on", instances);
     }
     if all_run {
+        // a declared check that fails: the instance runs but the app is not up (ADR 0027: running needs the check to pass)
+        if unhealthy {
+            flags.insert("unhealthy");
+            return ("on", instances);
+        }
         return ("running", instances);
     }
     flags.insert("stopped");
@@ -189,7 +195,12 @@ fn title_of(facts: &Facts<'_>) -> String {
 }
 
 /// The row of one package.
-fn row_of(name: &str, facts: &Facts<'_>, running: &BTreeMap<String, String>) -> String {
+fn row_of(
+    name: &str,
+    facts: &Facts<'_>,
+    running: &BTreeMap<String, String>,
+    unhealthy: bool,
+) -> String {
     let market_state = if facts.market.is_some() {
         col(facts.market, 5)
     } else {
@@ -205,7 +216,7 @@ fn row_of(name: &str, facts: &Facts<'_>, running: &BTreeMap<String, String>) -> 
     }
     let kind = facts.kind();
     let (stage, instances) = if kind == "recipe" {
-        recipe_stage(facts, has_copy, running, &mut flags)
+        recipe_stage(facts, has_copy, running, unhealthy, &mut flags)
     } else {
         (part_stage(facts, has_copy, &mut flags), Vec::new())
     };
@@ -277,28 +288,37 @@ impl Read for PkgStates {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<StateRows> {
-        let market = keyed(&lines_of(PkgMarket::read(&NoInput, host)));
-        let parts = keyed(&lines_of(crate::ops::parts::PartsList::read(
-            &NoInput, host,
-        )));
-        let pending = keyed(&lines_of(PartsPending::read(&NoInput, host)));
-        let recipes = keyed(&lines_of(RecipesList::read(&NoInput, host)));
-        let running = running(host);
-        let names: BTreeSet<&String> = market
-            .keys()
-            .chain(parts.keys())
-            .chain(recipes.keys())
-            .collect();
-        let mut lines = String::new();
-        for name in names {
-            let facts = Facts {
-                market: market.get(name),
-                part: parts.get(name),
-                recipe: recipes.get(name),
-                pending: pending.contains_key(name),
-            };
-            lines.push_str(&row_of(name, &facts, &running));
-        }
-        Ok(StateRows(lines))
+        Ok(StateRows(rows(host, None, &BTreeMap::new())))
     }
+}
+
+/// The lines of every package, or of one kind of them; `health` maps an app to `unhealthy` when its declared check fails.
+pub(crate) fn rows(host: &Host, kind: Option<&str>, health: &BTreeMap<String, String>) -> String {
+    let market = keyed(&lines_of(PkgMarket::read(&NoInput, host)));
+    let parts = keyed(&lines_of(crate::ops::parts::PartsList::read(
+        &NoInput, host,
+    )));
+    let pending = keyed(&lines_of(PartsPending::read(&NoInput, host)));
+    let recipes = keyed(&lines_of(RecipesList::read(&NoInput, host)));
+    let running = running(host);
+    let names: BTreeSet<&String> = market
+        .keys()
+        .chain(parts.keys())
+        .chain(recipes.keys())
+        .collect();
+    let mut lines = String::new();
+    for name in names {
+        let facts = Facts {
+            market: market.get(name),
+            part: parts.get(name),
+            recipe: recipes.get(name),
+            pending: pending.contains_key(name),
+        };
+        if kind.is_some_and(|wanted| facts.kind() != wanted) {
+            continue;
+        }
+        let unhealthy = health.get(name).is_some_and(|word| word == "unhealthy");
+        lines.push_str(&row_of(name, &facts, &running, unhealthy));
+    }
+    lines
 }

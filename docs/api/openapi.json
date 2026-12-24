@@ -206,7 +206,7 @@
       "apps",
       "list"
      ],
-     "script": "apps-list.sh",
+     "script": "rust:apps",
      "args": "--list",
      "class": "read",
      "rest": false

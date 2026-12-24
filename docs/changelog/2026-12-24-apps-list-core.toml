@@ -1,0 +1,6 @@
+date  = "2026-12-24"
+type  = "change"
+title = "The list of apps is read by the core"
+body  = """`hs sys apps list` (the apps with their stage and flags, an app whose declared health check fails shown as `on` with the flag `unhealthy`) is now read by the Rust core, with the same lines as before. The shell script `apps-list.sh` stays as the way back while the binary is missing. The core uses the same look at the app as `hs sys apps health`: only the address Incus reports for the app's own instance.
+
+Not tested on hardware yet."""

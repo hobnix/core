@@ -9,7 +9,7 @@ fn states_of(name: &str, facts: &Facts<'_>, running: &[(&str, &str)]) -> Vec<Str
         .iter()
         .map(|(instance, state)| (instance.to_string(), state.to_string()))
         .collect();
-    row_of(name, facts, &running)
+    row_of(name, facts, &running, false)
         .trim_end()
         .split('\t')
         .map(str::to_string)
