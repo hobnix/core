@@ -53,6 +53,19 @@ pub trait ResticRead: fmt::Debug + Send + Sync {
         path: &str,
     ) -> Result<Vec<u8>, SystemError>;
 
+    /// Read. The answer of `restic ls --json <snapshot> [--tag <tag>]`: one JSON object per line for the whole snapshot (the first
+    /// describes the snapshot, the others its nodes).
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails, `Unparsable` when the answer is cut (a very big snapshot).
+    fn ls_json(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+        tag: Option<&str>,
+    ) -> Result<Vec<u8>, SystemError>;
+
     /// Read. The answer of `restic stats --mode raw-data --json`.
     ///
     /// # Errors
@@ -172,6 +185,33 @@ impl ResticRead for ResticTool {
             .succeeded(&self.search_path, "list files with", &args, LIST_TIME_LIMIT)
     }
 
+    fn ls_json(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+        tag: Option<&str>,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let mut args = vec![
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "ls",
+            "--json",
+            snapshot,
+        ];
+        if let Some(tag) = tag {
+            args.extend(["--tag", tag]);
+        }
+        self.restic
+            .succeeded(&self.search_path, "list files with", &args, LIST_TIME_LIMIT)
+    }
+
     fn raw_data_stats(
         &self,
         repository: &Path,
@@ -247,6 +287,24 @@ mod tests {
         assert_eq!(
             String::from_utf8(tagged.unwrap()).unwrap().trim(),
             "-r /r --password-file /p ls latest --tag shares /b/s"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_ls_json_argv_is_exact() {
+        let dir = std::env::temp_dir().join(format!("hobnix-rread-lsj-{}", std::process::id()));
+        let _removed = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("restic");
+        fs::write(&script, "#!/bin/sh\necho \"$*\"\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config::from_variables([("PATH", dir.as_os_str())]);
+        let tool = ResticTool::new(&config);
+        let answer = tool.ls_json(Path::new("/r"), Path::new("/p"), "latest", Some("shares"));
+        assert_eq!(
+            String::from_utf8(answer.unwrap()).unwrap().trim(),
+            "-r /r --password-file /p ls --json latest --tag shares"
         );
         fs::remove_dir_all(dir).unwrap();
     }

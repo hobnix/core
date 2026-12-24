@@ -1230,35 +1230,76 @@ offsite_set() {   # offsite set <repo> | --kind s3|rest|sftp|folder [fields]
   else note "Every nightly run copies new backups there. Now: hs backup offsite now"; fi
 }
 
+# drill_report <verdict> <file> <size>: the sentence of one file of the drill; counts it in ok_n or bad (locals of cmd_drill)
+drill_report() {
+  case $1 in
+    identical) ok "$(t '%s: identical to the original' "$2")"; ok_n=$((ok_n + 1)) ;;
+    changed) note "$(t '%s: restored, the original has changed since (not compared)' "$2")"; ok_n=$((ok_n + 1)) ;;
+    gone) note "$(t '%s: restored (%s bytes), the original is gone' "$2" "$3")"; ok_n=$((ok_n + 1)) ;;
+    *) warn "$(t '%s: not restored' "$2")"; bad=$((bad + 1)) ;;
+  esac
+}
+# drill_files_rust <n> <folder>: picks, restores and compares in Rust (`hobnix backup-drill files`), ONCE. Fills drill_rows with its lines (verdict, file,
+# size). Returns 1 when nothing was restored (no hobnix, the off-site repository, exit 3, 126, 127): the caller runs the old code. Exit 4 (no file to try)
+# and a failed restore end here with the old sentences; the old code NEVER runs after a restore has started.
+drill_files_rust() {
+  local bin rc=0
+  drill_rows=""
+  ! $want_off || return 1
+  [ "${#R_EXTRA[@]}" -eq 0 ] || return 1
+  bin=$(read_bin)
+  [ -n "$bin" ] || return 1
+  step "$(t 'Restoring the files into a temporary folder')"
+  drill_step_said=true
+  drill_rows=$("$bin" backup-drill files --repo "$REPO" --password-file "$R_PASSFILE" --count "$1" --target "$2" </dev/null) || rc=$?
+  case $rc in
+    0) return 0 ;;
+    3|126|127) drill_rows=""; return 1 ;;
+    4) die "No file in the newest shares backup to try." ;;
+    1) die "The restore itself failed." ;;
+    *) exit "$rc" ;;
+  esac
+}
+
 # ── Does a restore really work? Random files out of the newest backup, compared with the originals ──
 cmd_drill() {
   [ "${1:-}" != ct ] || { shift; cmd_drill_ct "$@"; return; }
   note "$(t 'The drills do not cover volumes attached to instances yet.')"
-  local n=${1:-5} tmp picked f live size ok_n=0 bad=0 args=()
+  local n=${1:-5} picked f live size verdict total ok_n=0 bad=0 args=() drill_rows drill_step_said=false
   [[ "$n" =~ ^[0-9]+$ ]] || die "$(t "'%s' is not a number of files. To try a container or virtual machine: hs backup drill ct %s" "$n" "$n")"
   [ "$n" -ge 1 ] || usage
   steps 3   # a background job shows "step n of m" (#389): choose, restore, compare
   step "$(t 'Choosing files from the newest backup')"
   need_repo
-  mapfile -t picked < <(R ls --json latest --tag shares 2>/dev/null | jq -r 'select(.type == "file" and .size > 0) | .path' | shuf -n "$n")
-  [ ${#picked[@]} -gt 0 ] || die "No file in the newest shares backup to try."
-  tmp=$(mktemp -d)
-  for f in "${picked[@]}"; do args+=(--include "$f"); done
-  step "$(t 'Restoring the files into a temporary folder')"
-  R restore latest --tag shares --target "$tmp" "${args[@]}" >/dev/null || { rm -rf "$tmp"; die "The restore itself failed."; }
-  step "$(t 'Restore drill: %s file(s)' "${#picked[@]}")"
-  for f in "${picked[@]}"; do
-    live=$f; size=$(stat -c %s "$tmp$f" 2>/dev/null || echo missing)
-    if [ "$size" = missing ]; then warn "$(t '%s: not restored' "$f")"; bad=$((bad + 1)); continue; fi
-    if [ -f "$live" ] && cmp -s "$tmp$f" "$live"; then ok "$(t '%s: identical to the original' "$f")"; ok_n=$((ok_n + 1))
-    elif [ -f "$live" ]; then note "$(t '%s: restored, the original has changed since (not compared)' "$f")"; ok_n=$((ok_n + 1))
-    else note "$(t '%s: restored (%s bytes), the original is gone' "$f" "$size")"; ok_n=$((ok_n + 1)); fi
-  done
-  rm -rf "$tmp"
+  drill_tmp=$(mktemp -d)   # removed by cleanup() too, on an error and on Ctrl-C
+  if drill_files_rust "$n" "$drill_tmp"; then
+    total=$(grep -c . <<<"$drill_rows" || true)
+    step "$(t 'Restore drill: %s file(s)' "$total")"
+    while IFS=$'\t' read -r verdict f size; do
+      [ -z "$verdict" ] || drill_report "$verdict" "$f" "$size"
+    done <<<"$drill_rows"
+  else
+    mapfile -t picked < <(R ls --json latest --tag shares 2>/dev/null | jq -r 'select(.type == "file" and .size > 0) | .path' | shuf -n "$n")
+    [ ${#picked[@]} -gt 0 ] || die "No file in the newest shares backup to try."
+    total=${#picked[@]}
+    for f in "${picked[@]}"; do args+=(--include "$f"); done
+    $drill_step_said || step "$(t 'Restoring the files into a temporary folder')"
+    R restore latest --tag shares --target "$drill_tmp" "${args[@]}" >/dev/null || die "The restore itself failed."
+    step "$(t 'Restore drill: %s file(s)' "$total")"
+    for f in "${picked[@]}"; do
+      live=$f; size=$(stat -c %s "$drill_tmp$f" 2>/dev/null || echo missing)
+      if [ "$size" = missing ]; then verdict=missing
+      elif [ -f "$live" ] && cmp -s "$drill_tmp$f" "$live"; then verdict=identical
+      elif [ -f "$live" ]; then verdict=changed
+      else verdict=gone; fi
+      drill_report "$verdict" "$f" "$size"
+    done
+  fi
+  rm -rf "$drill_tmp"; drill_tmp=""
   note_state "last_drill=$(date +%s)"
   [ "$bad" -ne 0 ] || note_state "drill_ok=$(date +%s)"
   [ "$bad" -eq 0 ] || die "$(t '%s file(s) could not be restored.' "$bad")"
-  ok "$(t '%s of %s restored.' "$ok_n" "${#picked[@]}")"
+  ok "$(t '%s of %s restored.' "$ok_n" "$total")"
 }
 
 # ── Does a CONTAINER come back? Its newest snapshot becomes a throwaway Incus instance that boots without a network ──

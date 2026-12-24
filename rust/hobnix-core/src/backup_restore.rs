@@ -81,7 +81,7 @@ pub fn apply(
                 snapshot: request.snapshot,
                 tag: Some(request.tag),
                 target: request.target,
-                include: request.path,
+                includes: &[request.path],
             },
             restic_text,
         )

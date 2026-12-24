@@ -29,13 +29,13 @@ pub struct RestoreCall<'a> {
     pub tag: Option<&'a str>,
     /// The folder the files are written below (`--target`).
     pub target: &'a Path,
-    /// The one path of the snapshot that is restored (`--include`).
-    pub include: &'a str,
+    /// The paths of the snapshot that are restored, one `--include` each (at least one).
+    pub includes: &'a [&'a str],
 }
 
 /// The restic repository, as `hs backup restore` reads from it.
 pub trait ResticRestorer: fmt::Debug + Send + Sync {
-    /// Change, long. `restic restore <snapshot> [--tag <tag>] --target <target> --include <path>`: overwrites the files below
+    /// Change, long. `restic restore <snapshot> [--tag <tag>] --target <target> --include <path> ...`: overwrites the files below
     /// `target` with those of the snapshot (it deletes nothing). Each line restic writes to its standard output is given to
     /// `on_line` when it is written; its error output goes to the error output of this process. There is no time limit.
     ///
@@ -100,7 +100,10 @@ impl ResticRestorer for ResticRestorerTool {
         if let Some(tag) = call.tag {
             args.extend(["--tag", tag]);
         }
-        args.extend(["--target", target.as_ref(), "--include", call.include]);
+        args.extend(["--target", target.as_ref()]);
+        for include in call.includes {
+            args.extend(["--include", include]);
+        }
         let environment: Vec<(&str, &OsStr)> = self
             .environment
             .iter()
@@ -160,7 +163,7 @@ mod tests {
             snapshot: "latest",
             tag: Some("shares"),
             target: Path::new("/t"),
-            include: "/bulk/shares/a",
+            includes: &["/bulk/shares/a"],
         }
     }
 
@@ -176,6 +179,25 @@ mod tests {
                 "-r /r --password-file /p restore latest --tag shares --target /t --include /bulk/shares/a",
                 "second"
             ]
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn every_include_is_its_own_option_in_the_order_given() {
+        let (tool, dir) = tool(0, "many");
+        let mut lines = Vec::new();
+        let many = RestoreCall {
+            includes: &["/a", "/b c", "/d"],
+            ..call()
+        };
+        tool.restore(&many, &mut |line| lines.push(line.to_string()))
+            .unwrap();
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some(
+                "-r /r --password-file /p restore latest --tag shares --target /t --include /a --include /b c --include /d"
+            )
         );
         fs::remove_dir_all(dir).unwrap();
     }
