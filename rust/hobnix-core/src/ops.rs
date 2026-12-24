@@ -12,6 +12,7 @@ pub(crate) mod config;
 pub(crate) mod dc;
 mod declaration;
 mod dispatch;
+pub(crate) mod docker;
 mod effect;
 pub(crate) mod expiry;
 pub(crate) mod hardware;
@@ -24,6 +25,7 @@ pub(crate) mod notify;
 pub(crate) mod overview;
 pub(crate) mod parts;
 pub(crate) mod pkg;
+pub(crate) mod preset;
 mod pyformat;
 pub(crate) mod rebuild;
 pub(crate) mod recipes;
@@ -44,14 +46,17 @@ pub use change::{
 };
 pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
+pub use docker::RegistryRefusal;
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
+pub use iso::IsoRefusal;
 pub use notify::plan::{
     NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
 };
 pub use notify::send::{SendWords, deliver::send as notify_send, dry_run as notify_dry_run};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
+pub use preset::PresetRefusal;
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
 pub use token::TokenRefusal;
@@ -306,8 +311,16 @@ impl Operation {
     }
 }
 
-/// Every operation, in one hand-written list (OP2).
+/// Every operation, in one hand-written list (OP2), kept in two halves so that no function grows past the line limit.
 pub fn all() -> Vec<Operation> {
+    let mut operations = first_half();
+    operations.extend(second_half());
+    operations.extend(pkg::reads());
+    operations.extend(docker::operations());
+    operations
+}
+
+fn first_half() -> Vec<Operation> {
     vec![
         Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
@@ -318,8 +331,6 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<notify::start::NotifyRemove>(),
         Operation::of_change::<notify::start::NotifyMigrate>(),
         Operation::read::<state::problems::StateProblems>(),
-        Operation::read::<pkg::list::PkgList>(),
-        Operation::read::<pkg::repos::PkgRepos>(),
         Operation::read::<overview::OverviewStatus>(),
         Operation::read::<ups::UpsStatus>(),
         Operation::read::<notify::providers::NotifyProviders>(),
@@ -327,6 +338,8 @@ pub fn all() -> Vec<Operation> {
         Operation::read::<notify::channel::NotifyChannel>(),
         Operation::read::<iso::IsoList>(),
         Operation::read::<iso::IsoDir>(),
+        Operation::read::<iso::IsoPlan>(),
+        Operation::of_change::<iso::IsoRemove>(),
         Operation::read::<expiry::ExpiryList>(),
         Operation::of_change::<expiry::ExpiryAdd>(),
         Operation::of_change::<expiry::ExpiryRemove>(),
@@ -337,7 +350,15 @@ pub fn all() -> Vec<Operation> {
         Operation::of_change::<config::ConfigSync>(),
         Operation::of_change::<instance::InstanceStart>(),
         Operation::of_change::<instance::InstanceStop>(),
+    ]
+}
+
+fn second_half() -> Vec<Operation> {
+    vec![
         Operation::read::<dc::DcState>(),
+        Operation::read::<preset::PresetList>(),
+        Operation::read::<preset::PresetPlan>(),
+        Operation::of_change::<preset::PresetApply>(),
         Operation::read::<admin::AdminPlan>(),
         Operation::read::<token::TokenPlan>(),
         Operation::read::<ssh_key::SshKeyList>(),

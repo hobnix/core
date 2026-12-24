@@ -21,6 +21,8 @@ pub struct FakeIncus {
     pub docker: Vec<String>,
     /// What a command inside an instance prints, by `<instance> <word> <word> ...`; a command that is not here fails.
     pub exec_answers: BTreeMap<String, String>,
+    /// The config keys of the instances, by `<instance> <key>`; a key that is not here is not set.
+    pub config: BTreeMap<String, String>,
     /// The change calls.
     pub changes: Changes,
     /// What each [`Incus::run_in_with_input`] was given on its input, as `<instance> <text>`.
@@ -99,6 +101,22 @@ impl Incus for FakeIncus {
     ) -> Result<(), SystemError> {
         self.inputs.record(format!("{name} {}", input.expose()));
         self.run_inside(name, command)
+    }
+
+    fn config_value(&self, name: &InstanceName, key: &str) -> Result<String, SystemError> {
+        if let Some(kind) = self.failure {
+            return Err(SystemError::new(
+                SystemName::Incus,
+                "config get of",
+                name.as_str(),
+                kind,
+            ));
+        }
+        Ok(self
+            .config
+            .get(&format!("{name} {key}"))
+            .cloned()
+            .unwrap_or_default())
     }
 
     fn exec_within(

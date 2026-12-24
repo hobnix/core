@@ -6,6 +6,13 @@ use crate::Result;
 use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
 use crate::system::{Host, IsoImage};
 
+mod plan;
+mod remove;
+
+pub(crate) use plan::IsoPlan;
+pub use plan::IsoRefusal;
+pub(crate) use remove::IsoRemove;
+
 /// The operation `iso list`.
 pub(crate) struct IsoList;
 
@@ -151,6 +158,7 @@ mod tests {
         .with_iso(Box::new(FakeIso {
             dir: PathBuf::from("/lib/iso"),
             images: vec![image("a.iso")],
+            ..FakeIso::default()
         }));
         assert_eq!(
             IsoDir::read(&NoInput, &host).unwrap().sys_lines(),

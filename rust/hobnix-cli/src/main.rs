@@ -17,6 +17,8 @@ mod complete;
 mod config;
 mod ct;
 mod dc;
+mod docker;
+mod docker_registry;
 mod event_notify;
 mod events;
 mod expiry;
@@ -37,6 +39,7 @@ mod pair;
 mod parts;
 mod pkg;
 mod pools;
+mod preset;
 mod rebuild;
 mod recipes;
 mod registry;
@@ -72,11 +75,14 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("recipes") => recipes::run(rest, config),
         Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),
+        Some("docker") => docker::run(rest, config),
+        Some("docker-registry") => docker_registry::run(rest, config),
         Some("event-emit") => events::run(rest),
         Some("event-notify") => Ok(event_notify::run(rest, config)),
         Some("expiry") => expiry::run(rest, config),
         Some("front") => front::run(rest, config),
         Some("hardware") => hardware::run(rest, config),
+        Some("preset") => preset::run(rest, config),
         Some("iso") => iso::run(rest, config),
         Some("health") => health::run(rest, config),
         Some("overview") => overview::run(rest, config),

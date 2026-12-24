@@ -23,7 +23,7 @@ impl SysLines for PackageRows {
 }
 
 /// A key of a table that must be text: pkg.py joins the fields with `"\t".join`, which stops at anything else.
-fn text<'table>(
+pub(super) fn text<'table>(
     table: &'table Table,
     key: &str,
     standard: Option<&'table str>,
@@ -38,7 +38,7 @@ fn text<'table>(
 }
 
 /// What `installed.toml` says was applied, by package name. A file that does not parse says nothing (`installed()` of pkg.py).
-fn applied(text: Option<&str>) -> Table {
+pub(super) fn applied(text: Option<&str>) -> Table {
     text.and_then(|text| text.parse::<Table>().ok())
         .and_then(|mut file| match file.remove("package") {
             Some(Value::Table(packages)) => Some(packages),

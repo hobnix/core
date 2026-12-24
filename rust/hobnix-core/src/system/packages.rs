@@ -19,6 +19,7 @@ const INSTALLED_FILE: &str = "packages/installed.toml";
 /// The repositories that were added, under the state folder.
 const ADDED_FILE: &str = "packages/repos.toml";
 /// The default repositories, in the tree.
+const NIX_LEVEL_FILE: &str = "capabilities/nix-api-level";
 const DEFAULTS_FILE: &str = "config/package-repos.toml";
 /// The file that tells a tree is the one with `config/` (`root()` of pkg.py).
 const MARK: &str = "config/package-repos.toml";
@@ -41,6 +42,26 @@ pub struct RepositoryFiles {
     pub added: Option<String>,
 }
 
+/// The levels of this core that a release asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiLevels {
+    /// The API level of the core (`scripts/lib/api-level`).
+    pub core: u64,
+    /// The Nix interface level (`capabilities/nix-api-level`); 1 when no file says.
+    pub nix: u64,
+}
+
+/// One entry of the folder of the packages installed from a repository (`current/`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledCopy {
+    /// The name of the entry.
+    pub name: String,
+    /// Whether it is a folder (`os.path.isdir`, which follows a link).
+    pub is_folder: bool,
+    /// The text of its `package.toml`; None when it is not a folder, has none or it cannot be read as text.
+    pub manifest: Option<String>,
+}
+
 /// The package manifests of this machine.
 pub trait Packages: fmt::Debug + Send + Sync {
     /// Read. Every `package.toml`: of the folders `packages/` and `capabilities/` of the checkout, then of the packages installed from a
@@ -61,20 +82,41 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn repositories(&self) -> Result<RepositoryFiles, SystemError>;
+
+    /// Read. The API level of the core and the Nix interface level.
+    ///
+    /// # Errors
+    /// `NotFound` when the file of the core level is not there, `Unparsable` when it holds no whole number (pkg.py stops there too).
+    fn api_levels(&self) -> Result<ApiLevels, SystemError>;
+
+    /// Read. What is in the folder of the packages installed from a repository, by name (`sorted(os.listdir())`); none when the folder is
+    /// not there or cannot be listed.
+    ///
+    /// # Errors
+    /// None today.
+    fn copies(&self) -> Result<Vec<InstalledCopy>, SystemError>;
 }
 
 /// The [`Packages`] of this machine.
 #[derive(Debug)]
 pub(crate) struct PackageFiles {
     folders: Vec<PathBuf>,
+    current: PathBuf,
     installed: PathBuf,
     defaults: PathBuf,
     added: PathBuf,
+    core_level_file: Option<PathBuf>,
+    nix_level_files: Vec<PathBuf>,
 }
 
 impl PackageFiles {
     pub(crate) fn new(config: &Config) -> PackageFiles {
         let root = tree_root(config);
+        let scripts = config.scripts_folder().map(PathBuf::from);
+        let scripts_tree = scripts
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
         let state = config.state_folder();
         let mut folders: Vec<PathBuf> = CHECKOUT_FOLDERS
             .iter()
@@ -83,16 +125,23 @@ impl PackageFiles {
         folders.push(state.join(INSTALLED_FOLDER));
         PackageFiles {
             folders,
+            current: state.join(INSTALLED_FOLDER),
             installed: state.join(INSTALLED_FILE),
             defaults: root.join(DEFAULTS_FILE),
             added: state.join(ADDED_FILE),
+            core_level_file: scripts.map(|folder| folder.join("lib/api-level")),
+            nix_level_files: [Some(root.clone()), scripts_tree]
+                .into_iter()
+                .flatten()
+                .map(|tree| tree.join(NIX_LEVEL_FILE))
+                .collect(),
         }
     }
 }
 
 /// `root()` of pkg.py: `HS_PACKAGES_ROOT` when it is a folder, else the first of the tree of the scripts and `HS_NIXOS_DIR` (`/etc/nixos`)
 /// that has `config/package-repos.toml`, else the tree of the scripts.
-fn tree_root(config: &Config) -> PathBuf {
+pub(super) fn tree_root(config: &Config) -> PathBuf {
     if let Some(root) = config.filled("HS_PACKAGES_ROOT").map(PathBuf::from)
         && root.is_dir()
     {
@@ -153,6 +202,53 @@ impl Packages for PackageFiles {
 
     fn installed(&self) -> Result<Option<String>, SystemError> {
         Ok(fs::read_to_string(&self.installed).ok())
+    }
+
+    fn api_levels(&self) -> Result<ApiLevels, SystemError> {
+        let whole = |path: &Path| -> Option<u64> {
+            fs::read_to_string(path)
+                .ok()?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        };
+        let Some(file) = &self.core_level_file else {
+            return Err(failure(
+                Path::new("lib/api-level"),
+                SystemErrorKind::NotFound,
+            ));
+        };
+        let core = whole(file).ok_or_else(|| failure(file, SystemErrorKind::Unparsable))?;
+        // `nix_api_level()`: the first file that holds a whole number, else 1
+        let nix = self
+            .nix_level_files
+            .iter()
+            .find_map(|path| whole(path))
+            .unwrap_or(1);
+        Ok(ApiLevels { core, nix })
+    }
+
+    fn copies(&self) -> Result<Vec<InstalledCopy>, SystemError> {
+        let Ok(listing) = fs::read_dir(&self.current) else {
+            return Ok(Vec::new());
+        };
+        let mut copies: Vec<InstalledCopy> = listing
+            .filter_map(Result::ok)
+            .map(|entry| {
+                let path = entry.path();
+                let is_folder = path.is_dir();
+                InstalledCopy {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    is_folder,
+                    manifest: is_folder
+                        .then(|| fs::read_to_string(path.join("package.toml")).ok())
+                        .flatten(),
+                }
+            })
+            .collect();
+        copies.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(copies)
     }
 
     fn repositories(&self) -> Result<RepositoryFiles, SystemError> {

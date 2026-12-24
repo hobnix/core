@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The list of presets comes from the core"
+body  = """`hs sys preset list` (the presets with title, description and capabilities, which the first-run wizard reads) is now answered by the Rust core, with the same lines as before. Showing, planning and applying a preset still run the shell scripts. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

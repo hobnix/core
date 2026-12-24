@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The registry logins of Docker are listed by the core"
+body  = """`hs sys docker registries` (each login with its user, whether its token is there, locked in a closed vault or missing, and the apps that use it) is now answered by the Rust core, with the same lines as before. It only looks at the token files and never reads a token. Adding and removing a login still run the shell script. The script is the way back and runs when the program is missing.
+
+Not tested on hardware yet."""

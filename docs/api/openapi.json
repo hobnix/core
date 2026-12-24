@@ -3771,7 +3771,7 @@
       "plan",
       "<action>"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -3843,7 +3843,7 @@
       "start",
       "<action>"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
@@ -3967,7 +3967,7 @@
       "docker",
       "apps"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--apps",
      "class": "read",
      "rest": false
@@ -4007,7 +4007,7 @@
       "docker",
       "containers"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--containers",
      "class": "read",
      "rest": false
@@ -4092,7 +4092,7 @@
       "docker",
       "health"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--health",
      "class": "read",
      "rest": false
@@ -4132,7 +4132,7 @@
       "docker",
       "list"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -4173,7 +4173,7 @@
       "logs",
       "<app>"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--logs {1} {rest}",
      "class": "change",
      "rest": true
@@ -4320,7 +4320,7 @@
       "docker",
       "registries"
      ],
-     "script": "docker-registry-change.sh",
+     "script": "rust:docker-registry",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -4474,7 +4474,7 @@
       "docker",
       "status"
      ],
-     "script": "docker.sh",
+     "script": "rust:docker",
      "args": "--status",
      "class": "read",
      "rest": false
@@ -6983,7 +6983,7 @@
       "plan",
       "<action>"
      ],
-     "script": "iso-change.sh",
+     "script": "rust:iso",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -7044,7 +7044,7 @@
       "start",
       "<action>"
      ],
-     "script": "iso-change.sh",
+     "script": "rust:iso",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,
@@ -10029,8 +10029,8 @@
       "pkg",
       "available"
      ],
-     "script": "pkg.sh",
-     "args": "available",
+     "script": "rust:pkg",
+     "args": "--available",
      "class": "read",
      "rest": false
     },
@@ -10300,7 +10300,7 @@
       "pkg",
       "cards"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--cards",
      "class": "read",
      "rest": false
@@ -10845,7 +10845,7 @@
       "pkg",
       "market"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--market",
      "class": "read",
      "rest": false
@@ -11594,7 +11594,7 @@
       "pkg",
       "states"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--states",
      "class": "read",
      "rest": false
@@ -12545,7 +12545,7 @@
       "preset",
       "list"
      ],
-     "script": "preset.sh",
+     "script": "rust:preset",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -12609,7 +12609,7 @@
       "plan",
       "<action>"
      ],
-     "script": "preset-change.sh",
+     "script": "rust:preset",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
@@ -12670,7 +12670,7 @@
       "start",
       "<action>"
      ],
-     "script": "preset-change.sh",
+     "script": "rust:preset",
      "args": "start {1} {rest}",
      "class": "start",
      "rest": true,

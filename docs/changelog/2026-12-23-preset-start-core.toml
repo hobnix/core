@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "Applying a preset comes from the core"
+body  = """`hs sys preset start apply <name>` (set the options of a preset that are not set yet) is now done by the Rust core, with the same files and the same answer as before. It never overwrites an option that is set, in machine.toml or as a setting, and it checks the whole preset before the first write. Changes to machine.toml take effect with the next `hs rebuild`. When a write fails, the options before it stay set and the refusal names the one that failed and those that were set. The script is the way back and runs only when the program is missing.
+
+Not tested on hardware yet."""

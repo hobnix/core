@@ -2360,6 +2360,14 @@ The image does not fit in the free space of the folder.
 - Text: There is not enough room for the image.
 - Fix: none
 
+### iso.delete-failed
+
+The image file or its checksum record could not be deleted.
+
+- Layer: script
+- Text: The image could not be deleted.
+- Fix: none
+
 ### release.channel-unknown
 
 The channel is not stable, beta or edge.

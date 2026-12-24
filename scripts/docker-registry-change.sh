@@ -8,6 +8,8 @@
 # The token is ONE line on stdin (or asked for on a terminal), never an argument or an environment variable.
 #   list, --list     the registries: host user state (ok|locked|missing) used_by (apps, comma; `-` when none)
 #   add / remove     for people (hs docker registry add|remove); plan / start are the same for the web interface (hs sys docker-registry ...)
+# The core (hobnix, hobnix_core scripts adapter) runs `--internal forget <host>` for the removal: only that exact shape, never for people;
+# the vault and the files stay with forget() of this script. Anything else after --internal is refused.
 # Test knobs: HS_STATE_DIR, HS_VAULT_DIR, HS_INCUS, HS_DOCKER_SH (stands in for docker.sh), HS_DOCKER_SKIP_CHECK=1 (do not ask whether Docker runs).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -213,6 +215,12 @@ cmd_remove() {
 }
 
 case "${1:-list}" in
+  --internal)
+    shift
+    case "${1:-}" in
+      forget) [ $# -eq 2 ] && [[ "$2" =~ $HOST_RE ]] || fail "$(t 'usage: hs docker registry list | add <host> --user <user> | remove <host>')"; forget "$2" ;;
+      *) fail "$(t 'usage: hs docker registry list | add <host> --user <user> | remove <host>')" ;;
+    esac ;;
   list) cmd_list ;;
   --list) rows ;;
   add) shift; cmd_add "$@" ;;

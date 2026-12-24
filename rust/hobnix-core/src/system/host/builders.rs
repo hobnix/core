@@ -4,8 +4,8 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, Git, HealthState,
     Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute,
-    Packages, Parts, PoolLayout, ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls,
-    Shells, StateDb, StatusReads, StorageProbe, Ups, Zfs,
+    PackageCatalog, PackageFolders, Packages, Parts, PoolLayout, ResticPrune, ResticRead,
+    ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -106,10 +106,25 @@ impl Host {
         Host { sensors, ..self }
     }
 
+    /// The same bundle with these preset files.
+    #[must_use]
+    pub fn with_presets(self, presets: Box<dyn crate::system::Presets>) -> Host {
+        Host { presets, ..self }
+    }
+
     /// The same bundle with this ISO library.
     #[must_use]
     pub fn with_iso(self, iso: Box<dyn crate::system::Iso>) -> Host {
         Host { iso, ..self }
+    }
+
+    /// The same bundle with this state of Docker.
+    #[must_use]
+    pub fn with_docker_state(self, docker_state: Box<dyn crate::system::DockerState>) -> Host {
+        Host {
+            docker_state,
+            ..self
+        }
     }
 
     /// The same bundle with this list of expiry dates.
@@ -234,6 +249,24 @@ impl Host {
     pub fn with_notify_route(self, notify_route: Box<dyn NotifyRoute>) -> Host {
         Host {
             notify_route,
+            ..self
+        }
+    }
+
+    /// The same bundle with this catalog of the package repositories.
+    #[must_use]
+    pub fn with_package_catalog(self, package_catalog: Box<dyn PackageCatalog>) -> Host {
+        Host {
+            package_catalog,
+            ..self
+        }
+    }
+
+    /// The same bundle with these files of the packages.
+    #[must_use]
+    pub fn with_package_folders(self, package_folders: Box<dyn PackageFolders>) -> Host {
+        Host {
+            package_folders,
             ..self
         }
     }

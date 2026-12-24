@@ -108,3 +108,59 @@ fn the_snapraid_view_is_hs_bulk_else_the_folder_of_the_pool_else_slash_bulk() {
         "/bulk"
     );
 }
+
+fn with_folders(folders: &[&str], pools_root: &str) -> FakePoolLayout {
+    FakePoolLayout {
+        root: pools_root.to_string(),
+        folders: folders.iter().map(|folder| (*folder).to_string()).collect(),
+        ..FakePoolLayout::default()
+    }
+}
+
+#[test]
+fn a_share_belongs_to_the_pool_whose_shares_or_sensitive_folder_holds_it() {
+    let text = "[pools.tank]\nrole = \"data\"\nkind = \"zfs\"\n[pools.nvme]\nrole = \"apps\"\nkind = \"zfs\"\n";
+    let layout = with_folders(&["/p/nvme/shares/apps", "/p/tank/sensitive/docs"], "/p");
+    let host = host(Some(text), layout);
+    assert_eq!(
+        share_role(&host, "apps").expect("answer").as_deref(),
+        Some("apps")
+    );
+    assert_eq!(
+        share_role(&host, "docs").expect("answer").as_deref(),
+        Some("data")
+    );
+    assert_eq!(share_role(&host, "none").expect("answer"), None);
+}
+
+#[test]
+fn the_data_pools_are_asked_before_the_apps_pools() {
+    let text = "[pools.aaa]\nrole = \"apps\"\nkind = \"zfs\"\n[pools.zzz]\nrole = \"data\"\nkind = \"zfs\"\n";
+    let layout = with_folders(&["/p/aaa/shares/both", "/p/zzz/shares/both"], "/p");
+    let host = host(Some(text), layout);
+    assert_eq!(
+        share_role(&host, "both").expect("answer").as_deref(),
+        Some("data")
+    );
+}
+
+#[test]
+fn the_legacy_pools_use_the_folders_of_their_knobs_or_bulk_and_fast() {
+    let layout = FakePoolLayout {
+        fast_view: Some("/tmp/fast".to_string()),
+        folders: vec![
+            "/bulk/shares/media".to_string(),
+            "/tmp/fast/shares/apps".to_string(),
+        ],
+        ..FakePoolLayout::default()
+    };
+    let host = host(None, layout);
+    assert_eq!(
+        share_role(&host, "media").expect("answer").as_deref(),
+        Some("data")
+    );
+    assert_eq!(
+        share_role(&host, "apps").expect("answer").as_deref(),
+        Some("apps")
+    );
+}

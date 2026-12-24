@@ -88,6 +88,13 @@ pub trait Incus: fmt::Debug + Send + Sync {
         limit: Duration,
     ) -> Result<String, SystemError>;
 
+    /// Read. The value of one config key of the instance `name` (`incus config get <name> <key>`), without its end of line; empty when the
+    /// key is not set.
+    ///
+    /// # Errors
+    /// As [`Incus::exec`].
+    fn config_value(&self, name: &InstanceName, key: &str) -> Result<String, SystemError>;
+
     /// Change. Starts the instance `name` (`incus start`).
     ///
     /// # Errors
@@ -311,6 +318,13 @@ impl Incus for IncusTool {
         args.extend_from_slice(command);
         let answer = self.read("exec", name.as_str(), &args, limit)?;
         Ok(String::from_utf8_lossy(&answer).into_owned())
+    }
+
+    fn config_value(&self, name: &InstanceName, key: &str) -> Result<String, SystemError> {
+        let args = ["config", "get", name.as_str(), key];
+        let answer = self.read("config get of", name.as_str(), &args, self.time_limit)?;
+        let text = String::from_utf8_lossy(&answer);
+        Ok(text.strip_suffix('\n').unwrap_or(&text).to_string())
     }
 
     fn run_in(&self, name: &InstanceName, command: &[&str]) -> Result<(), SystemError> {
