@@ -245,3 +245,74 @@ mod steps {
         );
     }
 }
+
+mod asks {
+    use super::*;
+    use crate::system::fake::FakeParts;
+
+    fn rows(script: &str, docker_on: bool, state: &[(&str, &str)]) -> String {
+        let mut docker = crate::ops::instance::tests::instance("docker", InstanceType::Container);
+        docker.managed_by = Some("docker".to_string());
+        let mut fake = FakeRecipes {
+            recipes: vec![recipe("arr", script)],
+            ..FakeRecipes::default()
+        };
+        for (file, text) in state {
+            fake.state.insert((*file).to_string(), (*text).to_string());
+        }
+        let host = Host::with(
+            Box::new(crate::system::fake::FakeSystemd::default()),
+            Box::new(crate::system::fake::FakeKernel::default()),
+            Box::new(crate::system::fake::FakeScripts::default()),
+        )
+        .with_recipes(Box::new(fake))
+        .with_incus(Box::new(FakeIncus::with(if docker_on {
+            vec![docker]
+        } else {
+            Vec::new()
+        })))
+        .with_parts(Box::new(FakeParts {
+            built: docker_on.then(|| "docker\n".to_string()),
+            ..FakeParts::default()
+        }));
+        let requester = Requester::person("root", Role::Viewer, FrontEnd::Cli);
+        let operation = find("recipes asks").expect("the operation");
+        operation
+            .call(&requester, &serde_json::json!({"recipe": "arr"}), &host)
+            .expect("lines")
+            .sys_lines()
+            .to_string()
+    }
+
+    #[test]
+    fn a_question_has_six_fields_and_the_form_is_the_last_row() {
+        let text = rows(
+            "# ask: A|a|text|d|p|w|extra\n# ask: B|b|text\n# ask: C\n",
+            false,
+            &[],
+        );
+        assert_eq!(
+            text,
+            "A\ta\ttext\td\tp\tw\nB\tb\ttext\t-\t-\t-\ninput\tnone\n"
+        );
+    }
+
+    #[test]
+    fn docker_is_offered_only_while_it_is_on() {
+        let script = "# runs: lxc docker\n";
+        let off = rows(script, false, &[]);
+        assert_eq!(off, "input\tnone\n");
+        let on = rows(script, true, &[]);
+        assert!(on.contains("\tchoice:docker,lxc\tdocker\t-\t-\n"), "{on}");
+    }
+
+    #[test]
+    fn an_app_that_runs_in_docker_keeps_it_when_docker_is_off() {
+        let saved = [("recipe-arr.conf", "RUNS=docker\n")];
+        let text = rows("# runs: lxc docker\n", false, &saved);
+        assert!(
+            text.contains("\tchoice:docker,lxc\tdocker\t-\t-\n"),
+            "{text}"
+        );
+    }
+}

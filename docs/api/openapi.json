@@ -2452,8 +2452,8 @@
       "ct",
       "pools"
      ],
-     "script": "ct-pools.sh",
-     "args": "-",
+     "script": "rust:ct",
+     "args": "--pools",
      "class": "read",
      "rest": false
     },
@@ -12773,8 +12773,8 @@
       "asks",
       "<recipe>"
      ],
-     "script": "recipe-asks.sh",
-     "args": "{1}",
+     "script": "rust:recipes",
+     "args": "asks {1}",
      "class": "read",
      "rest": false
     },

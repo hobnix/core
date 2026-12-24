@@ -419,7 +419,7 @@ sys	sys ct storage <ct>	manage-ct.sh	{1} --storage	storage of one instance	-
 sys	sys ct users <ct>	manage-ct.sh	{1} --users	users inside one instance	-
 sys	sys ct snapshots <ct>	manage-ct.sh	{1} --snapshots	snapshots of one instance	-
 sys	sys ct profiles	manage-ct.sh	--profiles	network profiles an instance can be created on: name, network, description	-
-sys	sys ct pools	ct-pools.sh	-	the Incus storage pools to put a disk on: name, driver, kind (fast|bulk|other), free bytes, total bytes, source (- when unknown)	-
+sys	sys ct pools	rust:ct	--pools	the Incus storage pools to put a disk on: name, driver, kind (fast|bulk|other), free bytes, total bytes, source (- when unknown)	-	fallback:ct-pools.sh
 sys	sys ct bindings <ct>	ct-bindings.sh	{1}	the storage of an instance with pool, disks, size, backup, cache and who else mounts it	-
 sys	sys ct plan <ct> <action>	ct-change.sh	plan {1} {2} {rest}	what a change of an instance would do, as data: status, plan lines, confirm_name (never asks; exit 2 = something is missing)	-
 sys	sys ct start <ct> <action>	ct-change.sh	start {1} {2} {rest}	do a change of an instance as a background job; needs --confirm <name> when the plan has a danger line	-
@@ -537,7 +537,7 @@ sys	sys peers plan <action>	peer-change.sh	plan {1} {rest}	what mounting a share
 sys	sys peers start <action>	peer-change.sh	start {1} {rest}	do it (hs sys peers start add <peer> <host> <share> --user <login> with the password on stdin | remove|revoke <peer> [<share>] --confirm <peer> | attach <peer> <instance> | detach <peer> <instance>), answers status done	-
 sys	sys secrets plan <action>	rust:secrets	plan {1} {rest}	what a header backup of the vault, moving secrets into it, closing it or fixing the permissions of the secrets would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:vault-change.sh
 sys	sys secrets start <action>	rust:secrets	start {1} {rest}	do it as a background job (hs sys secrets start header-backup | move [<name>] | close --confirm close | secrets-fix), answers status started and the unit	-	fallback:vault-change.sh
-sys	sys recipes asks <recipe>	recipe-asks.sh	{1}	the questions a recipe wants answered before it runs, as data: key, label, kind (text|secret|choice:a,b), default, pattern, when (- when empty); the last row is input and form|terminal|none	-
+sys	sys recipes asks <recipe>	rust:recipes	asks {1}	the questions a recipe wants answered before it runs, as data: key, label, kind (text|secret|choice:a,b), default, pattern, when (- when empty); the last row is input and form|terminal|none	-	fallback:recipe-asks.sh
 sys	sys recipes steps <recipe>	rust:recipes	steps {1}	the steps a recipe groups its questions into, as data: step id, label, help, the keys asked in it (- when empty); no rows when the recipe declares no steps	-	fallback:recipe-steps.sh
 sys	sys admin plan <action>	rust:admin	plan {1} {rest}	what a test push message, pinning the MACs, moving the upload cache or cleaning the fans would do, as data: status, plan lines (never asks; exit 0 ok, 1 refused)	-	fallback:admin-change.sh
 sys	sys admin start <action>	admin-change.sh	start {1} {rest}	do it (hs sys admin start test-push | pin-macs | cache-mover | fans-clean [--seconds N]); the first two answer done, the others start a job	-
