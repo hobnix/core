@@ -2,11 +2,13 @@
 
 mod health;
 mod list;
+mod policy;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use health::AppsHealth;
 pub(crate) use list::AppsList;
+pub(crate) use policy::AppsPolicy;
 
 use crate::ops::Operation;
 
@@ -15,5 +17,6 @@ pub(crate) fn operations() -> Vec<Operation> {
     vec![
         Operation::read::<AppsHealth>(),
         Operation::read::<AppsList>(),
+        Operation::read::<AppsPolicy>(),
     ]
 }

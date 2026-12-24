@@ -52,6 +52,15 @@ impl Host {
         Host { probe, ..self }
     }
 
+    /// The same bundle with these records of the apps.
+    #[must_use]
+    pub fn with_app_records(self, app_records: Box<dyn super::super::AppRecords>) -> Host {
+        Host {
+            app_records,
+            ..self
+        }
+    }
+
     /// The same bundle with these storage pools.
     #[must_use]
     pub fn with_storage_pools(self, storage_pools: Box<dyn super::super::StoragePools>) -> Host {

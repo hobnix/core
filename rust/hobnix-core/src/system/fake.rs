@@ -3,6 +3,7 @@
 
 mod accounts;
 mod admin;
+mod app_records;
 mod capacity_probe;
 mod changelog;
 mod dc;
@@ -48,6 +49,7 @@ mod zfs;
 
 pub use accounts::FakeAccounts;
 pub use admin::FakeAdmin;
+pub use app_records::FakeAppRecords;
 pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
 pub use dc::FakeDc;
