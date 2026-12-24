@@ -1,0 +1,6 @@
+date  = "2026-12-23"
+type  = "change"
+title = "The versions of the app recipes are read by the core"
+body  = """`hs sys recipes versions` (the version each recipe offers, the version the last run applied and whether they match) is now read by the Rust core, with the same lines as before. The shell script `recipes-versions.sh` stays as the way back while the binary is missing. Words after `--versions` are refused now; the script ignored them.
+
+Not tested on hardware yet."""
