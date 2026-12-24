@@ -30,7 +30,7 @@ pub(crate) use registries::DockerRegistries;
 pub(crate) use registry_plan::DockerRegistryPlan;
 pub use registry_plan::RegistryRefusal;
 pub(crate) use registry_remove::DockerRegistryRemove;
-pub(crate) use status::DockerStatus;
+pub(crate) use status::{DockerStatus, is_state_on};
 
 /// The container the capability owns.
 pub(super) const CONTAINER: &str = "docker";

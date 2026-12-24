@@ -567,6 +567,7 @@ mod tests {
         ("recipes list", "recipes list"),
         ("recipes versions", "recipes versions"),
         ("recipes steps", "recipes steps <recipe>"),
+        ("recipes asks", "recipes asks <recipe>"),
         ("release show", "release show"),
         ("setup wizard-done", "setup plan <action>"),
         ("system updates", "system updates"),
