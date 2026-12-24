@@ -175,7 +175,10 @@ sudo hs backup prune
 ```
 
 It deletes the leftovers of a run that ran out of space, clears stale locks, applies the retention and prunes. The nightly run prunes
-only on Sundays, so this is the way to free space at once. `hs backup verify` checks part of the stored data.
+only on Sundays, so this is the way to free space at once. `--dry-run` only shows what would go. Without it the command shows the plan
+(the free space, the leftovers, the snapshots the retention would forget) and asks you to type the name of the backup disk (for example
+`sdc`) before it deletes anything; it then offers to run as a background job. In the web interface the Free space action asks for the
+same name. `hs backup verify` checks part of the stored data.
 
 ## A second copy outside the house
 The backup disk usually sits in the same case as the server: fire, theft or a power surge takes both. Add a second repository: a cloud
@@ -548,6 +551,9 @@ purpose, and `hs update` and `hs rebuild` end with an error. `hs unlock --status
    sudo hs backup restore latest /bulk/sensitive --to /
    sudo hs share repair
    ```
+
+   A restore with `--to /` overwrites the files at that path on this server, so it shows a plan and asks you to type the path first
+   (for example `/bulk/shares`); it then offers to run as a background job. Other targets ask nothing.
 
    A restore with `--to /` keeps the owners of the snapshot (restic restores them as root), so the container-owned folders in
    `/bulk/sensitive` stay container-owned (for example 1000000:1000000); `hs share repair` does not hand `sensitive` over. A first run of

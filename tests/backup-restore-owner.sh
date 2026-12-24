@@ -39,7 +39,7 @@ check_eq "no chown" "0" "$(grep -c chown "$CALLS" || true)"
 
 echo "-- --to / (in place): no chown, the target needs no folder"
 : > "$CALLS"
-out=$(hsb restore latest /etc --to / 2>&1) || true
+out=$(HS_BACKUP_YES=1 hsb restore latest /etc --to / 2>&1) || true
 check_out "restored in place" "Restored into /" echo "$out"
 check_out "the owners are kept" "Owners kept as in the snapshot" echo "$out"
 check_eq "no chown" "0" "$(grep -c chown "$CALLS" || true)"
