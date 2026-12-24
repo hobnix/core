@@ -13,6 +13,8 @@ pub struct FakeResticRead {
     pub find: Vec<u8>,
     /// The answer of `stats --mode raw-data`.
     pub stats: Vec<u8>,
+    /// The answer of `stats --mode restore-size`.
+    pub restore_size: Vec<u8>,
     /// Whether restic ends with an error.
     pub failing: bool,
 }
@@ -42,5 +44,9 @@ impl ResticRead for FakeResticRead {
 
     fn raw_data_stats(&self, _: &Path, _: &Path) -> Result<Vec<u8>, SystemError> {
         self.answer("measure with", &self.stats)
+    }
+
+    fn restore_size_stats(&self, _: &Path, _: &Path, _: &str) -> Result<Vec<u8>, SystemError> {
+        self.answer("measure with", &self.restore_size)
     }
 }

@@ -49,6 +49,17 @@ pub trait ResticRead: fmt::Debug + Send + Sync {
         repository: &Path,
         password_file: &Path,
     ) -> Result<Vec<u8>, SystemError>;
+
+    /// Read. The answer of `restic stats --mode restore-size --json <snapshot>`: what restoring the snapshot would write.
+    ///
+    /// # Errors
+    /// `NotFound` without `restic`, `Exited` when it fails, `Unparsable` when the answer is cut.
+    fn restore_size_stats(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+    ) -> Result<Vec<u8>, SystemError>;
 }
 
 /// The [`ResticRead`] of this machine: the `restic` program.
@@ -141,5 +152,56 @@ impl ResticRead for ResticTool {
         ];
         self.restic
             .succeeded(&self.search_path, "measure with", &args, STATS_TIME_LIMIT)
+    }
+
+    fn restore_size_stats(
+        &self,
+        repository: &Path,
+        password_file: &Path,
+        snapshot: &str,
+    ) -> Result<Vec<u8>, SystemError> {
+        let (repository, password_file) = (
+            repository.to_string_lossy(),
+            password_file.to_string_lossy(),
+        );
+        let args = [
+            "-r",
+            repository.as_ref(),
+            "--password-file",
+            password_file.as_ref(),
+            "stats",
+            "--mode",
+            "restore-size",
+            "--json",
+            snapshot,
+        ];
+        self.restic
+            .succeeded(&self.search_path, "measure with", &args, STATS_TIME_LIMIT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_restore_size_argv_is_exact() {
+        let dir = std::env::temp_dir().join(format!("hobnix-rread-stats-{}", std::process::id()));
+        let _removed = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("restic");
+        fs::write(&script, "#!/bin/sh\necho \"$*\"\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config::from_variables([("PATH", dir.as_os_str())]);
+        let answer = ResticTool::new(&config)
+            .restore_size_stats(Path::new("/r"), Path::new("/p"), "abc12345")
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(answer).unwrap().trim(),
+            "-r /r --password-file /p stats --mode restore-size --json abc12345"
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }

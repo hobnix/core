@@ -32,10 +32,12 @@ impl ResticRestorer for FakeResticRestorer {
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), SystemError> {
         if let Ok(mut calls) = self.calls.lock() {
+            let tag = call
+                .tag
+                .map_or_else(String::new, |tag| format!(" --tag {tag}"));
             calls.push(format!(
-                "restore {} --tag {} --target {} --include {}",
+                "restore {}{tag} --target {} --include {}",
                 call.snapshot,
-                call.tag,
                 call.target.display(),
                 call.include
             ));

@@ -25,8 +25,8 @@ pub struct RestoreCall<'a> {
     pub password_file: &'a Path,
     /// `latest` or the id of a snapshot.
     pub snapshot: &'a str,
-    /// The snapshot tag (`--tag`).
-    pub tag: &'a str,
+    /// The snapshot tag (`--tag`); none leaves the option out.
+    pub tag: Option<&'a str>,
     /// The folder the files are written below (`--target`).
     pub target: &'a Path,
     /// The one path of the snapshot that is restored (`--include`).
@@ -35,7 +35,7 @@ pub struct RestoreCall<'a> {
 
 /// The restic repository, as `hs backup restore` reads from it.
 pub trait ResticRestorer: fmt::Debug + Send + Sync {
-    /// Change, long. `restic restore <snapshot> --tag <tag> --target <target> --include <path>`: overwrites the files below
+    /// Change, long. `restic restore <snapshot> [--tag <tag>] --target <target> --include <path>`: overwrites the files below
     /// `target` with those of the snapshot (it deletes nothing). Each line restic writes to its standard output is given to
     /// `on_line` when it is written; its error output goes to the error output of this process. There is no time limit.
     ///
@@ -89,20 +89,18 @@ impl ResticRestorer for ResticRestorerTool {
             call.password_file.to_string_lossy(),
             call.target.to_string_lossy(),
         );
-        let args = [
+        let mut args = vec![
             "-r",
             repository.as_ref(),
             "--password-file",
             password_file.as_ref(),
             "restore",
             call.snapshot,
-            "--tag",
-            call.tag,
-            "--target",
-            target.as_ref(),
-            "--include",
-            call.include,
         ];
+        if let Some(tag) = call.tag {
+            args.extend(["--tag", tag]);
+        }
+        args.extend(["--target", target.as_ref(), "--include", call.include]);
         let environment: Vec<(&str, &OsStr)> = self
             .environment
             .iter()
@@ -160,7 +158,7 @@ mod tests {
             repository: Path::new("/r"),
             password_file: Path::new("/p"),
             snapshot: "latest",
-            tag: "shares",
+            tag: Some("shares"),
             target: Path::new("/t"),
             include: "/bulk/shares/a",
         }
