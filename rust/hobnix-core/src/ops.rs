@@ -354,7 +354,7 @@ fn first_half() -> Vec<Operation> {
 }
 
 fn second_half() -> Vec<Operation> {
-    vec![
+    let mut all = vec![
         Operation::read::<dc::DcState>(),
         Operation::read::<preset::PresetList>(),
         Operation::read::<preset::PresetPlan>(),
@@ -383,12 +383,12 @@ fn second_half() -> Vec<Operation> {
         Operation::read::<parts::PartsPending>(),
         Operation::of_change::<parts::PartsSwitch>(),
         Operation::read::<rebuild::RebuildPending>(),
-        Operation::read::<recipes::RecipesList>(),
-        Operation::read::<recipes::RecipesVersions>(),
         Operation::read::<release::ReleaseShow>(),
         Operation::read::<system_updates::SystemUpdates>(),
         Operation::of_change::<setup::SetupWizardDone>(),
-    ]
+    ];
+    all.extend(recipes::operations());
+    all
 }
 
 /// The operation called `name`.
@@ -567,6 +567,7 @@ mod tests {
         ("rebuild pending", "rebuild pending"),
         ("recipes list", "recipes list"),
         ("recipes versions", "recipes versions"),
+        ("recipes steps", "recipes steps <recipe>"),
         ("release show", "release show"),
         ("setup wizard-done", "setup plan <action>"),
         ("system updates", "system updates"),

@@ -13028,8 +13028,8 @@
       "steps",
       "<recipe>"
      ],
-     "script": "recipe-steps.sh",
-     "args": "{1}",
+     "script": "rust:recipes",
+     "args": "steps {1}",
      "class": "read",
      "rest": false
     },

@@ -2,9 +2,10 @@
 //! `--list` of scripts/recipes-list.sh, byte for byte (tests/recipes-list-rust.sh compares them).
 
 use super::users::domain::controller_name;
-use crate::Result;
-use crate::ops::{Caller, Declaration, Field, NoInput, Read, Role, SysLines, Target};
+use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
 use crate::system::{Host, RecipeFolder};
+use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// The operation `recipes list`.
@@ -169,8 +170,55 @@ fn state_of(
     })
 }
 
+mod steps;
 #[cfg(test)]
 mod tests;
 mod versions;
 
+pub(crate) use steps::RecipesSteps;
 pub(crate) use versions::RecipesVersions;
+
+/// The operations of the app recipes.
+pub(crate) fn operations() -> Vec<Operation> {
+    vec![
+        Operation::read::<RecipesList>(),
+        Operation::read::<RecipesVersions>(),
+        Operation::read::<RecipesSteps>(),
+    ]
+}
+
+/// Which recipe to read, and the instance it would run as.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecipeInput {
+    /// The name of the recipe.
+    pub(crate) recipe: String,
+    /// The instance it would run as; empty is as none.
+    #[serde(default)]
+    pub(crate) container: Option<String>,
+}
+
+/// The recipe the input names; a refusal with the words of the scripts when the names are no names or there is no such recipe.
+fn recipe_of(input: &RecipeInput, host: &Host, verb: &str) -> Result<RecipeFolder> {
+    let container = input.container.as_deref().filter(|name| !name.is_empty());
+    if !is_name(&input.recipe) || container.is_some_and(|name| !is_name(name)) {
+        return Err(Error::refused(format!(
+            "usage: hs sys recipes {verb} <recipe> [<container>]"
+        )));
+    }
+    host.recipes()
+        .recipes()?
+        .into_iter()
+        .find(|recipe| recipe.name == input.recipe)
+        .ok_or_else(|| Error::refused(format!("There is no recipe called '{}'.", input.recipe)))
+}
+
+/// `^[a-z0-9][a-z0-9-]{0,40}$`.
+fn is_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && name.len() <= 41
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
