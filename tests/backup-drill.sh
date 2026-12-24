@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `hs backup drill [N]` (#1443): the files are picked, restored and compared in `hobnix backup-drill files`; the old Bash code is the way back
-# ONLY while Rust did not restore anything. The fallback rule: no hobnix, or exit 3/126/127, runs the old code; exit 4 (no file) and exit 1
+# ONLY while Rust did not restore anything. The fallback rule: no hobnix, or exit 1/3/126/127, runs the old code; exit 4 (no file) and exit 5
 # (the restore failed) end with the old sentences and the old code never runs after them; any other end is final. Cases with a fake hobnix
 # always run; the cases with the real binary run when HOBNIX_REAL_BIN names one (the `rust` job of CI does). restic is a stand-in that
 # lists three files, restores what it is asked to and logs its calls. No root, no disk, no real restic.
@@ -95,22 +95,28 @@ if [ "$RC" -ne 0 ] && has "$LIVE/M: not restored" && has '1 file(s) could not be
 else fail "missing row (rc $RC)"; echo "$OUT" | head -n 12; fi
 
 # not run (exit 3, 126, 127): the old code runs, once
-for code in 3 126 127; do
+for code in 1 3 126 127; do
   fresh
   FAKE_RUN_RC=$code HOBNIX_BIN=$BIN/hobnix drill
   if [ "$RC" -eq 0 ] && [ "$(restores)" = 1 ] && [ "$(grep -c run "$MARK")" = 1 ] && [ "$(grep -c 'Restoring the files' <<<"$OUT")" = 1 ] && has '3 of 3 restored'; then pass "run exits $code: the old code runs after it, the step is said once"
   else fail "run exits $code (rc $RC)"; echo "$OUT" | head -n 12; fi
 done
 
-# no file to try (4) and a failed restore (1): the old sentences, the old restore never runs
+# a program that ends well and prints nothing is not the answer of hobnix (it always prints a row): the old code runs
+fresh
+HOBNIX_BIN=$BIN/hobnix drill
+if [ "$RC" -eq 0 ] && [ "$(restores)" = 1 ] && has '3 of 3 restored'; then pass "run exits 0 without a row: the old code runs"
+else fail "run exits 0 without a row (rc $RC)"; echo "$OUT" | head -n 8; fi
+
+# no file to try (4) and a failed restore (5): the old sentences, the old restore never runs
 fresh
 FAKE_RUN_RC=4 HOBNIX_BIN=$BIN/hobnix drill
 if [ "$RC" -ne 0 ] && has 'No file in the newest shares backup to try' && [ "$(restores)" = 0 ] && ! state_has last_drill; then pass "run exits 4: no file to try, as before"
 else fail "run exits 4 (rc $RC)"; echo "$OUT" | head -n 8; fi
 fresh
-FAKE_RUN_RC=1 HOBNIX_BIN=$BIN/hobnix drill
-if [ "$RC" -ne 0 ] && has 'The restore itself failed' && [ "$(restores)" = 0 ] && [ "$(grep -c run "$MARK")" = 1 ] && [ -z "$(ls -A "$WORK/tmp")" ]; then pass "run exits 1: final, the old restore did not run, the folder is gone"
-else fail "run exits 1 (rc $RC)"; echo "$OUT" | head -n 8; fi
+FAKE_RUN_RC=5 HOBNIX_BIN=$BIN/hobnix drill
+if [ "$RC" -ne 0 ] && has 'The restore itself failed' && [ "$(restores)" = 0 ] && [ "$(grep -c run "$MARK")" = 1 ] && [ -z "$(ls -A "$WORK/tmp")" ]; then pass "run exits 5: final, the old restore did not run, the folder is gone"
+else fail "run exits 5 (rc $RC)"; echo "$OUT" | head -n 8; fi
 for code in 2 101; do
   fresh
   FAKE_RUN_RC=$code HOBNIX_BIN=$BIN/hobnix drill

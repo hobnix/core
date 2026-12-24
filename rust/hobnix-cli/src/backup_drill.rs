@@ -5,8 +5,8 @@
 //!
 //! Exit codes, which scripts/backup.sh reads: 0 the table was printed (a `missing` row is bad: the caller counts them); 3 nothing was
 //! restored and nothing was written (bad arguments, restic's list failed, no random number, not an empty target: the caller runs its old
-//! code); 4 the newest backup has no file to try; 1 the restore itself failed (final: the old code never runs after it); 101 a line could
-//! not be written.
+//! code); 4 the newest backup has no file to try; 5 the restore itself failed (final: the old code never runs after it); 101 a line could
+//! not be written. Exit 1 is not used: it is what an older `hobnix` says for a subcommand it does not know, so the caller reads it as not run.
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_drill::{self, DrillRequest, DrillRow};
@@ -21,7 +21,7 @@ const EXIT_NOT_RUN: u8 = 3;
 /// The newest backup has no file to try.
 const EXIT_NO_FILE: u8 = 4;
 /// The restore failed.
-const EXIT_RESTORE_FAILED: u8 = 1;
+const EXIT_RESTORE_FAILED: u8 = 5;
 /// The most files one drill takes.
 const MAX_COUNT: usize = 100_000;
 

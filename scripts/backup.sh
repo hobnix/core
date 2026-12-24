@@ -1240,8 +1240,8 @@ drill_report() {
   esac
 }
 # drill_files_rust <n> <folder>: picks, restores and compares in Rust (`hobnix backup-drill files`), ONCE. Fills drill_rows with its lines (verdict, file,
-# size). Returns 1 when nothing was restored (no hobnix, the off-site repository, exit 3, 126, 127): the caller runs the old code. Exit 4 (no file to try)
-# and a failed restore end here with the old sentences; the old code NEVER runs after a restore has started.
+# size). Returns 1 when nothing was restored (no hobnix, the off-site repository, exit 1 of an older hobnix that does not know the command, 3, 126, 127): the caller runs the old code. Exit 4 (no file to try)
+# and a failed restore end here with the old sentences; the old code NEVER runs after a restore has started. Exit 0 with no row is not the program's answer.
 drill_files_rust() {
   local bin rc=0
   drill_rows=""
@@ -1253,10 +1253,10 @@ drill_files_rust() {
   drill_step_said=true
   drill_rows=$("$bin" backup-drill files --repo "$REPO" --password-file "$R_PASSFILE" --count "$1" --target "$2" </dev/null) || rc=$?
   case $rc in
-    0) return 0 ;;
-    3|126|127) drill_rows=""; return 1 ;;
+    0) [ -n "$drill_rows" ] || return 1; return 0 ;;   # the real program always prints a row: nothing printed is not its answer
+    1|3|126|127) drill_rows=""; return 1 ;;
     4) die "No file in the newest shares backup to try." ;;
-    1) die "The restore itself failed." ;;
+    5) die "The restore itself failed." ;;
     *) exit "$rc" ;;
   esac
 }
