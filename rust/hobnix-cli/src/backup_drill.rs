@@ -10,10 +10,9 @@
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_drill::{self, DrillRequest, DrillRow};
+use hobnix_core::pair::{OsRandom, Random};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
-use std::fs::File;
-use std::io::Read;
 use std::path::PathBuf;
 
 const USAGE: &str = "usage: hobnix backup-drill files --repo <dir> --password-file <file> --count <n> --target <folder>";
@@ -65,12 +64,12 @@ fn parse(rest: &[String]) -> Option<Arguments> {
 }
 
 /// A number below `bound` from the system random source, without a bias (numbers from the unfair end of the range are drawn again).
-fn random_below(source: &mut File, bound: usize) -> Option<usize> {
+fn random_below(source: &mut dyn Random, bound: usize) -> Option<usize> {
     let bound = u64::try_from(bound).ok().filter(|bound| *bound > 0)?;
     let unfair_from = u64::MAX - (u64::MAX % bound);
     loop {
         let mut bytes = [0u8; 8];
-        source.read_exact(&mut bytes).ok()?;
+        source.fill(&mut bytes).ok()?;
         let number = u64::from_le_bytes(bytes);
         if number < unfair_from {
             return usize::try_from(number % bound).ok();
@@ -98,8 +97,7 @@ fn drill(arguments: &Arguments, config: &Config) -> Result<u8> {
         repository: &arguments.repository,
         password_file: &arguments.password_file,
     };
-    let mut source = File::open("/dev/urandom")
-        .map_err(|cause| Error::refused("no random source").because(cause))?;
+    let mut source = OsRandom;
     let picked = backup_drill::pick(&host, &request, arguments.count, &mut |bound| {
         random_below(&mut source, bound)
     })?;
@@ -165,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_random_number_is_below_the_bound() {
-        let mut source = File::open("/dev/urandom").unwrap();
+        let mut source = OsRandom;
         for bound in [1, 2, 3, 1000] {
             for _ in 0..50 {
                 assert!(random_below(&mut source, bound).is_some_and(|n| n < bound));
