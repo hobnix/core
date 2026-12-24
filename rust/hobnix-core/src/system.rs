@@ -65,6 +65,7 @@ mod packages;
 mod parts;
 mod pool_layout;
 mod presets;
+mod probe;
 mod process;
 mod program;
 mod recipes;
@@ -127,6 +128,7 @@ pub use packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFi
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
 pub use presets::{PresetFile, Presets};
+pub use probe::Probe;
 pub use recipes::{RecipeFolder, Recipes};
 pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;

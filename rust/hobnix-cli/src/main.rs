@@ -7,6 +7,7 @@ use hobnix_core::{EXIT_OK, Error};
 use std::process::ExitCode;
 
 mod admin;
+mod apps;
 mod backup_init;
 mod backup_prune;
 mod backup_read;
@@ -76,6 +77,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("complete") => complete::run(rest, config),
         Some("config") => config::run(rest, config),
         Some("ct") => ct::run(rest, config),
+        Some("apps") => apps::run(rest, config),
         Some("recipes") => recipes::run(rest, config),
         Some("admin") => admin::run(rest, config),
         Some("dc") => dc::run(rest, config),
