@@ -1,4 +1,4 @@
-//! `hobnix ct --list`: calls the operation `instance list` and writes its `hs sys ct list` lines. `hobnix ct plan|start ...`:
+//! `hobnix ct --list|--pools`: calls the operation `instance list` or `instance pools` and writes its `hs sys ct list|pools` lines. `hobnix ct plan|start ...`:
 //! instance start and stop as core jobs (power.rs).
 
 use crate::output;
@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 pub(crate) mod power;
 
 const USAGE: &str =
-    "usage: hobnix ct --list | hobnix ct plan|start <ct> start|stop [--autostart off|no]";
+    "usage: hobnix ct --list|--pools | hobnix ct plan|start <ct> start|stop [--autostart off|no]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     let requester = requester(|name| std::env::var(name).ok());
@@ -23,11 +23,13 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             }
         };
     }
-    if args != ["--list"] {
-        return Err(Error::refused(USAGE));
-    }
-    let operation = ops::find("instance list")
-        .ok_or_else(|| Error::failed("there is no operation instance list"))?;
+    let name = match args {
+        [word] if word == "--list" => "instance list",
+        [word] if word == "--pools" => "instance pools",
+        _ => return Err(Error::refused(USAGE)),
+    };
+    let operation =
+        ops::find(name).ok_or_else(|| Error::failed(format!("there is no operation {name}")))?;
     let no_input = Value::Object(Map::new());
     let answer = operation.call(&requester, &no_input, &Host::from_config(config))?;
     output::answer(answer.sys_lines())?;

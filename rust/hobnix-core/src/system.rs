@@ -79,6 +79,7 @@ mod shlex;
 pub mod socket;
 mod state_db;
 mod status_reads;
+mod storage_pools;
 mod storage_probe;
 mod systemd;
 mod tokens;
@@ -136,6 +137,7 @@ pub use share_acls::ShareAcls;
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
 pub use state_db::{DiskRow, DiskState, RatedRow, StateDb};
 pub use status_reads::{StatusRead, StatusReads};
+pub use storage_pools::{StoragePool, StoragePools};
 pub use storage_probe::{ProbeAnswer, SnapraidFiles, StorageProbe, Tool};
 pub(crate) use systemd::is_credential_name;
 pub use systemd::{

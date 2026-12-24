@@ -317,12 +317,12 @@ pub fn all() -> Vec<Operation> {
     operations.extend(second_half());
     operations.extend(pkg::reads());
     operations.extend(docker::operations());
+    operations.extend(instance::operations());
     operations
 }
 
 fn first_half() -> Vec<Operation> {
     vec![
-        Operation::read::<instance::InstanceList>(),
         Operation::read::<hardware::HardwareShow>(),
         Operation::read::<health::acks::HealthAcks>(),
         Operation::of_change::<health::HealthAck>(),
@@ -348,8 +348,6 @@ fn first_half() -> Vec<Operation> {
         Operation::of_change::<config::ConfigApply>(),
         Operation::of_change::<config::ConfigSet>(),
         Operation::of_change::<config::ConfigSync>(),
-        Operation::of_change::<instance::InstanceStart>(),
-        Operation::of_change::<instance::InstanceStop>(),
     ]
 }
 
@@ -557,6 +555,7 @@ mod tests {
         ("config set", "config plan <action>"),
         ("config sync", "config plan <action>"),
         ("instance list", "ct list"),
+        ("instance pools", "ct pools"),
         ("instance start", "ct start <ct> <action>"),
         ("instance stop", "ct start <ct> <action>"),
         ("logs units", "logs units"),

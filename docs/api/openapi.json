@@ -2452,8 +2452,8 @@
       "ct",
       "pools"
      ],
-     "script": "ct-pools.sh",
-     "args": "-",
+     "script": "rust:ct",
+     "args": "--pools",
      "class": "read",
      "rest": false
     },
