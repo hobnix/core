@@ -3,10 +3,11 @@
 use super::Host;
 use crate::system::{
     Accounts, Admin, CapacityProbe, Changelog, Dc, DiskReads, DiskTree, DockerState, Expiry,
-    FirstRun, Git, HealthState, Incus, Iso, Journal, Kernel, Lookups, Machine, NetCards,
-    NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts,
-    PoolLayout, Presets, Recipes, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors,
-    ShareAcls, Shells, StateDb, StatusReads, StoragePools, StorageProbe, Systemd, Tokens, Ups, Zfs,
+    FirstRun, Git, HealthState, Incus, IncusReads, Iso, Journal, Kernel, Lookups, Machine,
+    NetCards, NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders,
+    Packages, Parts, PoolLayout, Presets, Recipes, ResticPrune, ResticRead, ResticRestorer,
+    Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StoragePools, StorageProbe, Systemd,
+    Tokens, Ups, Zfs,
 };
 
 impl Host {
@@ -53,6 +54,11 @@ impl Host {
     /// The app recipes and the files they leave in the state folder.
     pub fn recipes(&self) -> &dyn Recipes {
         self.recipes.as_ref()
+    }
+
+    /// The profiles of Incus and the snapshots of an instance.
+    pub fn incus_reads(&self) -> &dyn IncusReads {
+        self.incus_reads.as_ref()
     }
 
     /// The storage pools of Incus with their space.

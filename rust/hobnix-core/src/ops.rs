@@ -556,6 +556,8 @@ mod tests {
         ("config sync", "config plan <action>"),
         ("instance list", "ct list"),
         ("instance pools", "ct pools"),
+        ("instance profiles", "ct profiles"),
+        ("instance snapshots", "ct snapshots <ct>"),
         ("instance start", "ct start <ct> <action>"),
         ("instance stop", "ct start <ct> <action>"),
         ("logs units", "logs units"),

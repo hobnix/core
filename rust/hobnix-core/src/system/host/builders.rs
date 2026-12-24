@@ -46,6 +46,15 @@ impl Host {
         Host { recipes, ..self }
     }
 
+    /// The same bundle with this reader of Incus profiles and snapshots.
+    #[must_use]
+    pub fn with_incus_reads(self, incus_reads: Box<dyn super::super::IncusReads>) -> Host {
+        Host {
+            incus_reads,
+            ..self
+        }
+    }
+
     /// The same bundle with these storage pools.
     #[must_use]
     pub fn with_storage_pools(self, storage_pools: Box<dyn super::super::StoragePools>) -> Host {
