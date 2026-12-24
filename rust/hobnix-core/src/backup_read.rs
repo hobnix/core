@@ -128,6 +128,7 @@ pub struct OverviewRow {
 pub use listing::{instances, is_off, share_folders};
 pub use repository::repository_lines;
 pub use snapshots::{find_lines, snapshot_lines};
+pub(crate) use snapshots::{head, time_cell, tsv_text};
 pub use state::{OFFSITE_FILE, PassState, RESULT_FILE, StateSettings, TIMER, state_lines};
 
 /// The lines of `--shares`, without the line end.

@@ -7,6 +7,7 @@
 //! Its error says whether anything may have changed: [`Error::Refused`] before restic started (backup.sh then runs its own call),
 //! [`Error::Failed`] after (backup.sh reports it and never runs its own call).
 
+mod datasets;
 mod guard;
 mod resolve;
 #[cfg(test)]
@@ -18,6 +19,9 @@ use crate::system::{Host, RestoreCall};
 use std::fs;
 use std::path::Path;
 
+pub use datasets::{
+    DatasetRequest, DatasetStep, plan as dataset_plan, plan_lines as dataset_lines,
+};
 pub use guard::{Refusal, RestoreCheck, check, verdict_line};
 
 /// What [`apply`] is asked to do.

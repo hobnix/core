@@ -6,7 +6,7 @@
 # `bash tests/backup-read-golden.sh --update` rewrites the fixtures (read the diff before you keep it).
 # Pinned: HS_PLAIN=1 HS_LANG=en TZ=UTC LC_ALL=C; `date +%s` is a stand-in that says 1700000000 (a plain `date -d` is the real one), df,
 # systemctl, hobnix (no volumes), HS_DC=dc1 and the restic stand-in print fixed text. Normalized by sed (normalize below): the temporary folder $WORK -> <WORK>.
-# The cases of "state, overview and shares", "snapshots", "find" and the status cases that reach the repository (snapshot count, size) run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
+# The cases of "state, overview and shares", "snapshots", "find", "config" and the status cases that reach the repository (snapshot count, size) run twice against the same fixture: once with HOBNIX_BIN pointing nowhere (the Bash way back of
 # backup.sh), once with the real hobnix binary when HOBNIX_REAL_BIN names one (the `rust` job of CI does; pass line ends in " (rust)"; without it
 # only the Bash pass runs: the test shards have no built binary and a skip fails there). The other cases keep the fake $BIN/hobnix (status uses `backup-volumes list`; its Rust pass uses a wrapper that hands only `backup-read` to the real binary). --update records the Bash pass only.
 # No root, no disk, no real restic or Incus; needs jq.
@@ -37,6 +37,19 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "     1B-blocks" "500000000000"\n' 
 cat > "$BIN/restic" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in
+  *" ls "*)   # restic ls <id> <path>: a file of the snapshot prints itself, the settings folder prints the folder and every file below it
+    while [ "$1" != ls ]; do shift; done
+    case $2 in
+      12345678) held="machine.toml machine.nix machine.toml.bak vendor/capabilities.lock" ;;
+      abcdef01) held="machine.toml machine.toml.bak" ;;
+      *) held="" ;;
+    esac
+    if [ "$3" = /etc/nixos ]; then
+      printf '%s\n' "snapshot $2 of [/etc/nixos] filtered by [/etc/nixos] at 2026-10-20 04:00:01 +0000 UTC):" "" /etc/nixos /etc/nixos/hardware-configuration.nix
+      for f in $held; do printf '%s\n' "/etc/nixos/$f"; done
+    else
+      for f in $held; do [ "$3" != "/etc/nixos/$f" ] || printf '%s\n' "$3"; done
+    fi ;;
   *"snapshots --group-by tags --compact"*)
     printf '%s\n' "Snapshots for (tags [shares]):" "ID        Time                 Host    Tags" "abcdef01  2026-10-20 04:00:01  hs      shares" "1 snapshots" ;;
   *snapshots*--json*) echo '[{"short_id":"1234567a","id":"1234567890abcdef","time":"2026-10-21T04:00:02Z","tags":["shares","partial"]},{"short_id":"abcdef01","id":"abcdef0123456789","time":"2026-10-20T04:00:01.5Z","tags":["shares"]}]' ;;
@@ -129,6 +142,10 @@ echo "-- find"
 fresh; both_passes find-hit --find Rechnung
 fresh; both_passes find-no-word --find
 fresh; run_case find-plain find Rechnung
+
+echo "-- config (the settings of the host snapshots)"
+fresh; both_passes config config
+fresh; rm "$WORK/state/restic-password"; both_passes config-not-set-up config
 
 echo "-- status and list"
 fresh; status_passes status
