@@ -71,7 +71,8 @@ Issue: hobnix/server#<n>
 | [0049](0049-storage-addon-contracts-and-journal.md) | Storage addon contracts (filesystem, protection, access) checked on paper against zfs, xfs-in-snapraid, nfs and restic; the operation journal with `recovery-required` and no blind restart | Accepted (2026-12-17) |
 | [0050](0050-datasets-placement-and-app-storage.md) | Datasets over shares, placement tiers (staging, primary, replica), locality, exports as child objects, stable logical paths, `[[app.storage]]` in the manifest and the hooks prepare, quiesce, resume | Accepted (2026-12-17) |
 | [0051](0051-storage-federation-and-authorization.md) | Storage federation: node authentication apart from dataset authorization, one writer per dataset, NFS or SMB for read-write (recommendation), away is never deleted, revocation | Accepted (2026-12-17) |
-| [0052](0052-agents-capability.md) | Hobnix Agents: a deterministic orchestrator with one SQLite store, a timer tick, one resumable session per task, no merge | Proposed |
-| [0053](0053-claude-code-runtime.md) | Claude Code runtime: sign-in in Claude Code itself, managed settings, one resumable session, a question is a file | Proposed |
-| [0054](0054-agents-github.md) | Agents on GitHub: a GitHub App of the owner, answers only from listed users, polling, no public route, a person merges | Proposed |
-| [0055](0055-agents-task-vm.md) | Task VM: one Incus VM per task, outbound only through an allow-listing proxy, bundles in and out, no GitHub credential | Proposed |
+| [0052](0052-agents-capability.md) | Hobnix Agents: a deterministic orchestrator with one SQLite store, a timer tick, one resumable session per task, no merge | Accepted (2026-12-25) |
+| [0053](0053-claude-code-runtime.md) | Claude Code runtime: sign-in in Claude Code itself, managed settings, one resumable session, a question is a file | Accepted (2026-12-25) |
+| [0054](0054-agents-github.md) | Agents on GitHub: a GitHub App of the owner, answers only from listed users, polling, no public route, a person merges | Accepted (2026-12-25) |
+| [0055](0055-agents-task-vm.md) | Task VM: one Incus VM per task, outbound only through an allow-listing proxy, bundles in and out, no GitHub credential | Accepted (2026-12-25) |
+| [0057](0057-package-secrets.md) | Package secrets: declared in the manifest, stored by the core, handed to package code as a file in the credentials folder | Proposed |

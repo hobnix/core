@@ -1,6 +1,6 @@
 # 0054: Questions and answers over GitHub: an identity of its own, polling, no public route
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
 Issue: hobnix/core#1541 (epic #1370). Related: ADR 0052 (orchestrator), 0053 R14 (how a session asks), 0055 (task VM); #1125 (package
 secrets), #1543 (the adapter).
 
@@ -16,14 +16,14 @@ Two facts shape the identity:
   phone by its @mention.
 - GitHub does not let the author of a pull request approve it. A pull request opened with the owner's token is the owner's own.
 
-## Decision (proposed)
+## Decision
 
 ### Identity
 1. **G1. The orchestrator acts as a GitHub App** that the owner creates and installs on the configured repositories only, with: contents,
    issues and pull requests read and write; checks, statuses and metadata read. **No workflows, administration, secrets, actions or
    deployments permission.** Its private key is a package secret (#1125); installation tokens last about an hour and stay in memory.
 2. **G2. The program has no merge call** (ADR 0052 A13). Contents write can still merge through the API, so `develop` and `main` are protected
-   by rulesets the App cannot bypass, and only a person merges (open decision G-3).
+   by rulesets the App cannot bypass, and only a person merges (decision G-3).
 
 ### Which issue
 3. **G3.** An issue is taken only when all hold: open; label `agent:ready`, **set by a user in the configured list** (read from the issue
@@ -85,7 +85,7 @@ Two facts shape the identity:
 | `gh` or scripts of the repository on the server | runs repository content as root; the calls are Rust |
 | Reactions as answers | no text, and harder to tell who answered which question |
 
-## Security points for the owner's review
+## Security points
 - The App key is the strongest secret of the feature: it can write to the repository's branches. It never enters a VM. With the vault closed
   the state is `locked` and nothing runs.
 - The allowed answerers are a security setting: whoever is listed can steer a session.
@@ -99,15 +99,18 @@ Two facts shape the identity:
 - The owner creates and installs an App once; the program signs a JWT (an RSA signature in the static build).
 - #1543 changes from a token to the App; #1125 must hold a multi-line key.
 
-## Open decisions (each with a recommendation)
-- **G-1. Identity.** GitHub App, machine user or the owner's token. Recommended: GitHub App.
-- **G-2. Polling, no webhook** (network). Recommended: polling.
-- **G-3. Branch rules** so that only a person can merge into `develop` and `main`. Recommended: require one approving review from the owner
-  and no bypass for the App. The effect on the owner's other pull requests (they cannot approve their own) must be checked first; if it does
-  not fit, restrict merging to the owner by a ruleset. Not checked which the current rulesets allow.
-- **G-4. Who may answer and set `agent:ready`.** Recommended: the owner only, by user id.
+## Decided by the owner (2026-12-25)
+- **G-1. Identity:** a GitHub App of the owner (G1).
+- **G-2. Polling, no webhook**, no inbound port (G11).
+- **G-3. Branch rules:** require one approving review from the owner, no bypass for the App. The effect on the owner's other pull requests
+  (they cannot approve their own) is checked first; if it does not fit, merging is restricted to the owner by a ruleset. Not checked which
+  the current rulesets allow.
+- **G-4. Who may answer and set `agent:ready`:** the owner only, by user id.
 
 ## Open points
+- **G10 cannot work as written for hobnix/core:** `ci.yml` runs nothing on a draft pull request, so "when CI passes it marks the pull request
+  ready" never happens. Not part of the owner's acceptance, needs a word from the owner. Recommended: open the draft, mark it ready at once so
+  CI starts, and set `agent:review` only when CI is green.
 - Whether a 304 answer counts against the rate limit for an App: not checked.
 - How "edited after the label" is read reliably (`lastEditedAt` in GraphQL against the label event): not tried.
 - The "Hardware test" boxes after the merge: by `hwtest.sh` rules, a step of the adapter in #1543 or a person's.
