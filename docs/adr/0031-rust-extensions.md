@@ -3,6 +3,7 @@
 Status: Accepted (2026-11-24), design only. Later (2026-11-28, #1447, #1262): the crate `rust/hobnix-ext-sdk` that this record names is gone. 0.14
 split it into the three `hobnix-pkg` crates and kept it as a re-export for that release (decision 3); after 0.14 it was removed. The core tags up to
 v0.14.x still hold it. Where the text names it (Context, decisions 3 and 11), read the three crates.
+Later (2026-12-25): ADR 0056 (accepted) leaves decisions 7 and 8 as they are: they are about services, and a service cannot reach the recipe runner.
 Issue: hobnix/core#1129. Related: ADR 0010, 0011, 0014, docs/PLAN-registry.md, docs/PLAN-extensions.md, #1134, #1138.
 
 This record is a design. Nothing in it was built or run for the record itself; the parts called "built" were checked in the files named. Not tested on hardware yet.

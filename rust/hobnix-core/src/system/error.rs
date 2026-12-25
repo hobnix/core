@@ -53,6 +53,8 @@ pub enum SystemName {
     Git,
     /// ZFS, through `zfs`.
     Zfs,
+    /// The size of a folder, through `du`.
+    FolderSizes,
     /// The state of the first setup, `first-run.json`.
     FirstRun,
     /// The network cards, through `/sys/class/net` and `ip`.
@@ -97,6 +99,7 @@ impl fmt::Display for SystemName {
             SystemName::Journal => "journal",
             SystemName::Git => "git",
             SystemName::Zfs => "zfs",
+            SystemName::FolderSizes => "du",
             SystemName::FirstRun => "first-run",
             SystemName::NetCards => "net-cards",
             SystemName::Expiry => "expiry",
