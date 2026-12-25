@@ -34,7 +34,7 @@ scripts/disk-spindown.sh	3
 scripts/doctor.sh	1
 scripts/fm.sh	8
 scripts/health-change.sh	2
-scripts/health-check.sh	24
+scripts/health-check.sh	23
 scripts/health.sh	3
 scripts/install-wizard.sh	2
 scripts/lib/bulklock.sh	3

@@ -2,18 +2,19 @@
 //! the row keeps as its fallback). `hobnix health --list` writes the lines of `health-check.sh --list` and leaves its record (the times, the events,
 //! the channels told), `--info` those of `health-check.sh --info`: the rows `hs sys health list` and `hs sys health info`, which keep the script as
 //! their fallback. `list` is the same as `--list`. `hobnix health problems` writes `key<TAB>text` for each problem, in the order of the script; no row
-//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `next` writes the lines of `health.sh next` (the row `hs sys health next`, which keeps the script as its fallback). `--dry-run` and the sending are not ported yet.
+//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `next` writes the lines of `health.sh next` (the row `hs sys health next`, which keeps the script as its fallback). `--dry-run` writes what `health-check.sh --dry-run` says (the row `hs sys health dry-run`, which keeps the script as its fallback). The sending is not ported yet.
 
 mod change;
 
 use crate::ct::requester;
 use crate::output;
-use hobnix_core::ops;
+use hobnix_core::ops::{self, SendWords, notify_dry_run};
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info|next|plan|start";
+const USAGE: &str =
+    "usage: hobnix health list-acks|problems|list|--list|--info|next|--dry-run|plan|start";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if matches!(args.first().map(String::as_str), Some("plan" | "start")) {
@@ -25,6 +26,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         [word] if word == "list" || word == "--list" => list(config),
         [word] if word == "--info" => info(config),
         [word] if word == "next" => next(config),
+        [word] if word == "--dry-run" => dry_run(config),
         _ => Err(Error::refused(USAGE)),
     }
 }
@@ -59,6 +61,24 @@ fn info(config: &Config) -> Result<u8> {
 fn next(config: &Config) -> Result<u8> {
     let lines = hobnix_core::health::next_lines(&Host::from_config(config))?;
     output::answer(&lines)?;
+    Ok(EXIT_OK)
+}
+
+/// What `health-check.sh --dry-run` prints: the open problems, the acknowledged ones and what the message would look like. Nothing is sent.
+fn dry_run(config: &Config) -> Result<u8> {
+    let host = Host::from_config(config);
+    let report = hobnix_core::health::dry_run(&host)?;
+    output::answer(&report.lines)?;
+    if let Some([title, message, priority, category]) = report.message {
+        let words = SendWords {
+            category,
+            args: vec![title, message, priority],
+            ..SendWords::default()
+        };
+        if let Some(lines) = notify_dry_run(&host, &words)? {
+            output::answer(&lines)?;
+        }
+    }
     Ok(EXIT_OK)
 }
 

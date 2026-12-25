@@ -38,11 +38,29 @@ pub struct FakeHealthState {
     pub temp: Vec<MarkerFile>,
     /// The services that failed.
     pub failed: Vec<String>,
+    /// The text of `health.state`; None when there is none.
+    pub message_state: Option<String>,
+    /// What `hostname` prints.
+    pub host_name: String,
 }
 
 impl HealthState for FakeHealthState {
     fn acknowledgements_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.acknowledgements.clone())
+    }
+
+    fn message_state_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.message_state.clone())
+    }
+
+    fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_metrics {problems} {now}"));
+        Ok(())
+    }
+
+    fn host_name(&self) -> Result<String, SystemError> {
+        Ok(self.host_name.clone())
     }
 
     fn now_seconds(&self) -> Result<u64, SystemError> {

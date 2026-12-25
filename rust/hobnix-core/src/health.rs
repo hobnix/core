@@ -8,6 +8,7 @@ mod certificate;
 mod devices;
 mod disks;
 mod drift;
+mod dry_run;
 mod files;
 mod listing;
 mod mitigation;
@@ -201,6 +202,26 @@ pub fn next_lines(host: &Host) -> Result<String> {
         .map(|(problem, _)| problem.text.as_str())
         .collect();
     Ok(next::lines(&texts))
+}
+
+pub use dry_run::DryRun;
+
+/// What `scripts/health-check.sh --dry-run` says: the open problems, the acknowledged ones, and the message that would go. As the script
+/// does, the run leaves its record first (the file of the times, the events, the channels told that are forgotten). Nothing is sent.
+///
+/// # Errors
+/// What a check cannot read.
+pub fn dry_run(host: &Host) -> Result<DryRun> {
+    let found = problems(host)?;
+    let now = host.health_state().check_seconds()?;
+    let is_acked: Vec<bool> = listing::listed(host, &found, now)?
+        .iter()
+        .map(|row| row.is_acked)
+        .collect();
+    record::record_run(host, &found, now)?;
+    let open = is_acked.iter().filter(|acked| !**acked).count();
+    host.health_state().write_metrics(open, now)?;
+    dry_run::run(host, &found, &is_acked, now)
 }
 
 /// The lines of `scripts/health-check.sh --info`: the info rows of the health checks of the packages that are on (package, check id, title,
