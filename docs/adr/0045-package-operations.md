@@ -101,6 +101,16 @@ What is true today (read on `develop`, 2026-12-14):
     entries and the same checks (a `Requester` kind that is a peer, built then). Nothing here defines a transport, a peer identity or a remote
     caller, and `hobnix-core` gets no network dependency (plan 13.1).
 
+## Amendment (2026-12-25, by the owner; #1126)
+
+Accepted by the owner while step (a) was built. The rules above keep their text; this widens or narrows them.
+
+- **A1 (O1).** The German summary is the key `summary_de`, not `summary.de`: TOML cannot hold a text and a table under one key.
+- **A2 (O2).** A package whose name is a word of the core (a first word of `scripts/lib/registry.tsv`, such as `backup`) declares no operations. It
+  installs as before without them.
+- **A3 (O8, ADR 0014).** Two new permissions, `target:instance` and `target:volume`. A package with a target of a kind declares the permission of that
+  kind in `permissions`, else the manifest is refused.
+
 ## Rejected options
 
 | Choice | Rejected | Why |

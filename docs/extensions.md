@@ -59,6 +59,7 @@ Permissions are a list in `package.toml`, such as `fs.write:/srv/data`, `events.
 | `events.emit:<glob>` | yes | every `emit` message of a service and every `hs event emit --pkg <name>` is checked against it; a kind outside it is dropped with one warning per kind |
 | `web.read`, `web.change` | yes | the web interface skips a package whose reads or changes are not covered |
 | `fs.write`, `fs.read`, `devices:gpu` | services, and commands with `confine` | systemd properties (below) |
+| `target:instance`, `target:volume` | when the manifest is checked | a target of an `[[operation]]` needs the permission of its kind ([Package API](Package-API.md)) |
 | `net`, `host`, `secrets`, `events.subscribe` | no | declared and shown only; `net` has no firewall meaning in this release |
 
 A command without the flag `confine` is not confined: it runs as root and may call `hs`, `incus` and `systemctl`. A package without `permissions` shows as `not declared` in `hs ext list`; the repository check (`pkg.py repo-check`) fails for it.

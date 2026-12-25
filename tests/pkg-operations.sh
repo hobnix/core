@@ -42,7 +42,15 @@ bad "a destructive change is inspect_first" "destructive change is inspect_first
 bad "the caller timer needs safe-to-repeat" "caller timer" "${CHANGE/\[\"web\"\]/[\"timer\"]}"
 bad "run stays in the package" "run must name a file" "${READ/run.sh/..\/run.sh}"
 bad "run must exist" "no file gone.sh" "${READ/run.sh/gone.sh}"
-bad "a target is refused while no permission covers its kind" "targets are not possible yet" "${READ}targets = [\"instance:web\"]\n"
+TG="${READ}targets = [\"instance:web\"]\n"
+P='permissions = ["target:instance"]\n'
+good "a target with its permission passes" "$P$TG"
+good "a target from a checked input passes" "$P${HEAD}targets = [\"instance:{ct}\"]\n$CH$IN$PLAN"
+bad "a target without its permission is refused" 'needs "target:instance" in permissions' "$TG"
+bad "a volume target needs its own permission" 'needs "target:volume" in permissions' "$P${READ}targets = [\"volume:tank/world\"]\n"
+bad "a package is no target" "must be instance:<name> or volume:<pool>/<name>" "$P${READ}targets = [\"package:opext\"]\n"
+bad "a placeholder is a checked input" "is not an input of type name or enum" "$P${READ}targets = [\"instance:{gone}\"]\n"
+bad "an unknown permission of targets is refused" "target: argument" 'permissions = ["target:pool"]\n'
 good "an empty list of targets is fine" "${READ}targets = []\n"
 bad "a read has no change keys" "danger belongs to a change" "${READ}danger = \"normal\"\n"
 sed -i 's/opext/backup/g' "$T/capability.toml"

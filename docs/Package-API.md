@@ -185,6 +185,7 @@ kind = "change"                          # read | change
 role = "admin"                           # viewer | app-manager | admin; none means admin; a change is never viewer
 callers = ["cli", "web"]                 # cli, web; timer only for a change that is safe-to-repeat
 run = "restore.sh"                       # a file in the package folder
+targets = ["instance:{instance}"]        # needs "target:instance" in permissions
 danger = "destructive"                   # change only: normal | destructive
 cancel = "at-safe-point"                 # change only: now | at-safe-point | never
 push_on_success = true                   # change only, optional
@@ -201,8 +202,8 @@ run = "restore-plan.sh"                  # prints the plan; reads only
 confirm = "input.instance"               # the typed text: input.<field> or none; a destructive change asks for one
 ```
 
-**No targets yet:** ADR 0045 O8 refuses a target kind outside the permissions of the package, and the permission list has no word for
-a target kind, so a manifest with a `targets` entry is refused. A destructive change is `inspect_first`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
+**Targets:** `targets = ["instance:{instance}", "volume:tank/{name}"]`; `{x}` is an input of type `name` or `enum`. Each kind needs
+its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
 
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 

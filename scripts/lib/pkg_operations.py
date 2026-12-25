@@ -22,6 +22,10 @@ CHANGE_ONLY = ("danger", "cancel", "push_on_success", "time_rule", "after_interr
 INPUT_KEYS = ("name", "type", "help", "required", "positional", "values")
 WORD = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 FIELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+PLACEHOLDER = re.compile(r"\{([a-z0-9_]*)\}")
+TARGET_KINDS = ("instance", "volume")
+_NAME = r"[a-z0-9][a-z0-9._-]*"
+TARGET_SHAPE = {"instance": _NAME, "volume": _NAME + "/" + _NAME}
 REQUIRES = re.compile(r"^>=\s*(\d+)$")
 
 
@@ -128,12 +132,22 @@ def _change(where, op, fields, folder):
     return out
 
 
-def _targets(where, v):
-    """ADR 0045 O8 refuses a target kind that is outside the list in the package's permissions (ADR 0014). That list has no word for a
-    target kind, so every target is outside it: refused until the owner adds one."""
-    if v == []:
-        return []
-    return ["%s: targets are not possible yet: the permissions of a package have no word for a target kind (ADR 0045 O8, ADR 0014)" % where]
+def _targets(where, v, fields, perms):
+    """A target is a fixed template over the inputs (ADR 0045 O8); its kind needs the permission target:<kind> (ADR 0014)."""
+    if not isinstance(v, list) or not all(isinstance(t, str) for t in v):
+        return ["%s: targets is a list of texts" % where]
+    out = []
+    for t in v:
+        kind, _, rest = t.partition(":")
+        if kind not in TARGET_KINDS or not re.fullmatch(TARGET_SHAPE[kind], PLACEHOLDER.sub("x", rest)):
+            out.append("%s: target %r must be instance:<name> or volume:<pool>/<name>" % (where, t))
+            continue
+        for u in PLACEHOLDER.findall(rest):
+            if fields.get(u) not in ("name", "enum"):
+                out.append("%s: target %r: {%s} is not an input of type name or enum" % (where, t, u))
+        if "target:" + kind not in perms:
+            out.append('%s: target %r needs "target:%s" in permissions (ADR 0014)' % (where, t, kind))
+    return out
 
 
 def manifest_problems(m, folder=None):
@@ -149,6 +163,7 @@ def manifest_problems(m, folder=None):
         out.append('[[operation]] needs requires_core = ">=%d" or higher' % OPERATION_LEVEL)
     if pkg in core_words():
         out.append("operation: %s is a word of the core, a package with this name cannot declare operations" % pkg)
+    perms = m.get("permissions") if isinstance(m.get("permissions"), list) else []
     names = set()
     for i, op in enumerate(ops):
         w = "operation[%d]" % i
@@ -182,7 +197,7 @@ def manifest_problems(m, folder=None):
         out += _run(w, op.get("run"), folder)
         bad, fields = _inputs(w, op.get("input", []))
         out += bad
-        out += _targets(w, op.get("targets", []))
+        out += _targets(w, op.get("targets", []), fields, perms)
         if kind == "change":
             if role == "viewer":
                 out.append("%s: a change is never for a viewer" % w)
