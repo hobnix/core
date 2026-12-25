@@ -4,6 +4,7 @@ use crate::system::fake::FakePackages;
 
 fn file(text: &str) -> PackageFile {
     PackageFile {
+        commands: None,
         path: "package.toml".to_string(),
         text: text.to_string(),
     }

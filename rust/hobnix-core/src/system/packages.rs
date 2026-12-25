@@ -31,6 +31,8 @@ pub struct PackageFile {
     pub path: String,
     /// The text.
     pub text: String,
+    /// The text of the `commands.tsv` beside it; None when there is none or it cannot be read.
+    pub commands: Option<String>,
 }
 
 /// The two files that list the package repositories.
@@ -194,6 +196,7 @@ impl Packages for PackageFiles {
                 found.push(PackageFile {
                     path: path.display().to_string(),
                     text,
+                    commands: fs::read_to_string(folder.join(&name).join("commands.tsv")).ok(),
                 });
             }
         }
