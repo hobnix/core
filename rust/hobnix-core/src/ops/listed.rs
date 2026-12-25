@@ -1,4 +1,4 @@
-//! The one list of ADR 0045 O4: the operations of the core ([`all`](super::all)) and those of the packages that are on. A package
+//! The one list of ADR 0045 O4: the operations of the core ([`super::all`]) and those of the packages that are on. A package
 //! declares them as `[[operation]]` in its `package.toml` (O1); its `sys` rows of `commands.tsv` are read into the list with the origin
 //! `legacy` (O10). The list is a snapshot, read again by each call. Nothing runs a package entry yet.
 
