@@ -296,7 +296,7 @@ A session starts with a short summary from `scripts/dev/session-context.sh`: the
 ## Issues for Hobnix Agents
 
 Hobnix Agents (#1370) is a feature in design: the orchestrator that would take these issues is not built, so a label starts nothing yet. The
-rules are in [ADR 0054](adr/0054-agents-github.md); this section says how to prepare an issue.
+rules are in ADR 0054 (`docs/adr/`); this section says how to prepare an issue.
 
 1. Open an issue with the template "Agent task" and fill in every part. The session gets the title and the body only, not the comments and
    not the linked issues, so write what it needs into the body.
