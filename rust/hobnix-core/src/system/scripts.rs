@@ -9,6 +9,7 @@ mod incident;
 mod job;
 mod live_read;
 mod notify;
+mod program;
 mod refresh;
 mod registry;
 mod run;
@@ -18,7 +19,7 @@ mod sys_follow;
 mod sys_read;
 mod unlock;
 
-pub use self::contract::{JobSpec, LiveRead, Push, Scripts, SysChange};
+pub use self::contract::{JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, SysChange};
 use self::environment::{Caller, Environment};
 use self::finished::{succeeded, whole_text};
 use self::run::Run;
@@ -73,6 +74,7 @@ pub(crate) struct BashScripts {
     registry_environment: Environment,
     spool_environment: Environment,
     overview_environment: Environment,
+    program_environment: Environment,
     incident_environment: Environment,
     /// `HS_STORAGE_INCIDENT`: the script the health check asks for the alert line, else storage-incident.sh of the folder.
     incident_script: Option<String>,
@@ -104,6 +106,7 @@ impl BashScripts {
             registry_environment: environment(environment::REGISTRY_SCRIPT, Caller::AsGiven),
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
+            program_environment: environment(environment::PACKAGE_PROGRAM, Caller::AsGiven),
             incident_environment: environment(environment::STORAGE_INCIDENT_ALERT, Caller::AsGiven),
             incident_script: config.filled("HS_STORAGE_INCIDENT").map(str::to_string),
             sys: sys_read::SysRead::of(config),
@@ -120,6 +123,10 @@ impl BashScripts {
 }
 
 impl Scripts for BashScripts {
+    fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer> {
+        self.run_package_program(call)
+    }
+
     fn vault_usage(&self) -> String {
         let finished = self.run(Run {
             action: "ask the state of the vault with",

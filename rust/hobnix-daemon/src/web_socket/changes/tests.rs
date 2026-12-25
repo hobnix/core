@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::journal::Journal;
-use crate::web_socket::auth::{AuthSettings, Signin};
+use crate::web_socket::auth::{AuthSettings, Principal, Signin};
 use crate::web_socket::page::{PagePlaces, now_seconds};
 use crate::web_socket::reads::{ReadSettings, ReadStore};
 use hobnix_core::api::socket::{AuthOutcome, ChangeOutcome, PlanRequest, Request, StartRequest};
+use hobnix_core::auth::Role;
 use hobnix_core::auth::{csrf_for, session_hash};
 use hobnix_core::log::Level;
 use hobnix_core::system::fake::{Changes, FakeKernel, FakeScripts, FakeSystemd};
@@ -214,6 +215,25 @@ fn a_start_passes_confirm_on_and_refreshes_its_topics() {
             "sys_change ct start web stop --confirm web as anna request - stdin -",
             "refresh_topics @instances"
         ]
+    );
+}
+
+#[test]
+fn a_package_operation_gets_the_role_of_the_person() {
+    let principal = Principal {
+        user: "anna".to_owned(),
+        realm: "local".to_owned(),
+        role: Role::Admin,
+        token: None,
+    };
+    let change: PlanRequest = serde_json::from_value(
+        json!({"credential": {"kind": "cookie", "token": "t", "csrf": "c"},
+            "client": "192.168.1.5", "area": "ops", "args": ["demo greet"]}),
+    )
+    .expect("plan");
+    assert_eq!(
+        handle::command(&principal, "plan", &change),
+        ["ops", "plan", "demo greet", "--role", "admin"]
     );
 }
 

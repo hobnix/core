@@ -17,7 +17,7 @@ CANCELS = ("now", "at-safe-point", "never")
 TYPES = ("string", "int", "bool", "enum", "name", "secret")
 MAX_OPERATIONS, MAX_INPUTS = 64, 16
 MAX_SECONDS = 7 * 24 * 3600
-COMMON = ("name", "summary", "summary_de", "kind", "role", "callers", "run", "input", "targets")
+COMMON = ("name", "summary", "summary_de", "kind", "role", "callers", "run", "input", "targets", "confine")
 CHANGE_ONLY = ("danger", "cancel", "push_on_success", "time_rule", "after_interrupt", "plan")
 INPUT_KEYS = ("name", "type", "help", "required", "positional", "values")
 WORD = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
@@ -118,6 +118,11 @@ def _change(where, op, fields, folder):
         out.append('%s: after_interrupt is "safe-to-repeat" or { inspect_first = "<what to look at>" }' % where)
     elif danger == "destructive" and not inspect:
         out.append("%s: a destructive change is inspect_first" % where)
+    # ADR 0045 O7: a change of an instance or a volume is destructive, whatever the manifest says
+    if op.get("targets"):
+        danger = "destructive"
+        if after == "safe-to-repeat":
+            out.append("%s: a change with targets is destructive (ADR 0045 O7), so it is inspect_first" % where)
     plan = op.get("plan")
     if not isinstance(plan, dict):
         return out + ["%s: a change needs [operation.plan] with run and confirm" % where]
@@ -195,6 +200,11 @@ def manifest_problems(m, folder=None):
         elif "timer" in callers and not (kind == "change" and op.get("after_interrupt") == "safe-to-repeat"):
             out.append("%s: the caller timer is only for a change that is safe-to-repeat" % w)
         out += _run(w, op.get("run"), folder)
+        if "confine" in op:
+            if not isinstance(op["confine"], bool):
+                out.append("%s: confine must be true or false" % w)
+            elif op["confine"] and not isinstance(m.get("permissions"), list):
+                out.append("%s: confine = true needs permissions in the manifest (ADR 0014)" % w)
         bad, fields = _inputs(w, op.get("input", []))
         out += bad
         out += _targets(w, op.get("targets", []), fields, perms)
@@ -204,4 +214,18 @@ def manifest_problems(m, folder=None):
             out += _change(w, op, fields, folder)
         elif kind == "read":
             out += ["%s: %s belongs to a change" % (w, k) for k in CHANGE_ONLY if k in op]
+    return out
+
+
+def disclosure(m):
+    """The lines for the install and update prompt: which operations run as root and which confined (ADR 0045 A5)."""
+    root, confined = [], []
+    for op in m.get("operation", []) if isinstance(m.get("operation"), list) else []:
+        if isinstance(op, dict) and WORD.match(str(op.get("name", "")).split(" ")[-1]):
+            (confined if op.get("confine") is True else root).append(str(op["name"]))
+    out = []
+    if root:
+        out.append("operations that run as root: %s" % ", ".join(sorted(root)))
+    if confined:
+        out.append("operations that run confined to its permissions: %s" % ", ".join(sorted(confined)))
     return out

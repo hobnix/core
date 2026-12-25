@@ -4214,6 +4214,61 @@
   },
   {
    "words": [
+    "ops",
+    "list"
+   ],
+   "need": "viewer",
+   "row": "ops list"
+  },
+  {
+   "words": [
+    "ops",
+    "list",
+    "--json"
+   ],
+   "need": "viewer",
+   "row": "ops list"
+  },
+  {
+   "words": [
+    "ops",
+    "plan",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "ops plan <name>"
+  },
+  {
+   "words": [
+    "ops",
+    "plan",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ops plan <name>"
+  },
+  {
+   "words": [
+    "ops",
+    "start",
+    "x2"
+   ],
+   "need": "app-manager",
+   "row": "ops start <name>"
+  },
+  {
+   "words": [
+    "ops",
+    "start",
+    "x2",
+    "--json"
+   ],
+   "need": "app-manager",
+   "row": "ops start <name>"
+  },
+  {
+   "words": [
     "iso",
     "list"
    ],
@@ -5728,6 +5783,7 @@
   "migrate",
   "net",
   "node",
+  "ops",
   "parts",
   "peers",
   "pkg",

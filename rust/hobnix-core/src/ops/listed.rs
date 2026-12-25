@@ -57,6 +57,8 @@ pub struct Listed {
     pub origin: ListedOrigin,
     /// The declaration of a package, for the job path (O9); None for the core and for a `sys` row.
     pub declared: Option<PackageOperation>,
+    /// The folder of the package, where `run` names a file; None without `declared`.
+    pub folder: Option<String>,
 }
 
 /// One `[[operation]]` as written. A key that is not named here refuses it (O1); the rules between the keys are checked at install by
@@ -84,6 +86,9 @@ pub struct PackageOperation {
     /// The resources; none can be named yet (O8).
     #[serde(default)]
     pub targets: Vec<String>,
+    /// Whether the program runs confined with the permissions of the package (ADR 0014).
+    #[serde(default)]
+    pub confine: bool,
     /// `normal` or `destructive`.
     pub danger: Option<String>,
     /// `now`, `at-safe-point` or `never`.
@@ -161,6 +166,7 @@ fn core_entry(declaration: &Declaration, is_change: bool) -> Listed {
         role: declaration.role,
         origin: ListedOrigin::Core,
         declared: None,
+        folder: None,
     }
 }
 
@@ -210,6 +216,7 @@ fn legacy_entries(package: &str, version: &str, commands: &str) -> Vec<Listed> {
                 version: version.to_string(),
             },
             declared: None,
+            folder: None,
         });
     }
     entries
@@ -224,6 +231,10 @@ fn package_entries(file: &PackageFile, manifest: Manifest) -> Vec<Listed> {
         operation,
     } = manifest;
     let prefix = format!("{package} ");
+    let folder = file
+        .path
+        .rsplit_once('/')
+        .map(|(folder, _)| folder.to_string());
     let mut entries: Vec<Listed> = operation
         .into_iter()
         .filter(|declared| declared.name.starts_with(&prefix))
@@ -238,6 +249,7 @@ fn package_entries(file: &PackageFile, manifest: Manifest) -> Vec<Listed> {
                 version: version.clone(),
             },
             declared: Some(declared),
+            folder: folder.clone(),
         })
         .collect();
     let commands = file.commands.as_deref().unwrap_or_default();

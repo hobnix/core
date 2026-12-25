@@ -53,6 +53,15 @@ bad "a placeholder is a checked input" "is not an input of type name or enum" "$
 bad "an unknown permission of targets is refused" "target: argument" 'permissions = ["target:pool"]\n'
 good "an empty list of targets is fine" "${READ}targets = []\n"
 bad "a read has no change keys" "danger belongs to a change" "${READ}danger = \"normal\"\n"
+NORMAL="$P${HEAD}targets = [\"instance:web\"]\n${CH/\"destructive\"/\"normal\"}$IN$PLAN"
+bad "a change with targets asks a typed name" 'not "none"' "${NORMAL/input.ct/none}"
+bad "a change with targets is inspect_first" "change with targets is destructive" "${NORMAL/\{ inspect_first = \"Look at the world\" \}/\"safe-to-repeat\"}"
+bad "confine is true or false" "confine must be true or false" "${READ}confine = 1\n"
+bad "a confined operation needs permissions" "needs permissions" "${READ}confine = true\n"
+good "a confined operation with permissions passes" "permissions = []\n${READ}confine = true\n"
+said=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import pkg_operations as o
+print("|".join(o.disclosure({"operation": [{"name": "x a"}, {"name": "x b", "confine": True}]})))' "$ROOT/scripts/lib")
+check_eq "the install says who an operation runs as" "operations that run as root: x a|operations that run confined to its permissions: x b" "$said"
 sed -i 's/opext/backup/g' "$T/capability.toml"
 mv "$T" "$WORK/tree/capabilities/backup"; T=$WORK/tree/capabilities/backup
 manifest 12 "${READ/opext status/backup status}"; sed -i 's/^name = "opext"/name = "backup"/' "$T/package.toml"

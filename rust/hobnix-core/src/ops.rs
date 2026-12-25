@@ -23,6 +23,7 @@ pub mod listed;
 pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
+pub mod packaged;
 pub(crate) mod parts;
 pub(crate) mod pkg;
 pub(crate) mod preset;

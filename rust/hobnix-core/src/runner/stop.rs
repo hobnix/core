@@ -3,7 +3,7 @@
 //! exists.
 
 use super::{CancelVerdict, JobEvent, JobEvents, StopBook, declared_cancel, verdict};
-use crate::ops::CancelClass;
+use crate::ops::{CancelClass, packaged};
 use crate::system::Host;
 use crate::{Error, Result};
 
@@ -52,6 +52,7 @@ pub fn stop_job(
     let class = match word {
         Some(word) => class_of(job, &word)?,
         None => declared_cancel(&operation)
+            .or_else(|| packaged::declared_cancel(host, &operation))
             .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?,
     };
     match verdict(class, &operation) {

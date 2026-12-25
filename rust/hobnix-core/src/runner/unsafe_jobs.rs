@@ -2,7 +2,7 @@
 //! `at-safe-point` or `never`. Before its first step a job counts with the class its change declares.
 
 use super::{StopBook, declared_cancel};
-use crate::ops::CancelClass;
+use crate::ops::{CancelClass, packaged};
 use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 
@@ -47,9 +47,11 @@ pub fn unsafe_jobs(host: &Host, book: &dyn StopBook) -> Result<Vec<UnsafeJob>> {
                 .into_iter()
                 .find(|class| class.word() == word)
                 .ok_or_else(|| Error::failed(format!("job {job}: unknown stop class {word}")))?,
-            None => declared_cancel(&operation).ok_or_else(|| {
-                Error::failed(format!("job {job}: no change is called {operation}"))
-            })?,
+            None => declared_cancel(&operation)
+                .or_else(|| packaged::declared_cancel(host, &operation))
+                .ok_or_else(|| {
+                    Error::failed(format!("job {job}: no change is called {operation}"))
+                })?,
         };
         if class != CancelClass::Now {
             found.push(UnsafeJob {

@@ -74,41 +74,77 @@ pub fn start_change<C: Change>(
         initiator,
     } = origin;
     let details = details_of::<C>(input, &plan, request)?;
-    end_cut_off_starts(host, desk, events);
-    // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
-    if let Some(id) = desk.existing(&details)? {
-        return Ok(existing(id, host, desk, events));
-    }
-    check_locks::<C>(input, source, locker)?;
     let slug = C::DECLARATION.name.replace(' ', "-");
     let description = plan
         .steps
         .first()
         .map_or(C::DECLARATION.summary, String::as_str);
     let key = C::row_key(input).unwrap_or_default();
-    let job = NewJob {
-        slug: &slug,
-        description,
-        // the unit is named after the id, which the claim makes
-        unit: "-",
-        source,
-        initiator,
-        key: &key,
-        ..NewJob::default()
+    let submission = Submission {
+        job: NewJob {
+            slug: &slug,
+            description,
+            // the unit is named after the id, which the claim makes
+            unit: "-",
+            source,
+            initiator,
+            key: &key,
+            ..NewJob::default()
+        },
+        details: &details,
+        targets: C::targets(input),
+        what: C::DECLARATION.name,
+        credentials,
     };
-    let id = match desk.claim(&job, &details)? {
+    submit(&submission, host, desk, locker, events)
+}
+
+/// A job that is planned and ready to be claimed.
+pub(crate) struct Submission<'a> {
+    pub(crate) job: NewJob<'a>,
+    pub(crate) details: &'a Details,
+    pub(crate) targets: Vec<Target>,
+    /// The operation's name, for the label of a lock.
+    pub(crate) what: &'a str,
+    pub(crate) credentials: &'a [(CredentialName, &'a Secret)],
+}
+
+/// Claims a planned job (JR5) and asks systemd for its unit (JR2, JR3): the part of a start that is the same for a change of the
+/// core and an operation of a package.
+pub(crate) fn submit(
+    submission: &Submission<'_>,
+    host: &Host,
+    desk: &dyn JobDesk,
+    locker: &dyn Locker,
+    events: &dyn JobEvents,
+) -> Result<Started> {
+    let Submission {
+        job,
+        details,
+        targets,
+        what,
+        credentials,
+    } = submission;
+    let key = job.key;
+    end_cut_off_starts(host, desk, events);
+    // a repeated request gets its job first: that job may be the one that holds the locks (JR5)
+    if let Some(id) = desk.existing(details)? {
+        return Ok(existing(id, host, desk, events));
+    }
+    check_locks(targets, what, job.source, locker)?;
+    let id = match desk.claim(job, details)? {
         Claimed::New(id) => id,
         Claimed::Existing(id) => return Ok(existing(id, host, desk, events)),
     };
     // ADR 0005 rule 9: after the record write; an event that cannot be written changes nothing of the start
     sent(events, &JobEvent::queued(&id));
-    let problems = match launch(&id, description, credentials, host, desk) {
+    let problems = match launch(&id, job.description, credentials, host, desk) {
         Ok(problems) => problems,
         Err(error) => {
             // The error of the start is the one to report, as `save_details_or_end` does. A record that could not be ended stays
             // queued, and no unit runs it: no event then.
             if desk.end_unstarted(&id, &error).is_ok() {
-                sent(events, &JobEvent::unstarted(&id, Some(key.as_str())));
+                sent(events, &JobEvent::unstarted(&id, Some(key)));
             }
             return Err(error);
         }
@@ -159,19 +195,17 @@ fn end_cut_off_starts(host: &Host, desk: &dyn JobDesk, events: &dyn JobEvents) {
     }
 }
 
-/// Takes the locks of the targets `C` changes and gives them back at once (N3), unless a timer started the job.
-fn check_locks<C: Change>(input: &C::Input, source: &str, locker: &dyn Locker) -> Result<()> {
+/// Takes the locks of the targets that change and gives them back at once (N3), unless a timer started the job.
+fn check_locks(targets: &[Target], what: &str, source: &str, locker: &dyn Locker) -> Result<()> {
     if source == "timer" {
         return Ok(());
     }
     let label = Label {
         unit: None,
         job: None,
-        what: C::DECLARATION.name.to_string(),
+        what: what.to_string(),
     };
-    locker
-        .take(&lock_set(&C::targets(input)), &label, Wait::No)
-        .map(drop)
+    locker.take(&lock_set(targets), &label, Wait::No).map(drop)
 }
 
 /// `Refused` unless the names of `credentials` are those of `C::CREDENTIALS`, each once; the passwords are not looked at.
@@ -257,7 +291,7 @@ fn details_of<C: Change>(
     })
 }
 
-fn target_of(target: &Target) -> DetailTarget {
+pub(crate) fn target_of(target: &Target) -> DetailTarget {
     let access = match target.access {
         Access::Reads => "reads",
         Access::Changes => "changes",

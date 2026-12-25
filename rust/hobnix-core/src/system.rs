@@ -141,7 +141,7 @@ pub use recipes::{RecipeFolder, Recipes};
 pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;
 pub use restic_restore::{ResticRestorer, RestoreCall};
-pub use scripts::{JobSpec, LiveRead, Push, Scripts, SysChange};
+pub use scripts::{JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, SysChange};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use share_acls::ShareAcls;
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};

@@ -42,6 +42,7 @@ pub const TOKEN_CHANGE_DENIED: &[&str] = &[
     "migrate",
     "net",
     "node",
+    "ops",
     "parts",
     "peers",
     "pkg",
