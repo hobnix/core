@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_first_run_is_open_only_while_a_token_is_pending() {
-        let dir = std::env::temp_dir().join(format!("hobnix-first-run-{}", std::process::id()));
+        let dir = hobnix_core::temp::unique_dir("hobnix-page-first-run");
         std::fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("first-run.json");
         let cases = [

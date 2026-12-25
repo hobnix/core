@@ -12,7 +12,7 @@ fn host(scripts: FakeScripts) -> Arc<Host> {
 
 #[tokio::test]
 async fn without_tables_or_a_database_the_collector_waits_and_stops_at_the_shutdown() {
-    let dir = std::env::temp_dir().join(format!("hobnixd-live-start-none-{}", std::process::id()));
+    let dir = hobnix_core::temp::unique_dir("hobnixd-live-start-none");
     std::fs::remove_dir_all(&dir).unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("dir");
     // no topic table, no state database
@@ -35,7 +35,7 @@ async fn without_tables_or_a_database_the_collector_waits_and_stops_at_the_shutd
 
 #[tokio::test]
 async fn with_the_tables_the_collector_reads_and_beats_until_the_shutdown() {
-    let dir = std::env::temp_dir().join(format!("hobnixd-live-start-{}", std::process::id()));
+    let dir = hobnix_core::temp::unique_dir("hobnixd-live-start");
     std::fs::remove_dir_all(&dir).unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("dir");
     database(&dir.join("state.db"));
