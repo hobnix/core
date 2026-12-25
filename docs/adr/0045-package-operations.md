@@ -30,7 +30,7 @@ What is true today (read on `develop`, 2026-12-14):
   package contract is removed only after one API level (a release) in which it warns.
 - `scripts/pkg.py validate` already checks manifests; `hs pkg` installs a package's `commands.tsv` under rules (words owned, no core name taken).
 
-## Decision (proposed)
+## Decision
 
 ### The declaration
 1. **O1. One table, `[[operation]]`, in `package.toml`.** A package declares an operation as data, with the fields of OP3 that a package may set:

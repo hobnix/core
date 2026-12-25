@@ -157,6 +157,14 @@ confirms none of those items as a whole.
     ends by becoming the script the person asked for, so its terminal, streams, environment and exit code are the script's. The hand-off replaces
     this program (`exec`) and starts nothing beside it. It differs from the runner on purpose: it does not clear the environment and has no time
     or output limit. It is only for the front of `hs`; an operation of the core and the web never uses it. SA1 stays as written.
+
+    *Note (2026-12-25, #1440, PR #1824, approved by the owner): the runner has a stream mode `Streams::SecretScrubbed { stdin, masks }`.*
+    Until now a program that was given a secret on stdin never had its error output kept, because that text could repeat the secret. In this
+    mode the program reads the secret on stdin and the runner keeps its error output, but only as one line: `Finished.stderr` holds what
+    `system/process/scrub.rs` leaves of it, and the raw bytes never leave the runner. The scrub first masks every secret in `masks` (values
+    under 4 characters excepted) with its percent-encoded and base64 forms and, for an address, its parts. A value that shows only when line
+    breaks and blanks are removed leaves `-`. Then the first line is kept, addresses become `<address>`, tokens of 24 characters or more become
+    `...`, and 100 characters at most remain. Only the provider check of notification settings that hold a secret uses it today.
 22. **SA7. Followers.** A watched stream (`incus monitor`, `journalctl -f`, `busctl monitor`, `udevadm monitor`) is a handle that yields lines up to
     a maximum length; dropping it kills the program and waits for it. Reconnecting is the daemon's job, and after a reconnect it reads again
     (ADR 0033 P-d, still Planned). (Test.)
