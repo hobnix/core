@@ -2,10 +2,11 @@
 
 use super::Host;
 use crate::system::{
-    Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, Git, HealthState,
-    Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute,
-    PackageCatalog, PackageFolders, Packages, Parts, PoolLayout, ResticPrune, ResticRead,
-    ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe, Ups, Zfs,
+    Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, FolderSizes, Git,
+    HealthState, Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders,
+    NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts, PoolLayout, ResticPrune,
+    ResticRead, ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe,
+    Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -204,6 +205,15 @@ impl Host {
     pub fn with_storage_probe(self, storage_probe: Box<dyn StorageProbe>) -> Host {
         Host {
             storage_probe,
+            ..self
+        }
+    }
+
+    /// The same bundle with these folder sizes.
+    #[must_use]
+    pub fn with_folder_sizes(self, folder_sizes: Box<dyn FolderSizes>) -> Host {
+        Host {
+            folder_sizes,
             ..self
         }
     }

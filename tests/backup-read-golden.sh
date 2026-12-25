@@ -141,6 +141,20 @@ fresh; rm "$WORK/state/restic-password"; both_passes snapshots-not-set-up --snap
 echo "-- find"
 fresh; both_passes find-hit --find Rechnung
 fresh; both_passes find-no-word --find
+
+# rules: the sizes are those of single files (the size of a folder depends on the file system). The last line without a line end is left out.
+export HS_INCUS_ROOT=$WORK/incus
+mkdir -p "$WORK/incus/web/rootfs/var/backups"; printf 'data\n' > "$WORK/incus/web/rootfs/var/db"; printf 'dump\n' > "$WORK/incus/web/rootfs/var/backups/hs"
+fresh; both_passes rules-none --rules web
+fresh; mkdir -p "$WORK/state/backup-rules" "$WORK/state/backup-dump"
+printf '# note\ninclude /var/db\ninclude /not there\nexclude *.tmp\n' > "$WORK/state/backup-rules/web"
+printf '# database\npg_dumpall\n' > "$WORK/state/backup-dump/web"
+both_passes rules-partial --rules web
+printf 'include /var/db\nexclude /var/cache\ninclude /lost' > "$WORK/state/backup-rules/web"; printf '# only a note\n\n' > "$WORK/state/backup-dump/web"
+both_passes rules-no-line-end --rules web
+both_passes rules-bad-name --rules 'a;b'
+rm -rf "$WORK/state/backup-rules" "$WORK/state/backup-dump"
+unset HS_INCUS_ROOT
 fresh; run_case find-plain find Rechnung
 
 echo "-- config (the settings of the host snapshots)"

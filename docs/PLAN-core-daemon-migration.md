@@ -71,8 +71,6 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 | sys `iso` (4); user `iso` (3) | `iso.sh`, `iso-change.sh` | core | P7 | iso | P7 |
 | sys `blueprint` (3), `preset` (3); user `blueprint` (3), `preset` (3) | `blueprint.sh`, `blueprint-change.sh`, `preset.sh`, `preset-change.sh` (presets also serve the installer) | core; the installer path of `preset.py` stays (PLAN-rust inventory) | P7 | blueprint, preset, preset-change | P7; the installer part stays bash/Python until PLAN-rust step 8 |
 
-**P7 (#1435), what stays bash in 0.15 and why.** `docker follow` (a live stream the web reads through `sys_follow`; an operation gives one finished answer), `docker app` and `docker rev` (the parse of the app document has no owner yet), `blueprint list` (needs `verified_package`, the signed tag and manifest check of `pkg_repo.py`), `docker-registry add` (the token would have to reach an inline change; ADR 0046 C5 says an inline change has no passwords, the owner question #1775 shares with notify add/set) and `iso start add` (a background job with progress, cancel and partial-file cleanup around curl, cp and the checksum tools). Their `plan` steps, where they have one, come from Rust; `docker-registry remove` is done in Rust and calls the script only for its vault step (`--internal forget`).
-
 **P7 (#1434), what stays bash in 0.15 and why.** `sys ct users`, `sys ct logs` and `sys ct follow` (they run a command inside the instance with `incus exec`: no owner for an exec read adapter, and `follow` is a live stream like `docker follow`), `sys ct storage` and `sys ct bindings` (they read the share-cache state, the backup shares, the measured share sizes and the mount layout of the data disks: storage layout, 0.16 with #1444). The rows `sys ct storage|users|snapshots` without an instance name are the usage failure of the script and are not ported. The Incus API reads (`ct list`, `ct pools`, `ct profiles`, `ct snapshots <ct>`) are in Rust, each with `manage-ct.sh` or its own script as the way back.
 
 **P7 (#1436), what of `sys pkg` stays bash or Python in 0.15 and why.** The reads `list`, `index`, `available`, `market`, `cards`, `history`, `states`, `repos` and `capabilities` are in Rust, each with its script as the way back. The rest stays:
@@ -94,12 +92,43 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - `logs follow`: a live stream; an operation gives one finished answer.
 - `release plan` refusals, `release start`, `system start`, `power started`, `power stopping`: the refusal texts stay the script's; the others write or send a message.
 
+What stays bash of #1435 and #1443 is in the [parked record](#parked-record-for-1443-and-1435).
+
 Parked after the P7 specs (the orchestrator decided each; none is a "not yet specified"):
 
-- **`docker-app` (plan and start, all nine actions).** `app-save` and `app-write` are the web editor Test: they parse the compose and env files of the app (the app-doc parse has no owner) and run `compose config` in a temporary folder inside the container. `start`, `stop`, `restart` and `pull` are background jobs inside the Docker container, `delete` removes the app folder and takes snapshots, `rebuild` and `recreate` change the running app. A plan-only port would add one new exec read (`compose config --images`) for a small gain, so all of it stays bash.
-- **`docker` setup group (`sys docker plan|start setup|mount|move-apps`, `hs docker enable`).** Owner first: it creates and locks the Incus container `docker`, makes the share `apps` on the SSD pool (ZFS, Samba, snapshots), changes the container's `raw.idmap` (which restarts the container and every app in it) and moves app folders. A plan port that could drift from the start is worse than none, so neither is ported.
-- **`blueprint` (`list`, `plan`, `start`).** Every fact comes from `hs pkg blueprint show` (signed index, tree hash: `verified_package`), which has no Rust reader yet. The plan also needs `lib/bundle-resolve.sh` (the part and dependency resolver) and the Docker setup plan above; `start` is one background job over config, parts, one rebuild, `docker enable` and the apps, holding the lock over all instances. Port after the package verification exists in Rust (the `pkg` area) and the Docker setup has an owner.
+### Parked record for #1443 and #1435
 
+What stays on the scripts in 0.15, and why. The work left goes to 0.16: #1896 (backup, after #1443), #1897 (Docker, ISO, blueprints and presets, after #1435) and #1860 (config restore). "Way back" means the old code that runs when the Rust program is missing or fails; it goes after the matching box of "Hardware test: 0.15" is ticked.
+
+**Backup (#1443).**
+
+| Row or command | What Rust does in 0.15 | What stays in Bash and why | 0.16 |
+|---|---|---|---|
+| `sys backup state`, `shares`, `overview`, `rules <ct>`, `snapshots`, `snapshots <tag>`, `find <word>` | the answer (`hobnix backup-read`) | the row stays on `backup.sh`: it writes `backup-on` the first time, takes over an old off-site setting, or mounts the disk before the read. Way back: the old code. `--repo offsite` has its own restic call | #1896 |
+| `sys backup volumes` | the whole row | nothing | - |
+| `sys backup plan`, `start` | nothing | one script (`backup-change.sh`) holds the checks of both; a plan port alone could drift from the start, and the start writes | #1896 |
+| `sys backup scheduled`; `hs backup now` | the history copy and the volume backup | creating the backup writes the repository (one writer at a time) | #1896 |
+| `hs backup drill ct`, `report` | nothing | a throwaway instance is created and deleted; the report sends a push message | #1896 |
+| `hs backup offsite`, `browse` | nothing | they write a second repository and its keys, or mount the disk and publish a share | #1896 |
+| `hs backup <share> on\|off`, `ct <name> on\|off`, `ct <ct> include\|exclude\|reset` | nothing | they write the lists the nightly run reads | #1896 |
+| `hs backup list`, `find`, `ct <ct> paths`; `--covers` | nothing | reads without a `sys` row of their own | #1896 |
+| `hs backup init` | the safety check | the disk is formatted: storage | #1896 |
+| `hs backup restore`, `restore ct`, `prune`, `verify`, `drill`, `status`, `config` | the checks, plans, reads and the one restic run | dialogue, typed names and the way back | with the way back |
+| `hs backup config restore` | nothing | writes service state through `state_put.py` and handles secrets | #1860 |
+
+**Docker, ISO library, blueprints and presets (#1435).**
+
+| Row or command | What stays in Bash and why |
+|---|---|
+| `sys docker-app plan`, `start` (all nine actions) | `app-save` and `app-write` (the web editor Test) parse the compose and env files of the app, which has no owner, and run `compose config` in a temporary folder inside the container; the other actions change the running app or its folder, and `delete` takes snapshots. A plan-only port would add one new exec read for a small gain |
+| `sys docker mount`, `plan`, `start` (`setup`, `mount`, `move-apps`); `hs docker enable`, `disable`, `migrate`, `move-apps`, `gpu` | owner first: they create, lock or restart the Incus container `docker`, make the share `apps` on the SSD pool and move app folders. A plan port that could drift from the start is worse than none |
+| `sys docker follow <app>` | a live stream the web reads through `sys_follow`; an operation gives one finished answer |
+| `sys docker app <app>`, `rev <app>` | the parse of the app document has no owner |
+| `sys blueprint list`, `plan`, `start`; `hs blueprint` | every fact comes from `hs pkg blueprint show` (`verified_package`: signed index and tree hash), which has no Rust reader. The plan also needs `lib/bundle-resolve.sh` and the Docker setup plan; `start` is one job over all instances |
+| `sys iso start add` | a background job with progress, cancel and partial-file cleanup around curl, cp and the checksum tools (`plan` and `remove` are Rust) |
+| `sys docker-registry start add`; the vault step of `start remove` | the token would reach an inline change, which has no passwords (ADR 0046 C5, owner question #1775); `remove` calls the script only with `--internal forget` |
+| `hs docker status`, `list`, `registry`, `import`, `import-unraid`; `hs iso`; `hs preset` | guided or printed user commands; only their `sys` rows moved |
+| `preset.py` on the installer path | stays until PLAN-rust step 8 |
 
 ### Packages (P3 host, P7 manager)
 
