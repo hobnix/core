@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/dev/reads-inventory.py --check: every read has a topic or a reason, timed polls only go down. A tiny fixture, then the real tree.
+# scripts/dev/reads-inventory.py --check: a timer on a read with a fixed key needs a live topic; a read with a free argument, one that asks a
+# remote host and one a generic page names at run time are on demand. No list, no baseline. A tiny fixture, then the real tree.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 INV=$ROOT/scripts/dev/reads-inventory.py
@@ -12,6 +13,7 @@ READS = {
     ("pool", "info"): {"kind": "tsv", "ttl": 15, "query": {"pool": (NAME, "")}, "topic": {"bulk": "a", "fast": "b"}},
     ("ct", "logs"): {"kind": "text", "ttl": 3, "args": [NAME]},
     ("release", "show"): {"kind": "tsv", "ttl": 30},
+    ("node", "status"): {"kind": "tsv", "ttl": 30, "args": [NAME]},
 }
 X
 cat > "$FX/src/pages/A.svelte" <<'X'
@@ -22,46 +24,33 @@ cat > "$FX/src/pages/A.svelte" <<'X'
   const c = poll(() => (x ? `/api/sys/ct/logs/${name}` : ''), 5000);
   const d = poll('/api/sys/pool/info?pool=bulk', 5000);
   const e = poll(PATH, 5000);
-  const f = poll('/api/sys/release/show', 5000, undefined);
   const CH = '/api/sys/status';
   const g = poll(CH, 5000);
-  const h = poll('/api/sys/status?x=1', 5000);
   const i = poll('/api/sys/pool/info?pool=other', 5000);
+  const t = poll('/api/sys/release/show', 5000);
+  const n = poll(() => `/api/sys/node/status/${node}`, 5000);
+  const v = poll('/api/proxy/status', 5000);
 </script>
 X
-printf 'ct logs\tfree argument: one container\ndynamic:pages/A.svelte\tpath is a constant\nrelease show\tre-read after a change\nstatus\tx\npool info\tx\n' > "$FX/reasons.tsv"
-echo 5 > "$FX/max"
-run() { python3 "$INV" --root "$FX/src" --serve "$FX/serve.py" --reasons "$FX/reasons.tsv" --max "$FX/max" "$@"; }
+run() { python3 "$INV" --root "$FX/src" --serve "$FX/serve.py" "$@"; }
 
-run --check >/dev/null 2>&1; check_eq "fixture passes" 0 "$?"
-check_out "tsv: explicit-topic poll is live" $'poll\trelease show\tpages/A.svelte:4\texplicit\t-' run --tsv
-check_out "tsv: map-topic poll is live" $'poll\tstatus\tpages/A.svelte:3\tmap\t-' run --tsv
-check_out "tsv: pool info (topic map) is live" $'poll\tpool info\tpages/A.svelte:6\tmap\t-' run --tsv
-check_out "tsv: timed poll has its reason" $'poll\tct logs\tpages/A.svelte:5\t-\tfree argument: one container' run --tsv
-check_out "tsv: dynamic key" $'poll\tdynamic:pages/A.svelte\tpages/A.svelte:7\t-\tpath is a constant' run --tsv
-check_out "tsv: null/undefined third argument is timed" $'poll	release show	pages/A.svelte:8	-	re-read after a change' run --tsv
-check_out "tsv: poll(CH) resolves the const of the file (live)" $'poll	status	pages/A.svelte:10	map	-' run --tsv
-check_out "tsv: topic read with a query is timed" $'poll	status	pages/A.svelte:11	-	x' run --tsv
-check_out "tsv: pool other than bulk/fast is timed" $'poll	pool info	pages/A.svelte:12	-	x' run --tsv
+check_out "tsv: a topic read polled with a topic is live" $'poll\tstatus\tpages/A.svelte:3\tmap\tlive' run --tsv
+check_out "tsv: explicit topic is live" $'poll\trelease show\tpages/A.svelte:4\texplicit\tlive' run --tsv
+check_out "tsv: free argument is on demand" $'poll\tct logs\tpages/A.svelte:5\t-\tfree argument' run --tsv
+check_out "tsv: the pool mapped to a topic is live" $'poll\tpool info\tpages/A.svelte:6\tmap\tlive' run --tsv
+check_out "tsv: a dynamic path is a generic page" $'poll\tdynamic:pages/A.svelte\tpages/A.svelte:7\t-\tgeneric page' run --tsv
+check_out "tsv: the node group is remote" $'poll\tnode status\tpages/A.svelte:12\t-\tremote' run --tsv
+check_out "tsv: the VPS probe is remote" $'poll\tpath:/api/proxy/status\tpages/A.svelte:13\t-\tremote' run --tsv
+check_out "tsv: a pool other than bulk/fast has a free argument" $'poll\tpool info\tpages/A.svelte:10\t-\tfree argument' run --tsv
+check_out "tsv: a fixed key polled without a topic is timed" $'poll\trelease show\tpages/A.svelte:11\t-\ttimed' run --tsv
 check_eq "tsv: a poll in a comment is not a call" 0 "$(run --tsv | grep -c 'A.svelte:2')"
 
-echo 6 > "$FX/max"
-check_out "count below max fails" 'went down: lower the number to 5' run --check
-echo 4 > "$FX/max"
-check_out "count above max names the count" 'went up: 5 calls' run --check
-run --check >/dev/null 2>&1; check_eq "count above max exits 1" 1 "$?"
-echo 5 > "$FX/max"
-
-printf 'ct logs\tx\ndynamic:pages/A.svelte\tx\nstatus\tx\npool info\tx\n' > "$FX/reasons.tsv"
-check_out "READS entry without topic and reason fails, names it" 'no reason.*: release show' run --check
-printf 'release show\tx\ndynamic:pages/A.svelte\tx\nstatus\tx\npool info\tx\n' > "$FX/reasons.tsv"
-check_out "timed poll without reason fails, names it" 'no reason.*: ct logs' run --check
-printf 'ct logs\tx\nrelease show\tx\nstatus\tx\npool info\tx\n' > "$FX/reasons.tsv"
-check_out "dynamic poll without reason fails" 'no reason.*: dynamic:pages/A.svelte' run --check
-printf 'ct logs\tx\nrelease show\tx\ndynamic:pages/A.svelte\tx\nstatus\tx\npool info\tx\nsnap\tx\n' > "$FX/reasons.tsv"
-check_out "stale reason fails" 'stale reason.*: snap' run --check
-printf 'ct logs\tx\nrelease show\tx\ndynamic:pages/A.svelte\tx\nstatus\tx\npool info\tx\n' > "$FX/reasons.tsv"
-run --check >/dev/null 2>&1; check_eq "fixed again passes" 0 "$?"
+out=$(run --check 2>&1); rc=$?
+check_eq "a timer on a fixed key fails" 1 "$rc"
+check_match "the timed poll is named" 'pages/A.svelte:11: timer on the fixed-key read release show' "$out"
+check_eq "only that one is named" 1 "$(printf '%s\n' "$out" | grep -c .)"
+sed -i "/release\/show\x27, 5000);/d" "$FX/src/pages/A.svelte"
+run --check >/dev/null 2>&1; check_eq "without it the fixture passes" 0 "$?"
 
 python3 "$INV" --check >/dev/null 2>&1; check_eq "real tree passes" 0 "$?"
 check_out "real tree lists reads" '^read	status	' python3 "$INV" --tsv

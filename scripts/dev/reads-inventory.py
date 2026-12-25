@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Lists every web read and every poll() call of the frontend, and checks the ratchet (plain static scan, stdlib only).
+"""Lists every web read and every poll() call of the frontend, and checks the live-topic rule (plain static scan, stdlib only).
 
-  reads-inventory.py [--root WEBSRC] [--serve FILE] [--reasons FILE] [--max FILE] [--tsv] [--check]
+  reads-inventory.py [--root WEBSRC] [--serve FILE] [--tsv] [--check]
 
-Every read in the READS allowlist of scripts/web-serve.py either has a `topic` (live state: pushed, no timer) or a reason in
-scripts/lib/read-reasons.tsv. A poll() call of web/src is "live" when it passes a topic (third argument) or when the read it
-resolves to has a topic; every other call is "timed" (a timer asks the server again and again) and needs a reason too.
-The number of timed call sites may only go down: scripts/lib/timed-reads.max holds the real count.
+The rule (web/CLAUDE.md, .claude/rules/web.md "Reads"): a read with a fixed key is pushed as a live topic, so a page that polls it passes a
+topic (third argument of poll()) or the read has a topic in the READS allowlist of scripts/web-serve.py. A timer on such a read is "timed".
+Three kinds of read are on demand and a poll of them is not a timed read of server state: a read with a free argument or query (READS
+`args`/`query`: one answer per container, disk, user ...), a read that asks a remote host (the `node` group over ssh, `/api/proxy/`, the VPS),
+and a read a generic page names at run time (the call has no literal path). There is no list of exceptions: the kind decides.
 
---tsv: rows "kind<TAB>key<TAB>where<TAB>topic<TAB>reason" (kind read|poll, empty field "-").
---check: exit 1 and one line per problem (missing reason, stale reason, count above or below the number in the max file).
+--tsv: rows "kind<TAB>key<TAB>where<TAB>topic<TAB>class" (kind read|poll, class live|free argument|remote|generic page|timed, empty field "-").
+--check: exit 1 and one line per timed poll (a fixed-key read polled without a topic).
 
 Out of scope: reads that extension packages add at runtime (capability.toml [[web.reads]], see ext_load_web in web-serve.py).
 """
@@ -22,8 +23,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = REPO / "web" / "src"
 DEFAULT_SERVE = REPO / "scripts" / "web-serve.py"
-DEFAULT_REASONS = REPO / "scripts" / "lib" / "read-reasons.tsv"
-DEFAULT_MAX = REPO / "scripts" / "lib" / "timed-reads.max"
+REMOTE_GROUPS = ("node",)          # `hs sys node ...` asks a remote node over ssh
+REMOTE_PATHS = ("/api/proxy/",)    # the VPS status probe
 
 CALL = re.compile(r"(?<![\w$.])poll\(")
 API = re.compile(r"/api/[A-Za-z0-9_/-]+(\?[^'\"`\s]*)?")
@@ -151,33 +152,25 @@ def scan_polls(root, reads):
     return found
 
 
-def load_reasons(path):
-    reasons = {}
-    p = Path(path)
-    if not p.is_file():
-        return reasons
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        key, _, reason = line.partition("\t")
-        reasons[key.strip()] = reason.strip()
-    return reasons
-
-
-def load_max(path):
-    p = Path(path)
-    try:
-        return int(p.read_text(encoding="utf-8").split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+def classify(p, reads):
+    """live | free argument | remote | generic page | timed, for one found poll."""
+    if p["live"]:
+        return "live"
+    key = p["key"]
+    if key.startswith("dynamic:"):
+        return "generic page"
+    if key.startswith("path:"):
+        return "remote" if key[5:].startswith(REMOTE_PATHS) else "timed"
+    words = tuple(key.split())
+    if words[0] in REMOTE_GROUPS:
+        return "remote"
+    return "free argument" if reads.get(words, {}).get("free") else "timed"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=str(DEFAULT_ROOT))
     ap.add_argument("--serve", default=str(DEFAULT_SERVE))
-    ap.add_argument("--reasons", default=str(DEFAULT_REASONS))
-    ap.add_argument("--max", default=str(DEFAULT_MAX))
     ap.add_argument("--tsv", action="store_true")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -187,44 +180,28 @@ def main():
         return 2
     reads = load_reads(a.serve)
     polls = scan_polls(root, reads)
-    reasons = load_reasons(a.reasons)
-    timed = [p for p in polls if not p["live"]]
-    timed_calls = len({p["call"] for p in timed})
+    for p in polls:
+        p["class"] = classify(p, reads)
+    timed = [p for p in polls if p["class"] == "timed"]
 
     if a.check:
-        bad = []
-        need = {" ".join(k) for k, e in reads.items() if not e["topic"]} | {p["key"] for p in timed}
-        for key in sorted(need):
-            if not reasons.get(key):
-                bad.append("no reason in %s for: %s" % (Path(a.reasons).name, key))
-        for key in sorted(reasons):
-            if key not in need:
-                bad.append("stale reason (no such timed read): %s" % key)
-        limit = load_max(a.max)
-        if limit is None:
-            bad.append("no number in %s" % Path(a.max).name)
-        elif timed_calls > limit:
-            bad.append("timed polls went up: %d calls, %s allows %d (give the read a topic, or reuse one)" % (timed_calls, Path(a.max).name, limit))
-        elif timed_calls < limit:
-            bad.append("timed polls went down: lower the number to %d in %s" % (timed_calls, Path(a.max).name))
-        for line in bad:
-            print(line)
-        return 1 if bad else 0
+        for p in timed:
+            print("%s: timer on the fixed-key read %s: give it a topic (READS `topic`, or the third argument of poll())" % (p["where"], p["key"]))
+        return 1 if timed else 0
 
     rows = []
     for k, e in sorted(reads.items()):
-        key = " ".join(k)
-        rows.append(("read", key, "-", e["topic"] or "-", reasons.get(key) or "-"))
+        rows.append(("read", " ".join(k), "-", e["topic"] or "-", "free argument" if e["free"] else "-"))
     for p in polls:
         topic = "explicit" if p["explicit"] else "map" if p["map"] else "-"
-        rows.append(("poll", p["key"], p["where"], topic, (reasons.get(p["key"]) or "-") if not p["live"] else "-"))
+        rows.append(("poll", p["key"], p["where"], topic, p["class"]))
     if a.tsv:
         for r in rows:
             print("\t".join(r))
         return 0
     n_read = sum(1 for r in rows if r[0] == "read")
     print("reads: %d, without topic: %d" % (n_read, sum(1 for r in rows if r[0] == "read" and r[3] == "-")))
-    print("poll calls: %d, timed: %d (max file: %s)" % (len({p["call"] for p in polls}), timed_calls, load_max(a.max)))
+    print("poll calls: %d, timed: %d" % (len({p["call"] for p in polls}), len({p["call"] for p in timed})))
     return 0
 
 
