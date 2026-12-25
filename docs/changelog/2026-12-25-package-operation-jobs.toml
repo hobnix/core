@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "feature"
+title = "Packages' changes run as background jobs"
+body  = """A change that a package declares as an operation can now be planned and started as a job, with a typed confirmation and a button in the web interface (`action` in `[[web.actions]]`). Operations run as root unless they say `confine = true`; the install says which.
+
+Not tested on hardware yet."""

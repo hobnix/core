@@ -228,6 +228,9 @@ ups status	viewer	read
 expiry list	viewer	read
 expiry plan <action>	admin	plan
 expiry start <action>	admin	start
+ops list	viewer	read
+ops plan <name>	app-manager	plan
+ops start <name>	app-manager	start
 iso list	viewer	read
 iso dir	viewer	read
 iso plan <action>	admin	plan

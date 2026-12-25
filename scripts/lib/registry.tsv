@@ -525,6 +525,9 @@ sys	sys expiry start <action>	rust:expiry	start {1} {rest}	do it (hs sys expiry 
 user	iso	iso.sh	list	the ISO library: install images for virtual machines, with checksum and where they are used	die ISO-Bibliothek: Installationsabbilder für virtuelle Maschinen, mit Prüfsumme und Verwendung	topic:instances,reads,capability:incus
 user	iso add	iso.sh	add {rest}	add an image from a file or URL as a background job: hs iso add <file-or-url> (--checksum <sha256|sha512> | --no-checksum) [--name <name.iso>]	ein Abbild aus einer Datei oder URL als Hintergrundjob hinzufügen: hs iso add <Datei-oder-URL> (--checksum <sha256|sha512> | --no-checksum) [--name <Name.iso>]	topic:instances,changes,capability:incus
 user	iso remove	iso.sh	remove {rest}	delete an image from the library (type its name): hs iso remove <name>	ein Abbild aus der Bibliothek löschen (Namen eintippen): hs iso remove <Name>	topic:instances,changes,capability:incus
+sys	sys ops list	rust:ops	--list	the changes packages declare, tab separated: name, least role, destructive (yes|no), summary	-	topic:instances,reads
+sys	sys ops plan <name>	rust:ops	plan {1} {rest}	what a change of a package would do, as data: status, plan lines (--set <field>=<value> gives its input; never asks)	-	topic:instances
+sys	sys ops start <name>	rust:ops	start {1} {rest}	start it as a job (--set <field>=<value> ... [--confirm <name>]); status started and the unit	-	topic:instances,changes
 sys	sys iso list	rust:iso	--list	images as name, bytes, algo, checksum, checked (yes|no), source, added, used by (instances or -)	-	topic:instances,reads,capability:incus,fallback:iso.sh
 sys	sys iso dir	rust:iso	--dir	the folder of the library (setting isoDir)	-	capability:incus,fallback:iso.sh
 sys	sys iso plan <action>	rust:iso	plan {1} {rest}	what adding or removing an image would do, as data: status, plan lines (never asks; exit 2 = the checksum is missing)	-	capability:incus,fallback:iso-change.sh

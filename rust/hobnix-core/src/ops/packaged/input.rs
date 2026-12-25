@@ -11,6 +11,33 @@ use serde_json::{Map, Value};
 const TEXT_LIMIT: usize = 4096;
 
 impl Packaged {
+    /// The input made of the `field=value` words of a front end, each read as its field's type says. What does not fit stays text
+    /// and is refused by the check.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` for a word without `=` or a field given twice.
+    pub fn input_from(&self, words: &[&str]) -> Result<Value> {
+        let name = self.name();
+        let mut input = Map::new();
+        for word in words {
+            let (key, text) = word
+                .split_once('=')
+                .ok_or_else(|| Error::refused(format!("{name}: {word} is not field=value")))?;
+            let kind = self.declared.input.iter().find(|field| field.name == key);
+            let value = match kind.map(|field| field.kind.as_str()) {
+                Some("int") => text.parse::<i64>().map(Value::from).ok(),
+                Some("bool") => text.parse::<bool>().map(Value::from).ok(),
+                _ => None,
+            };
+            let value = value.unwrap_or_else(|| Value::from(text));
+            if input.insert(key.to_string(), value).is_some() {
+                return Err(Error::refused(format!("{name}: {key} is given twice")));
+            }
+        }
+        Ok(Value::Object(input))
+    }
+
     /// The input as the program gets it: only declared fields, each of its type, every required one there.
     pub(super) fn checked(&self, input: &Value) -> Result<Map<String, Value>> {
         let name = self.name();

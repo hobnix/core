@@ -1975,6 +1975,42 @@ export interface SysOperations {
     exit: 0 | 1 | 2;
     lines: ChangeLines;
   };
+  "ops.list": {
+    /** the changes packages declare, tab separated: name, least role, destructive (yes|no), summary */
+    words: ["ops", "list"];
+    path: "/ops/list";
+    method: "get";
+    class: "read";
+    role: "viewer";
+    params: { };
+    stdin: "none";
+    exit: number;
+    lines: ([name: Field, role: "viewer" | "app-manager" | "admin", destructive: "yes" | "no", summary: Field])[];
+  };
+  "ops.plan.by_name": {
+    /** what a change of a package would do, as data: status, plan lines (--set <field>=<value> gives its input; never asks) */
+    words: ["ops", "plan", "<name>"];
+    path: "/ops/plan/{name}";
+    method: "post";
+    class: "plan";
+    role: "app-manager";
+    params: { name: string; };
+    stdin: "none";
+    exit: 0 | 1 | 2;
+    lines: ChangeLines;
+  };
+  "ops.start.by_name": {
+    /** start it as a job (--set <field>=<value> ... [--confirm <name>]); status started and the unit */
+    words: ["ops", "start", "<name>"];
+    path: "/ops/start/{name}";
+    method: "post";
+    class: "start";
+    role: "app-manager";
+    params: { name: string; };
+    stdin: "none";
+    exit: 0 | 1 | 2;
+    lines: ChangeLines;
+  };
   "parts.list": {
     /** the optional parts (capabilities) of this server, one per line: name, on|off, extension|part, nix (yes = needs a rebuild), switch (yes = machine.toml switches it), title */
     words: ["parts", "list"];

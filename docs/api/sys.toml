@@ -939,6 +939,18 @@ role = "admin"
 ["expiry start <action>"]
 role = "admin"
 
+["ops list"]
+kind = "tsv"
+role = "viewer"
+columns = ["name", "role", "destructive", "summary"]
+enums = { role = ["viewer", "app-manager", "admin"], destructive = ["yes", "no"] }
+
+["ops plan <name>"]
+role = "app-manager"
+
+["ops start <name>"]
+role = "app-manager"
+
 ["iso list"]
 role = "viewer"
 

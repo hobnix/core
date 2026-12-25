@@ -207,7 +207,7 @@ its permission in `permissions`, `target:instance` or `target:volume`, else the 
 `confirm`. `confine = true` (optional) runs the programs with the permissions of the package; without it they run as root, like commands. The
 install and update prompt says which.
 
-**How a program is called** (ADR 0045 amendment A4; the core does not start these programs yet): the protocol of ADR 0010. The request carries `input`, an object of the
+**How a program is called** (ADR 0045 amendment A4; run by the core as a job): the protocol of ADR 0010. The request carries `input`, an object of the
 input fields by name without the `secret` ones. The plan program answers `ok` with this `data`:
 
 ```json
@@ -216,6 +216,16 @@ input fields by name without the `secret` ones. The plan program answers `ok` wi
 
 `steps` are plain English; `confirm` is the text a person types (null for `confirm = "none"`, else the value of the named input); `facts` is
 compared as a whole right before `run`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
+
+**Running a change** (ADR 0045 step (c)). `hs sys ops list` names the changes; `hs sys ops plan "<name>" --set <field>=<value>` shows the plan and
+`hs sys ops start "<name>" --set ... --confirm <name>` starts it as a job (tab Tasks, `hs sys jobs`). The core checks the role, the way it was
+asked and the input, asks the plan program again inside the job and refuses when the `facts` changed. A web button for it:
+`[[web.actions]]` with `action = "<name>"` (and `input = { field = "value" }`) instead of `plan`.
+
+Not built yet: reads (`kind = "read"`) are listed and not run; an operation with a `secret` input or a `volume:` target is refused at start;
+a package's own timer cannot start one; the web has no form for inputs (a button gives fixed values); there is no `hs` command beside the
+`sys` rows. Progress and log messages of a job are not shown, only its end. Stopping: `cancel = "now"` stops the job's unit; a confined
+program runs in a unit of its own, which the stop may not reach. Not tested on hardware yet.
 
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 

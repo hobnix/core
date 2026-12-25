@@ -48,6 +48,24 @@ pub fn find(host: &Host, name: &str) -> Result<Option<Packaged>> {
     }))
 }
 
+/// The declared changes of the packages that are on, in the order of the list.
+///
+/// # Errors
+///
+/// What reading the packages reports.
+pub fn changes(host: &Host) -> Result<Vec<Packaged>> {
+    let names: Vec<String> = list(host)?
+        .into_iter()
+        .filter(|entry| entry.kind == ListedKind::Change && entry.declared.is_some())
+        .map(|entry| entry.name)
+        .collect();
+    let mut found = Vec::new();
+    for name in names {
+        found.extend(find(host, &name)?);
+    }
+    Ok(found)
+}
+
 /// The class a declared change names for its steps (JR18); None when there is no such change or its word is not one.
 pub(crate) fn declared_cancel(host: &Host, operation: &str) -> Option<CancelClass> {
     let found = find(host, operation).ok()??;
@@ -75,13 +93,18 @@ impl Packaged {
         &self.declared.name
     }
 
+    /// The one English line about it.
+    pub fn summary(&self) -> &str {
+        &self.declared.summary
+    }
+
     /// ADR 0045 O7: a change of a target is destructive, whatever the manifest says.
     pub fn is_destructive(&self) -> bool {
         !self.declared.targets.is_empty() || self.declared.danger.as_deref() == Some("destructive")
     }
 
     /// The least role: the declared one, or the one the change of an instance needs when that is higher (O6).
-    fn role(&self) -> Role {
+    pub fn role(&self) -> Role {
         let declared = match self.declared.role.as_deref() {
             Some("viewer") => Role::Viewer,
             Some("app-manager") => Role::AppManager,
