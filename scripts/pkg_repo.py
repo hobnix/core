@@ -917,6 +917,10 @@ class Repos:
         if sl:
             self.rm_quiet(tmp)
             raise Refused("%s: slots: %s" % (name, sl[0]))
+        ops = self.pkg.pkg_operations.manifest_problems(m, tmp)
+        if ops:
+            self.rm_quiet(tmp)
+            raise Refused("%s: package.toml operations: %s" % (name, ops[0]))
         vendored = m.get("kind") == "capability" and bool(m.get("module"))
         if vendored:
             # Nix code from outside the checkout: default repositories only, never a name of the core, only files of its own folder (docs/PLAN-capabilities-repo.md, Q2/Q3)

@@ -6,7 +6,7 @@ is in [PLAN-app-lifecycle](PLAN-app-lifecycle.md) (Q4 and Q5); the states of a p
 
 **These field names are a contract.** The Apps and Marketplace pages and the later steps of the lifecycle plan (0.11, 0.13) read them. The field
 names are stable for milestones 0.11 and 0.13: a field is renamed or removed only with an API level bump and one level in which the old name still
-works. The checks live in `scripts/lib/pkg_app.py` (called by `scripts/pkg.py`); the level is 11. Adding an optional key
+works. The checks live in `scripts/lib/pkg_app.py` (called by `scripts/pkg.py`); the level is 12. Adding an optional key
 is a bump too, because an older core would refuse the unknown key.
 
 ## Level 9: the app contract and store fields
@@ -169,6 +169,39 @@ Not tested on hardware yet: only a fake `systemd-run` that records its arguments
 `kind = "blueprint"` (docs/PLAN-registry.md "Blueprints"): an ordered package list plus fill-only config, no script and no Nix. A blueprint says
 `requires_core = ">=11"`, so a core that does not know the kind (level 10 or lower) refuses it instead of installing it. Validated by
 `scripts/lib/pkg_blueprint.py`; a blueprint is applied (`hs blueprint apply`, a later release), never installed.
+
+## Level 12 (0.15): `[[operation]]`
+
+A package declares what it can do as data (ADR 0045). **Declared and checked only:** nothing lists or runs these operations yet; a button and a web
+call still go through `[[web.actions]]` and `[[web.changes]]`. A manifest with the table says `requires_core = ">=12"` or higher. Checked by
+`scripts/lib/pkg_operations.py`; every key not named here refuses the manifest. A package without the table validates as before.
+
+```toml
+[[operation]]
+name = "jellyfin library restore"        # the package name, then 1 to 4 lowercase words
+summary = "Restore the library"          # one English line
+kind = "change"                          # read | change
+role = "admin"                           # viewer | app-manager | admin; none means admin; a change is never viewer
+callers = ["cli", "web"]                 # cli, web; timer only for a change that is safe-to-repeat
+run = "restore.sh"                       # a file in the package folder
+danger = "destructive"                   # change only: normal | destructive
+cancel = "at-safe-point"                 # change only: now | at-safe-point | never
+push_on_success = true                   # change only, optional
+time_rule = { longest_quiet = 600 }      # change only: { limit = s } or { longest_quiet = s }
+after_interrupt = { inspect_first = "Look at the library before you start it again" }   # change only: or "safe-to-repeat"
+[[operation.input]]
+name = "instance"
+type = "name"                            # string | int | bool | enum (with values) | name | secret (stdin only)
+help = "The instance"
+required = true
+positional = true
+[operation.plan]                         # change only
+run = "restore-plan.sh"                  # prints the plan; reads only
+confirm = "input.instance"               # the typed text: input.<field> or none; a destructive change asks for one
+```
+
+**No targets yet:** ADR 0045 O8 refuses a target kind outside the permissions of the package, and the permission list has no word for
+a target kind, so a manifest with a `targets` entry is refused. A destructive change is `inspect_first`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
 
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 

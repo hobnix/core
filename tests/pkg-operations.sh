@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The [[operation]] tables of a package.toml (ADR 0045 step a, scripts/lib/pkg_operations.py): `pkg validate` takes a good one and refuses each
+# wrong one; a package without the table validates as before. No root.
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/lib.sh"
+export HS_LANG=en HS_PLAIN=1
+PKG="python3 -I $SCRIPTS/pkg.py"
+T=$WORK/tree/capabilities/opext
+mkdir -p "$T"
+printf 'name = "opext"\nkind = "feature"\nrequires = []\nprovides = []\nneeds = []\nextension = true\ntitle = "Op ext"\n' > "$T/capability.toml"
+: > "$T/run.sh"
+manifest() {   # manifest <level> <tables>
+  printf 'name = "opext"\nversion = "1.0.0"\nkind = "extension"\ntitle = "Op ext"\nrequires_core = ">=%s"\naudience = "generic"\n%b\n' "$1" "$2" > "$T/package.toml"
+}
+validate() { HS_PACKAGES_ROOT=$WORK/tree $PKG validate 2>&1; }
+good() { manifest 12 "$2"; if validate >/dev/null; then pass "$1"; else fail "$1: $(validate)"; fi; }
+bad() {   # bad <what> <text> <tables> [level]
+  manifest "${4:-12}" "$3"
+  local out rc=0
+  out=$(validate) || rc=$?
+  if [ "$rc" = 1 ] && printf '%s' "$out" | grep -qF -- "$2"; then pass "$1"; else fail "$1 (rc $rc: $out)"; fi
+}
+
+IN='[[operation.input]]\nname = "ct"\ntype = "name"\nhelp = "The instance"\nrequired = true\n'
+READ='[[operation]]\nname = "opext status"\nsummary = "Show it"\nkind = "read"\ncallers = ["cli", "web"]\nrun = "run.sh"\n'
+HEAD='[[operation]]\nname = "opext world restore"\nsummary = "Restore"\nkind = "change"\ncallers = ["web"]\nrun = "run.sh"\n'
+CH='danger = "destructive"\ncancel = "at-safe-point"\ntime_rule = { longest_quiet = 300 }\nafter_interrupt = { inspect_first = "Look at the world" }\n'
+PLAN='[operation.plan]\nrun = "run.sh"\nconfirm = "input.ct"\n'
+CHANGE="$HEAD$CH$IN$PLAN"
+
+good "a package without operations is as before" ''
+good "a read and a destructive change pass" "$READ$CHANGE"
+bad "an older level is refused" 'needs requires_core = ">=12"' "$READ" 11
+bad "an unknown key is refused" "unknown key shell" "${READ}shell = true\n"
+bad "the name starts with the package" 'name is "opext <word>' "${READ/opext status/other status}"
+bad "a name is used once" "is used twice" "$READ$READ"
+bad "a change is never for a viewer" "never for a viewer" "${HEAD}role = \"viewer\"\n$CH$IN$PLAN"
+bad "a destructive change asks a typed name" 'not "none"' "${CHANGE/input.ct/none}"
+bad "a destructive change is inspect_first" "destructive change is inspect_first" "$HEAD${CH/\{ inspect_first = \"Look at the world\" \}/\"safe-to-repeat\"}$IN$PLAN"
+bad "the caller timer needs safe-to-repeat" "caller timer" "${CHANGE/\[\"web\"\]/[\"timer\"]}"
+bad "run stays in the package" "run must name a file" "${READ/run.sh/..\/run.sh}"
+bad "run must exist" "no file gone.sh" "${READ/run.sh/gone.sh}"
+bad "a target is refused while no permission covers its kind" "targets are not possible yet" "${READ}targets = [\"instance:web\"]\n"
+good "an empty list of targets is fine" "${READ}targets = []\n"
+bad "a read has no change keys" "danger belongs to a change" "${READ}danger = \"normal\"\n"
+sed -i 's/opext/backup/g' "$T/capability.toml"
+mv "$T" "$WORK/tree/capabilities/backup"; T=$WORK/tree/capabilities/backup
+manifest 12 "${READ/opext status/backup status}"; sed -i 's/^name = "opext"/name = "backup"/' "$T/package.toml"
+rc=0; out=$(validate) || rc=$?
+if [ "$rc" = 1 ] && printf '%s' "$out" | grep -qF "is a word of the core"; then pass "a package named like a core word has no operations"; else fail "core word (rc $rc: $out)"; fi
+finish

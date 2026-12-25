@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "feature"
+title = "Packages can declare operations in package.toml"
+body  = """A package may now describe what it does in `[[operation]]` tables (ADR 0045), and `hs pkg validate` and `hs pkg install` check them. Nothing runs these operations yet. The API level is 12.
+
+Not tested on hardware yet."""
