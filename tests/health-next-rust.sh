@@ -45,8 +45,8 @@ problems() {   # the same four problems for each case: three of expiry and a loc
   : > "$HS_RUN_DIR/storage-locked"
 }
 files() {
-  local d=$1 f
-  for f in "$WORK/$d/since"; do if [ -e "$f" ]; then cat "$f"; else echo missing; fi; done
+  local d=$1 f=$WORK/$1/since
+  if [ -e "$f" ]; then cat "$f"; else echo missing; fi
   echo "== events"; sort "$WORK/events.$d" 2>/dev/null || true
 }
 run_sides() {
