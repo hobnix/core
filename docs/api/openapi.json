@@ -13152,7 +13152,7 @@
       "plan",
       "<action>"
      ],
-     "script": "release-change.sh",
+     "script": "rust:release",
      "args": "plan {1} {rest}",
      "class": "plan",
      "rest": true
