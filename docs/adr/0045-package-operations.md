@@ -110,6 +110,12 @@ Accepted by the owner while step (a) was built. The rules above keep their text;
   installs as before without them.
 - **A3 (O8, ADR 0014).** Two new permissions, `target:instance` and `target:volume`. A package with a target of a kind declares the permission of that
   kind in `permissions`, else the manifest is refused.
+- **A4 (O1, O5, O7; approved 2026-12-25 by the coordinating session).** A program of an `[[operation]]` speaks the protocol of ADR 0010. Its
+  request has one new optional field, `input`: the input fields by name, without the `secret` ones (ADR 0010 rule 9); the version stays 1. The plan
+  program answers with a result whose `data` is `{ "steps": [text, ...], "confirm": text or null, "facts": object }`; this replaces "one step per
+  line, `confirm=` line and `fact` lines" of O1. `confirm` is the text a person types, null when the manifest says `none`; for `input.<field>` it
+  equals that input's value. `facts` is compared as a whole before `run` (O7). Not built yet: step (c) adds `input` to
+  docs/api/ext-protocol-v1.schema.json together with the runner that sends it.
 
 ## Rejected options
 
