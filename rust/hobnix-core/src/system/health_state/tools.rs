@@ -65,4 +65,27 @@ impl HealthFiles {
         process::run(&call, SystemName::Health, "run", "mountpoint")
             .is_ok_and(|finished| finished.code == Some(0))
     }
+
+    /// `$(hostname)`: what it printed without trailing newlines; None when it cannot run.
+    pub(super) fn hostname_output(&self) -> Option<String> {
+        let call = Call {
+            program: self.hostname.as_ref()?,
+            args: &[],
+            search_path: &self.search_path,
+            env: &[],
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(Duration::from_secs(10)),
+            output_limit: 1 << 10,
+            run_as: None,
+        };
+        let finished = process::run(&call, SystemName::Health, "run", "hostname").ok()?;
+        Some(
+            String::from_utf8_lossy(&finished.stdout)
+                .trim_end_matches('\n')
+                .to_string(),
+        )
+    }
 }

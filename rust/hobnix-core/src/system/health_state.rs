@@ -36,6 +36,8 @@ pub(crate) struct HealthFiles {
     selftest_state: PathBuf,
     last_rebuild: PathBuf,
     since: SinceFile,
+    message_state: PathBuf,
+    hostname: Option<Program>,
     marks: MarkPaths,
     ack_writer: AckWriter,
     detached_folder: PathBuf,
@@ -70,6 +72,12 @@ impl HealthFiles {
                 },
                 PathBuf::from,
             )),
+            message_state: PathBuf::from(
+                config
+                    .filled("HS_HEALTH_STATE")
+                    .unwrap_or("/var/lib/hs/health.state"),
+            ),
+            hostname: config.program("hostname"),
             acknowledgements,
             run_folder: PathBuf::from(config.filled("HS_RUN_DIR").unwrap_or("/run/hs")),
             backup_state: PathBuf::from(
@@ -173,6 +181,14 @@ impl HealthState for HealthFiles {
     fn write_since(&self, text: &str) -> Result<(), SystemError> {
         self.since.replace(text);
         Ok(())
+    }
+
+    fn message_state_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(regular_file_text(&self.message_state))
+    }
+
+    fn host_name(&self) -> Result<String, SystemError> {
+        Ok(self.hostname_output().unwrap_or_default())
     }
 
     fn mitigation_marks(&self) -> Result<MitigationMarks, SystemError> {

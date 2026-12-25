@@ -137,6 +137,19 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn write_since(&self, text: &str) -> Result<(), SystemError>;
 
+    /// Read. The text of the state of the last message (`health.state`, `HS_HEALTH_STATE`): the time of the last message and then the keys it
+    /// listed; None when there is no such file.
+    ///
+    /// # Errors
+    /// None today.
+    fn message_state_text(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. What `hostname` prints, without its trailing newlines; empty when it cannot run.
+    ///
+    /// # Errors
+    /// None today.
+    fn host_name(&self) -> Result<String, SystemError>;
+
     /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
     /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
     /// `systemctl`.

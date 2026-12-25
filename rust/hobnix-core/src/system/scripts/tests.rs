@@ -373,5 +373,6 @@ fn without_a_scripts_folder_nothing_runs() {
 
 mod bytes;
 mod follow;
+mod incident;
 mod live;
 mod unlock;
