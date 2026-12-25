@@ -125,7 +125,9 @@ pub use notify_channels::{
 };
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
-pub use package_catalog::{CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict};
+pub use package_catalog::{
+    CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict, first_published, older_versions,
+};
 pub use package_folder::{PackageFolders, PackagePin};
 pub use packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};

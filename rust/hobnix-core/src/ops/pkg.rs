@@ -2,6 +2,7 @@
 
 pub(crate) mod available;
 pub(crate) mod cards;
+pub(crate) mod history;
 pub(crate) mod list;
 pub(crate) mod market;
 pub(crate) mod repos;
@@ -19,6 +20,7 @@ pub(super) fn reads() -> Vec<Operation> {
         Operation::read::<market::PkgMarket>(),
         Operation::read::<states::PkgStates>(),
         Operation::read::<cards::PkgCards>(),
+        Operation::read::<history::PkgHistory>(),
         Operation::read::<repos::PkgRepos>(),
     ]
 }

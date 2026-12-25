@@ -14,6 +14,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use history::{first_published, older_versions};
+
+mod history;
 mod tags;
 mod validate;
 mod verify;
