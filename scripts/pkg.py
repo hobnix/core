@@ -164,6 +164,16 @@ def _load_pkg_slots():
 pkg_slots = _load_pkg_slots()
 
 
+def _load_pkg_operations():
+    spec = importlib.util.spec_from_file_location("pkg_operations", os.path.join(HERE, "lib", "pkg_operations.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+pkg_operations = _load_pkg_operations()
+
+
 def capability_toml(folder):
     """The parsed capability.toml beside a package.toml (an extension's [[web.*]] live there), {} when absent or invalid."""
     try:
@@ -562,6 +572,7 @@ def manifest_problems(m, path=None, seen=None, core=False, warnings=None):
     out += pkg_protocol.manifest_problems(m, os.path.dirname(path) if path else None)
     out += pkg_binary.manifest_problems(m, os.path.dirname(path) if path else None)
     out += pkg_integrations.manifest_problems(m)
+    out += pkg_operations.manifest_problems(m, os.path.dirname(path) if path else None)
     errs, warns = pkg_app.check(m, os.path.dirname(path) if path else None, core)
     out += errs
     if warnings is not None:
@@ -763,6 +774,7 @@ def repo_check(folder, warnings=None, release=False):
         if release:
             out += ["%s: %s: %s" % (name, *c) for c in pkg_binary.sdk_pin_problems(os.path.join(folder, path))]
         out += [f"{name}: {t}" for t in pkg_slots.manifest_problems(name, pkg_slots.doc_of(capability_toml(os.path.join(folder, path)), m))]
+        out += [f"{name}: {t}" for t in pkg_operations.manifest_problems(m, os.path.join(folder, path))]
         if m.get("kind") == "blueprint":
             out += [f"{name}: {t}" for t in pkg_blueprint.manifest_problems(m)]
         errs, warns = pkg_app.check(m, os.path.join(folder, path), e.get("core") is True)
