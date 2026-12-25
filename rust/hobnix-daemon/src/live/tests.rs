@@ -72,7 +72,7 @@ impl Bench {
         incus: FakeIncus,
         events: BTreeMap<String, Vec<String>>,
     ) -> Bench {
-        let dir = std::env::temp_dir().join(format!("hobnixd-live-{name}-{}", std::process::id()));
+        let dir = hobnix_core::temp::unique_dir(&format!("hobnixd-live-{name}"));
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         std::fs::create_dir_all(&dir).expect("dir");
         database(&dir.join("state.db"));

@@ -28,6 +28,8 @@ pub mod runner;
 pub mod secret;
 pub mod secrets;
 pub mod system;
+#[cfg(any(test, feature = "fake"))]
+pub mod temp;
 pub mod terminal;
 pub mod unlock;
 
