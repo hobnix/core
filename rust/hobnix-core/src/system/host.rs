@@ -4,15 +4,15 @@ use super::ShellTool;
 #[cfg(any(test, feature = "fake"))]
 use super::fake;
 use super::{
-    Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, Git,
-    HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
+    Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, FolderSizes,
+    Git, HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
     NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts, PoolLayout,
     ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb,
     StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
-    accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, git,
-    health_state, incus, iso, journal, kernel, lookups, machine,
+    accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, folder_sizes,
+    git, health_state, incus, iso, journal, kernel, lookups, machine,
 };
 use super::{
     net_cards, notify_channels, notify_providers, notify_route, package_catalog, package_folder,
@@ -61,6 +61,7 @@ pub struct Host {
     storage_probe: Box<dyn StorageProbe>,
     capacity_probe: Box<dyn CapacityProbe>,
     zfs: Box<dyn Zfs>,
+    folder_sizes: Box<dyn FolderSizes>,
     restic: Box<dyn ResticRead>,
     restic_prune: Box<dyn ResticPrune>,
     restic_restore: Box<dyn ResticRestorer>,
@@ -114,6 +115,7 @@ impl Host {
             storage_probe: Box::new(storage_probe::StorageTools::new(config)),
             capacity_probe: Box::new(capacity_probe::CapacityTools::new(config)),
             zfs: Box::new(zfs::ZfsTool::new(config)),
+            folder_sizes: Box::new(folder_sizes::DuTool::new(config)),
             restic: Box::new(restic_read::ResticTool::new(config)),
             restic_prune: Box::new(restic_prune::ResticPruneTool::new(config)),
             restic_restore: Box::new(restic_restore::ResticRestorerTool::new(config)),
@@ -180,6 +182,7 @@ impl Host {
             storage_probe: Box::new(fake::FakeStorageProbe::default()),
             capacity_probe: Box::new(fake::FakeCapacityProbe::default()),
             zfs: Box::new(fake::FakeZfs::default()),
+            folder_sizes: Box::new(fake::FakeFolderSizes::default()),
             restic: Box::new(fake::FakeResticRead::default()),
             restic_prune: Box::new(fake::FakeResticPrune::default()),
             restic_restore: Box::new(fake::FakeResticRestorer::default()),
