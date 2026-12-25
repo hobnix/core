@@ -17,7 +17,7 @@ CANCELS = ("now", "at-safe-point", "never")
 TYPES = ("string", "int", "bool", "enum", "name", "secret")
 MAX_OPERATIONS, MAX_INPUTS = 64, 16
 MAX_SECONDS = 7 * 24 * 3600
-COMMON = ("name", "summary", "kind", "role", "callers", "run", "input", "targets")
+COMMON = ("name", "summary", "summary_de", "kind", "role", "callers", "run", "input", "targets")
 CHANGE_ONLY = ("danger", "cancel", "push_on_success", "time_rule", "after_interrupt", "plan")
 INPUT_KEYS = ("name", "type", "help", "required", "positional", "values")
 WORD = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
@@ -166,6 +166,8 @@ def manifest_problems(m, folder=None):
             names.add(name)
         if not _line(op.get("summary")):
             out.append("%s: summary is one English line, 1 to 200 characters" % w)
+        if "summary_de" in op and not _line(op["summary_de"]):
+            out.append("%s: summary_de is one line, 1 to 200 characters" % w)
         kind = op.get("kind")
         if kind not in KINDS:
             out.append("%s: kind is read or change" % w)

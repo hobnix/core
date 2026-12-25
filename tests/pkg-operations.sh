@@ -30,6 +30,8 @@ CHANGE="$HEAD$CH$IN$PLAN"
 
 good "a package without operations is as before" ''
 good "a read and a destructive change pass" "$READ$CHANGE"
+good "a German summary is taken" "${READ}summary_de = \"Anzeigen\"\n"
+bad "a German summary is one line" "summary_de is one line" "${READ}summary_de = 1\n"
 bad "an older level is refused" 'needs requires_core = ">=12"' "$READ" 11
 bad "an unknown key is refused" "unknown key shell" "${READ}shell = true\n"
 bad "the name starts with the package" 'name is "opext <word>' "${READ/opext status/other status}"

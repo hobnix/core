@@ -180,6 +180,7 @@ call still go through `[[web.actions]]` and `[[web.changes]]`. A manifest with t
 [[operation]]
 name = "jellyfin library restore"        # the package name, then 1 to 4 lowercase words
 summary = "Restore the library"          # one English line
+summary_de = "Bibliothek wiederherstellen"   # optional, one German line
 kind = "change"                          # read | change
 role = "admin"                           # viewer | app-manager | admin; none means admin; a change is never viewer
 callers = ["cli", "web"]                 # cli, web; timer only for a change that is safe-to-repeat
