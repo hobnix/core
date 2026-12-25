@@ -1,0 +1,5 @@
+partial	yes
+include	/var/db	5
+include	/not there	-
+exclude	*.tmp	-
+dump	/var/backups/hs	5

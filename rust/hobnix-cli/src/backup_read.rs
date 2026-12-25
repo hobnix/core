@@ -1,17 +1,17 @@
-//! `hobnix backup-read shares|overview|state|snapshots|find|stats`: the read modes `--shares`, `--overview`, `--state`, `--snapshots` and `--find` of scripts/backup.sh (#1443), and the data `status` shows about the repository (`stats`: two lines, `snapshots<TAB>count` and `repo_bytes<TAB>bytes`).
+//! `hobnix backup-read shares|overview|state|snapshots|find|stats|rules`: the read modes `--shares`, `--overview`, `--state`, `--snapshots`, `--find` and `--rules` of scripts/backup.sh (#1443), and the data `status` shows about the repository (`stats`: two lines, `snapshots<TAB>count` and `repo_bytes<TAB>bytes`).
 //!
 //! The lines are the contract of `hs sys backup shares|overview`. Everything backup.sh resolves (the tier roots, the setting of new
 //! shares, the DC name, `$BULK`, `$FAST`, the disk and mount paths) comes as an option: this file reads no environment.
 
 use crate::output::{self, EXIT_OUTPUT_LOST};
 use hobnix_core::backup_read::{
-    self, BULK_TYPE_FILE, NewShares, PassState, ReadSettings, StateSettings,
+    self, BULK_TYPE_FILE, NewShares, PassState, ReadSettings, RulesSettings, StateSettings,
 };
 use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes] | snapshots --repo <dir> --password-file <file> --tag <tag> | find --repo <dir> --password-file <file> --word <word> | stats --repo <dir> --password-file <file>";
+const USAGE: &str = "usage: hobnix backup-read shares --state-dir <dir> --new-shares on|off --dc <name> [--root <dir>]... | overview --state-dir <dir> --new-shares on|off --bulk <dir> --fast <dir> [--root <dir>]... | state --state-dir <dir> --pass-state ok|locked|missing --device <path> --mount <dir> --browse <dir> [--no-mount yes] | snapshots --repo <dir> --password-file <file> --tag <tag> | find --repo <dir> --password-file <file> --word <word> | stats --repo <dir> --password-file <file> | rules --state-dir <dir> --incus-root <dir> --instance <name>";
 
 fn refused() -> Error {
     Error::refused(USAGE.to_string())
@@ -35,6 +35,8 @@ struct Options {
     password_file: Option<PathBuf>,
     tag: Option<String>,
     word: Option<String>,
+    incus_root: Option<PathBuf>,
+    instance: Option<String>,
 }
 
 /// Sets `slot` once: a second time is a duplicate.
@@ -68,6 +70,8 @@ fn parse(rest: &[String], allowed: &[&str]) -> Result<Options> {
             "--password-file" => once(&mut options.password_file, PathBuf::from(value))?,
             "--tag" => once(&mut options.tag, value.clone())?,
             "--word" => once(&mut options.word, value.clone())?,
+            "--incus-root" => once(&mut options.incus_root, PathBuf::from(value))?,
+            "--instance" => once(&mut options.instance, value.clone())?,
             "--root" => options.roots.push(PathBuf::from(value)),
             _ => return Err(refused()),
         }
@@ -128,6 +132,18 @@ fn state(rest: &[String], config: &Config) -> Result<u8> {
     Ok(print_lines(&lines))
 }
 
+/// `rules`: every option is required.
+fn rules(rest: &[String], config: &Config) -> Result<u8> {
+    let mut options = parse(rest, &["--state-dir", "--incus-root", "--instance"])?;
+    let settings = RulesSettings {
+        state_dir: options.state_dir.take().ok_or_else(refused)?,
+        incus_root: options.incus_root.take().ok_or_else(refused)?,
+        instance: options.instance.take().ok_or_else(refused)?,
+    };
+    let lines = backup_read::rules_lines(&Host::from_config(config), &settings)?;
+    Ok(print_lines(&lines))
+}
+
 /// `snapshots`, `find` and `stats`: the repository and the password FILE (never the password) are required, and the tag or the word (not for `stats`).
 fn restic_read(word: &str, rest: &[String], config: &Config) -> Result<u8> {
     let key = if word == "snapshots" {
@@ -156,7 +172,7 @@ fn restic_read(word: &str, rest: &[String], config: &Config) -> Result<u8> {
     Ok(print_lines(&lines))
 }
 
-/// `hobnix backup-read shares|overview|state|snapshots|find|stats ...`.
+/// `hobnix backup-read shares|overview|state|snapshots|find|stats|rules ...`.
 pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
     let (word, options) = rest.split_first().ok_or_else(refused)?;
     match word.as_str() {
@@ -175,6 +191,7 @@ pub(crate) fn run(rest: &[String], config: &Config) -> Result<u8> {
             Ok(print_lines(&lines))
         }
         "state" => state(options, config),
+        "rules" => rules(options, config),
         "snapshots" | "find" | "stats" => restic_read(word, options, config),
         _ => Err(refused()),
     }
@@ -209,6 +226,8 @@ mod tests {
             "find --repo /r --password-file /p --tag shares",
             "find --repo /r --repo /s --password-file /p --word x",
             "stats --repo /r",
+            "rules --state-dir /s --instance web",
+            "rules --state-dir /s --incus-root /i --instance web --dc x",
             "stats --repo /r --password-file /p --tag x",
             "other",
             "",

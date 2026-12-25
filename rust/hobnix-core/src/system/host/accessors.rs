@@ -3,11 +3,11 @@
 use super::Host;
 use crate::system::{
     Accounts, Admin, CapacityProbe, Changelog, Dc, DiskReads, DiskTree, DockerState, Expiry,
-    FirstRun, Git, HealthState, Incus, IncusReads, Iso, Journal, Kernel, Lookups, Machine,
-    NetCards, NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders,
-    Packages, Parts, PoolLayout, Presets, Probe, Recipes, ResticPrune, ResticRead, ResticRestorer,
-    Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StoragePools, StorageProbe, Systemd,
-    Tokens, Ups, Zfs,
+    FirstRun, FolderSizes, Git, HealthState, Incus, IncusReads, Iso, Journal, Kernel, Lookups,
+    Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog,
+    PackageFolders, Packages, Parts, PoolLayout, Presets, Probe, Recipes, ResticPrune, ResticRead,
+    ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StoragePools,
+    StorageProbe, Systemd, Tokens, Ups, Zfs,
 };
 
 impl Host {
@@ -174,6 +174,11 @@ impl Host {
     /// The questions of the capacity check.
     pub fn capacity_probe(&self) -> &dyn CapacityProbe {
         self.capacity_probe.as_ref()
+    }
+
+    /// The sizes of folders.
+    pub fn folder_sizes(&self) -> &dyn FolderSizes {
+        self.folder_sizes.as_ref()
     }
 
     /// ZFS.
