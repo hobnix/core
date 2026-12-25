@@ -114,8 +114,12 @@ Accepted by the owner while step (a) was built. The rules above keep their text;
   request has one new optional field, `input`: the input fields by name, without the `secret` ones (ADR 0010 rule 9); the version stays 1. The plan
   program answers with a result whose `data` is `{ "steps": [text, ...], "confirm": text or null, "facts": object }`; this replaces "one step per
   line, `confirm=` line and `fact` lines" of O1. `confirm` is the text a person types, null when the manifest says `none`; for `input.<field>` it
-  equals that input's value. `facts` is compared as a whole before `run` (O7). Not built yet: step (c) adds `input` to
-  docs/api/ext-protocol-v1.schema.json together with the runner that sends it.
+  equals that input's value. `facts` is compared as a whole before `run` (O7). The field is in
+  docs/api/ext-protocol-v1.schema.json.
+- **A5 (O5; accepted by the owner 2026-12-25, relayed by the coordinating session).** A program of an operation runs as a command of a package does
+  today: as root, unless the operation says `confine = true` (optional, false without it), which runs it with the permissions of the package
+  (ADR 0014). The install discloses which operations run as root and which confined. This replaces the last sentence of O5 where it says that
+  confinement applies to `run` without being asked for.
 
 ## Rejected options
 

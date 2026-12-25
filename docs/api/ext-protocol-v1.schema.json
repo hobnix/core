@@ -20,7 +20,8 @@
         "argv": { "type": "array", "items": { "type": "string" }, "description": "the arguments after the command words; never a secret" },
         "lang": { "enum": ["en", "de"] },
         "caller": { "enum": ["cli", "web", "boot"] },
-        "timeout_ms": { "type": "integer", "minimum": 1000, "maximum": 3600000, "description": "the limit the core enforces; a hint to the extension, not a promise" }
+        "timeout_ms": { "type": "integer", "minimum": 1000, "maximum": 3600000, "description": "the limit the core enforces; a hint to the extension, not a promise" },
+        "input": { "type": "object", "description": "the input fields of an [[operation]] (ADR 0045 amendment A4), by name; never a secret. Optional: version stays 1" }
       }
     },
     "fromExtension": {

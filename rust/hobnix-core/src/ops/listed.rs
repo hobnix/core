@@ -84,6 +84,9 @@ pub struct PackageOperation {
     /// The resources; none can be named yet (O8).
     #[serde(default)]
     pub targets: Vec<String>,
+    /// Whether the program runs confined with the permissions of the package (ADR 0014).
+    #[serde(default)]
+    pub confine: bool,
     /// `normal` or `destructive`.
     pub danger: Option<String>,
     /// `now`, `at-safe-point` or `never`.

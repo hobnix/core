@@ -55,15 +55,20 @@ KIND = re.compile(r"^pkg\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
 EXIT = {"ok": 0, "failed": 1, "timeout": 124, "cancelled": 130, "protocol_error": 70, "spawn_failed": 69}
 
 
-def make_request(command, argv, lang="en", caller="cli", timeout=DEFAULT_TIMEOUT):
+def make_request(command, argv, lang="en", caller="cli", timeout=DEFAULT_TIMEOUT, input=None):
     command = list(command)
     if not command or not all(WORD.match(w) for w in command):
         raise ValueError("command needs at least one word of a-z, 0-9 and -")
     if lang not in ("en", "de") or caller not in ("cli", "web", "boot"):
         raise ValueError("lang is en|de, caller is cli|web|boot")
     timeout = max(1, min(float(timeout), MAX_TIMEOUT))
-    return {"v": VERSION, "type": "request", "id": uuid.uuid4().hex[:16], "command": command, "argv": [str(a) for a in argv],
-            "lang": lang, "caller": caller, "timeout_ms": int(timeout * 1000)}
+    req = {"v": VERSION, "type": "request", "id": uuid.uuid4().hex[:16], "command": command, "argv": [str(a) for a in argv],
+           "lang": lang, "caller": caller, "timeout_ms": int(timeout * 1000)}
+    if input is not None:    # the fields of an [[operation]] (ADR 0045 amendment A4)
+        if not isinstance(input, dict):
+            raise ValueError("input is an object")
+        req["input"] = input
+    return req
 
 
 def check_message(m):
@@ -432,6 +437,8 @@ def main(argv):
     c.add_argument("--arg", action="append", default=[])
     c.add_argument("--lang", default="en")
     c.add_argument("--caller", default="cli")
+    c.add_argument("--input-stdin", action="store_true", help="the object of the field input comes on stdin")
+    c.add_argument("--confine", metavar="PACKAGE", help="run confined with the permissions of PACKAGE (ADR 0014)")
     c.add_argument("prog", nargs=argparse.REMAINDER)
     d = sub.add_parser("dispatch")
     d.add_argument("--kind", choices=("user", "sys"), required=True)
@@ -450,7 +457,8 @@ def main(argv):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: cancel.set())
     try:
-        req = make_request(a.command, a.arg, a.lang, a.caller, a.timeout)
+        given = json.loads(sys.stdin.read(MAX_REQUEST)) if a.input_stdin else None
+        req = make_request(a.command, a.arg, a.lang, a.caller, a.timeout, given)
     except ValueError as e:
         print(f"ext_proto.py: {e}", file=sys.stderr)
         return 2
@@ -458,7 +466,16 @@ def main(argv):
     def show(m):
         sys.stdout.write(json.dumps(m, separators=(",", ":")) + "\n")
         sys.stdout.flush()
+    if a.confine:
+        prog, why = confined(program_of(prog), a.confine)
+        if why:
+            print("ext_proto.py: refused, confinement was asked for and cannot be set up: " + why, file=sys.stderr)
+            return EXIT["spawn_failed"]
     o = run(prog, req, a.timeout, a.grace, show, cancel)
+    if a.confine:    # as dispatch: after every run
+        problem = _lib_module("ext_state").link_after_start(a.confine)
+        if problem:
+            sys.stderr.write(problem + "\n")
     show({"v": VERSION, "type": "outcome", "ok": o["ok"], "code": o["code"], "reason": o["reason"], "exit": o["exit"],
           "result": o["result"], "stderr": o["stderr"]})
     return EXIT[o["code"]]

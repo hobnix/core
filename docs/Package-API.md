@@ -203,9 +203,11 @@ confirm = "input.instance"               # the typed text: input.<field> or none
 ```
 
 **Targets:** `targets = ["instance:{instance}", "volume:tank/{name}"]`; `{x}` is an input of type `name` or `enum`. Each kind needs
-its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`.
+its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`. A change with `targets` is destructive whatever it says (ADR 0045 O7): `inspect_first` and a typed
+`confirm`. `confine = true` (optional) runs the programs with the permissions of the package; without it they run as root, like commands. The
+install and update prompt says which.
 
-**How a program is called** (ADR 0045 amendment A4; **not built yet**): the protocol of ADR 0010. The request carries `input`, an object of the
+**How a program is called** (ADR 0045 amendment A4; the core does not start these programs yet): the protocol of ADR 0010. The request carries `input`, an object of the
 input fields by name without the `secret` ones. The plan program answers `ok` with this `data`:
 
 ```json
