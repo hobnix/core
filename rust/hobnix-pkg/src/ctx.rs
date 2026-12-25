@@ -18,6 +18,11 @@ pub trait Ctx: Send + Sync {
     /// [`crate::credentials::credential_for`]).
     fn credential(&self, name: &str, provider: &str) -> Option<Secret>;
 
+    /// The package's own secret `name` (ADR 0057), or `None` when it is missing or locked (see [`crate::credentials::secret`]).
+    fn secret(&self, name: &str) -> Option<Secret> {
+        crate::credentials::secret(name)
+    }
+
     /// The integration rows the host handed this process: `init.integrations` in a service, empty in a command (the core sends none).
     fn integrations(&self) -> &[Integration];
 
@@ -75,6 +80,9 @@ macro_rules! forward {
         impl<C: Ctx + ?Sized> Ctx for $ty {
             fn credential(&self, name: &str, provider: &str) -> Option<Secret> {
                 (**self).credential(name, provider)
+            }
+            fn secret(&self, name: &str) -> Option<Secret> {
+                (**self).secret(name)
             }
             fn integrations(&self) -> &[Integration] {
                 (**self).integrations()

@@ -249,6 +249,12 @@ impl Ctx for StdioCtx {
             None => hobnix_pkg::credentials::credential_for(name, provider),
         }
     }
+    fn secret(&self, name: &str) -> Option<Secret> {
+        match &self.answers {
+            Some(answers) => answers.secret(name),
+            None => hobnix_pkg::credentials::secret(name),
+        }
+    }
     fn integrations(&self) -> &[Integration] {
         match &self.answers {
             Some(answers) => answers.integrations(),

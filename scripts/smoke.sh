@@ -262,6 +262,7 @@ default_probes() {
     $'hs changes\tchanges\t0' \
     $'hs ups\tups\t0 1' \
     $'hs pkg list\tpkg list\t0' \
+    $'hs pkg secret list\tpkg secret list\t0' \
     $'hs pkg integrations\tpkg integrations\t0' \
     $'hs pkg updates\tpkg updates\t0 1'
   package_lines probes

@@ -156,7 +156,7 @@ assert defs["request"]["properties"]["v"]["const"] == p.VERSION
 assert defs["log"]["properties"]["level"]["enum"] == list(p.LEVELS)
 req = p.make_request(["x"], ["a"])
 assert set(req) == set(defs["request"]["required"]), (set(req), defs["request"]["required"])
-assert set(p.make_request(["x"], ["a"], input={})) == set(defs["request"]["properties"]), defs["request"]["properties"]
+assert set(p.make_request(["x"], ["a"], input={})) == set(defs["request"]["properties"]) - {"secrets"}, defs["request"]["properties"]   # secrets: only for a package that declares some (ADR 0057)
 assert {"timeout", "cancelled", "protocol_error"} <= set(defs["errorCode"]["enum"])
 PY
 check "the runner file passes a syntax check" python3 -I -m py_compile "$SCRIPTS/lib/ext_proto.py"

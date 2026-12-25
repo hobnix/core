@@ -9,7 +9,8 @@
 #   secret_batch               0 for a timer or a job (HS_CALLER=timer|job, or a systemd unit without a terminal)
 #   secret_locked_exit         prints the note on stderr; exit 0 in a timer/job (skip, logged), else exit 1
 #   secret_prepare <name>      before a script WRITES a new secret at $state/<name>: with a vault it is created
-#                              inside it and linked; returns 1 (note printed) when the vault is closed
+#                              inside it and linked; returns 1 (note printed) when the vault is closed.
+#                              <name> is one file name, or pkg-secrets/<package>/<secret> (ADR 0057): its folders are made
 . "${BASH_SOURCE[0]%/*}/vault.sh"
 
 secret_state() {
@@ -34,11 +35,17 @@ secret_locked_exit() {
   exit 1
 }
 secret_prepare() {   # secret_prepare <name> [<state dir>]
-  local name=$1 st=${2:-${HS_STATE_DIR:-/var/lib/hs}} v=${HS_VAULT_DIR:-/var/lib/hs-vault}
+  local name=$1 st=${2:-${HS_STATE_DIR:-/var/lib/hs}} v=${HS_VAULT_DIR:-/var/lib/hs-vault} folders=""
+  if [[ "$name" =~ ^pkg-secrets/[a-z][a-z0-9-]*/[a-z][a-z0-9_-]*$ ]]; then folders=${name%/*}
+  elif [[ "$name" == */* ]]; then return 1; fi
   vault_configured || return 0
   [ -e "$st/$name" ] && return 0
   if ! vault_is_open; then vault_locked_note >&2; return 1; fi
   [ -L "$st/$name" ] && return 0
   mkdir -p "$st" "$v/secrets" && chmod 700 "$v/secrets" 2>/dev/null
+  if [ -n "$folders" ]; then
+    ( umask 077; mkdir -p "$st/$folders" "$v/secrets/$folders" ) || return 1
+    chmod 700 "$st/pkg-secrets" "$st/$folders" "$v/secrets/pkg-secrets" "$v/secrets/$folders" || return 1
+  fi
   ln -s "$v/secrets/$name" "$st/$name"
 }

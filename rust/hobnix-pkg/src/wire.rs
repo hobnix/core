@@ -54,6 +54,22 @@ pub enum EventLevel {
     Error,
 }
 
+/// What the core knows of a declared secret (`request.secrets`, `init.secrets`, ADR 0057 S5).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SecretState {
+    /// It is set: [`crate::Ctx::secret`] answers it.
+    Ok,
+    /// Nobody has set it.
+    Missing,
+    /// It is in the closed vault: wait, and say so; a timer or job run ends without an error.
+    Locked,
+    /// A state this version does not know (a newer core). It cannot be written.
+    #[serde(other, skip_serializing)]
+    Other,
+}
+
 /// The language of the person behind a call (`request.lang`, `init.lang`).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

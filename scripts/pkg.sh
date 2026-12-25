@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: packages (recipes and extensions): list them with their version, see which have an update, check the manifests
 # help.de: Pakete (Rezepte und Erweiterungen): mit Version auflisten, Updates sehen, die Manifeste prüfen
-# args: index build|validate|sign|verify|tree | --integrations [<name>] | --market | --cards | --market-cards | --show <name> [--repo R] | --history <name> [--repo R] | --asset <name> <file> [--repo R] | --states [--kind K] | --capabilities | --repos | --available | --updates [--waits] | integrations [<name>] | list [--all] [--kind recipe|extension|capability] | updates | validate | new <name> --template recipe|extension|capability [--dir <path>] | fetch | available | install <name> | update <name> | remove <name> [--dry-run] | rollback <name> | repo list|add|remove | --list
+# args: secret set|list|remove | index build|validate|sign|verify|tree | --integrations [<name>] | --market | --cards | --market-cards | --show <name> [--repo R] | --history <name> [--repo R] | --asset <name> <file> [--repo R] | --states [--kind K] | --capabilities | --repos | --available | --updates [--waits] | integrations [<name>] | list [--all] [--kind recipe|extension|capability] | updates | validate | new <name> --template recipe|extension|capability [--dir <path>] | fetch | available | install <name> | update <name> | remove <name> [--dry-run] | rollback <name> | repo list|add|remove | --list
 # A package is a recipe (packages/<name>/package.toml) or an extension (capabilities/<name>/package.toml) with a semver `version`
 # (docs/PLAN-packages.md). This is step 1: the manifests of this repository only; repositories and `install` come later.
 #   list        name, kind, version in the tree, version last applied here, who it is for; personal ones only with --all
@@ -19,6 +19,8 @@
 #   install --core         fetch every package the core refers to by name (core = true in the index) or that was applied here, when it is not there yet
 #   install <name> [--repo R] [--tag T]  fetch a package at the verified tag (T: only that one, else refused) into /var/lib/hs/packages/current (read-only, root-owned)
 #   update <name> [--yes]  show what changed since the installed tag (it is code that runs as root), then install the new one
+#   secret set <package> <name> | list [<package>] | remove <package> <name>
+#                            the secrets a package declares (ADR 0057): a person sets the value (hidden prompt or stdin), nothing prints it
 #   remove <name> [--dry-run] [--yes|--confirm-name <name>]
 #                          uninstall a repository package: refused while it is switched on or another package that is on `requires` it
 #                          (ADR 0009 rule 7). Shows what goes (the copy, its event declarations, its on/off marks) and what stays (containers
@@ -88,7 +90,21 @@ pkg_restart_of() {   # pkg_restart_of <package> [--providers]: restart the servi
   pkg_restart ${s[@]+"${s[@]}"}
 }
 
+# the secrets of packages (ADR 0057): lib/pkg-secret.sh keeps them; a running service gets a changed value at its next start,
+# so an active one is restarted after set and remove (S10)
+pkg_secret() {
+  local verb=${1:-}
+  case "$verb" in
+    set|remove)
+      bash "$here/lib/pkg-secret.sh" "$@" || return
+      pkg_restart "$2" ;;
+    list|names) bash "$here/lib/pkg-secret.sh" "$@" ;;
+    *) say "usage: hs pkg secret set <package> <name> | list [<package>] | remove <package> <name>"; return 1 ;;
+  esac
+}
+
 case "${1:-list}" in
+  secret) shift; pkg_secret "$@" ;;
   --list) py list --all ;;
   --market) py market ;;
   --cards) py cards ;;
@@ -242,8 +258,13 @@ case "${1:-list}" in
     if [ -n "$deps" ]; then
       fail "$(t "'%s' cannot be removed: %s needs it." "$name" "$deps")"; next_step "hs ext disable ${deps%% *}"; exit 1
     fi
+    if [ -n "$(bash "$here/lib/pkg-secret.sh" locked "$name")" ]; then
+      fail "$(t "'%s' has secrets in the closed vault: they cannot be removed now." "$name")"; next_step "hs unlock"; exit 1
+    fi
     step "$(t 'Remove package %s' "$name")"
     kv "$(t 'Version')" "$(mf version "$dir")"
+    secrets=$(bash "$here/lib/pkg-secret.sh" names "$name" | paste -sd' ' -)
+    [ -z "$secrets" ] || note "$(t 'Removed with it, the secrets: %s' "$secrets")"
     note "$(t 'Removed: the installed copy, its event declarations and its switch-on/off marks.')"
     note "$(t 'Stays: containers and data the package made (hs ct remove is for those).')"
     note "$(t 'To remove an app with its route and address and choose to keep or delete its data: the app catalog (Remove), or hs sys apps plan remove <instance>.')"
@@ -265,6 +286,7 @@ case "${1:-list}" in
       || warn "$(t 'The options of this package could not be remembered.')"
     mapfile -t svcs < <(pkg_services "$name" --providers)
     py remove "$name"
+    bash "$here/lib/pkg-secret.sh" drop "$name"
     for o in on off; do
       f=$st/capabilities-$o
       [ -f "$f" ] || continue
