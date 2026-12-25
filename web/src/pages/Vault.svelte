@@ -7,6 +7,7 @@
   import ErrorNote from '../ui/ErrorNote.svelte';
   import { vaultFailed } from './rows.js';
   import Button from '../ui/Button.svelte';
+  import Menu from '../ui/Menu.svelte';
   import { go } from '../route.svelte.js';
   import Table from '../shell/Table.svelte';
   import UsageBar from '../shell/UsageBar.svelte';
@@ -26,6 +27,17 @@
     const v = usedBy[name.replace(/ \(.*$/, '')];
     return v && v !== '-' ? v : '–';
   };
+  // Save header and Fix permissions sit behind the More menu so the header shows three buttons (tests/web-actions.sh)
+  const moreVault = $derived.by(() => {
+    const pend = (a) => rowstate.pending('secrets', [a]);
+    const closed = u.state !== 'open' ? 'The vault is not open' : '';
+    return [
+      { label: pend('header-backup') ? 'Saving the header…' : 'Save header', icon: 'floppy-disk', disabled: !!closed || pend('header-backup'), reason: closed,
+        onclick: () => openPlan('secrets', ['header-backup'], 'Save the LUKS header') },
+      { label: pend('secrets-fix') ? 'Fixing permissions…' : 'Fix permissions', icon: 'shield-check', disabled: pend('secrets-fix'),
+        onclick: () => openPlan('secrets', ['secrets-fix'], 'Fix the permissions of the secrets') },
+    ];
+  });
   const size = $derived(Number(u.size));
   const used = $derived(Number(u.used));
   const hasUsed = $derived(u.state === 'open' && u.used != null && size > 0);
@@ -46,10 +58,9 @@
 
 <PageHeader title="Vault" sub="Secrets for the server's own services, in a LUKS partition of their own.">
   {#snippet actions()}
-    <Button icon="floppy-disk" busy={rowstate.pending('secrets', ['header-backup'])} disabled={u.state !== 'open'} tooltip={'Save the LUKS header outside the vault'} onclick={() => openPlan('secrets', ['header-backup'], 'Save the LUKS header')}>Save header</Button>
     <Button icon="arrow-square-in" busy={rowstate.pending('secrets', ['move'])} disabled={u.state !== 'open'} tooltip={'Move the usual secrets into the vault'} onclick={() => openPlan('secrets', ['move'], 'Move secrets into the vault')}>Move secrets in</Button>
-    <Button icon="shield-check" busy={rowstate.pending('secrets', ['secrets-fix'])} tooltip={'Root-only permissions on the secret files'} onclick={() => openPlan('secrets', ['secrets-fix'], 'Fix the permissions of the secrets')}>Fix permissions</Button>
     <Button icon="lock-simple" busy={rowstate.pending('secrets', ['close'])} disabled={u.state !== 'open'} tooltip={'Close the vault (refused while something uses it)'} onclick={() => openPlan('secrets', ['close'], 'Close the vault')}>Close…</Button>
+    <Menu label="More vault actions" items={moreVault} />
   {/snippet}
 </PageHeader>
 {#if vaultFailed(rowstate.failed)}{@const vf = vaultFailed(rowstate.failed)}<ErrorNote error={vf.error} ondismiss={() => rowstate.dismiss(vf.id)} />{/if}
