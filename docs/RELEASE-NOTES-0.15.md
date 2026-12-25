@@ -124,7 +124,8 @@ A package can declare a secret, such as a private key or a password (`[[secret]]
   line.
 - No recipe or extension in the core repository declares one, so you need a package that does.
 
-Hardware test, not run on a server. These boxes are **not** in #1397: #1125 belongs to milestone 0.15.1.
+Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these boxes are in that tracker,
+[Hardware test: 0.15.1](https://github.com/hobnix/core/issues/1918), and not in #1397:
 
 1. `hs pkg secret set` with a multi-line `text` value; a confined command reads `$CREDENTIALS_DIRECTORY/secret-<name>` byte for byte.
 2. The same with a vault: the service manager follows the link into the vault.
