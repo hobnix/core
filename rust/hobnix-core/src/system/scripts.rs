@@ -5,6 +5,7 @@ mod contract;
 mod demand;
 mod environment;
 mod finished;
+mod incident;
 mod job;
 mod live_read;
 mod notify;
@@ -47,8 +48,6 @@ const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// web-serve.py gives `hs sys status` 15 s for the facts of the sign-in page.
 const OVERVIEW_STATUS_TIME_LIMIT: Duration = Duration::from_secs(15);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
-/// How long the alert line of a storage incident may take.
-const INCIDENT_ALERT_TIME_LIMIT: Duration = Duration::from_secs(30);
 const OUTPUT_LIMIT: usize = 1 << 20;
 
 /// The scripts of this installation, run with bash.
@@ -345,27 +344,7 @@ impl Scripts for BashScripts {
     }
 
     fn incident_alert_line(&self) -> String {
-        let script = self
-            .incident_script
-            .clone()
-            .or_else(|| self.in_folder("storage-incident.sh"));
-        let finished = self.run(Run {
-            action: "read the alert line of the storage incident with",
-            script: script.as_deref(),
-            args: &["--alert-line"],
-            environment: &self.incident_environment,
-            streams: Streams::Unkept {
-                stdin: Stdin::Closed,
-                stderr: Stderr::Dropped,
-            },
-            time_limit: Some(INCIDENT_ALERT_TIME_LIMIT),
-        });
-        // `$(...)` keeps no trailing newline; every way of not getting a line is no line
-        finished
-            .ok()
-            .and_then(|finished| whole_text(&finished))
-            .map(|text| text.trim_end_matches('\n').to_string())
-            .unwrap_or_default()
+        self.run_incident_alert_line()
     }
 
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
