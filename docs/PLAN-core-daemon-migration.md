@@ -73,7 +73,28 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 
 **P7 (#1434), what stays bash in 0.15 and why.** `sys ct users`, `sys ct logs` and `sys ct follow` (they run a command inside the instance with `incus exec`: no owner for an exec read adapter, and `follow` is a live stream like `docker follow`), `sys ct storage` and `sys ct bindings` (they read the share-cache state, the backup shares, the measured share sizes and the mount layout of the data disks: storage layout, 0.16 with #1444). The rows `sys ct storage|users|snapshots` without an instance name are the usage failure of the script and are not ported. The Incus API reads (`ct list`, `ct pools`, `ct profiles`, `ct snapshots <ct>`) are in Rust, each with `manage-ct.sh` or its own script as the way back.
 
+**P7 (#1436), what of `sys pkg` stays bash or Python in 0.15 and why.** The reads `list`, `index`, `available`, `market`, `cards`, `history`, `states`, `repos` and `capabilities` are in Rust, each with its script as the way back. The rest stays:
+
+- `show` and `asset`: they need one port of `verified_package`, and `asset` also a bytes path in the operations (#1847).
+- `plan` and `bundle plan`: every fact of a plan comes from the same `verified_package` (#1847).
+- `fit`: parked in #1847; it reads `market` and `cards` through `pkg-fit.sh` next to memory, disk and graphics of the machine.
+- `integrations`: it reports the state of each key file (`secret_state`: ok, locked, missing), a credential path; it needs the owner's word before it moves.
+- `start` and `bundle start`: writes (install, update, remove, repositories, a rebuild). They move after `verified_package`, and #1847 does not list them.
+
+**P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
+
+- `config check`: the Rust `config set` and `config sync` run it to decide whether a written `machine.toml` is put back, so it moves with those writes. Its findings also carry Python's words (`tomllib` errors, `difflib` suggestions, type names).
+- `setup list`: it reads the pools and the vault, for which there is no operation yet, and runs `gateway.sh --check-wildcard` (network).
+- `system config`: the terminal table of `hs config list`, translated, which the web pages Hardware and Network parse. `sys config list` has the same settings; once those pages read it, this row can go.
+- `system doctor`, `system cleanup`: translated or laid out reports for a person, not machine-readable rows; `doctor` also reads the pools and the vault, `cleanup` the mounts of temporary disks (storage: 0.16 with #1444).
+- `system report`: it writes a file and collects from many scripts.
+- `system plan`: one script with `system start`; it covers parity and scrub (storage) and the update preview, which fetches, and `hs update` stays bash (ADR 0032 decision 3).
+- `logs follow`: a live stream; an operation gives one finished answer.
+- `release plan` refusals, `release start`, `system start`, `power started`, `power stopping`: the refusal texts stay the script's; the others write or send a message.
+
 What stays bash of #1435 and #1443 is in the [parked record](#parked-record-for-1443-and-1435).
+
+Parked after the P7 specs (the orchestrator decided each; none is a "not yet specified"):
 
 ### Parked record for #1443 and #1435
 
