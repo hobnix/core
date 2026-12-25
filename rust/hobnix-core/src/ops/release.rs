@@ -7,6 +7,7 @@ use crate::system::{Git, Host, Revision};
 use crate::{Error, Result};
 use std::cmp::Ordering;
 
+pub(crate) mod plan;
 #[cfg(test)]
 mod tests;
 

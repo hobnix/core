@@ -17,7 +17,7 @@ chan() { cat "$HS_SETTINGS_DIR/updateChannel" 2>/dev/null || echo unset; }
 
 echo "-- rows exist"
 check "release show row" grep -q "^sys.sys release show.rust:release.show." "$SCRIPTS/lib/registry.tsv"
-check "release plan row" grep -q "^sys.sys release plan <action>.release-change.sh.plan {1} {rest}" "$SCRIPTS/lib/registry.tsv"
+check "release plan row" grep -q "^sys.sys release plan <action>.rust:release.plan {1} {rest}" "$SCRIPTS/lib/registry.tsv"
 check "release start row" grep -q "^sys.sys release start <action>.release-change.sh.start {1} {rest}" "$SCRIPTS/lib/registry.tsv"
 
 echo "-- no tags yet"
