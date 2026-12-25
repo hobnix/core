@@ -203,7 +203,17 @@ confirm = "input.instance"               # the typed text: input.<field> or none
 ```
 
 **Targets:** `targets = ["instance:{instance}", "volume:tank/{name}"]`; `{x}` is an input of type `name` or `enum`. Each kind needs
-its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
+its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`.
+
+**How a program is called** (ADR 0045 amendment A4; **not built yet**): the protocol of ADR 0010. The request carries `input`, an object of the
+input fields by name without the `secret` ones. The plan program answers `ok` with this `data`:
+
+```json
+{"steps": ["Stop the server", "Copy the world back"], "confirm": "enshrouded", "facts": {"world_bytes": 1048576}}
+```
+
+`steps` are plain English; `confirm` is the text a person types (null for `confirm = "none"`, else the value of the named input); `facts` is
+compared as a whole right before `run`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
 
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 
