@@ -99,8 +99,7 @@ that reading found nothing; it is not proof.
 ## Hardware-only gates
 
 - The 0.15 tracker #1397 (beta run, way back, every box).
-- #1408: reading an Incus volume snapshot on ZFS, then a backup and a restore of an attached volume.
-- #1408: backup and restore of an attached volume on a real Incus host.
+- #1408: a backup and a restore of an attached volume on a real Incus host, including reading the ZFS snapshot.
 - #1410 (game server prototype), #161 (rollback), #163 and #416 (rebuild and guides), #1726 (why SnapRAID syncs stop).
 - #1545 (agent acceptance run) needs the server.
 - Peer sharing (0.19 tracks A and B) needs two real servers.
