@@ -47,6 +47,8 @@ const INSTANCE_USERS_TIME_LIMIT: Duration = Duration::from_secs(30);
 /// web-serve.py gives `hs sys status` 15 s for the facts of the sign-in page.
 const OVERVIEW_STATUS_TIME_LIMIT: Duration = Duration::from_secs(15);
 /// How much of the answer of a script is kept; a longer one counts as no answer.
+/// How long the alert line of a storage incident may take.
+const INCIDENT_ALERT_TIME_LIMIT: Duration = Duration::from_secs(30);
 const OUTPUT_LIMIT: usize = 1 << 20;
 
 /// The scripts of this installation, run with bash.
@@ -72,6 +74,9 @@ pub(crate) struct BashScripts {
     registry_environment: Environment,
     spool_environment: Environment,
     overview_environment: Environment,
+    incident_environment: Environment,
+    /// `HS_STORAGE_INCIDENT`: the script the health check asks for the alert line, else storage-incident.sh of the folder.
+    incident_script: Option<String>,
     /// The program and environment of `hs sys` reads.
     sys: sys_read::SysRead,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
@@ -100,6 +105,8 @@ impl BashScripts {
             registry_environment: environment(environment::REGISTRY_SCRIPT, Caller::AsGiven),
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
+            incident_environment: environment(environment::STORAGE_INCIDENT_ALERT, Caller::AsGiven),
+            incident_script: config.filled("HS_STORAGE_INCIDENT").map(str::to_string),
             sys: sys_read::SysRead::of(config),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
@@ -335,6 +342,30 @@ impl Scripts for BashScripts {
         });
         let finished = finished.ok()?;
         Some((finished.code.unwrap_or(-1), whole_text(&finished)?))
+    }
+
+    fn incident_alert_line(&self) -> String {
+        let script = self
+            .incident_script
+            .clone()
+            .or_else(|| self.in_folder("storage-incident.sh"));
+        let finished = self.run(Run {
+            action: "read the alert line of the storage incident with",
+            script: script.as_deref(),
+            args: &["--alert-line"],
+            environment: &self.incident_environment,
+            streams: Streams::Unkept {
+                stdin: Stdin::Closed,
+                stderr: Stderr::Dropped,
+            },
+            time_limit: Some(INCIDENT_ALERT_TIME_LIMIT),
+        });
+        // `$(...)` keeps no trailing newline; every way of not getting a line is no line
+        finished
+            .ok()
+            .and_then(|finished| whole_text(&finished))
+            .map(|text| text.trim_end_matches('\n').to_string())
+            .unwrap_or_default()
     }
 
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {
