@@ -191,7 +191,7 @@ pub fn apply(
                 snapshot: request.snapshot,
                 tag: None,
                 target: request.target,
-                include: request.root,
+                includes: &[request.root],
             },
             restic_text,
         )

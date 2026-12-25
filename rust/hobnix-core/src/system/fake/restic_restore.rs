@@ -16,7 +16,7 @@ pub struct FakeResticRestorer {
 }
 
 impl FakeResticRestorer {
-    /// The calls so far, one text each: `restore <snapshot> --tag <tag> --target <target> --include <path>`.
+    /// The calls so far, one text each: `restore <snapshot> --tag <tag> --target <target> --include <path> ...`.
     pub fn calls(&self) -> Vec<String> {
         self.calls
             .lock()
@@ -35,11 +35,15 @@ impl ResticRestorer for FakeResticRestorer {
             let tag = call
                 .tag
                 .map_or_else(String::new, |tag| format!(" --tag {tag}"));
+            let mut includes = String::new();
+            for include in call.includes {
+                includes.push_str(" --include ");
+                includes.push_str(include);
+            }
             calls.push(format!(
-                "restore {}{tag} --target {} --include {}",
+                "restore {}{tag} --target {}{includes}",
                 call.snapshot,
                 call.target.display(),
-                call.include
             ));
         }
         for line in &self.lines {

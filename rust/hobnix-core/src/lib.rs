@@ -3,6 +3,7 @@
 pub mod api;
 pub mod auth;
 pub mod backup_config;
+pub mod backup_drill;
 pub mod backup_init;
 pub mod backup_prune;
 pub mod backup_read;

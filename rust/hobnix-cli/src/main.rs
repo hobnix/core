@@ -9,6 +9,7 @@ use std::process::ExitCode;
 mod admin;
 mod apps;
 mod backup_config;
+mod backup_drill;
 mod backup_init;
 mod backup_prune;
 mod backup_read;
@@ -126,6 +127,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
 fn run_backup(name: &str, rest: &[String], config: &Config) -> hobnix_core::Result<u8> {
     match name {
         "backup-config" => backup_config::run(rest, config),
+        "backup-drill" => backup_drill::run(rest, config),
         "backup-init" => backup_init::run(rest, config),
         "backup-prune" => backup_prune::run(rest, config),
         "backup-verify" => backup_verify::run(rest, config),

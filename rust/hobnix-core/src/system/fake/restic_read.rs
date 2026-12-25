@@ -14,6 +14,8 @@ pub struct FakeResticRead {
     pub find: Vec<u8>,
     /// The answer of `ls`, by snapshot and path; a path that is not in the map is not in the snapshot (restic answers with nothing).
     pub ls: BTreeMap<(String, String), Vec<u8>>,
+    /// The answer of `ls --json`.
+    pub ls_json: Vec<u8>,
     /// The answer of `stats --mode raw-data`.
     pub stats: Vec<u8>,
     /// The answer of `stats --mode restore-size`.
@@ -56,6 +58,16 @@ impl ResticRead for FakeResticRead {
         let key = (snapshot.to_string(), path.to_string());
         let empty = Vec::new();
         self.answer("list files with", self.ls.get(&key).unwrap_or(&empty))
+    }
+
+    fn ls_json(
+        &self,
+        _: &Path,
+        _: &Path,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<Vec<u8>, SystemError> {
+        self.answer("list files with", &self.ls_json)
     }
 
     fn raw_data_stats(&self, _: &Path, _: &Path) -> Result<Vec<u8>, SystemError> {
