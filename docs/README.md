@@ -74,6 +74,7 @@ Docs page shows them under *Apps* and *Extensions*.
 | [PLAN-core-daemon](PLAN-core-daemon.md) | One Rust core, the daemon `hobnixd`, a Rust CLI and web API, jobs, events, history and live state (plan, nothing built) |
 | [PLAN-core-daemon-migration](PLAN-core-daemon-migration.md) | Migration map of Core and Jobs: every command, service, timer, route, stored file and package hook with its new owner and step (P0, nothing built) |
 | [PLAN-p8-inventory](PLAN-p8-inventory.md) | What step P8 can remove in 0.15: counted leftovers, why they stay, and the order of removal (inventory, decides nothing) |
+| [PLAN-next-milestones](PLAN-next-milestones.md) | Proposed order of work after the 0.15 beta, open decisions and missing issues (proposal, decides nothing) |
 | [PLAN-0.14](PLAN-0.14.md) | What milestone 0.14 builds first, what moves forward from 0.15 and what waits (plan) |
 | [PLAN-workloads](PLAN-workloads.md) | Milestone 0.13: one list Apps & VMs, a page per Docker app, breadcrumbs, tree marks, early data |
 | [PLAN-game-servers](PLAN-game-servers.md) | Native game servers: recipe runner and SDK, volumes and their backups, ingress, the extension `game-servers` (draft plan, nothing built) |
