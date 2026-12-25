@@ -377,6 +377,29 @@ class ScenarioTests(unittest.TestCase):
 
 
 class HostTests(unittest.TestCase):
+    def test_cleanup_reads_no_variable_that_a_sourced_library_declares_local(self):
+        # Bash scoping is dynamic: a TERM that arrives inside a library function which has `local x` (not yet set) makes the EXIT trap
+        # `cleanup` see that empty local instead of the script's global x (issue #1850: `name`, so `delete -f` never ran).
+        with open(SCRIPT) as f:
+            src = f.read()
+        m = re.search(r"^cleanup\(\) \{\n(.*?)^\}", src, re.M | re.S)
+        self.assertIsNotNone(m, "cleanup() not found in nested.sh")
+        body = m.group(1)
+        own = set()
+        for decl in re.findall(r"^\s*local\s+([^;\n]*)", body, re.M):
+            own.update(w.split("=")[0] for w in decl.split())
+        reads = set(re.findall(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", body)) - own
+        libs = ["ilock.sh", "bulklock.sh", "incus-targets.sh", "ui.sh", "i18n.sh"]
+        declared = set()
+        for lib in libs:
+            with open(os.path.join(ROOT, "scripts", "lib", lib)) as f:
+                for line in f:
+                    mm = re.match(r"\s*local\s+(?:-\w+\s+)*([^;#]*)", line)
+                    if mm:
+                        declared.update(w.split("=")[0] for w in mm.group(1).split())
+        self.assertTrue(reads, "cleanup() reads nothing: the parse is wrong")
+        self.assertEqual(sorted(reads & declared), [])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = self.tmp.name
