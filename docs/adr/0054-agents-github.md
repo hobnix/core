@@ -1,6 +1,7 @@
 # 0054: Questions and answers over GitHub: an identity of its own, polling, no public route
 
-Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Amended (2026-12-25) by the owner: G10, the pull
+request is marked ready at once. Nothing is built yet.
 Issue: hobnix/core#1541 (epic #1370). Related: ADR 0052 (orchestrator), 0053 R14 (how a session asks), 0055 (task VM); #1125 (package
 secrets), #1543 (the adapter).
 
@@ -66,7 +67,8 @@ Two facts shape the identity:
 ### Pull request
 10. **G10.** The orchestrator pushes the checked bundle (ADR 0055 V9) to `agent/<issue>-<slug>` and opens a **draft** pull request into
     `develop` with `Closes #N`, the label `agent-pr` and the "Hardware test" steps; it never force-pushes a branch a person added commits to.
-    When CI passes it marks the pull request ready and sets `agent:review`. The description carries no AI attribution. **A person merges.**
+    It marks the pull request **ready for review at once** (GraphQL; REST has no call for it), because `ci.yml` runs nothing on a draft. When
+    CI is green on its head it sets `agent:review`; a failed CI goes back to the session (ADR 0052 A7). The description carries no AI attribution. **A person merges.**
 
 ### Polling
 11. **G11. No webhook in 0.15.1.** Each tick polls the configured repositories with conditional requests (ETag), honours rate-limit headers
@@ -108,9 +110,6 @@ Two facts shape the identity:
 - **G-4. Who may answer and set `agent:ready`:** the owner only, by user id.
 
 ## Open points
-- **G10 cannot work as written for hobnix/core:** `ci.yml` runs nothing on a draft pull request, so "when CI passes it marks the pull request
-  ready" never happens. Not part of the owner's acceptance, needs a word from the owner. Recommended: open the draft, mark it ready at once so
-  CI starts, and set `agent:review` only when CI is green.
 - Whether a 304 answer counts against the rate limit for an App: not checked.
 - How "edited after the label" is read reliably (`lastEditedAt` in GraphQL against the label event): not tried.
 - The "Hardware test" boxes after the merge: by `hwtest.sh` rules, a step of the adapter in #1543 or a person's.

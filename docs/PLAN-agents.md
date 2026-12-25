@@ -6,7 +6,7 @@ Contributor document, not a guide. Written 2026-12-25. Epic #1370. Nothing of th
 A person labels a GitHub issue; a Claude Code session implements it in its own VM, asks questions as issue comments, and opens a pull
 request, while another task goes on. **A person merges, releases and tests on hardware.**
 
-The design is in four accepted records. This plan does not repeat them:
+The design is in five accepted records. This plan does not repeat them:
 
 | Record | Holds |
 | --- | --- |
@@ -14,9 +14,7 @@ The design is in four accepted records. This plan does not repeat them:
 | ADR 0053 (`docs/adr/`) | Claude Code: sign-in, settings, sessions, events, limits, checks before build |
 | ADR 0054 (`docs/adr/`) | GitHub App, labels, questions and answers, pull requests, polling |
 | ADR 0055 (`docs/adr/`) | task VM, proxy, bundles, held paths, CI secrets |
-
-One record is still **Proposed**: ADR 0057 (`docs/adr/`), package secrets (#1125). The App key of ADR 0054 cannot be stored
-before it is accepted and built.
+| ADR 0057 (`docs/adr/`) | package secrets (#1125), for the App key of ADR 0054 |
 
 ## Where the issues say something else
 The records are newer and count.
@@ -28,7 +26,7 @@ The records are newer and count.
 ## Before the build
 | What | Who | State |
 | --- | --- | --- |
-| Accept ADR 0057 and decide its milestone | owner | open. #1125 is in milestone 0.15 |
+| Move #1125 to milestone 0.15.1 (ADR 0057 P-1) | owner or board | decided 2026-12-25; the issue still says 0.15 |
 | CI: no secret where pull request code runs (ADR 0055 V13) | pull request | approved 2026-12-25 |
 | CI settings: protection of the environment `release`, read-only default token, "Actions may approve pull requests" off; put `CACHIX_AUTH_TOKEN` in an environment limited to `develop` and tags | owner | not checked |
 | A 0.15 core tag with the SDK to pin | release | open |
@@ -42,12 +40,12 @@ Each step is done when it is merged; a run on a server is a box in the hardware-
 
 | # | Issue | Content | Still needs |
 | --- | --- | --- | --- |
-| 1 | #1125 | package secrets as ADR 0057 | ADR 0057 accepted |
+| 1 | #1125 | package secrets as ADR 0057 | nothing |
 | 2 | #1544 | hobnix/core: task issue template and labels | nothing |
 | 3 | #1374 | packaging trial on the 0.15 SDK, renamed to `agents` (draft hobnix/official#46) | core tag, #1389 |
 | 4 | #1375 | store, states, recovery, tick (ADR 0052) | 3 |
 | 5 | #1376, first part | the checks of ADR 0053 R3 in a throwaway VM; results written into the record | a server, the owner's sign-in |
-| 6 | #1543 | GitHub App adapter, tested against a fake GitHub (ADR 0054) | 1, 4, the App, the open point on draft pull requests |
+| 6 | #1543 | GitHub App adapter, tested against a fake GitHub (ADR 0054) | 1, 4, the App |
 | 7 | #1376, rest | VM image, bridge, proxy instance, bundles, sessions; about 10 watched tasks (ADR 0053, 0055) | 4, 5, the CI change |
 | 8 | #1377 | two slots, order, budgets, limits, fix rounds | 6, 7 |
 | 9 | #1378 | page, operations, settings, guide, release | 8; operations of packages (ADR 0045, #1126) |
@@ -64,4 +62,4 @@ run tries, from inside a task VM, every destination that V6 says is closed.
 - Later features are #1546.
 
 ## Acceptance
-The criteria are in #1370 and #1545. Criterion 1 names a draft pull request; see the open point of ADR 0054 on drafts and CI.
+The criteria are in #1370 and #1545. Criterion 1 names a draft pull request; ADR 0054 G10 as amended opens a draft and marks it ready at once.

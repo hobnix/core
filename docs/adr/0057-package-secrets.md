@@ -1,6 +1,6 @@
 # 0057: Package secrets: declared in the manifest, stored by the core, handed over as a file
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with the recommended answer to P-1 to P-4. Nothing is built yet.
 Issue: hobnix/core#1125. Needed by ADR 0054 G1 (the GitHub App key of Hobnix Agents, #1370). Related: ADR 0010 (command protocol), 0011
 (services), 0014 (permissions), 0031 (Rust packages), 0045 (operations); `scripts/lib/secret.sh`, `scripts/lib/vault.sh`.
 
@@ -20,7 +20,7 @@ What is true today (read on `develop`, 2026-12-25):
 
 The first users: the GitHub App private key (several lines) and a game server's RCON password.
 
-## Decision (proposed)
+## Decision
 1. **S1. Declared.** The manifest lists each secret: `[[secret]]` with `name`, `label` and `kind` (`line` or `text`, at most 64 KiB), and the
    permission `secrets:<name>`. Names are the package's own; a package cannot name a core secret or another package's.
 2. **S2. Stored by the core** at `/var/lib/hs/pkg-secrets/<package>/<name>`, mode 0600, directory 0700, root only. With a vault the file is in
@@ -57,12 +57,12 @@ The first users: the GitHub App private key (several lines) and a game server's 
 - Every place where the core starts package code must add the directory; a missed one shows as `missing` and needs a test per way.
 - The agents tick (ADR 0052 A1) reaches its App key only when it is started through the core, not by calling the program from its unit.
 
-## Open decisions (each with a recommendation)
-- **P-1. Milestone.** #1125 is in milestone 0.15; ADR 0054 needs it for 0.15.1. Recommended: build it in 0.15.1, as the first step.
-- **P-2. Hand-over** as a credential file (S4) or a request channel. Recommended: the file.
-- **P-3. May a package write a secret it made itself** (a generated password)? Recommended: not in this version.
-- **P-4. Without a vault** the key is a root-only file on the system disk, in the clear. Recommended: allow it, say it on the page, and for the
-  agents package warn that a vault is advised.
+## Decided by the owner (2026-12-25)
+- **P-1. Milestone:** #1125 is built in 0.15.1, as the first step of Hobnix Agents.
+- **P-2. Hand-over:** a credential file (S4), no request channel.
+- **P-3. A package does not write a secret it made itself** in this version (S3).
+- **P-4. Without a vault** a secret is a root-only file on the system disk, in the clear. This is allowed, the page says it, and the agents
+  package warns that a vault is advised.
 
 ## Open points
 - Whether `LoadCredential=` keeps a multi-line value unchanged with the pinned systemd: not checked (ADR 0038 has the same open check).

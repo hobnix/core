@@ -75,4 +75,4 @@ Issue: hobnix/server#<n>
 | [0053](0053-claude-code-runtime.md) | Claude Code runtime: sign-in in Claude Code itself, managed settings, one resumable session, a question is a file | Accepted (2026-12-25) |
 | [0054](0054-agents-github.md) | Agents on GitHub: a GitHub App of the owner, answers only from listed users, polling, no public route, a person merges | Accepted (2026-12-25) |
 | [0055](0055-agents-task-vm.md) | Task VM: one Incus VM per task, outbound only through an allow-listing proxy, bundles in and out, no GitHub credential | Accepted (2026-12-25) |
-| [0057](0057-package-secrets.md) | Package secrets: declared in the manifest, stored by the core, handed to package code as a file in the credentials folder | Proposed |
+| [0057](0057-package-secrets.md) | Package secrets: declared in the manifest, stored by the core, handed to package code as a file in the credentials folder | Accepted (2026-12-25) |
