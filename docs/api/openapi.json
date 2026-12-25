@@ -10211,7 +10211,7 @@
       "pkg",
       "capabilities"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--capabilities",
      "class": "read",
      "rest": false
@@ -10603,7 +10603,7 @@
       "pkg",
       "index"
      ],
-     "script": "pkg-refresh.sh",
+     "script": "rust:pkg",
      "args": "--state",
      "class": "read",
      "rest": false
