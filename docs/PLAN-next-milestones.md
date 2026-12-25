@@ -1,13 +1,15 @@
 # Plan: the next milestones after the 0.15 beta (2026-12-25)
 
 Status: **proposal**. On 2026-12-25 the owner agreed that this draft assumes one change (removing the old code moves from 0.15 to 0.16) and
-chose how to fix the backup gap (#1408: a separate Rust module now). Nothing else is decided. No ADR, issue or milestone was changed. Nothing here was run on a server. Not tested on hardware yet.
+chose how to fix the backup gap (#1408: a separate Rust module now) and that features get design records only until 0.15.0. Nothing else is
+decided. No ADR, issue or milestone was changed. Nothing here was run on a server. Not tested on hardware yet.
 
 ## Recommendation
 
 1. Make **0.15.0 the next small milestone**: the Rust paths ship with the old ones as the way back, after a hardware run. No new scope.
 2. Close the **backup gap** (#1408) early, as a separate Rust module now. Attached volumes are not in the backup today.
-3. Until 0.15.0 is out, do only ports, fixes, exception removal, tests and design records. ADR 0035 item 4 forbids new features.
+3. Until 0.15.0 is out, do only ports, fixes, exception removal, tests and design records (chosen by the owner). ADR 0035 item 4 forbids new
+   features, and no long-lived feature branch is kept beside the ports.
 4. Keep the milestone numbers. Order 0.16 so that finishing the Rust move comes before game servers.
 
 ## State today
@@ -100,7 +102,7 @@ that reading found nothing; it is not proof.
 | Storage design issues | #1729, #1730, #1731 are open; ADR 0049, 0050, 0051 are accepted | check done criteria, then close |
 | Live state | ADR 0026 (database, no Redis) and ADR 0033 (one actor holds current values). No record of replicating actors between nodes | treat replication as not decided |
 | Every node manager and worker | no record found | write it down before planning on it |
-| Features before 0.15.0 | 0.15.1, "Storage model" and 0.16 are feature work; `develop` is 0.15 | design only until 0.15.0, or the owner changes item 4 |
+| Features before 0.15.0 | 0.15.1, "Storage model" and 0.16 are feature work; `develop` is 0.15 | chosen 2026-12-25: design records only until 0.15.0 |
 
 ## Hardware-only gates
 
@@ -146,7 +148,7 @@ In the order they unblock work.
 | --- | --- | --- |
 | 1 | Accept the amendment of ADR 0035 above? | yes |
 | 2 | #1408: separate Rust module now, or wait for the backup port? | **chosen 2026-12-25: separate module now**; the spec still needs approval |
-| 3 | Features before 0.15.0: design only? | yes; no long-lived feature branch |
+| 3 | Features before 0.15.0: design only? | **chosen 2026-12-25: yes**, and no long-lived feature branch |
 | 4 | #1381: start the CLI as `hs`? | yes, as the working decision of 2026-12-12 |
 | 5 | #1383: Python extensions after P8 | decide in 0.16, before P8 |
 | 6 | Move #1125, #1126, #1129, #1219, #1269 to 0.16? | yes, except what 0.15.1 needs |
