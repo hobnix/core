@@ -1,0 +1,3 @@
+partial	yes
+include	/var/db	5
+exclude	/var/cache	-

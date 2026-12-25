@@ -307,7 +307,7 @@ share_names() {
     done
   done
 }
-# The Rust read of --shares, --overview and --state (#1443): hobnix backup-read joins the share folders, the on/off lists and the sizes, and reads the state.
+# The Rust read of --shares, --overview, --state and --rules (#1443): hobnix backup-read joins the share folders, the on/off lists and the sizes, and reads the state.
 # The Bash functions (share_names, is_off, share_bytes, cmd_shares_kv, cmd_overview_kv, cmd_state_kv) stay as the way back while the 0.15 beta runs.
 read_bin() {   # the hobnix program for the read modes, or nothing (HOBNIX_BIN, else hobnix on PATH)
   local b=${HOBNIX_BIN:-}
@@ -2630,6 +2630,13 @@ cmd_shares_kv() {
   printf 'always\thost files\ton\n'
 }
 
+# rust_rules <ct>: --rules. The usage answer of a bad name stays with cmd_rules_kv.
+rust_rules() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
+  [ -n "$(read_bin)" ] || return 1
+  rust_run rules --state-dir "$STATE" --incus-root "$INCUS_ROOT" --instance "$1"
+}
+
 # The snapshots of the shares, oldest first, for the interface: id, time (UTC), tags. Mounts the backup disk while it reads.
 cmd_snapshots_kv() {
   local tag=${1:-shares}
@@ -2656,7 +2663,7 @@ case "$cmd" in
   --find)  cmd_find_kv "$@" ;;
   --snapshots) cmd_snapshots_kv "$@" ;;
   --overview)  rust_read overview --bulk "$BULK" --fast "$FAST" || cmd_overview_kv ;;
-  --rules)  cmd_rules_kv "$@" ;;
+  --rules)  rust_rules "$@" || cmd_rules_kv "$@" ;;
   --covers) cmd_covers_kv "$@" ;;
   --state)  rust_state || cmd_state_kv ;;
   --shares) rust_read shares --dc "$DC" || cmd_shares_kv ;;

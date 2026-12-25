@@ -1,6 +1,6 @@
 # 0003: Binary cache on Cachix, filled by CI
 
-Status: Accepted (2026-11-10)
+Status: Accepted (2026-11-10). Changed by ADR 0055 V13 (2026-12-25): only a push to `develop` or a tag gets the push token.
 Issue: hobnix/server#253 (epic #121)
 
 ## Context
@@ -15,6 +15,7 @@ Issue: hobnix/server#253 (epic #121)
 
 1. CI pushes what the `nixos` job builds to the cache, with `cachix/cachix-action`. It runs only when the repository variable
    `CACHIX_CACHE` is set; the push needs the secret `CACHIX_AUTH_TOKEN`. Pull requests from forks and Dependabot have no secret and only read.
+   (Since ADR 0055 V13 every run but a push to `develop` or a tag only reads.)
 2. Hosts learn the cache from `config/binary-cache.nix` (`name`, `publicKey`), written by hand. While `name` is empty nothing changes.
 3. The cache is an extra source, never a requirement: `nix.settings.substituters` is added to the default one, and an unreachable or empty
    cache means a local build.

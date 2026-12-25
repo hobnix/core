@@ -8,12 +8,13 @@
   import Table from '../shell/Table.svelte';
   import PageHeader from '../shell/PageHeader.svelte';
   import PageState from '../shell/PageState.svelte';
-  import { StatusDot, Chip, Kv, Banner, Card, Row, Stack, Muted } from '../ui/index.js';
+  import { StatusDot, Chip, Kv, Banner, Card, Row, Stack, Muted, Menu } from '../ui/index.js';
   import { poll, rows } from '../data.svelte.js';
   import { route, go } from '../route.svelte.js';
   import { filesLink } from '../files/links.js';
   import { setSelection } from '../select.svelte.js';
-  import { openPlan, openCreate } from '../ui.svelte.js';
+  import { openPlan, openCreate, ui, can } from '../ui.svelte.js';
+  import { refusal } from '../roles.js';
   import { rowstate } from '../rowstate.svelte.js';
   import ErrorNote from '../ui/ErrorNote.svelte';
   import { poolPending, syncPending, failedOf } from './storage/pending.js';
@@ -122,6 +123,14 @@
   const failure = $derived(doing || !pool ? null : failureOf(pool));
   const unavailable = $derived(locked || failed || !layout);
   const why = (t) => (locked ? 'The storage is locked: the pools are down' : unavailable ? 'The pool is not available' : t);
+  // the rare actions of a SnapRAID pool sit behind the More menu; each says why it is off
+  const more = $derived.by(() => {
+    const off = can('admin') ? '' : refusal(ui.role, 'admin'), nope = off || why('');
+    return [
+      { label: 'Adopt disks', icon: 'hand-arrow-down', disabled: !!nope, reason: nope || 'Bring a disk that already holds files into the pool', onclick: () => addPool('adopt') },
+      { label: 'Take over Unraid', icon: 'arrow-bend-down-right', disabled: !!nope, reason: nope || 'Take over the disks of an Unraid server: merged shares, the old parity disk becomes parity', onclick: () => openCreate(MigrateUnraid, { pool }) },
+    ];
+  });
   const runTitle = $derived(why(snap ? 'Update the parity now (shows the plan first)' : `Scrub ${pool} now (shows the plan first)`));
 
   // shares overview: name, kind, path, cache, size_bytes, ...
@@ -185,10 +194,9 @@
     {#snippet actions()}
       <Button tooltip={'Back to the list of pools'} onclick={() => go(P.pools)}><i class="ph ph-caret-left"></i>All pools</Button>
       <Button need="admin" disabled={locked || failed} tooltip={locked ? 'The storage is locked: the pools are down' : 'Pick free disks and see the plan'} onclick={() => addPool('empty')}><i class="ph ph-plus"></i>{notCreated ? 'Create pool' : snap ? 'Add disks' : 'Add mirror pair'}</Button>
-      {#if snap}<Button need="admin" disabled={why('') !== ''} tooltip={why('Bring a disk that already holds files into the pool')} onclick={() => addPool('adopt')}><i class="ph ph-hand-arrow-down"></i>Adopt disks</Button>{/if}
-      {#if snap}<Button need="admin" disabled={why('') !== ''} tooltip={why('Take over the disks of an Unraid server: merged shares, the old parity disk becomes parity')} onclick={() => openCreate(MigrateUnraid, { pool })}><i class="ph ph-arrow-bend-down-right"></i>Take over Unraid</Button>{/if}
       <Button need="admin" variant="primary" icon={snap ? 'arrows-clockwise' : 'broom'} disabled={unavailable || notCreated} busy={snap ? rowstate.pending('system', ['sync']) : rowstate.pending('system', ['scrub', '--pool', pool])} tooltip={runTitle}
         onclick={() => (snap ? openPlan('system', ['sync'], 'Sync parity') : openPlan('system', ['scrub', '--pool', pool], `Scrub ${pool}`))}>{snap ? 'Sync parity now' : 'Scrub now'}</Button>
+      {#if snap}<Menu label="More actions for {pool}" items={more} />{/if}
     {/snippet}
   </PageHeader>
 

@@ -20,7 +20,7 @@ records, says where it does not, and orders the rest.
 | --- | --- |
 | Tool registry, permissions, validation, audit | The operations of `hobnix-core` (`ops::all()`, ADR 0036), `Requester`, roles (ADR 0012), jobs (ADR 0038), `docs/api/openapi.json` |
 | Event infrastructure | ADR 0005, job events (ADR 0040, Proposed), `history.db` (ADR 0042, 0043), health and notifications (ADR 0044, not built) |
-| Coding agents | Hobnix Agents, milestone 0.15.1 (#1370), later #1546. Design: `docs/PLAN-autopilot.md` and the changes recorded in #1370 |
+| Coding agents | Hobnix Agents, milestone 0.15.1 (#1370), later #1546. Design: ADR 0052 to 0055, plan `docs/PLAN-agents.md` |
 | Cloud | Epic #1516: optional, separate service, after 1.0. Nothing built |
 | Tokio runtime | `hobnix-daemon` uses it. `hobnix-core` is blocking and a test refuses Tokio there |
 | Sign-in and account event detection | Not found as a feature. New work (#1883) |
