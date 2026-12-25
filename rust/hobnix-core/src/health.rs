@@ -219,6 +219,8 @@ pub fn dry_run(host: &Host) -> Result<DryRun> {
         .map(|row| row.is_acked)
         .collect();
     record::record_run(host, &found, now)?;
+    let open = is_acked.iter().filter(|acked| !**acked).count();
+    host.health_state().write_metrics(open, now)?;
     dry_run::run(host, &found, &is_acked, now)
 }
 

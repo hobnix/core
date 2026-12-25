@@ -6116,7 +6116,7 @@
       "health",
       "dry-run"
      ],
-     "script": "health-check.sh",
+     "script": "rust:health",
      "args": "--dry-run",
      "class": "read",
      "rest": false

@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "What the health check would send is worked out by the core"
+body  = """`hs sys health dry-run` (the current problems, the acknowledged ones, and the message the next run would send) is now read by the Rust core, with the same lines as before. The shell script `health-check.sh` stays as the way back while the binary is missing. As before, a dry run is not free of writes: it leaves the file of the times and the events of new and resolved problems, and it rewrites the numbers for Prometheus (`hs.prom`) where that folder can be written. It never sends a message and never changes the state of the last message.
+
+Not tested on hardware yet."""

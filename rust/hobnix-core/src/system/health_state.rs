@@ -4,6 +4,7 @@
 mod acks;
 mod contract;
 mod marks;
+mod metrics;
 mod since;
 mod tools;
 
@@ -14,6 +15,7 @@ use acks::AckWriter;
 pub use contract::{HealthState, MarkerFile};
 use marks::MarkPaths;
 pub use marks::MitigationMarks;
+use metrics::MetricPaths;
 use since::SinceFile;
 use std::ffi::OsString;
 use std::fs;
@@ -37,6 +39,8 @@ pub(crate) struct HealthFiles {
     last_rebuild: PathBuf,
     since: SinceFile,
     message_state: PathBuf,
+    metrics: MetricPaths,
+    df: Option<Program>,
     hostname: Option<Program>,
     marks: MarkPaths,
     ack_writer: AckWriter,
@@ -78,6 +82,8 @@ impl HealthFiles {
                     .unwrap_or("/var/lib/hs/health.state"),
             ),
             hostname: config.program("hostname"),
+            df: config.program("df"),
+            metrics: MetricPaths::new(config),
             acknowledgements,
             run_folder: PathBuf::from(config.filled("HS_RUN_DIR").unwrap_or("/run/hs")),
             backup_state: PathBuf::from(
@@ -185,6 +191,11 @@ impl HealthState for HealthFiles {
 
     fn message_state_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(&self.message_state))
+    }
+
+    fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError> {
+        self.write_prom(problems, now);
+        Ok(())
     }
 
     fn host_name(&self) -> Result<String, SystemError> {

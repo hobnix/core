@@ -601,7 +601,9 @@ fi
 
 # ── Numbers for Prometheus (machine.toml: metrics = true; hs recipe monitoring) ──
 # node-exporter reads every *.prom file in this folder.
-prom=/var/lib/hs/metrics
+prom=${HS_METRICS_DIR:-/var/lib/hs/metrics}   # tests: HS_METRICS_DIR, HS_SNAPRAID_CONTENT, HS_CACHE_MOUNT
+prom_snapraid=${HS_SNAPRAID_CONTENT:-/var/lib/snapraid/snapraid.content}
+prom_cache=${HS_CACHE_MOUNT:-/mnt/bulk/cache}
 if [ -d "$prom" ] && [ -w "$prom" ]; then
   {
     echo "# HELP hs_problems Problems found by hs health at its last run"
@@ -609,15 +611,15 @@ if [ -d "$prom" ] && [ -w "$prom" ]; then
     echo "hs_problems ${#texts[@]}"
     echo "# TYPE hs_health_check_timestamp_seconds gauge"
     echo "hs_health_check_timestamp_seconds $now"
-    if [ -e /var/lib/snapraid/snapraid.content ]; then
+    if [ -e "$prom_snapraid" ]; then
       echo "# HELP hs_snapraid_last_sync_timestamp_seconds When the parity was last updated"
       echo "# TYPE hs_snapraid_last_sync_timestamp_seconds gauge"
-      echo "hs_snapraid_last_sync_timestamp_seconds $(stat -c %Y /var/lib/snapraid/snapraid.content)"
+      echo "hs_snapraid_last_sync_timestamp_seconds $(stat -c %Y "$prom_snapraid")"
     fi
-    if mountpoint -q /mnt/bulk/cache 2>/dev/null; then
+    if mountpoint -q "$prom_cache" 2>/dev/null; then
       echo "# HELP hs_cache_waiting_bytes Uploads in the SSD cache that are not on the data disks yet"
       echo "# TYPE hs_cache_waiting_bytes gauge"
-      echo "hs_cache_waiting_bytes $(df -B1 --output=used /mnt/bulk/cache | tail -n1 | tr -dc '0-9')"
+      echo "hs_cache_waiting_bytes $(df -B1 --output=used "$prom_cache" | tail -n1 | tr -dc '0-9')"
     fi
   } > "$prom/hs.prom.tmp" && mv "$prom/hs.prom.tmp" "$prom/hs.prom"
 fi

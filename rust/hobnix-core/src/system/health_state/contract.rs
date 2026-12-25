@@ -144,6 +144,13 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn message_state_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Change. Writes the numbers for Prometheus (`hs.prom` in the folder of the metrics) when that folder can be written: the problems counted, the
+    /// time of the check and, where they exist, the last sync of the parity and the uploads waiting in the cache. A dry run does so too.
+    ///
+    /// # Errors
+    /// None today.
+    fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError>;
+
     /// Read. What `hostname` prints, without its trailing newlines; empty when it cannot run.
     ///
     /// # Errors

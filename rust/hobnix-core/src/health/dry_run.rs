@@ -168,3 +168,43 @@ pub(super) fn run(host: &Host, found: &[Problem], is_acked: &[bool], now: i64) -
     lines.push_str(&rest);
     Ok(DryRun { lines, message })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keys_of_a_storage_incident_are_those_of_the_script() {
+        for key in [
+            "zfs:tank:DEGRADED",
+            "bulk:d1:Missing",
+            "bulk:no-parity",
+            "disk:sda:smart",
+            "disk:x:bad",
+            "disk:x:pending",
+        ] {
+            assert!(is_storage_problem(&[key]), "{key}");
+        }
+        for key in [
+            "zfs:tank:scrub-late",
+            "zfs:tank:missing",
+            "disk:sda:smart-failing",
+            "bulk:d1:missing",
+            "expiry:a:soon",
+        ] {
+            assert!(!is_storage_problem(&[key]), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_quiet_zfs_key_leaves_the_next_key_to_decide() {
+        assert!(is_storage_problem(&["zfs:tank:missing", "disk:sda:smart"]));
+        assert!(!is_storage_problem(&["zfs:tank:missing", "expiry:a:soon"]));
+    }
+
+    #[test]
+    fn a_forecast_below_seven_days_is_urgent() {
+        assert_eq!(priority(&["forecast:tank:urgent"]), "urgent");
+        assert_eq!(priority(&["forecast:tank:soon"]), "high");
+    }
+}

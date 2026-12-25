@@ -53,6 +53,12 @@ impl HealthState for FakeHealthState {
         Ok(self.message_state.clone())
     }
 
+    fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_metrics {problems} {now}"));
+        Ok(())
+    }
+
     fn host_name(&self) -> Result<String, SystemError> {
         Ok(self.host_name.clone())
     }
