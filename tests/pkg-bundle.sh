@@ -40,7 +40,7 @@ run() { rc=0; out=$($C "$@" 2>&1 </dev/null) || rc=$?; }
 has() { grep -q -- "$1" <<<"$out"; }
 
 echo "-- registry"
-for r in "sys pkg capabilities${tab}pkg.sh" "sys pkg bundle plan <names>${tab}pkg-bundle.sh" "sys pkg bundle start <names>${tab}pkg-bundle.sh"; do
+for r in "sys pkg capabilities${tab}rust:pkg" "sys pkg bundle plan <names>${tab}pkg-bundle.sh" "sys pkg bundle start <names>${tab}pkg-bundle.sh"; do
   check "row: $r" grep -qF "sys${tab}$r" "$SCRIPTS/lib/registry.tsv"
 done
 check "READS has pkg/capabilities" grep -qF '("pkg", "capabilities")' "$SCRIPTS/web-serve.py"
