@@ -1,7 +1,7 @@
 # Plan: peer network, trust and resource sharing between servers (2026-12-16)
 
 Status: plan; nothing built, nothing run. Milestone 0.19 "Networking" (Translations, Virtualization and Networking are 0.17, 0.18 and 0.19, see
-docs/PLAN-core-daemon.md section 15). Builds on ADR 0051 (storage federation and authorization, Proposed), ADR 0013 (nodes), ADR 0012 (roles),
+docs/PLAN-core-daemon.md section 15). Builds on ADR 0051 (storage federation and authorization, Accepted 2026-12-17), ADR 0013 (nodes), ADR 0012 (roles),
 ADR 0048 to 0050 (storage model), docs/PLAN-remote-shares.md and docs/PLAN-storage-capability.md. ADR 0035 item 4 still holds: nothing here is built
 in 0.15. Not tested on hardware yet.
 
@@ -78,6 +78,23 @@ firewall and DHCP; DHCP takeover would be a separate capability and a separate d
 ### Track E: writing, delegation, native protocol (after B has run on hardware)
 Write grants (ADR 0051 FA5, FA6: one writer, expiry, tunnel only), scoped administrative delegation tied to ADR 0012 roles, per-user or per-app
 grants (P1), WireGuard as a provider (P3), a native protocol. Each needs a record first.
+
+## Roadmap issues (2026-12-25)
+
+All in milestone 0.19. ADR 0051 was accepted after this plan was written and settles Track B's model.
+
+| Track | Issue | Needs |
+| --- | --- | --- |
+| 0 records | #1875 | #1491 |
+| A registry merge | #1876 | #1875, #1439 |
+| A trust state | #1877 | #1876 |
+| B read-only sharing | #1878 | #1877, storage model (#1725) |
+| C apps | #1879; exposure levels in #1525 | #1878 |
+| D names and addresses | #1880 (under #201) | none |
+| E later | #1740 (write); the rest is filed when B has run on hardware | B |
+
+**Open, for the owner:** epic #203 is in "Later — after 1.0" and its records (#1491 to #1494, #1528) have no milestone, while Tracks 0 to C are in
+0.19 and Track A needs #1491. Proposed: move #1491 into 0.19; leave #1492 to #1494 and #1528 where they are until a track needs them.
 
 ## Order and dependencies
 
