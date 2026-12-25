@@ -260,6 +260,37 @@ const OVERVIEW: &[&str] = &[
 ];
 
 /// `vault.sh usage`.
+/// storage-incident.sh `--alert-line` (what `collect` reads): the knobs of the script and of lib/pools.sh and lib/machine.sh. The words
+/// of the programs it runs have lists of their own where they are run by this program.
+const STORAGE_INCIDENT: &[&str] = &[
+    "HS_BULK_TYPE_FILE",
+    "HS_CT_POOLS",
+    "HS_DISK_DETACH",
+    "HS_DISK_HEALTH",
+    "HS_GENERATED_DIR",
+    "HS_INCIDENT_FULL",
+    "HS_INCIDENT_PAUSED",
+    "HS_INCIDENT_SKIPPED",
+    "HS_INCIDENT_UNLISTED",
+    "HS_INCUS",
+    "HS_INCUS_STATE_WAIT",
+    "HS_JOBS",
+    "HS_LOCK_ADMIN",
+    "HS_MACHINE_EXAMPLE",
+    "HS_MACHINE_FILE",
+    "HS_MANAGE_POOL",
+    "HS_MONITOR",
+    "HS_MOUNTPOINT",
+    "HS_NOROOT",
+    "HS_POOLS_ROOT",
+    "HS_PYTHON",
+    "HS_SHARE_OVERVIEW",
+    "HS_ZPOOL",
+];
+
+/// storage-incident.sh `--alert-line`, run by the health check for the line of its push message.
+pub(super) const STORAGE_INCIDENT_ALERT: &[&[&str]] = &[TOOLS, UI, STORAGE_INCIDENT];
+
 pub(super) const VAULT_USAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// lib/job-start.sh.
 pub(super) const START_JOB: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JOB];
@@ -324,7 +355,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 11] = [
+    const ALL: [&[&[&str]]; 12] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -336,6 +367,7 @@ mod tests {
         REGISTRY_SCRIPT,
         EVENT_SPOOLS,
         OVERVIEW_STATUS,
+        STORAGE_INCIDENT_ALERT,
     ];
 
     fn config(names: &[&'static str]) -> Config {

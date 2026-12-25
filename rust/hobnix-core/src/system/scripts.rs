@@ -5,6 +5,7 @@ mod contract;
 mod demand;
 mod environment;
 mod finished;
+mod incident;
 mod job;
 mod live_read;
 mod notify;
@@ -72,6 +73,9 @@ pub(crate) struct BashScripts {
     registry_environment: Environment,
     spool_environment: Environment,
     overview_environment: Environment,
+    incident_environment: Environment,
+    /// `HS_STORAGE_INCIDENT`: the script the health check asks for the alert line, else storage-incident.sh of the folder.
+    incident_script: Option<String>,
     /// The program and environment of `hs sys` reads.
     sys: sys_read::SysRead,
     /// [`START_JOB_TIME_LIMIT`]; a field so that a test does not have to wait that long.
@@ -100,6 +104,8 @@ impl BashScripts {
             registry_environment: environment(environment::REGISTRY_SCRIPT, Caller::AsGiven),
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
+            incident_environment: environment(environment::STORAGE_INCIDENT_ALERT, Caller::AsGiven),
+            incident_script: config.filled("HS_STORAGE_INCIDENT").map(str::to_string),
             sys: sys_read::SysRead::of(config),
             start_job_time_limit: START_JOB_TIME_LIMIT,
         }
@@ -335,6 +341,10 @@ impl Scripts for BashScripts {
         });
         let finished = finished.ok()?;
         Some((finished.code.unwrap_or(-1), whole_text(&finished)?))
+    }
+
+    fn incident_alert_line(&self) -> String {
+        self.run_incident_alert_line()
     }
 
     fn sys_read(&self, argv: &[String], actor: &str) -> (i32, String) {

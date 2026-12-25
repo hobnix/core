@@ -145,6 +145,11 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
     fn overview_status(&self) -> Option<(i32, String)>;
 
+    /// Read. The sentence `storage-incident.sh --alert-line` prints for the push message of the health check (`HS_STORAGE_INCIDENT` names
+    /// another script), without its trailing newlines: empty when there is no incident, when the script fails, cannot run, does not end
+    /// within 30 s or answers more than can be read. It only reads.
+    fn incident_alert_line(&self) -> String;
+
     /// Read. What `hs sys <argv>` prints and its exit code (-1 after a signal), run for `actor` (`HS_ACTOR`) with the environment of this
     /// program, in 30 s at most: 124 and no output when it did not end in time, 127 and none when it could not run or answered more
     /// than can be kept. `argv` is an argument list of a row the allowlist took, never a command line.

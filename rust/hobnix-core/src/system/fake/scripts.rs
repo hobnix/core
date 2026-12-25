@@ -18,6 +18,8 @@ pub struct FakeScripts {
     pub instance_users: Vec<&'static str>,
     /// What overview-status.sh answers: its exit code and its facts.
     pub overview_status: Option<(i32, &'static str)>,
+    /// What `storage-incident.sh --alert-line` prints.
+    pub incident_alert_line: &'static str,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
     /// What `hs sys <words>` follows: the words joined by a space and the lines it prints before it ends.
@@ -201,6 +203,12 @@ impl Scripts for FakeScripts {
         self.outcome("overview-status.sh").ok()?;
         self.overview_status
             .map(|(code, output)| (code, output.to_string()))
+    }
+
+    fn incident_alert_line(&self) -> String {
+        self.changes.record("incident_alert_line".to_string());
+        self.outcome("storage-incident.sh")
+            .map_or_else(|_| String::new(), |()| self.incident_alert_line.to_string())
     }
 
     /// Recorded as `sys_read <words> as <actor>`; the answer is the one named for the words joined by a space, else 127 and nothing.
