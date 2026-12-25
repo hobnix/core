@@ -1,6 +1,6 @@
 # 0019: VM hardware step: detect first, pass through second, bridge by default
 
-Status: Accepted (2026-11-10) as an approach; unverified: written without a machine that has IOMMU, only scripts/lib/iommu.py against fixtures is built.
+Status: Accepted (2026-11-10) as an approach; unverified: written without a machine that has IOMMU. The fixture-tested parser `scripts/lib/iommu.py` was removed (P8 step 1, nothing called it); nothing of this record is built.
 Issue: hobnix/server#260 (research). Written without a machine that has a second GPU or an enabled IOMMU: every statement about real behaviour
 is from the Incus documentation or general Linux knowledge and is marked **Unverified** where it matters. Not tested on hardware.
 
@@ -29,8 +29,8 @@ is from the Incus documentation or general Linux knowledge and is marked **Unver
 1. **Detection is read only and separate from the wizard.** A new system command `hs sys vm-hardware` (read; not built by this record)
    prints, as `key TAB value` lines like `hs sys hardware`: `iommu` (`on|off|unknown`), one `group` row per PCI device
    (group, address, class, vendor:device, driver, boot-vga), and `finding` rows (level, code, address, text). Codes: `iommu-off`,
-   `iommu-cmdline`, `boot-gpu`, `shared-group`, `host-driver`. The parsing lives in scripts/lib/iommu.py (implemented with this record,
-   tested against /sys fixtures). A console twin `hs vm hardware` prints the same through ui.sh. Shape additions follow the empty-field `-` rule.
+   `iommu-cmdline`, `boot-gpu`, `shared-group`, `host-driver`. The parsing was drafted as scripts/lib/iommu.py (removed in P8 step 1: no caller, no hardware test;
+   it is to be written again with the step). A console twin `hs vm hardware` prints the same through ui.sh. Shape additions follow the empty-field `-` rule.
 2. **The wizard step is optional and collapsed by default.** "Hardware" lists only what can really be passed to a VM: GPUs (class 03xx)
    and other endpoints (not bridges, not the host bridge), each with its group. Network defaults to the host bridge the installer made
    (`bridged`); `macvlan` is offered as advanced with the warning that the host cannot reach the VM through it; OVN and `routed` are not offered.

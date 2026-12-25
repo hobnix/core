@@ -117,7 +117,7 @@ Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_s
 | `scripts/forecast.py` | 143 | backup.sh, health-check.sh, capacity.sh, state-db.py | moves: timer/collector class | 0.14 and later (step 5) |
 | `scripts/pkg_states.py` (new) | 131 | pkg.py, pkg.sh, app_health.py | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/lib/pkg_blueprint.py` (new) | 127 | pkg.py (manifest checks) | moves: debt, see below | - |
-| `scripts/lib/iommu.py` | 130 | none in scripts (test only; `tests/iommu.sh`) | retire or move: check for a caller first | - |
+| `scripts/lib/iommu.py` | 130 | none in scripts (test only; `tests/iommu.sh`) | removed (P8 step 1): no caller | - |
 | `scripts/config-list.py` | 116 | backup.sh, config-read.sh | moves with machine-toml.py | - |
 | `scripts/preset.py` | 116 | install-wizard.sh, install-restore.sh, lib/answers.py | stays for now: installer path (ADR 0001 Stays) | - |
 | `scripts/lib/ct-image.py` | 110 | backup.sh (`hs backup drill ct`) | moves with backup.sh | - |
@@ -166,7 +166,7 @@ Test files are not programs of the server. Each is retired when the subject it t
 
 | Path | Lines | Called by | Verdict | Target |
 |---|---|---|---|---|
-| `tests/live-state-test.py` | 1506 | test (run by `t`) | retire with the subject it tests | - |
+| `tests/live-state-test.py` | 1506 | test (run by `t`) | removed with its subject (P8 step 1) | - |
 | `tests/web-login-test.py` | 1491 | test (run by `t`) | retire with the subject it tests | - |
 | `tests/web-live-test.py` | 1283 | test (run by `t`) | retire with the subject it tests | - |
 | `tests/web-terminal-test.py` | 722 | test (run by `t`) | retire with the subject it tests | - |
@@ -200,7 +200,7 @@ Test files are not programs of the server. Each is retired when the subject it t
 | `tests/docker-app-doc-test.py` | 111 | test (run by `t`) | retire with the subject it tests | - |
 | `tests/web-gaps-test.py` | 109 | test (run by `t`) | retire with the subject it tests | - |
 | `tests/web-netmap-stream-test.py` | 106 | test (run by `t`) | retire with the subject it tests | - |
-| `tests/iommu-test.py` | 94 | test (run by `t`) | retire with the subject it tests | - |
+| `tests/iommu-test.py` | 94 | test (run by `t`) | removed with its subject (P8 step 1) | - |
 | `tests/fixtures/ext-service/svc.py` | 91 | test fixture | retire with the subject it tests | - |
 | `tests/fixtures/ext-proto/ext.py` | 90 | test fixture | retire with the subject it tests | - |
 | `tests/web-forms-shares-test.py` | 90 | test (run by `t`) | retire with the subject it tests | - |
