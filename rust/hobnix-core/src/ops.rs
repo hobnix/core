@@ -19,6 +19,7 @@ pub(crate) mod health;
 mod input;
 pub(crate) mod instance;
 pub(crate) mod iso;
+pub mod listed;
 pub(crate) mod logs;
 pub(crate) mod notify;
 pub(crate) mod overview;
@@ -45,11 +46,13 @@ pub use change::{
 };
 pub use config::{APPLY_SEPARATOR, ConfigRefusal};
 pub use declaration::{Caller, Declaration, Role};
+pub use dispatch::Answer;
 pub use docker::RegistryRefusal;
 pub use expiry::{ExpiryRefusal, check_date, check_name, check_renew};
 pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use iso::IsoRefusal;
+pub use listed::list;
 pub use notify::plan::{
     NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
 };
@@ -88,19 +91,6 @@ pub(crate) trait Read {
 pub trait SysLines {
     /// The lines, each ended by a newline; empty when there is nothing to say.
     fn sys_lines(&self) -> String;
-}
-
-/// What a call gives back, in the forms the front ends take.
-#[derive(Debug)]
-pub struct Answer {
-    sys_lines: String,
-}
-
-impl Answer {
-    /// The `hs sys` lines.
-    pub fn sys_lines(&self) -> &str {
-        &self.sys_lines
-    }
 }
 
 /// How the plan of a change is made, with its facts as JSON.

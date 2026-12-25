@@ -6,6 +6,7 @@ use crate::system::{Host, InstanceType, PackageFile, RecipeFolder};
 
 fn manifest(name: &str, health: &str) -> PackageFile {
     PackageFile {
+        commands: None,
         path: format!("packages/{name}/package.toml"),
         text: format!(
             "name = \"{name}\"\nkind = \"recipe\"\nversion = \"1.0.0\"\n[app.health]\n{health}\n"
@@ -93,6 +94,7 @@ fn a_container_check_is_healthy_while_every_instance_runs() {
 fn an_app_without_an_instance_is_stopped_and_one_without_a_check_has_no_row() {
     let probe = FakeProbe::default();
     let plain = PackageFile {
+        commands: None,
         path: "x".to_string(),
         text: "name = \"plain\"\nkind = \"recipe\"\n".to_string(),
     };
