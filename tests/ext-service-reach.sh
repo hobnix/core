@@ -274,7 +274,7 @@ check_out "it gets an explicit PATH" "setenv=PATH=" cat "$WORK/unit.txt"
 check_eq "the bridge stops the unit before it starts and in a finally" "2" "$(grep -c "^ *stop_unit(name)" "$SCRIPTS/lib/ext_service.py")"
 
 echo "-- other services cannot reach the key copies or the vault (review 3)"
-check_eq "the transient unit hides the vault and the key copies" "2" "$(grep -c 'property=InaccessiblePaths=.*-/var/lib/hs-vault -/run/hs-ext-cred' "$WORK/unit.txt")"
+check_eq "the transient unit hides the vault and the key copies" "2" "$(grep -c 'property=InaccessiblePaths=.*-/var/lib/hs-vault -/run/hs-ext-cred -/run/hs-pkg-cred' "$WORK/unit.txt")"
 check_eq "fs.read of the vault or the copies cannot be granted" "1 1" "$($EC fs.read:/var/lib/hs-vault >/dev/null 2>&1; echo -n $?) $($EC fs.read:/run/hs-ext-cred/x >/dev/null 2>&1; echo $?)"
 python3 -I - "$SCRIPTS" "$WORK" <<'PY' > "$WORK/sweep.txt" 2>&1 || true
 import importlib.util, os, sys

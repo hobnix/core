@@ -20,6 +20,7 @@
         "argv": { "type": "array", "items": { "type": "string" }, "description": "the arguments after the command words; never a secret" },
         "lang": { "enum": ["en", "de"] },
         "caller": { "enum": ["cli", "web", "boot"] },
+        "secrets": { "type": "object", "additionalProperties": { "enum": ["ok", "missing", "locked"] }, "description": "optional, additive (v stays 1): only for a package that declares [[secret]] (ADR 0057): the state of each declared name. No value: an ok one is the file secret-<name> in $CREDENTIALS_DIRECTORY." },
         "timeout_ms": { "type": "integer", "minimum": 1000, "maximum": 3600000, "description": "the limit the core enforces; a hint to the extension, not a promise" }
       }
     },

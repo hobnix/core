@@ -907,9 +907,13 @@ class Repos:
         if pm:
             self.rm_quiet(tmp)
             raise Refused("%s: package.toml permissions: %s" % (name, pm[0]))
+        sp = self.pkg.pkg_perms.secret_problems(m)
+        if sp:
+            self.rm_quiet(tmp)
+            raise Refused("%s: package.toml: %s" % (name, sp[0]))
         if accepted is not None:
             # the bytes that get installed, not what a plan read earlier
-            extra = [p for p in self.pkg.pkg_perms.added(self.installed_permissions(name), self.pkg.pkg_perms.of(m)) if p not in accepted]
+            extra = [p for p in self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m) if p not in accepted]
             if extra:
                 self.rm_quiet(tmp)
                 raise Refused("%s: it asks for permissions that were not accepted: %s; read the plan again" % (name, ", ".join(extra)), "plan.changed")
@@ -971,6 +975,7 @@ class Repos:
         except OSError as e:
             print("%s: its events were not installed: %s" % (name, e), file=sys.stderr)
         self.last_permissions = self.pkg.pkg_perms.of(m)
+        self.last_secrets = [n for n, _, _ in self.pkg.pkg_perms.secrets_of(m)]
         return entry["version"], r_name, tag
 
     def stage_problems(self, name, tmp, r_name, m):
@@ -1089,13 +1094,13 @@ class Repos:
                 out.append((n, str(now[n].get("version", "-")), str(before[n].get("version", "-"))))
         return out
 
-    def installed_permissions(self, name):
-        """The permissions of the installed copy (None = not declared, or not installed)."""
+    def installed_manifest(self, name):
+        """The package.toml of the installed copy, {} when not installed or unreadable."""
         try:
             with open(os.path.join(self.state, "current", name, "package.toml"), "rb") as f:
-                return self.pkg.pkg_perms.of(tomllib.load(f))
+                return tomllib.load(f)
         except (OSError, tomllib.TOMLDecodeError):
-            return None
+            return {}
 
     def confine_text(self, name, commit):
         """The prompt lines about the commands of the package that run confined (flag `confine`, ADR 0014: partial). `commit` None = the installed copy."""
@@ -1112,14 +1117,15 @@ class Repos:
         return proto.confine_lines([w for _, w in proto.confine_rows_of(text)])
 
     def new_permissions(self, name, commit):
-        """The permissions the release `commit` declares: (declared list or None, the ones the installed copy lacks)."""
+        """The permissions the release `commit` declares: (declared list or None, the ones the installed copy lacks, with a secret
+        whose kind changed)."""
         r_name, entry, _, _ = self.choose_installed(name, self.recorded(name)["repo"])
         raw = self.read_at(r_name, entry, commit, "package.toml")
         try:
-            new = self.pkg.pkg_perms.of(tomllib.loads(raw.decode("utf-8", "replace")))
+            m = tomllib.loads(raw.decode("utf-8", "replace"))
         except tomllib.TOMLDecodeError as e:
             raise Refused("%s: package.toml of the new release is not valid (%s)" % (name, e))
-        return new, self.pkg.pkg_perms.added(self.installed_permissions(name), new)
+        return self.pkg.pkg_perms.of(m), self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m)
 
     def seen_key(self, name, tag, commit, fresh):
         """What an update plan showed, as one word: the release, the installed copy and the NEW permissions. A start that sends another one is refused."""
@@ -1599,6 +1605,9 @@ def run(pkg, cmd, rest, repos=None):
             print("permissions it declares (not enforced, it runs as root): %s" % pkg.pkg_perms.describe(R.last_permissions))
             for ln in R.confine_text(rest[0], None):
                 print(ln)
+            if R.last_secrets:    # ADR 0057 S3, S9
+                print("secrets it needs: %s (set each: hs pkg secret set %s <name>)" % (", ".join(R.last_secrets), rest[0]))
+                print("its commands that are not confined run as root and can read any file, other packages' secrets too")
             if R.last_permissions is None:
                 print("warning: %s" % pkg.pkg_perms.missing_text(rest[0]), file=sys.stderr)
         elif cmd == "update":

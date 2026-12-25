@@ -18,6 +18,7 @@
   pkg.py api                                               the API level of the core helpers
   pkg.py perms-check <folder> [name]                       exit 1 and the reasons when the declared permissions do not cover what the package uses (hs ext enable refuses it)
   pkg.py backup-paths <name>                               the paths of [app.backup] mode = "paths", one per line (the recipe run seeds the backup rules from them)
+  pkg.py secrets <name>                                    name TAB kind of every [[secret]] the package declares (ADR 0057)
   pkg.py perms <name>                                     the permissions the package declares, one per line; "-" when it declares none (ADR 0014: declared, not enforced)
   pkg.py vendor --from <package folder> --to <checkout>   copy a capability module into <checkout>/vendor/ and write the lock (lib/pkg_vendor.py)
   pkg.py unvendor <name> --to <checkout> | vendor-check --to <checkout>
@@ -564,6 +565,8 @@ def manifest_problems(m, path=None, seen=None, core=False, warnings=None):
     web = m if m.get("kind") == "capability" else cap
     for t in pkg_perms.manifest_problems(n, m, web):
         bad("permissions: " + t)
+    for t in pkg_perms.secret_problems(m):
+        bad(t)
     for t in pkg_roles.manifest_problems(web):
         bad(t)
     for t in pkg_blocks.manifest_problems(web):
@@ -1016,6 +1019,13 @@ def main(argv):
         got = pkg_perms.of(found[0])
         for x in ["-"] if got is None else got:
             print(x)
+    elif cmd == "secrets":      # secrets <name>: name TAB kind of every declared [[secret]] (ADR 0057); exit 1 for an unknown package
+        found = [m for _, m in manifests(True) if m.get("name") == (rest[0] if rest else "")]
+        if not found:
+            print("unknown package", file=sys.stderr)
+            return 1
+        for name, kind, _ in pkg_perms.secrets_of(found[0]):
+            print("%s\t%s" % (name, kind))
     elif cmd == "backup-paths":     # backup-paths <name>: the paths of [app.backup] mode = "paths", one per line (nothing for another mode); exit 1 for an unknown package
         found = [m for _, m in manifests() if m.get("name") == (rest[0] if rest else "")]
         if not found:

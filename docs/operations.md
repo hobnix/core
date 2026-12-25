@@ -813,6 +813,26 @@ hs apps policy <instance>
 
 How install, retry and remove work: [Containers and apps](containers-and-apps.md). Not tested on hardware yet.
 
+## Secrets of packages
+
+Some packages need a secret of their own, such as a private key or a password of a game server. The package declares the names; you set the values.
+
+```bash
+sudo hs pkg secret list                        # every declared secret: ok, missing or locked
+sudo hs pkg secret set <package> <name>        # asks for the value without showing it
+sudo hs pkg secret set <package> <name> < key.pem   # a key of several lines, from a file
+sudo hs pkg secret remove <package> <name>     # asks you to type the name
+```
+
+- No command shows a value. A value is at most 64 KiB; a `line` secret is one line, a `text` secret is kept as it is. Delete a file you read it from when you no longer need it.
+- With a vault the value is in the vault. While the vault is closed the secret is `locked`: `set` and `remove` are refused until `sudo hs unlock`.
+- **Without a vault the value is a root-only file on the system disk, not encrypted.** Set up a vault ([Encryption and vault](encryption-and-vault.md)) before you store a key that matters. A value set before the vault was set up moves with `sudo hs vault move`.
+- A service of the package restarts after `set` and `remove`. A service that started while the vault was closed does not see the value after `hs unlock` until you restart it: `sudo hs ext stop <package>`, then `sudo hs ext start <package>`.
+- "Only this package" holds for confined commands and services. A command that is not confined runs as root and can read any file, the secrets of other packages too.
+- Removing the package removes its secrets; the plan names them. The host backup holds them like other secrets (from the vault only while it is open).
+
+Not tested on hardware yet.
+
 ## Optional parts from hobnix/capabilities
 Some optional parts of the server (capabilities) can come from the default repository `official` (the old repository `capabilities` is frozen) instead of the core. Not tested on hardware yet. They are packages of the kind `capability`: installed from a signed release, switched on, and built into the system by `hs rebuild`. Which parts live there today: none are moved yet; the pilot is planned (see "Planned" below).
 

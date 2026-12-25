@@ -215,6 +215,28 @@ input fields by name without the `secret` ones. The plan program answers `ok` wi
 `steps` are plain English; `confirm` is the text a person types (null for `confirm = "none"`, else the value of the named input); `facts` is
 compared as a whole right before `run`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
 
+## Level 12 (0.15.1): secrets of a package
+
+A package declares the secrets it needs (ADR 0057). The names are its own; the core stores the values and a person sets them.
+
+```toml
+requires_core = ">=12"
+permissions = ["secrets:app_key"]
+
+[[secret]]
+name = "app_key"          # a-z, 0-9, _ and -, starting with a letter
+label = "Private key"     # 1 to 80 characters
+kind = "text"             # line (one line) or text (several), at most 64 KiB
+```
+
+- At most 20. Each needs its permission `secrets:<name>`. An update that adds a secret or changes its kind asks for it like a new permission.
+- Whenever the core starts code of the package (a command, a service, a recipe run), each secret that is set is the file `secret-<name>` in the folder `$CREDENTIALS_DIRECTORY`. The variable holds a path. A package never reads the store by path, and cannot write a secret.
+- A protocol `request` and a service `init` carry `secrets`: `{"app_key": "ok" | "missing" | "locked"}`. A package that needs a locked secret waits and says so; a timer or job run ends without an error.
+- A program that the package's own systemd unit starts (not the core) gets no secret.
+- SDK: `ctx.secret("app_key")` (Rust, Python), `ext_secret_file app_key` and `ext_secret_state app_key` (shell).
+
+Not tested on hardware yet.
+
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 
 A package states the range of API levels it works with:

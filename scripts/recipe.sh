@@ -81,6 +81,14 @@ esac
 # "applied" (what the Apps page compares) is set by the default container only; a --name run records the version but not applied
 applied=(--applied); [ -z "${RECIPE_NAME:-}" ] || applied=()
 rc=0
-bash "$script" "$@" || rc=$?
+# a recipe that declares secrets gets them as files (ADR 0057); CREDENTIALS_DIRECTORY is never somebody else's
+run=(bash "$script")
+. "$here/lib/registry-load.sh"
+secret_owner "$script"
+if [ -n "$SECRET_OWNER" ]; then
+  unset CREDENTIALS_DIRECTORY
+  ! secret_declared "$SECRET_OWNER" || run=(bash "$here/lib/pkg-secret.sh" run "${SECRET_OWNER##*/}" -- "${run[@]}")
+fi
+"${run[@]}" "$@" || rc=$?
 case " $* " in *" --dry-run "*|*" --refresh "*|*" --list "*|*" --check "*) ;; *) [ "$rc" -ne 0 ] || python3 -I "$here/pkg.py" record "$name" "${applied[@]+"${applied[@]}"}" 2>/dev/null || true ;; esac
 exit "$rc"

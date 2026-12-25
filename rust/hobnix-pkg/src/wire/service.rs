@@ -1,9 +1,11 @@
 //! The messages of the service protocol (ADR 0011, docs/api/ext-service-v1.schema.json): `init`, `event` and `shutdown` from the core;
 //! `ready`, `health`, `ack`, `log`, `emit`, `snapshot` and `rollup` from the service.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Log, Message, ProtocolError, fields};
+use super::{Log, Message, ProtocolError, SecretState, fields};
 use crate::integrations::Integration;
 use crate::{Event, Lang};
 
@@ -29,6 +31,9 @@ pub struct Init {
     /// when the core is older than this field; then it is not written either.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub integrations: Vec<Integration>,
+    /// The state of each secret the package declares; empty (and not written) when it declares none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, SecretState>,
 }
 
 impl Init {
@@ -40,6 +45,7 @@ impl Init {
             subscribe: Vec::new(),
             health_interval,
             integrations: Vec::new(),
+            secrets: BTreeMap::new(),
         }
     }
 }

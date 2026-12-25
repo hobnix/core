@@ -50,9 +50,10 @@ HARDEN = ["ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKerne
           "SystemCallArchitectures=native", "SystemCallFilter=~@mount @swap @reboot @module @raw-io @cpu-emulation @debug @obsolete",
           "SystemCallErrorNumber=EPERM", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"]
 # Secrets: a grant (fs.read or fs.write) that is, lies below or contains one of these is refused (#947). The unit hides them too (properties()).
-# /var/lib/hs-vault is the vault (unlocked keys); /run/hs-ext-cred holds the short-lived key copies of the other services (ext_service.py): InaccessiblePaths
+# /var/lib/hs-vault is the vault (unlocked keys); /run/hs-ext-cred holds the short-lived key copies of the other services (ext_service.py),
+# /run/hs-pkg-cred the secret copies of running commands of packages (pkg-secret.sh, ADR 0057): InaccessiblePaths
 # keeps every unit out of them (also one that runs as root, a confined command)
-HIDDEN = ["/var/lib/hs", "/root", "/etc/shadow", "/etc/gshadow", "/etc/ssh", "/etc/nixos", "/var/lib/hs-vault", "/run/hs-ext-cred"]   # what the unit hides
+HIDDEN = ["/var/lib/hs", "/root", "/etc/shadow", "/etc/gshadow", "/etc/ssh", "/etc/nixos", "/var/lib/hs-vault", "/run/hs-ext-cred", "/run/hs-pkg-cred"]   # what the unit hides
 # a grant may never reach the state of another package (the dynamic user's folders, ADR 0031 decision 4) either; not hidden, the unit binds its own in
 SECRET = HIDDEN + ["/var/lib/private", EXT_STATE]
 SECRET_OPEN = ["/var/lib/hs/ext", "/var/lib/hs/ext-svc"]       # state of extensions: may be granted although /var/lib/hs is secret
