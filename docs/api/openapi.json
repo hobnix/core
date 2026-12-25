@@ -10676,7 +10676,7 @@
       "history",
       "<name>"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--history {1} {rest}",
      "class": "read",
      "rest": true

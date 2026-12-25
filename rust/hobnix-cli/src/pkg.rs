@@ -1,4 +1,4 @@
-//! `hobnix pkg --list|--repos|--available|--market|--cards|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
+//! `hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
 //! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
@@ -8,7 +8,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--capabilities|--states|--state|\
+const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--capabilities|--states|--state|\
      --updates [--waits]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
@@ -18,6 +18,19 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         Some("--repos") => ("pkg repos", Value::Object(Map::new())),
         Some("--available") => ("pkg available", Value::Object(Map::new())),
         Some("--market") => ("pkg market", Value::Object(Map::new())),
+        // `--history <name> [--repo R]`: the name is the word after the flag, the repository the word after the first `--repo`
+        Some("--history") => {
+            let rest = args.get(1..).unwrap_or_default();
+            let name = rest.first().ok_or_else(|| Error::refused(USAGE))?;
+            let mut input = Map::new();
+            input.insert("name".to_string(), Value::String(name.clone()));
+            let mut words = rest.iter();
+            if words.any(|word| word == "--repo") {
+                let repo = words.next().ok_or_else(|| Error::refused(USAGE))?;
+                input.insert("repo".to_string(), Value::String(repo.clone()));
+            }
+            ("pkg history", Value::Object(input))
+        }
         Some("--cards") => ("pkg cards", Value::Object(Map::new())),
         Some("--capabilities") => ("pkg capabilities", Value::Object(Map::new())),
         // `--state` of pkg-refresh.sh

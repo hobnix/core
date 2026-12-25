@@ -19,18 +19,18 @@ const META_TEXT: [&str; 7] = [
 
 /// Whether `value` matches the pattern as Python's `re.match` with `^...$` reads it: `$` also stands before a last line feed. A pattern
 /// that does not compile (the sources are constants of this file) matches nothing, so the index is refused.
-fn is_match(source: &str, value: &str) -> bool {
+pub(super) fn is_match(source: &str, value: &str) -> bool {
     Regex::new(&format!(r"^(?:{source})\n?\z")).is_ok_and(|pattern| pattern.is_match(value))
 }
 
 const NAME: &str = "[a-z][a-z0-9-]{0,40}";
-const SEMVER: &str = r"(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})";
+pub(super) const SEMVER: &str = r"(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})";
 /// Python's `\s` for text: the white space of Unicode (the regex of this workspace has no `\s`, it is built without `unicode-perl`).
-const REQUIRES: &str = "[>][=][\\t-\\r\\x1c-\\x20\\x{85}\\x{a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}]*[1-9]\\d*";
-const COMMIT: &str = "[0-9a-f]{40}";
-const TREE: &str = "sha256:[0-9a-f]{64}";
+pub(super) const REQUIRES: &str = "[>][=][\\t-\\r\\x1c-\\x20\\x{85}\\x{a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}]*[1-9]\\d*";
+pub(super) const COMMIT: &str = "[0-9a-f]{40}";
+pub(super) const TREE: &str = "sha256:[0-9a-f]{64}";
 const ASSET: &str = r"assets/[0-9a-f]{16}\.webp";
-const TIME: &str = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ";
+pub(super) const TIME: &str = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ";
 const PATH: &str = "[A-Za-z0-9._/-]+";
 
 /// `str(value)` for what a pattern is matched against: text as it is, nothing as the default, anything else as no match.
