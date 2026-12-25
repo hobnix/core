@@ -2,13 +2,26 @@
 //! JSON and call its type.
 
 use super::{
-    Answer, Change, CredentialName, InlineOf, Plan, Read, Requester, RunMode, SysLines, requester,
+    Change, CredentialName, InlineOf, Plan, Read, Requester, RunMode, SysLines, requester,
 };
 use crate::runner::{JobDesk, Locker, LogEvents, Origin, Started, run_inline, start_change};
 use crate::system::Host;
 use crate::{Error, Result, Secret};
 use serde::Deserialize;
 use serde_json::Value;
+
+/// What a call gives back, in the forms the front ends take.
+#[derive(Debug)]
+pub struct Answer {
+    pub(super) sys_lines: String,
+}
+
+impl Answer {
+    /// The `hs sys` lines.
+    pub fn sys_lines(&self) -> &str {
+        &self.sys_lines
+    }
+}
 
 /// A change is never called directly: it runs as a job (OP1), which `runner::start_change` starts.
 pub(super) fn refuse_change<C: Change>(
