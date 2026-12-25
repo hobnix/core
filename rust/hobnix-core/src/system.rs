@@ -11,6 +11,7 @@
 //! - [`DiskTree`]: `lsblk -J` of one disk, for the safety check of `hs backup init`.
 //! - [`ResticRead`]: `restic snapshots` and `restic find` of a local repository.
 //! - [`Zfs`]: `zfs list`, which answers with the bytes a dataset uses.
+//! - [`FolderSizes`]: `du -sb`, which answers with the apparent bytes of a folder.
 //! - [`VolumeTools`]: `incus query`, `mount`, `umount`, `restic backup` and the mount table of the volume backup.
 //! - [`Changelog`]: the entry files of `docs/changelog` and the guides they point to.
 //! - [`Git`]: `git`, read only, as the owner of the checkout.
@@ -43,6 +44,7 @@ mod expiry;
 pub mod fake;
 mod first_run;
 mod flock;
+mod folder_sizes;
 mod follow;
 mod git;
 mod handoff;
@@ -104,6 +106,7 @@ pub use error::{SystemError, SystemErrorKind, SystemName};
 pub use expiry::Expiry;
 pub use first_run::{FirstRun, Wizard};
 pub use flock::FlockMode;
+pub use folder_sizes::FolderSizes;
 pub use follow::{Followed, LINE_LIMIT, LineFollower};
 pub use git::{Git, Revision};
 pub use handoff::hand_off;

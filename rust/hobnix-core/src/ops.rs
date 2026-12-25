@@ -373,6 +373,7 @@ fn second_half() -> Vec<Operation> {
         Operation::of_change::<parts::PartsSwitch>(),
         Operation::read::<rebuild::RebuildPending>(),
         Operation::read::<release::ReleaseShow>(),
+        Operation::read::<release::plan::ReleasePlan>(),
         Operation::read::<system_updates::SystemUpdates>(),
         Operation::of_change::<setup::SetupWizardDone>(),
     ];
@@ -564,6 +565,7 @@ mod tests {
         ("recipes steps", "recipes steps <recipe>"),
         ("recipes asks", "recipes asks <recipe>"),
         ("release show", "release show"),
+        ("release plan", "release plan <action>"),
         ("setup wizard-done", "setup plan <action>"),
         ("system updates", "system updates"),
     ];

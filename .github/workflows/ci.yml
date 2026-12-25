@@ -14,6 +14,10 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
 
+# Pull request runs execute the branch's code, so they get no secret and a read-only token (ADR 0055 V13; tests/ci-secrets.sh).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -433,13 +437,14 @@ jobs:
           }
           HW
           nix-instantiate '<nixpkgs/nixos>' -A system -I nixos-config=./configuration.nix --show-trace >/dev/null
-      # Fills the binary cache (config/binary-cache.nix). Runs only when the repository variable CACHIX_CACHE is set; the push needs the secret
-      # CACHIX_AUTH_TOKEN, which pull requests from forks and Dependabot do not get, so they only read from the cache.
+      # Fills the binary cache (config/binary-cache.nix). Runs only when the repository variable CACHIX_CACHE is set. The secret
+      # CACHIX_AUTH_TOKEN is given only to a push to develop or to a tag (ADR 0055 V13): every other run, a pull request from a branch of
+      # this repository included, gets an empty token and only reads from the cache.
       - uses: cachix/cachix-action@v15
         if: vars.CACHIX_CACHE != ''
         with:
           name: ${{ vars.CACHIX_CACHE }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          authToken: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/')) && secrets.CACHIX_AUTH_TOKEN || '' }}
       - name: Build the Rust program (pkgs/hobnix.nix, with its tests)
         run: nix-build -E 'with import <nixpkgs> {}; callPackage ./pkgs/hobnix.nix {}' --no-out-link
       # The web frontend (npm ci + Vite build): pushed to the cache like the Rust program, and a stale npmDepsHash fails here instead of on a server.

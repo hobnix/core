@@ -66,7 +66,7 @@ impl Listed {
     }
 
     /// The title: `meta.title` of an index entry, `title` of an entry of tags, empty when it has none.
-    fn title(&self) -> Option<&Value> {
+    pub(super) fn title(&self) -> Option<&Value> {
         let entry = &self.offer.entry;
         if self.index {
             entry.get("meta").and_then(|meta| meta.get("title"))
@@ -94,14 +94,22 @@ impl Listed {
 }
 
 /// What the packages installed from a repository say about themselves.
-struct Machine {
+pub(super) struct Machine {
     record: Table,
     copies: Vec<InstalledCopy>,
     levels: ApiLevels,
 }
 
 impl Machine {
-    fn is_folder(&self, name: &str) -> bool {
+    pub(super) fn read(host: &Host) -> Result<Machine> {
+        Ok(Machine {
+            record: applied(host.packages().installed()?.as_deref()),
+            copies: host.packages().copies()?,
+            levels: host.packages().api_levels()?,
+        })
+    }
+
+    pub(super) fn is_folder(&self, name: &str) -> bool {
         self.copies
             .iter()
             .any(|copy| copy.is_folder && copy.name == name)
@@ -136,7 +144,7 @@ impl Machine {
         }
     }
 
-    fn recorded_text(&self, name: &str, key: &str, default: &str) -> Result<String> {
+    pub(super) fn recorded_text(&self, name: &str, key: &str, default: &str) -> Result<String> {
         Ok(match self.recorded(name, key)? {
             None => default.to_string(),
             Some(Toml::String(text)) => text.clone(),
@@ -148,7 +156,7 @@ impl Machine {
 }
 
 /// `a > b` of `semver_key`; a version that is no numbers counts as an update (`ValueError`).
-fn is_newer(available: &str, installed: &str) -> bool {
+pub(super) fn is_newer(available: &str, installed: &str) -> bool {
     match (version_key(available), version_key(installed)) {
         (Ok(left), Ok(right)) => left > right,
         _ => true,
@@ -288,11 +296,7 @@ impl Read for PkgMarket {
     }
 
     fn read(_input: &NoInput, host: &Host) -> Result<MarketRows> {
-        let machine = Machine {
-            record: applied(host.packages().installed()?.as_deref()),
-            copies: host.packages().copies()?,
-            levels: host.packages().api_levels()?,
-        };
+        let machine = Machine::read(host)?;
         let beyond = machine.beyond();
         let mut seen = BTreeSet::new();
         let mut lines = String::new();
