@@ -32,7 +32,7 @@ call graph; a number is a first answer. Nothing here was run on a server. Not te
 | `lib/pkg_probes.py` | `smoke.sh`, `capabilities/storage/capability.toml` | stays with the smoke command |
 | `schema-gen.py`, `openapi-gen.py`, `openapi-ts-gen.py`, `events-doc-gen.py`, `errors-doc-gen.py`, `roadmap-gen.py` | CLAUDE.md "Generated files" rules, CI, `web-serve.py` (allowlist) | stays until a Rust generator exists (PLAN-rust step 8; owner) |
 | `scripts/dev/*.py` (16), `tests/*.py` (59), fixtures | `t`, `nested.sh`, `testlab.sh`, tests | retire with Python (PLAN-rust step 8), together with what they test |
-| `lib/iommu.py` | `tests/iommu.sh` and `tests/iommu-test.py` only; no script, unit or registry row | **removable now** with its two tests (the VM GPU passthrough check of ADR 0019 is read elsewhere; not verified, see below) |
+| `lib/iommu.py` | `tests/iommu.sh` and `tests/iommu-test.py` only; no script, unit or registry row | **removed (P8 step 1)** with its tests (the VM GPU passthrough check of ADR 0019 is read elsewhere; not verified, see below) |
 
 ## What the `sys` rows look like
 
@@ -46,14 +46,14 @@ The web interface calls every `sys` row through `/api/sys/`, so `sys` cannot go 
 A part is removable only if no row, `fallback:`, test, unit, web route or `hobnix-*` fallback still needs it, and its hardware box is ticked (ADR 0001, ADR 0035 item 10).
 Today no box is ticked, so only code that has no caller at all qualifies.
 
-- **Can go now:** `lib/iommu.py` with `tests/iommu-test.py` and the test line in `tests/iommu.sh`.
+- **Done (step 1):** `lib/iommu.py` with `tests/iommu-test.py` and the test line in `tests/iommu.sh`.
 - **Can go once its box is ticked and one beta has run it:** the three way-back switches and their Python (`unit-watch.py`, `event-notify.py`, `live-collect.py`, keys `daemonUnitWatch`, `daemonEventNotify`, `daemonLiveCollect`, the `hs-unit-watch`, `hs-event-notify`, `hs-live` units); the `fallback:` scripts of ported rows; `config-list.py`, `app_*.py`, `forecast.py`, `preset.py` after the Rust twins' boxes; `machine-toml.py` last of its group.
 - **Cannot go in 0.15:** `web-serve.py` and its helpers (route groups not all moved, default list empty, 0 boxes); the rest of `sys` (220 rows, 4 areas moved to 0.16, package rows 0.16); package Python (#1379, #1383); `state-db.py` and `job-record.py` (shell writers); Python in the server image (72 shell files use `python3`; extensions; generators), so "no Python in the server image" in #1445 cannot be ticked in 0.15.
 - **Cannot go at all without the owner:** the shell dispatcher (`scripts/lib/hs.sh`, registry loader): `hs` for storage, network and remote stays bash in 0.16.
 
 ## Removal pull requests, smallest first
 
-1. Remove `lib/iommu.py` and its tests. Proof: `grep -rn iommu.py` finds nothing outside the tests; `scripts/dev/t quick iommu commands`.
+1. **Done.** Remove `lib/iommu.py` and its tests. Proof: `grep -rn iommu.py` finds nothing outside the tests; `scripts/dev/t quick iommu commands`.
 2. Remove `daemonUnitWatch` and `unit-watch.py` (`hs-unit-watch`). Proof: box ticked; `t quick unit-watch live`; `nix eval` of `configuration.nix` with the key unset.
 3. Same for `daemonEventNotify` and `event-notify.py`; then `daemonLiveCollect` and `live-collect.py`, `live_state.py`, `live_measure.py` (check `hs_ext.py` and `live.sh` first).
 4. Remove `fallback:` scripts row by row for ported rows with a ticked box (79 rows). Proof: `t quick commands registry`; `hs sys registry` shape unchanged.
