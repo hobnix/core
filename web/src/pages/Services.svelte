@@ -2,7 +2,8 @@
   import Chip from '../ui/Chip.svelte';
   import { tip } from '../ui/tooltip.svelte.js';
   import { poll, rows, refresh } from '../data.svelte.js';
-  import { openPlan, openCreate, ui } from '../ui.svelte.js';
+  import { openPlan, openCreate, ui, can } from '../ui.svelte.js';
+  import { refusal } from '../roles.js';
   import { rowstate } from '../rowstate.svelte.js';
   import { ErrorNote } from '../ui/index.js';
   import { prefetchPlan } from '../api.js';
@@ -10,6 +11,7 @@
   import PageState from '../shell/PageState.svelte';
   import Banner from '../ui/Banner.svelte';
   import Button from '../ui/Button.svelte';
+  import Menu from '../ui/Menu.svelte';
   import { Card, Muted, Row } from '../ui/index.js';
   import Kv from '../ui/Kv.svelte';
   import StatusDot from '../ui/StatusDot.svelte';
@@ -67,6 +69,18 @@
     wasRunning = routesJob;
   });
 
+  // Adopt and Import sit behind the More menu so the header shows three buttons (tests/web-actions.sh); a busy or refused item stays, disabled, with its reason
+  const moreRoutes = $derived.by(() => {
+    const off = can('admin') ? '' : refusal(ui.role, 'admin');
+    const other = routesJob ? 'Another change of the routes is running' : '';
+    const pend = (a) => rowstate.pending('routes', [a]);
+    return [
+      { label: pend('adopt') ? 'Adopting…' : 'Adopt…', icon: 'hand-grabbing', disabled: !!off || noProxy || !handmade || (routesJob && !pend('adopt')),
+        reason: off || (noProxy ? 'No reverse proxy is set up' : !handmade ? 'No routes were made by hand' : other), onclick: () => openPlan('routes', ['adopt'], 'Adopt routes') },
+      { label: pend('import') ? 'Importing…' : 'Import…', icon: 'download-simple', disabled: !!off || noProxy || (routesJob && !pend('import')),
+        reason: off || (noProxy ? 'No reverse proxy is set up' : other), onclick: () => openPlan('routes', ['import'], 'Import services') },
+    ];
+  });
   const columns = [
     { key: 'name', label: 'Name' }, { key: 'title', label: 'Title' }, { key: 'target', label: 'Target' }, { key: 'exposure', label: 'Exposure' },
     { key: 'names', label: 'Names' }, { key: 'wants', label: 'Wants' }, { key: 'rm', label: '', sort: false, align: 'right' },
@@ -80,8 +94,7 @@
   {#snippet actions()}
     <Button need="admin" variant="primary" tooltip={'Describe a service so the proxy can route it'} onclick={() => describe()}><i class="ph ph-plus"></i>Describe a service…</Button>
     <Button need="admin" icon="check-circle" disabled={noProxy || !todo || (routesJob && !rowstate.pending('routes', ['apply']))} busy={rowstate.pending('routes', ['apply'])} busyLabel="Applying…" tooltip={todo ? 'Make the routes the services want' : 'The proxy already matches the services'} onpointerenter={() => prefetchPlan('routes', ['apply'])} onfocus={() => prefetchPlan('routes', ['apply'])} onclick={() => openPlan('routes', ['apply'], 'Apply the routes')}>Apply{todo ? ` (${todo})` : ''}…</Button>
-    <Button need="admin" variant="ghost" icon="hand-grabbing" disabled={noProxy || !handmade || (routesJob && !rowstate.pending('routes', ['adopt']))} busy={rowstate.pending('routes', ['adopt'])} busyLabel="Adopting…" tooltip={'Let hs manage routes that were made by hand'} onclick={() => openPlan('routes', ['adopt'], 'Adopt routes')}>Adopt…</Button>
-    <Button need="admin" variant="ghost" icon="download-simple" disabled={noProxy || (routesJob && !rowstate.pending('routes', ['import']))} busy={rowstate.pending('routes', ['import'])} busyLabel="Importing…" tooltip={'Describe the routes of the proxy as services'} onclick={() => openPlan('routes', ['import'], 'Import services')}>Import…</Button>
+    <Menu label="More route actions" items={moreRoutes} />
   {/snippet}
 </PageHeader>
 {#if routesFail}<ErrorNote error={routesFail.error} ondismiss={() => rowstate.dismiss(routesFail.id)} />{/if}
