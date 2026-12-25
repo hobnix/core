@@ -18,6 +18,7 @@
   import PageHeader from '../../shell/PageHeader.svelte';
   import Banner from '../../ui/Banner.svelte';
   import Button from '../../ui/Button.svelte';
+  import Menu from '../../ui/Menu.svelte';
   import { Field, TextInput, Textarea, Muted, Row } from '../../ui/index.js';
   import { appOf, revOf, diskChanged } from './apps.js';
   import BindShare from '../../forms/docker/BindShare.svelte';
@@ -266,6 +267,11 @@
   }
   const save = () => submit(saveArgs, 'save');
   const apply = () => submit(applyArgs, 'apply');
+  // Bind share is the rarest action, so it sits behind the More menu and the header shows Test, Save and Apply (tests/web-actions.sh); it stays, disabled, with its reason
+  const moreItems = $derived([
+    { label: mountRunning ? 'Mounting…' : 'Bind share…', icon: 'folder-simple-plus', disabled: loading || !editors || mountRunning,
+      reason: mountRunning ? 'A share is being mounted' : loading ? 'The files are still loading' : 'The editor is not ready', onclick: () => { binding = true; } },
+  ]);
 
   const resultText = $derived(!result ? '' : result.errors ? `The test found ${result.errors} ${result.errors === 1 ? 'problem' : 'problems'}${result.warns ? ` and ${result.warns} ${result.warns === 1 ? 'warning' : 'warnings'}` : ''}.` : result.warns ? `The test passed with ${result.warns} ${result.warns === 1 ? 'warning' : 'warnings'}.` : 'The test found no problem.');
 </script>
@@ -275,7 +281,7 @@
 {#snippet editActions()}
   {#if !readOnly}
     <span class="edit-actions" style="display:contents">
-    <Button icon="folder-simple-plus" busy={mountRunning} busyLabel="Mounting…" disabled={loading || !editors} tooltip="Add a share to a service as a volume" onclick={() => { binding = true; }}>Bind share</Button>
+    <Menu label="More app actions" items={moreItems} />
     <Button icon="list-checks" busy={testing} busyLabel="Testing…" disabled={!canApply || testing} tooltip={canApply ? 'Check both files without changing anything' : 'Name the app first'} onclick={test}>Test</Button>
     <Button icon="floppy-disk" busy={saving} busyLabel="Saving…" disabled={!canApply || testing || applying} tooltip={canApply ? 'Test, then write both files; the app keeps running as it is' : 'Name the app first'} onclick={save}>Save</Button>
     <Button variant="primary" icon="check-circle" busy={applying} busyLabel="Applying…" disabled={!canApply || testing || saving} tooltip={canApply ? 'Test, then save both files and recreate the app' : 'Name the app first'} onclick={apply}>Apply</Button>

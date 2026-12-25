@@ -22,7 +22,7 @@ impl Drop for World {
 }
 
 fn world(name: &str) -> World {
-    let folder = std::env::temp_dir().join(format!("hobnixd-live-{name}-{}", std::process::id()));
+    let folder = hobnix_core::temp::unique_dir(&format!("hobnixd-wslive-{name}"));
     std::fs::remove_dir_all(&folder).unwrap_or_default();
     std::fs::create_dir_all(folder.join("lib")).unwrap();
     std::fs::create_dir_all(folder.join("settings")).unwrap();

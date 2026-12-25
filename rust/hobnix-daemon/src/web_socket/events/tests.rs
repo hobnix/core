@@ -11,7 +11,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new(name: &str) -> TempDir {
-        let path = std::env::temp_dir().join(format!("hobnixd-{name}-{}", std::process::id()));
+        let path = hobnix_core::temp::unique_dir(&format!("hobnixd-events-{name}"));
         std::fs::remove_dir_all(&path).unwrap_or_default();
         std::fs::create_dir_all(&path).expect("temp dir");
         TempDir(path)

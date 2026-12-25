@@ -18,7 +18,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("hobnixd-{name}-{}", std::process::id()));
+        let path = hobnix_core::temp::unique_dir(&format!("hobnixd-monitor-{name}"));
         std::fs::remove_dir_all(&path).unwrap_or_default();
         Folder(path)
     }
