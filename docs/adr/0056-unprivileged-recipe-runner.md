@@ -1,4 +1,4 @@
-# 0052: A recipe program runs without root and asks the job runner for typed operations
+# 0056: A recipe program runs without root and asks the job runner for typed operations
 
 Status: Proposed
 Issue: hobnix/core#1411. Related: ADR 0010 (command protocol), 0012 (roles), 0014 (permissions), 0018 (questions), 0031 (binary extensions), 0036

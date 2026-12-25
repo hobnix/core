@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "Pools: the rarer actions of a SnapRAID pool sit in a More menu"
+body  = """
+On the pool page the header keeps All pools, Add disks and Sync parity now as buttons. Adopt disks and Take over Unraid moved into the More menu; they do the same as before, and a disabled one says why.
+"""
