@@ -24,6 +24,12 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// Read. What `vault.sh usage` prints, whatever its exit status; "" when it cannot run or does not end in time.
     fn vault_usage(&self) -> String;
 
+    /// Change. Runs a program of a package's operation through `lib/ext_proto.py` (ADR 0010) and waits for its answer.
+    ///
+    /// # Errors
+    /// `Failed` when the runner itself cannot run or gives no outcome.
+    fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer>;
+
     /// Change. Starts the job through `hs_job` (lib/job-start.sh), with the input and the error output of this process; the name of
     /// the unit. Only the start has a time limit; systemd runs the job itself, without this program.
     ///
@@ -228,6 +234,36 @@ pub struct SysChange<'a> {
     pub request: Option<&'a RequestId>,
     /// The input of the script (a password line, a selection, a document); never in `argv`.
     pub stdin: Option<&'a Secret>,
+}
+
+/// One call of a program of a package's operation (ADR 0045 O5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramCall<'a> {
+    /// The path of the program in the package folder.
+    pub program: &'a str,
+    /// The command words of the request: the operation's name after the package.
+    pub words: &'a [&'a str],
+    /// The input fields as a JSON object; never a secret.
+    pub input: &'a str,
+    /// `cli`, `web` or `boot`.
+    pub caller: &'a str,
+    /// The package whose permissions confine the program; None: it runs as root (A5).
+    pub confine: Option<&'a str>,
+    /// The time limit in seconds, or the longest quiet time when `is_quiet_limit`.
+    pub limit_s: u64,
+    /// Whether `limit_s` is the longest time without a message and not one for the whole run.
+    pub is_quiet_limit: bool,
+}
+
+/// What a program of an operation answered.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgramAnswer {
+    /// `ok`, `failed`, `timeout`, `cancelled`, `protocol_error` or `spawn_failed`.
+    pub code: String,
+    /// The text of a failed one, one line.
+    pub message: String,
+    /// `result.data` of an `ok` one.
+    pub data: serde_json::Value,
 }
 
 /// One push message of the event notifier.

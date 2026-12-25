@@ -113,6 +113,16 @@ check_match "a confined command gets LoadCredential per set secret" "property=Lo
 check_eq "and no copy is made for it" "0" "$(ls -A "$HS_PKG_CRED_DIR" | wc -l)"
 check_match "the unit hides the copies of other calls" "InaccessiblePaths=.*-/run/hs-pkg-cred" "$(cat "$WORK/unit.txt" 2>/dev/null)"
 
+echo "-- hand-over: the program of an operation (ext_proto.py call, as a job runs it)"
+{ echo '#!/usr/bin/env python3'; cat "$P/ask.py"; } > "$P/op.py"; chmod +x "$P/op.py"
+op=(python3 -I "$SCRIPTS/lib/ext_proto.py" call --job --input-stdin --command demo --command ask)
+out=$(printf '{}' | CREDENTIALS_DIRECTORY=/somebody/else "${op[@]}" -- "$P/op.py" 2>&1)
+check_match "an operation is told the states and finds the files" 'password.*ok.*files=secret-app_key,secret-password' "$out"
+check_eq "its folder is gone after the job" "0" "$(ls -A "$HS_PKG_CRED_DIR" | wc -l)"
+: > "$WORK/unit.txt"
+printf '{}' | HS_SYSTEMD_RUN=$WORK/systemd-run HS_EXT_STATE_DIR=$WORK/hs-ext HS_PRIVATE_DIR=$WORK/private "${op[@]}" --confine demo -- "$P/op.py" >/dev/null 2>&1 || true
+check_match "a confined operation gets LoadCredential" "property=LoadCredential=secret-password:$HS_STATE_DIR/pkg-secrets/demo/password" "$(cat "$WORK/unit.txt")"
+
 echo "-- hand-over: a service"
 out=$(python3 - "$SCRIPTS/lib" "$P" <<'T'
 import importlib.util, os, sys

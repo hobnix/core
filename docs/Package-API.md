@@ -203,9 +203,11 @@ confirm = "input.instance"               # the typed text: input.<field> or none
 ```
 
 **Targets:** `targets = ["instance:{instance}", "volume:tank/{name}"]`; `{x}` is an input of type `name` or `enum`. Each kind needs
-its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`.
+its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`. A change with `targets` is destructive whatever it says (ADR 0045 O7): `inspect_first` and a typed
+`confirm`. `confine = true` (optional) runs the programs with the permissions of the package; without it they run as root, like commands. The
+install and update prompt says which.
 
-**How a program is called** (ADR 0045 amendment A4; **not built yet**): the protocol of ADR 0010. The request carries `input`, an object of the
+**How a program is called** (ADR 0045 amendment A4; run by the core as a job): the protocol of ADR 0010. The request carries `input`, an object of the
 input fields by name without the `secret` ones. The plan program answers `ok` with this `data`:
 
 ```json
@@ -214,6 +216,16 @@ input fields by name without the `secret` ones. The plan program answers `ok` wi
 
 `steps` are plain English; `confirm` is the text a person types (null for `confirm = "none"`, else the value of the named input); `facts` is
 compared as a whole right before `run`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
+
+**Running a change** (ADR 0045 step (c)). `hs sys ops list` names the changes; `hs sys ops plan "<name>" --set <field>=<value>` shows the plan and
+`hs sys ops start "<name>" --set ... --confirm <name>` starts it as a job (tab Tasks, `hs sys jobs`). The core checks the role, the way it was
+asked and the input, asks the plan program again inside the job and refuses when the `facts` changed. A web button for it:
+`[[web.actions]]` with `action = "<name>"` (and `input = { field = "value" }`) instead of `plan`.
+
+Not built yet: reads (`kind = "read"`) are listed and not run; an operation with a `secret` input or a `volume:` target is refused at start;
+a package's own timer cannot start one; the web has no form for inputs (a button gives fixed values); there is no `hs` command beside the
+`sys` rows. Progress and log messages of a job are not shown, only its end. Stopping: `cancel = "now"` stops the job's unit; a confined
+program runs in a unit of its own, which the stop may not reach. Not tested on hardware yet.
 
 ## Level 12 (0.15.1): secrets of a package
 
@@ -230,7 +242,7 @@ kind = "text"             # line (one line) or text (several), at most 64 KiB
 ```
 
 - At most 20. Each needs its permission `secrets:<name>`. An update that adds a secret or changes its kind asks for it like a new permission.
-- Whenever the core starts code of the package (a command, a service, a recipe run), each secret that is set is the file `secret-<name>` in the folder `$CREDENTIALS_DIRECTORY`. The variable holds a path. A package never reads the store by path, and cannot write a secret.
+- Whenever the core starts code of the package (a command, a service, a recipe run, the plan and run programs of an operation), each secret that is set is the file `secret-<name>` in the folder `$CREDENTIALS_DIRECTORY`. The variable holds a path. A package never reads the store by path, and cannot write a secret.
 - A protocol `request` and a service `init` carry `secrets`: `{"app_key": "ok" | "missing" | "locked"}`. A package that needs a locked secret waits and says so; a timer or job run ends without an error.
 - A program that the package's own systemd unit starts (not the core) gets no secret.
 - SDK: `ctx.secret("app_key")` (Rust, Python), `ext_secret_file app_key` and `ext_secret_state app_key` (shell).

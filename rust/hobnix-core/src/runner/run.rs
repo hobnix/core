@@ -47,23 +47,60 @@ pub fn run_change<C: Change>(
     tell: Tell<'_>,
     with: &RunWith<'_>,
 ) -> Result<Ended> {
+    let task = Task {
+        name: C::DECLARATION.name,
+        summary: C::DECLARATION.summary,
+        key: C::row_key(input),
+        targets: C::targets(input),
+        is_push_on_success: C::CHANGE.push_on_success,
+    };
+    drive(job, &task, book, tell, &with.locking, || {
+        let parts = (book, with.credentials);
+        outcome_of::<C>(job, input, stored, host, parts)
+    })
+}
+
+/// What a run needs to know of the job beside the work itself.
+pub(crate) struct Task<'a> {
+    /// The operation's name.
+    pub(crate) name: &'a str,
+    /// One English line, for the success push.
+    pub(crate) summary: &'a str,
+    /// The row key of the record.
+    pub(crate) key: Option<String>,
+    /// The resources: locks and refreshes come from the ones that change.
+    pub(crate) targets: Vec<Target>,
+    pub(crate) is_push_on_success: bool,
+}
+
+/// One run of a queued job around its `work`: begin, lock, end, events, refresh and push (OP10, OP12, JR6, JR23, N3).
+///
+/// # Errors
+///
+/// Only when the job cannot begin.
+pub(crate) fn drive(
+    job: &str,
+    task: &Task<'_>,
+    book: &dyn JobBook,
+    tell: Tell<'_>,
+    locking: &Locking<'_>,
+    work: impl FnOnce() -> (Outcome, Vec<Error>),
+) -> Result<Ended> {
     book.begin(job)?;
-    let key = C::row_key(input);
+    let key = task.key.as_deref();
     let mut problems = Vec::new();
     // ADR 0005 rule 9: the event follows its record write, and one that cannot be written changes nothing of the job
-    if let Err(error) = tell.events.send(&JobEvent::running(job, key.as_deref())) {
+    if let Err(error) = tell.events.send(&JobEvent::running(job, key)) {
         problems.push(error);
     }
-    let targets = C::targets(input);
-    let label = label_of(job, C::DECLARATION.name);
-    let locking = with.locking;
+    let targets = &task.targets;
+    let label = label_of(job, task.name);
     let (held, outcome) = match locking
         .locker
-        .take(&lock_set(&targets), &label, locking.wait)
+        .take(&lock_set(targets), &label, locking.wait)
     {
         Ok(held) => {
-            let parts = (book, with.credentials);
-            let (outcome, applied) = outcome_of::<C>(job, input, stored, host, parts);
+            let (outcome, applied) = work();
             problems.extend(applied);
             (Some(held), outcome)
         }
@@ -77,17 +114,17 @@ pub fn run_change<C: Change>(
         // no end in the record, no end event (as lib/job.sh)
         Err(error) => problems.push(error),
         Ok(state) => {
-            let event = JobEvent::ended_in(job, key.as_deref(), &outcome, &state);
+            let event = JobEvent::ended_in(job, key, &outcome, &state);
             if let Err(error) = tell.events.send(&event) {
                 problems.push(error);
             }
         }
     }
-    if let Err(error) = send_refresh(&targets, tell.signals) {
+    if let Err(error) = send_refresh(targets, tell.signals) {
         problems.push(error);
     }
     // JR23: a long job that ended well tells the person; last, so the record, the locks and the live state are already right
-    if let Err(error) = push_done::<C>(&outcome, &targets, tell.signals) {
+    if let Err(error) = push_done(&outcome, task, tell.signals) {
         problems.push(error);
     }
     Ok(Ended { outcome, problems })
@@ -186,15 +223,12 @@ fn send_refresh(targets: &[Target], signals: &dyn Signals) -> Result<()> {
 
 /// The success push: only `Done` of a change that declares it (JR23); quick jobs and every other outcome send none. It names what
 /// finished: the change's summary and the instances it changed, the summary alone when it names none.
-fn push_done<C: Change>(
-    outcome: &Outcome,
-    targets: &[Target],
-    signals: &dyn Signals,
-) -> Result<()> {
-    if !C::CHANGE.push_on_success || !matches!(outcome, Outcome::Done) {
+fn push_done(outcome: &Outcome, task: &Task<'_>, signals: &dyn Signals) -> Result<()> {
+    if !task.is_push_on_success || !matches!(outcome, Outcome::Done) {
         return Ok(());
     }
-    let mut names: Vec<&str> = targets
+    let mut names: Vec<&str> = task
+        .targets
         .iter()
         .filter(|target| target.access == Access::Changes)
         .filter_map(|target| match &target.resource {
@@ -204,7 +238,7 @@ fn push_done<C: Change>(
         .collect();
     names.sort_unstable();
     names.dedup();
-    let summary = C::DECLARATION.summary;
+    let summary = task.summary;
     if names.is_empty() {
         return signals.pushed_done(summary);
     }

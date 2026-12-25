@@ -9613,6 +9613,195 @@
     }
    }
   },
+  "/ops/list": {
+   "get": {
+    "operationId": "ops.list",
+    "summary": "the changes packages declare, tab separated: name, least role, destructive (yes|no), summary",
+    "x-hs-exit": true,
+    "x-hs-role": "viewer",
+    "x-hs-sys": {
+     "words": [
+      "ops",
+      "list"
+     ],
+     "script": "rust:ops",
+     "args": "--list",
+     "class": "read",
+     "rest": false
+    },
+    "responses": {
+     "0": {
+      "description": "ok",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "prefixItems": [
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "name"
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "role",
+            "enum": [
+             "viewer",
+             "app-manager",
+             "admin"
+            ]
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "destructive",
+            "enum": [
+             "yes",
+             "no"
+            ]
+           },
+           {
+            "$ref": "#/components/schemas/Field",
+            "title": "summary"
+           }
+          ],
+          "minItems": 4,
+          "maxItems": 4
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "failed; stderr says why, stdout may be empty"
+     }
+    }
+   }
+  },
+  "/ops/plan/{name}": {
+   "post": {
+    "operationId": "ops.plan.by_name",
+    "summary": "what a change of a package would do, as data: status, plan lines (--set <field>=<value> gives its input; never asks)",
+    "x-hs-exit": true,
+    "x-hs-role": "app-manager",
+    "x-hs-sys": {
+     "words": [
+      "ops",
+      "plan",
+      "<name>"
+     ],
+     "script": "rust:ops",
+     "args": "plan {1} {rest}",
+     "class": "plan",
+     "rest": true
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "0": {
+      "description": "allowed",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     },
+     "1": {
+      "description": "refused; the reason line says why",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     },
+     "2": {
+      "description": "something is missing; the needs lines say what",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/ops/start/{name}": {
+   "post": {
+    "operationId": "ops.start.by_name",
+    "summary": "start it as a job (--set <field>=<value> ... [--confirm <name>]); status started and the unit",
+    "x-hs-exit": true,
+    "x-hs-role": "app-manager",
+    "x-hs-sys": {
+     "words": [
+      "ops",
+      "start",
+      "<name>"
+     ],
+     "script": "rust:ops",
+     "args": "start {1} {rest}",
+     "class": "start",
+     "rest": true,
+     "confirm": "--confirm <name>, the name the plan's confirm_name line asks for"
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "a long change starts a job; the `unit` line names it; follow it with `jobs tail`",
+    "responses": {
+     "0": {
+      "description": "done or started",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     },
+     "1": {
+      "description": "refused",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     },
+     "2": {
+      "description": "something is missing",
+      "content": {
+       "text/tab-separated-values": {
+        "schema": {
+         "$ref": "#/components/schemas/ChangeLines"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/parts/list": {
    "get": {
     "operationId": "parts.list",

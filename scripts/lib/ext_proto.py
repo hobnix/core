@@ -26,6 +26,7 @@ flagged `proto` (a package with `protocol = [1]`) through `dispatch` below; test
 Schema of the messages: docs/api/ext-protocol-v1.schema.json. Knobs for tests: none (every limit is an option or a constant below).
 """
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -46,6 +47,7 @@ MAX_TOTAL = 16 << 20           # bytes of all stdout
 MAX_STDERR = 64 << 10          # bytes of stderr kept (the rest is read and dropped)
 DEFAULT_TIMEOUT = 30           # seconds
 MAX_TIMEOUT = 3600
+MAX_JOB_TIMEOUT = 7 * 24 * 3600   # a program of an [[operation]] that runs as a job (its time_rule)
 DEFAULT_GRACE = 5              # seconds between SIGTERM and SIGKILL
 TYPES = ("progress", "log", "event", "result")
 LEVELS = ("debug", "info", "warn", "error")
@@ -55,15 +57,19 @@ KIND = re.compile(r"^pkg\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
 EXIT = {"ok": 0, "failed": 1, "timeout": 124, "cancelled": 130, "protocol_error": 70, "spawn_failed": 69}
 
 
-def make_request(command, argv, lang="en", caller="cli", timeout=DEFAULT_TIMEOUT, secrets=None):
+def make_request(command, argv, lang="en", caller="cli", timeout=DEFAULT_TIMEOUT, secrets=None, input=None, longest=MAX_TIMEOUT):
     command = list(command)
     if not command or not all(WORD.match(w) for w in command):
         raise ValueError("command needs at least one word of a-z, 0-9 and -")
     if lang not in ("en", "de") or caller not in ("cli", "web", "boot"):
         raise ValueError("lang is en|de, caller is cli|web|boot")
-    timeout = max(1, min(float(timeout), MAX_TIMEOUT))
+    timeout = max(1, min(float(timeout), longest))
     req = {"v": VERSION, "type": "request", "id": uuid.uuid4().hex[:16], "command": command, "argv": [str(a) for a in argv],
            "lang": lang, "caller": caller, "timeout_ms": int(timeout * 1000)}
+    if input is not None:    # the fields of an [[operation]] (ADR 0045 amendment A4)
+        if not isinstance(input, dict):
+            raise ValueError("input is an object")
+        req["input"] = input
     if secrets:    # only for a package that declares secrets (ADR 0057): name -> ok|missing|locked, never a value
         req["secrets"] = dict(secrets)
     return req
@@ -125,11 +131,11 @@ def _stop(proc, grace):
     proc.wait()
 
 
-def run(argv_prog, request, timeout=DEFAULT_TIMEOUT, grace=DEFAULT_GRACE, on_message=None, cancel=None):
+def run(argv_prog, request, timeout=DEFAULT_TIMEOUT, grace=DEFAULT_GRACE, on_message=None, cancel=None, quiet=None, longest=MAX_TIMEOUT):
     """Run one call. `cancel` is a threading.Event; when set the extension is stopped like on SIGTERM. Returns the outcome dict:
     {"ok": bool, "code": ok|failed|timeout|cancelled|protocol_error|spawn_failed, "result": the result message or None,
     "messages": [progress/log/event messages], "stderr": str, "exit": the process exit status or None, "reason": str}."""
-    timeout = max(1, min(float(timeout), MAX_TIMEOUT))
+    timeout = max(1, min(float(timeout), longest))
     cancel = cancel or threading.Event()
     out = {"ok": False, "code": "protocol_error", "result": None, "messages": [], "stderr": "", "exit": None, "reason": ""}
     line = json.dumps(request, separators=(",", ":")).encode() + b"\n"
@@ -162,7 +168,7 @@ def run(argv_prog, request, timeout=DEFAULT_TIMEOUT, grace=DEFAULT_GRACE, on_mes
     threading.Thread(target=feed, daemon=True).start()
 
     try:
-        deadline = time.monotonic() + timeout
+        deadline = time.monotonic() + (quiet or timeout)
         sel = selectors.DefaultSelector()
         sel.register(proc.stdout, selectors.EVENT_READ)
         fd = proc.stdout.fileno()
@@ -209,6 +215,8 @@ def run(argv_prog, request, timeout=DEFAULT_TIMEOUT, grace=DEFAULT_GRACE, on_mes
                 if why:
                     out["reason"], final = why, "protocol_error"
                     break
+                if quiet:    # the longest quiet time, not a limit of the whole run
+                    deadline = time.monotonic() + quiet
                 if m["type"] == "result":
                     out["result"] = m
                 else:
@@ -323,19 +331,20 @@ def declared_permissions(package):
     return None if lines == ["-"] else [x for x in lines if x]
 
 
-def declares_secrets(program):
-    """True when the manifest of the package `program` lies in may declare a secret (ADR 0057; pkg-secret.sh reads it properly)."""
+def secret_owner(program):
+    """The name of the package `program` lies in when its manifest may declare a secret (ADR 0057; pkg-secret.sh reads it properly),
+    else None. The name is that of the package folder, as in hs.sh."""
     d = os.path.dirname(os.path.abspath(program))
     while d != os.path.dirname(d):
         manifest = os.path.join(d, "package.toml")
         if os.path.isfile(manifest):
             try:
                 with open(manifest, encoding="utf-8", errors="replace") as fh:
-                    return "secrets:" in fh.read()
+                    return os.path.basename(d) if "secrets:" in fh.read() else None
             except OSError:
-                return False
+                return None
         d = os.path.dirname(d)
-    return False
+    return None
 
 
 def secret_rows(verb, package):
@@ -356,6 +365,31 @@ def unit_secrets(package):
         if state == "ok":
             props.append("LoadCredential=secret-%s:%s" % (name, path))
     return states, props
+
+
+def declares_secrets(program):
+    return secret_owner(program) is not None
+
+
+@contextlib.contextmanager
+def handed_over(package, is_confined):
+    """The secrets of `package` (None: it declares none) for one start of its program (ADR 0057 S4): yields ({name: state}, [systemd
+    properties]). A confined program gets LoadCredential= properties; any other gets CREDENTIALS_DIRECTORY, a private folder that is
+    removed afterwards. Raises OSError, ValueError, IndexError or subprocess.SubprocessError when they cannot be handed over."""
+    states, load, folder = {}, [], None
+    try:
+        if package and is_confined:
+            states, load = unit_secrets(package)
+        elif package:
+            rows = secret_rows("open", package)
+            folder = rows[0][1]
+            states = dict(rows[1:])
+            os.environ["CREDENTIALS_DIRECTORY"] = folder    # a path, not a value
+        yield states, load
+    finally:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+            os.environ.pop("CREDENTIALS_DIRECTORY", None)
 
 
 def confined(prog, package, extra=()):
@@ -431,34 +465,22 @@ def dispatch(a):
     argv_prog = program_of([prog[0]])
     is_confined = "confine" in [f.strip() for f in (a.flags or "").split(",")]
     os.environ.pop("CREDENTIALS_DIRECTORY", None)    # never somebody else's secrets
-    states, load, folder = {}, [], None
     try:
-        try:
-            if declares_secrets(prog[0]):
-                if is_confined:
-                    states, load = unit_secrets(a.package)
-                else:
-                    rows = secret_rows("open", a.package)
-                    folder = rows[0][1]
-                    states = dict(rows[1:])
-                    os.environ["CREDENTIALS_DIRECTORY"] = folder    # a path, not a value
-        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
-            print(f"ext_proto.py: {e}", file=sys.stderr)
-            return EXIT["spawn_failed"]
-        try:
-            req = make_request(words, prog[1:], lang, caller, timeout, states)
-        except ValueError as e:
-            print(f"ext_proto.py: {e}", file=sys.stderr)
-            return 2
-        if is_confined:
-            argv_prog, why = confined(argv_prog, a.package, load)
-            if why:
-                print("ext_proto.py: refused, confinement was asked for and cannot be set up: " + why, file=sys.stderr)
-                return EXIT["spawn_failed"]
-        o = run(argv_prog, req, timeout, DEFAULT_GRACE, show, cancel)
-    finally:
-        if folder:
-            shutil.rmtree(folder, ignore_errors=True)
+        with handed_over(a.package if secret_owner(prog[0]) else None, is_confined) as (states, load):
+            try:
+                req = make_request(words, prog[1:], lang, caller, timeout, states)
+            except ValueError as e:
+                print(f"ext_proto.py: {e}", file=sys.stderr)
+                return 2
+            if is_confined:
+                argv_prog, why = confined(argv_prog, a.package, load)
+                if why:
+                    print("ext_proto.py: refused, confinement was asked for and cannot be set up: " + why, file=sys.stderr)
+                    return EXIT["spawn_failed"]
+            o = run(argv_prog, req, timeout, DEFAULT_GRACE, show, cancel)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+        print(f"ext_proto.py: {e}", file=sys.stderr)
+        return EXIT["spawn_failed"]
     if is_confined:    # after every run, also a failed one: systemd may have made the folder, and root tools need /var/lib/hs/<package> to lead to it
         problem = _lib_module("ext_state").link_after_start(a.package)
         if problem:
@@ -488,6 +510,10 @@ def main(argv):
     c.add_argument("--arg", action="append", default=[])
     c.add_argument("--lang", default="en")
     c.add_argument("--caller", default="cli")
+    c.add_argument("--job", action="store_true", help="a job: the time limit may be as long as a time_rule, print the outcome only")
+    c.add_argument("--quiet", type=float, help="with --job: stop after this many seconds without a message, in place of --timeout")
+    c.add_argument("--input-stdin", action="store_true", help="the object of the field input comes on stdin")
+    c.add_argument("--confine", metavar="PACKAGE", help="run confined with the permissions of PACKAGE (ADR 0014)")
     c.add_argument("prog", nargs=argparse.REMAINDER)
     d = sub.add_parser("dispatch")
     d.add_argument("--kind", choices=("user", "sys"), required=True)
@@ -506,7 +532,7 @@ def main(argv):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: cancel.set())
     try:
-        req = make_request(a.command, a.arg, a.lang, a.caller, a.timeout)
+        given = json.loads(sys.stdin.read(MAX_REQUEST)) if a.input_stdin else None
     except ValueError as e:
         print(f"ext_proto.py: {e}", file=sys.stderr)
         return 2
@@ -514,7 +540,27 @@ def main(argv):
     def show(m):
         sys.stdout.write(json.dumps(m, separators=(",", ":")) + "\n")
         sys.stdout.flush()
-    o = run(prog, req, a.timeout, a.grace, show, cancel)
+    longest = MAX_JOB_TIMEOUT if a.job else MAX_TIMEOUT
+    try:
+        with handed_over(secret_owner(prog[0]), bool(a.confine)) as (states, load):
+            try:
+                req = make_request(a.command, a.arg, a.lang, a.caller, a.quiet or a.timeout, states, given, longest)
+            except ValueError as e:
+                print(f"ext_proto.py: {e}", file=sys.stderr)
+                return 2
+            if a.confine:
+                prog, why = confined(program_of(prog), a.confine, load)
+                if why:
+                    print("ext_proto.py: refused, confinement was asked for and cannot be set up: " + why, file=sys.stderr)
+                    return EXIT["spawn_failed"]
+            o = run(prog, req, a.timeout, a.grace, None if a.job else show, cancel, a.quiet, longest)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+        print(f"ext_proto.py: {e}", file=sys.stderr)
+        return EXIT["spawn_failed"]
+    if a.confine:    # as dispatch: after every run
+        problem = _lib_module("ext_state").link_after_start(a.confine)
+        if problem:
+            sys.stderr.write(problem + "\n")
     show({"v": VERSION, "type": "outcome", "ok": o["ok"], "code": o["code"], "reason": o["reason"], "exit": o["exit"],
           "result": o["result"], "stderr": o["stderr"]})
     return EXIT[o["code"]]

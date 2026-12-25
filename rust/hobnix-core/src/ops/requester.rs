@@ -62,6 +62,10 @@ enum Who {
         trigger: Trigger,
         unit: String,
     },
+    Package {
+        package: String,
+        unit: String,
+    },
 }
 
 impl Requester {
@@ -72,6 +76,16 @@ impl Requester {
                 login: login.into(),
                 role,
                 front_end,
+            },
+        }
+    }
+
+    /// A package's own timer or service (ADR 0045 O9): it may call only the operations of that package that take `timer`.
+    pub fn package(package: impl Into<String>, unit: impl Into<String>) -> Requester {
+        Requester {
+            who: Who::Package {
+                package: package.into(),
+                unit: unit.into(),
             },
         }
     }
@@ -87,6 +101,18 @@ impl Requester {
     }
 }
 
+/// The caller word of a request to a program (ADR 0010): `cli`, `web` or `boot` for the system's own.
+pub(crate) fn caller_word(requester: &Requester) -> &'static str {
+    match &requester.who {
+        Who::Person {
+            front_end: FrontEnd::Web,
+            ..
+        } => "web",
+        Who::Person { .. } => "cli",
+        Who::System { .. } | Who::Package { .. } => "boot",
+    }
+}
+
 /// OP6: whether `requester` may call the operation that `declaration` describes.
 ///
 /// A hook and the boot ask without a person too, so they need [`Caller::Timer`] like a timer.
@@ -95,21 +121,41 @@ impl Requester {
 ///
 /// [`Error::Refused`] with the reason when the role is too low or the operation does not take calls by this way.
 pub(crate) fn check(requester: &Requester, declaration: &Declaration) -> Result<()> {
-    let name = declaration.name;
+    let rule = Rule {
+        name: declaration.name,
+        package: None,
+        role: declaration.role,
+        callers: declaration.callers,
+    };
+    check_rule(requester, &rule)
+}
+
+/// What OP6 looks at, for an operation of the core or of a package.
+pub(crate) struct Rule<'a> {
+    pub(crate) name: &'a str,
+    /// The package that declares it; None for the core.
+    pub(crate) package: Option<&'a str>,
+    pub(crate) role: Role,
+    pub(crate) callers: &'a [Caller],
+}
+
+/// As [`check`], for a rule that is not a constant.
+pub(crate) fn check_rule(requester: &Requester, rule: &Rule<'_>) -> Result<()> {
+    let name = rule.name;
     match &requester.who {
         Who::Person {
             login,
             role,
             front_end,
         } => {
-            if *role < declaration.role {
+            if *role < rule.role {
                 return Err(Error::refused(format!(
                     "{name} needs the role {}; {login} has the role {}",
-                    declaration.role.word(),
+                    rule.role.word(),
                     role.word()
                 )));
             }
-            if !declaration.callers.contains(&Caller::from(*front_end)) {
+            if !rule.callers.contains(&Caller::from(*front_end)) {
                 let place = match front_end {
                     FrontEnd::Cli => "the command line",
                     FrontEnd::Web => "the web interface",
@@ -120,10 +166,17 @@ pub(crate) fn check(requester: &Requester, declaration: &Declaration) -> Result<
             }
         }
         Who::System { trigger, unit } => {
-            if !declaration.callers.contains(&Caller::Timer) {
+            if !rule.callers.contains(&Caller::Timer) {
                 return Err(Error::refused(format!(
                     "{name} needs a person; the {} unit {unit} cannot call it",
                     trigger.word()
+                )));
+            }
+        }
+        Who::Package { package, unit } => {
+            if rule.package != Some(package.as_str()) || !rule.callers.contains(&Caller::Timer) {
+                return Err(Error::refused(format!(
+                    "{name} cannot be called by the unit {unit} of the package {package}"
                 )));
             }
         }

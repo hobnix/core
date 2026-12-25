@@ -1116,6 +1116,19 @@ class Repos:
         proto = self.pkg.pkg_protocol
         return proto.confine_lines([w for _, w in proto.confine_rows_of(text)])
 
+    def operation_text(self, name, commit):
+        """The prompt lines about who the operations of the package run as (ADR 0045 A5). `commit` None = the installed copy."""
+        try:
+            if commit is None:
+                with open(os.path.join(self.state, "current", name, "package.toml"), "rb") as f:
+                    manifest = tomllib.load(f)
+            else:
+                r_name, entry, _, _ = self.choose_installed(name, self.recorded(name)["repo"])
+                manifest = tomllib.loads(self.read_at(r_name, entry, commit, "package.toml").decode("utf-8", "replace"))
+        except (OSError, ValueError, Refused, subprocess.SubprocessError):
+            return []
+        return [clean_text(line) for line in self.pkg.pkg_operations.disclosure(manifest)]
+
     def new_permissions(self, name, commit):
         """The permissions the release `commit` declares: (declared list or None, the ones the installed copy lacks, with a secret
         whose kind changed)."""
@@ -1603,7 +1616,7 @@ def run(pkg, cmd, rest, repos=None):
             v, r_name, tag = R.install(rest[0], repo, want)
             print("%s %s from %s (%s)" % (rest[0], v, r_name, tag))
             print("permissions it declares (not enforced, it runs as root): %s" % pkg.pkg_perms.describe(R.last_permissions))
-            for ln in R.confine_text(rest[0], None):
+            for ln in R.confine_text(rest[0], None) + R.operation_text(rest[0], None):
                 print(ln)
             if R.last_secrets:    # ADR 0057 S3, S9
                 print("secrets it needs: %s (set each: hs pkg secret set %s <name>)" % (", ".join(R.last_secrets), rest[0]))
@@ -1632,7 +1645,7 @@ def run(pkg, cmd, rest, repos=None):
             # the files and the manifest come from the package: a CR or U+2028 would start a forged line for whoever splits on it (web-serve.py)
             print(clean_text(text.replace("\r\n", "\n"), True))
             print("permissions it declares (not enforced, it runs as root): %s" % clean_text(pkg.pkg_perms.describe(new)))
-            for ln in R.confine_text(rest[0], commit):
+            for ln in R.confine_text(rest[0], commit) + R.operation_text(rest[0], commit):
                 print(ln)
             if fresh:
                 print("NEW permissions compared with the installed version: %s" % clean_text(", ".join(fresh)))
