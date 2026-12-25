@@ -6253,7 +6253,7 @@
       "health",
       "next"
      ],
-     "script": "health.sh",
+     "script": "rust:health",
      "args": "next",
      "class": "read",
      "rest": false
