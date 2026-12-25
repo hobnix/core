@@ -1,12 +1,12 @@
 # Plan: the next milestones after the 0.15 beta (2026-12-25)
 
-Status: **proposal**. The owner agreed on 2026-12-25 that this draft assumes one change: removing the old code moves from 0.15 to 0.16.
-Nothing else is decided. No ADR, issue or milestone was changed. Nothing here was run on a server. Not tested on hardware yet.
+Status: **proposal**. On 2026-12-25 the owner agreed that this draft assumes one change (removing the old code moves from 0.15 to 0.16) and
+chose how to fix the backup gap (#1408: a separate Rust module now). Nothing else is decided. No ADR, issue or milestone was changed. Nothing here was run on a server. Not tested on hardware yet.
 
 ## Recommendation
 
 1. Make **0.15.0 the next small milestone**: the Rust paths ship with the old ones as the way back, after a hardware run. No new scope.
-2. Close the **backup gap** (#1408) early. It loses data if a volume is attached, and building it needs no hardware.
+2. Close the **backup gap** (#1408) early, as a separate Rust module now. Attached volumes are not in the backup today.
 3. Until 0.15.0 is out, do only ports, fixes, exception removal, tests and design records. ADR 0035 item 4 forbids new features.
 4. Keep the milestone numbers. Order 0.16 so that finishing the Rust move comes before game servers.
 
@@ -26,12 +26,26 @@ It needs a written amendment of ADR 0035, accepted by the owner.
 | Item of ADR 0035 | Today | Proposed |
 | --- | --- | --- |
 | 2 (scope) | 0.15 holds P0 to P8 | 0.15 holds P0 to P7 as listed in its milestone; P8 and the removal of ported old code are 0.16 |
+| 4 (the #1408 fix) | written in Rust, with the port of the backup command | written in Rust as a separate module now; the port takes it over later |
 | 3 and 10 (side by side) | old code goes before 0.15.0, one ticked box per group | old code goes in 0.16, under the same box rule |
 | 12 (announce P8) | notes of the beta | unchanged |
 | 13 (no exceptions left at 0.15.0) | all gone | unchanged, except the pool names, see "Conflicts" |
 
 The hardware gate stays, in a new form that the amendment must name: **0.15.0 is released after the owner has run a beta on the server and the
 way back was seen to work for the groups that are on by default.** The cost: two implementations live for one more release.
+
+## The backup gap (#1408)
+
+Chosen by the owner on 2026-12-25: **a separate Rust module now** (option 2 of the last comment on #1408).
+
+- The module lists the file volumes of the instances in the backup, snapshots them, mounts them read only, backs them up and reports what is in,
+  left out or not covered. An unreadable volume fails the run. `backup.sh` gets one call and one status line.
+- Why not wait: [PLAN-p8-inventory](PLAN-p8-inventory.md) says backup creation stays bash for now, so "with the port" has no date and 0.15.0
+  could ship with the gap.
+- It is a fix, not a new feature (ADR 0035 item 4). It departs from the wording of item 4, so the amendment says so.
+- It touches storage: the owner approves the spec, including how a restore works, before any code.
+- **Assumption not checked:** files can be read from an Incus volume snapshot on ZFS. #1410 (question 5) says to try this first. Until it is
+  run on the server, the fix is unproven, whatever the tests against fakes say.
 
 ## The 37 open issues of 0.15
 
@@ -41,7 +55,8 @@ way back was seen to work for the groups that are on by default.** The cost: two
 | Ports, partly built | #1339, #1429, #1430, #1431, #1432, #1433, #1434, #1435, #1436, #1437, #1440, #1441, #1443 | list what is left per issue; move the leftovers to a 0.16 follow-up, as #1814 did for #1437 |
 | Buildable without hardware | #1449 (web half is merged), #1450, #1263, #1264 | build |
 | Not started, needs a decision first | #1428 (name: #1381 not confirmed) | decide, then build or move to 0.16 |
-| Owner decisions | #1381 (`hn`), #1383 (Python extensions), #1389 (C compiler), #1408 (how to build it) | answer |
+| Owner decisions | #1381 (`hn`), #1383 (Python extensions), #1389 (C compiler) | answer |
+| Fix, approach chosen | #1408 (separate Rust module) | write the spec, get it approved, build |
 | Move to 0.16 with this change | #1445 (P8), #1267, #1268 (remove the Python fallbacks) | move; reword #1267 |
 | New abilities; keep in 0.15 or move | #1125, #1126, #1129, #1219, #1269 (optional) | owner; recommended: move to 0.16 unless 0.15.1 needs it |
 | Game server groundwork | #1410 (needs the owner's server), #1411 (record, can be drafted), #1412 (after #1410) | draft #1411 only |
@@ -90,6 +105,7 @@ that reading found nothing; it is not proof.
 ## Hardware-only gates
 
 - The 0.15 tracker #1397 (beta run, way back, every box).
+- #1408: reading an Incus volume snapshot on ZFS, then a backup and a restore of an attached volume.
 - #1410 (game server prototype), #161 (rollback), #163 and #416 (rebuild and guides), #1726 (why SnapRAID syncs stop).
 - #1545 (agent acceptance run) needs the server.
 - Peer sharing (0.19 tracks A and B) needs two real servers.
@@ -129,7 +145,7 @@ In the order they unblock work.
 | # | Question | Recommended |
 | --- | --- | --- |
 | 1 | Accept the amendment of ADR 0035 above? | yes |
-| 2 | #1408: separate Rust module now, or wait for the backup port? (options in the issue) | separate module now |
+| 2 | #1408: separate Rust module now, or wait for the backup port? | **chosen 2026-12-25: separate module now**; the spec still needs approval |
 | 3 | Features before 0.15.0: design only? | yes; no long-lived feature branch |
 | 4 | #1381: start the CLI as `hs`? | yes, as the working decision of 2026-12-12 |
 | 5 | #1383: Python extensions after P8 | decide in 0.16, before P8 |
@@ -140,6 +156,7 @@ In the order they unblock work.
 
 Can start without a new decision:
 
+0. #1408: write the spec of the separate module, including restore. Stop there until the owner approves it.
 1. #1450, one exception list at a time. Pull request #1892 is open on it; do not overlap.
 2. The port issues: per issue, write what is left. Build reads that are left; do not build a write or a network change without the owner's OK.
 3. Check #1340, #1379, #1380, #1729 to #1731 against their done criteria and report. Do not close them.
@@ -147,7 +164,7 @@ Can start without a new decision:
 5. Draft records as "Proposed": #1411, #1539 to #1542.
 6. Fixes allowed under item 4, after checking each still happens: #1305, #1358, #1368, #1245, #1028, #846, #1324.
 
-Needs the owner first: #1408 (decision 2); the security issues #946, #947 and #1244 (worth an early go-ahead: they are about reading or
+Needs the owner first: the code for #1408 (approval of the spec); the security issues #946, #947 and #1244 (worth an early go-ahead: they are about reading or
 reaching data a user should not).
 
 Stop and report when:
