@@ -41,11 +41,19 @@ git -C "$R" update-ref refs/remotes/origin/develop HEAD
 $G -C "$R" tag -a v1.0.0 -m x
 all "an unsigned tag without a signers file"
 echo "-- words"
-for words in "plan channel nightly" "plan channel stable" "plan other beta" "plan channel beta --confirm" "plan channel beta --force x" "plan channel" "plan" \
-             "plan channel beta --confirm beta"; do
-  # shellcheck disable=SC2086
-  check_eq "words: $words" "$(answer bash $words)" "$(answer rust $words)"
-done
+words() {   # words <the words as one line>: the same answer from both
+  local args
+  read -ra args <<<"$1"
+  check_eq "words: $1" "$(answer bash "${args[@]}")" "$(answer rust "${args[@]}")"
+}
+words "plan channel nightly"
+words "plan channel stable"
+words "plan other beta"
+words "plan channel beta --confirm"
+words "plan channel beta --force x"
+words "plan channel"
+words "plan"
+words "plan channel beta --confirm beta"
 
 echo "-- signed tags"
 if ! command -v ssh-keygen >/dev/null 2>&1; then skip "ssh-keygen is missing: the signature cases"; finish; exit $?; fi
