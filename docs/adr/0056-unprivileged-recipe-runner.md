@@ -1,6 +1,6 @@
 # 0056: A recipe program runs without root and asks the job runner for typed operations
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with the recommended answer to each open decision (1 to 5).
 Issue: hobnix/core#1411. Related: ADR 0010 (command protocol), 0012 (roles), 0014 (permissions), 0018 (questions), 0031 (binary extensions), 0036
 (operations), 0038 (job runner), 0045 (package operations); docs/PLAN-game-servers.md (5.3; R1 to R8 and C1 are its IDs).
 
@@ -115,7 +115,7 @@ What is true today, read on `develop` (2026-12-25); nothing was run:
   three Rust recipes; a test per refusal of RR6 to RR9; a test that the program's unit cannot reach the Incus socket or `/var/lib/hs`; a test of RR15
   with a volume that existed before; hardware test boxes for the unit.
 
-## Open decisions (each with a recommendation)
+## Open decisions (decided 2026-12-25: the recommendation of each)
 
 1. **Network of the program** (RR4; a network decision). Recommended: none. The other way is outgoing access, which is easier to write and cannot be
    limited without a firewall decision (ADR 0031 decision 6).

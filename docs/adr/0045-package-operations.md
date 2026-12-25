@@ -1,6 +1,8 @@
 # 0045: Package operations: a declaration in the manifest, one list with the core's operations, and the end of package `sys` rows
 
 Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision (open decisions 1 to 6: 0.16 as the removing release, yes, yes, yes, yes, yes). Nothing is built, measured or run on a server yet. Not tested on hardware yet.
+Later (2026-12-25): ADR 0056 (accepted): rule O5 ("the package never calls the core") stays for the `run` program of an `[[operation]]`. A recipe program is
+another thing: it sends requests, to its own job's runner only.
 Issue: hobnix/core#1379 (gap 8 of docs/PLAN-core-daemon-migration.md; needed before P8, #1445). Related: ADR 0008 (rule 4, deprecation), 0010 (command
 protocol), 0012 (roles), 0014 (permissions), 0033, 0034, 0036 (OP1 to OP15, rejected options), 0038 (job runner), docs/PLAN-core-daemon.md (10, 13.1),
 docs/PLAN-package-sdk.md, docs/extensions.md. Federation (#203) is only kept in mind (rule O12): no transport and no remote caller is part of this record.
