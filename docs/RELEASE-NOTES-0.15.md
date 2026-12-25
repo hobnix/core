@@ -1,7 +1,8 @@
 # Hobnix 0.15.0-beta.2 release notes
 
 Second beta of "0.15 Core and Jobs", built from the entries of `docs/changelog/` that are new since `v0.14.1` and from the pull requests merged into
-`develop` up to 2026-12-25. Beta tag: `v0.15.0-beta.2`. This is not the release 0.15.0.
+`develop` up to 2026-12-25 (the last one is
+[#1915](https://github.com/hobnix/core/pull/1915), package secrets). Beta tag: `v0.15.0-beta.2`. This is not the release 0.15.0.
 
 ## Read this first
 
@@ -19,7 +20,7 @@ What else is different on a server that takes this beta (as in beta.1 unless nam
 - The service `hobnixd` does the work of three old units. A setting per job brings an old unit back.
 - The web port is served by `hobnix-web`, without root. It passes everything on to the old web backend unless you switch routes on.
 - Starting and stopping an instance, and the lock a change takes on an instance, run in the core.
-- Packages can declare operations that run as background jobs (API level 12).
+- Packages can declare operations that run as background jobs, and secrets that you set (API level 12).
 - `hs backup prune` and a restore in place now ask you to type a name.
 
 A server on the `stable` update channel does not get this beta. Switch with `hs config set updateChannel beta` only on a server you can lose.
@@ -108,6 +109,31 @@ them; `hs sys ops list|plan|start` runs them as background jobs with a typed con
 ([#1914](https://github.com/hobnix/core/issues/1914)): progress messages, reads, secret inputs, timer starts, web forms for inputs, `volume:` targets,
 and a stop that surely reaches a confined program. There is no user command besides the `sys` rows.
 
+### New since beta.1: package secrets
+
+A package can declare a secret, such as a private key or a password (`[[secret]]` in `package.toml`, ADR 0057). You set it with
+`hs pkg secret set <package> <name>` (a hidden prompt, or from a file on standard input); `hs pkg secret list` shows ok, missing or locked, and
+`remove` deletes one. No command shows a value. The core hands it to the package's code as a file, and removes it with the package.
+
+- **A package command that is not confined runs as root and can read the secrets of every package.** The install plan says which commands are.
+- **Without a vault the value is a root-only file on the system disk, not encrypted.** With a vault it is kept there and is `locked` while the
+  vault is closed.
+- **A service that started while the vault was closed does not get the value after `hs unlock` by itself:** `hs ext stop <package>`, then
+  `hs ext start <package>`.
+- **There is no field in the web interface** ([#1125](https://github.com/hobnix/core/issues/1125) stays open for it): secrets are set on the command
+  line.
+- No recipe or extension in the core repository declares one, so you need a package that does.
+
+Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these boxes are in that tracker,
+[Hardware test: 0.15.1](https://github.com/hobnix/core/issues/1918), and not in #1397:
+
+1. `hs pkg secret set` with a multi-line `text` value; a confined command reads `$CREDENTIALS_DIRECTORY/secret-<name>` byte for byte.
+2. The same with a vault: the service manager follows the link into the vault.
+3. A confined service gets the file and the state when it starts.
+4. Vault closed: the state is `locked` and `set` is refused; after `hs unlock` and a stop and start of the service the state is `ok`.
+5. A command run from the web interface and as a background job gets the file; `/run/hs-pkg-cred` is empty afterwards.
+6. `hs pkg remove` deletes the package's secrets.
+
 ### New since beta.1: web pages and other
 
 - Pages with many buttons keep the common ones and move the rare actions into a **More** menu: Backup, Services, Vault, the app editor, and SnapRAID
@@ -144,7 +170,7 @@ and a stop that surely reaches a confined program. There is no user command besi
 - **Design records that are accepted but not (fully) built.** ADR 0044 (health and notifications): the plan it describes is not built; the health
   ports above are step P7. ADR 0045 (package operations): the first three steps are in. ADR 0046 (configuration) and 0047 (git reads): partly built.
   ADR 0048 to 0051 (storage model, addon contracts, datasets, federation): accepted, no storage code of that plan in the beta. ADR 0052 to 0056
-  (Hobnix Agents, unprivileged recipe runner): accepted, nothing built.
+  (Hobnix Agents, unprivileged recipe runner): accepted, nothing built. ADR 0057 (package secrets): in, except the web field.
 - No speed numbers. The measurement of `hs sys ct list` in Rust against the script is a hardware box.
 
 ## Upgrade notes
