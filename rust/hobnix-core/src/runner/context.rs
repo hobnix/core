@@ -5,7 +5,7 @@ use crate::ops::{CancelClass, CredentialName, JobContext};
 use crate::{Error, Result, Secret};
 
 /// The job context of one run.
-pub(super) struct Context<'a> {
+pub(crate) struct Context<'a> {
     job: &'a str,
     book: &'a dyn JobBook,
     credentials: &'a Credentials,
@@ -22,7 +22,7 @@ pub(super) struct Context<'a> {
 
 impl<'a> Context<'a> {
     /// A context for `job`, whose plan has `steps` steps and which may read `credentials`.
-    pub(super) fn new(
+    pub(crate) fn new(
         job: &'a str,
         book: &'a dyn JobBook,
         credentials: &'a Credentials,
@@ -45,12 +45,12 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a cancel request ended the job.
-    pub(super) fn was_cancelled(&self) -> bool {
+    pub(crate) fn was_cancelled(&self) -> bool {
         self.cancelled
     }
 
     /// The writes and reads that failed, the first of each kind, in the order they failed.
-    pub(super) fn into_problems(self) -> Vec<Error> {
+    pub(crate) fn into_problems(self) -> Vec<Error> {
         self.problems
     }
 
