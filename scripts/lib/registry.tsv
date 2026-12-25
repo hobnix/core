@@ -428,7 +428,7 @@ sys	sys ct follow <ct>	ct-access.sh	{1} follow {rest}	the last lines of the jour
 sys	sys monitor disks	monitor.sh	--disks	disk table of the overview	-
 sys	sys disk power	disk-spindown.sh	power	sleep state of the spinning disks (dev, state, since, wakes today) and the measured power numbers with their source (UPS, CPU package)	Schlafzustand der drehenden Platten (Platte, Zustand, seit, Aufwachen heute) und die gemessenen Leistungswerte mit Quelle (USV, CPU-Paket)	-
 sys	sys health dry-run	health-check.sh	--dry-run	current problems, nothing is sent	-
-sys	sys health next	health.sh	next	problems with their fix command (problem, next)	-
+sys	sys health next	rust:health	next	problems with their fix command (problem, next)	-	fallback:health.sh
 sys	sys health list	rust:health	--list	every problem as id, text, acked or - (acknowledged: hs health ack), since (epoch seconds), channels that took the last message (comma separated or -), until (epoch seconds the acknowledgement ends by itself, or -), who acknowledged (or -)	-	fallback:health-check.sh
 sys	sys health info	rust:health	--info	the info rows of the health checks of packages that are on (for example a PC that is switched off): package, check id, title, message; no problems, never counted or sent	-	fallback:health-check.sh
 sys	sys health acks	rust:health	list-acks	the acknowledgements as id, since (epoch seconds), until (epoch seconds or -), who, note (- when empty); an ended one is not listed	-	fallback:health-ack.sh

@@ -2,7 +2,7 @@
 //! the row keeps as its fallback). `hobnix health --list` writes the lines of `health-check.sh --list` and leaves its record (the times, the events,
 //! the channels told), `--info` those of `health-check.sh --info`: the rows `hs sys health list` and `hs sys health info`, which keep the script as
 //! their fallback. `list` is the same as `--list`. `hobnix health problems` writes `key<TAB>text` for each problem, in the order of the script; no row
-//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `--dry-run`, `next` and the sending are not ported yet.
+//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `next` writes the lines of `health.sh next` (the row `hs sys health next`, which keeps the script as its fallback). `--dry-run` and the sending are not ported yet.
 
 mod change;
 
@@ -13,7 +13,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info|plan|start";
+const USAGE: &str = "usage: hobnix health list-acks|problems|list|--list|--info|next|plan|start";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if matches!(args.first().map(String::as_str), Some("plan" | "start")) {
@@ -24,6 +24,7 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         [word] if word == "problems" => problems(config),
         [word] if word == "list" || word == "--list" => list(config),
         [word] if word == "--info" => info(config),
+        [word] if word == "next" => next(config),
         _ => Err(Error::refused(USAGE)),
     }
 }
@@ -50,6 +51,13 @@ fn list(config: &Config) -> Result<u8> {
 /// The lines of `health-check.sh --info`: package, check id, title and message of the info rows of the package health checks.
 fn info(config: &Config) -> Result<u8> {
     let lines = hobnix_core::health::info_lines(&Host::from_config(config))?;
+    output::answer(&lines)?;
+    Ok(EXIT_OK)
+}
+
+/// The lines of `health.sh next`: each problem that is not acknowledged, a tab, the command that helps.
+fn next(config: &Config) -> Result<u8> {
+    let lines = hobnix_core::health::next_lines(&Host::from_config(config))?;
     output::answer(&lines)?;
     Ok(EXIT_OK)
 }

@@ -11,6 +11,7 @@ mod drift;
 mod files;
 mod listing;
 mod mitigation;
+mod next;
 mod notifications;
 mod record;
 mod shares;
@@ -178,6 +179,28 @@ pub fn is_acked(host: &Host, key: &str, now: i64) -> Result<bool> {
         return Ok(false);
     };
     Ok(listing::is_acked(&text, key, now))
+}
+
+/// The lines of `scripts/health.sh next`: each problem that is not acknowledged with the command that helps. As the script's
+/// `health-check.sh --dry-run` does, the run leaves its record (the file of the times, the events, the channels told that are forgotten).
+///
+/// # Errors
+/// What a check cannot read.
+pub fn next_lines(host: &Host) -> Result<String> {
+    let found = problems(host)?;
+    let now = host.health_state().check_seconds()?;
+    let open: Vec<bool> = listing::listed(host, &found, now)?
+        .iter()
+        .map(|row| !row.is_acked)
+        .collect();
+    record::record_run(host, &found, now)?;
+    let texts: Vec<&str> = found
+        .iter()
+        .zip(open)
+        .filter(|(_, is_open)| *is_open)
+        .map(|(problem, _)| problem.text.as_str())
+        .collect();
+    Ok(next::lines(&texts))
 }
 
 /// The lines of `scripts/health-check.sh --info`: the info rows of the health checks of the packages that are on (package, check id, title,

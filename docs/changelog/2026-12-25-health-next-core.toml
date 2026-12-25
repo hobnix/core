@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "The problems with their fix commands are read by the core"
+body  = """`hs sys health next` (each problem that is not acknowledged, with the command that helps) is now read by the Rust core, with the same lines as before. The shell script `health.sh` stays as the way back while the binary is missing. As before, the run leaves the same record as `hs health` does (the file of the times and the events of new and resolved problems).
+
+Not tested on hardware yet."""
