@@ -10,7 +10,7 @@ fn adapter(folder: &Path) -> FirstRunFile {
 }
 
 fn folder(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("hobnix-first-run-{name}-{}", std::process::id()));
+    let path = crate::temp::unique_dir(&format!("hobnix-first-run-{name}"));
     fs::remove_dir_all(&path).unwrap_or_default();
     fs::create_dir_all(&path).expect("a folder");
     path

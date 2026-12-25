@@ -4,11 +4,13 @@
   import { poll, rows, refresh } from '../data.svelte.js';
   import { bytes, ago } from '../format.js';
   import { clock } from '../jobrecords.js';
-  import { openPlan, openCreate, openJob, ui } from '../ui.svelte.js';
+  import { openPlan, openCreate, openJob, ui, can } from '../ui.svelte.js';
+  import { refusal } from '../roles.js';
   import { rowstate } from '../rowstate.svelte.js';
   import ErrorNote from '../ui/ErrorNote.svelte';
   import { backupPending, backupFailed } from './rows.js';
   import Button from '../ui/Button.svelte';
+  import Menu from '../ui/Menu.svelte';
   import RestoreFiles from '../forms/backup/RestoreFiles.svelte';
   import SetupDisk from '../forms/backup/SetupDisk.svelte';
   import OffsiteTarget from '../forms/backup/OffsiteTarget.svelte';
@@ -91,6 +93,18 @@
   const runningNow = $derived(rowstate.activeJob('backup', ['now']));   // a backup job runs: the button is busy, its tooltip names it and a click shows the job
   const tipWhy = (t) => (why ? `${t} (${why})` : t);
   const headDot = $derived(!configured ? 'off' : s.status === 'failed' ? 'bad' : s.last_ok ? 'ok' : 'warn');
+  // Restore drill and Browse sit behind the More menu so the header shows three buttons (tests/web-actions.sh); each still opens its plan, a refused item stays, disabled, with its reason
+  const moreBackup = $derived.by(() => {
+    const off = can('admin') ? '' : refusal(ui.role, 'admin');
+    const pend = (a) => rowstate.pending('backup', a);
+    const toggling = pend(['browse', '--to', 'off']) || pend(['browse', '--to', 'on']);
+    return [
+      { label: pend(['drill']) ? 'Restoring…' : 'Restore drill', icon: 'first-aid-kit', disabled: !!off || !!why || pend(['drill']), reason: off || why || 'The drill is running',
+        onclick: () => openPlan('backup', ['drill'], 'Restore drill') },
+      { label: toggling ? 'Changing…' : browsing ? 'Stop browsing' : 'Browse', icon: 'folder-open', disabled: !!off || (!!why && !browsing) || toggling, reason: off || why || 'The change is running',
+        onclick: () => openPlan('backup', ['browse', '--to', browsing ? 'off' : 'on'], browsing ? 'Stop browsing the backup' : 'Browse the backup') },
+    ];
+  });
   const itemLink = (i) => (i.kind === 'ct' ? link(P.appsGroup, 'instances', i.name) : link(sharesPath(), 'shares', i.name));
   const toggle = (i) => openPlan('backup', ['toggle', '--name', i.name, '--kind', i.kind, '--to', i.on ? 'off' : 'on'], `${i.on ? 'Leave out of' : 'Put into'} the backup: ${i.name}`);
   const kindName = { shares: 'share', sensitive: 'sensitive share', ct: 'instance', always: 'always' };
@@ -112,9 +126,8 @@
   {#snippet actions()}
     <Button need="admin" icon="seal-check" busy={rowstate.pending('backup', ['verify'])} busyLabel="Verifying…" disabled={!!why} onpointerenter={() => prefetchPlan('backup', ['verify'])} onfocus={() => prefetchPlan('backup', ['verify'])} tooltip={tipWhy('Read part of the stored data and check it')} onclick={() => openPlan('backup', ['verify'], 'Verify the backup')}>Verify</Button>
     <Button need="admin" icon="broom" busy={rowstate.pending('backup', ['prune'])} busyLabel="Freeing space…" disabled={!!why} onpointerenter={() => prefetchPlan('backup', ['prune'])} onfocus={() => prefetchPlan('backup', ['prune'])} tooltip={tipWhy('Give space back: delete leftovers of a failed run, apply the retention, prune')} onclick={() => openPlan('backup', ['prune'], 'Free space on the backup disk')}>Free space</Button>
-    <Button need="admin" icon="first-aid-kit" busy={rowstate.pending('backup', ['drill'])} disabled={!!why} onpointerenter={() => prefetchPlan('backup', ['drill'])} onfocus={() => prefetchPlan('backup', ['drill'])} tooltip={tipWhy('Restore a few random files and compare them with the originals')} onclick={() => openPlan('backup', ['drill'], 'Restore drill')}>Restore drill</Button>
-    <Button need="admin" icon="folder-open" busy={(rowstate.pending('backup', ['browse', '--to', 'off']) || rowstate.pending('backup', ['browse', '--to', 'on']))} disabled={!!why && !browsing} tooltip={browsing ? 'Stop showing the backup as a read-only share' : tipWhy('Show the whole backup as a read-only share')} onclick={() => openPlan('backup', ['browse', '--to', browsing ? 'off' : 'on'], browsing ? 'Stop browsing the backup' : 'Browse the backup')}>{browsing ? 'Stop browsing' : 'Browse'}</Button>
     <Button need="admin" variant="primary" icon="cloud-arrow-up" busy={rowstate.pending('backup', ['now'])} busyLabel="Backing up…" disabled={!!why} onpointerenter={() => prefetchPlan('backup', ['now'])} onfocus={() => prefetchPlan('backup', ['now'])} tooltip={runningNow ? `Backup running since ${clock(runningNow.started)}` : tipWhy('Back up right now')} onbusyclick={() => runningNow && openJob(runningNow.id)} onclick={() => openPlan('backup', ['now'], 'Back up now')}>Back up now</Button>
+    <Menu label="More backup actions" items={moreBackup} />
   {/snippet}
 </PageHeader>
 {#if backupFailed(rowstate.failed) && !backupPending(rowstate.pending)}{@const bf = backupFailed(rowstate.failed)}<ErrorNote error={bf.error} ondismiss={() => rowstate.dismiss(bf.id)} />{/if}

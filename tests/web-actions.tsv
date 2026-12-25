@@ -1,5 +1,3 @@
 file	buttons
-pages/Backup.svelte	5
 pages/Pools.svelte	5
-pages/Services.svelte	4
 pages/docker/AppEditPage.svelte	4
