@@ -1,4 +1,5 @@
 use super::*;
+use hobnix_core::api::socket::{MAX_LINE, MAX_REQUEST_LINE};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, ORIGIN};
@@ -207,17 +208,25 @@ async fn the_origin_and_the_cookie_come_first() {
 }
 
 #[tokio::test]
-async fn a_selection_of_four_mib_gets_through_the_body_limit() {
+async fn the_largest_body_fits_in_one_request_line() {
     let changes = changes("big");
     let asked = daemon(
         &changes.daemon_socket,
         r#"{"result":"answer","code":200,"body":{"ok": true}}"#,
     );
-    let names: Vec<String> = (0..4000).map(|n| format!("{n:0>1000}")).collect();
+    // Names of 255 characters, the longest web-serve.py takes, then spaces up to the body limit both web services have.
+    let name = "n".repeat(255);
+    let names = vec![name.as_str(); (MAX_BODY - 100) / (name.len() + 3)];
     let body = json!({"area": "shares", "args": ["a", "add"], "selection": names}).to_string();
-    assert!(body.len() > (3 << 20));
+    let spaces = " ".repeat(MAX_BODY - body.len());
+    let body = body + &spaces;
+    assert_eq!(body.len(), MAX_BODY);
     assert_eq!(answered(&changes, post("/api/start", &body)).await.0, 200);
-    assert!(asked.recv().unwrap().len() > (3 << 20));
+    let line = asked.recv().unwrap();
+    assert!(line.len() > MAX_LINE, "{}", line.len());
+    assert!(line.trim_end().len() <= MAX_REQUEST_LINE, "{}", line.len());
+    let request: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(request.to_string().matches(&name).count(), names.len());
 }
 
 #[tokio::test]
