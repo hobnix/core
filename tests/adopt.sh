@@ -108,7 +108,7 @@ out=$(pool bulk --role adopt --disks ata-TEST_spd3 --dry-run 2>&1 || true)
 check_out "no spare: the unprotected window is stated" "data is NOT protected" echo "$out"
 
 # ── A skipped sync exits 0 (#1479): it must not count as a finished one ──
-wipe_spares() { local p; for p in 1 2 3 4 5 6 7 8 9 10; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; }
+wipe_spares() { local p; for p in 1 2 3 4 5 6 7 8 9 10; do [ ! -e "/dev/disk/by-id/ata-TEST_sps$p" ] || wipefs -a -q "/dev/disk/by-id/ata-TEST_sps$p"; done; udevadm settle 2>/dev/null || true; }
 echo "-- n=4: a sync that is skipped (exit 0) stops the command before any label"
 wipe_spares
 make_disk spd4 ext4; mkloop sps4 400M >/dev/null
