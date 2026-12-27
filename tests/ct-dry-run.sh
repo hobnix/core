@@ -200,7 +200,7 @@ nope                                         pkg repo remove demo --yes
 nope                                         user ann passwd "--dry-run} {?--stdin"
 
 echo "-- every probe of hs smoke and every collected read gets through"
-awk '/^default_probes\(\)/,/^SKIP_READS=/' "$SCRIPTS/smoke.sh" > "$WORK/probes.sh"
+awk '/^default_probes\(\)/,/^if \$coverage; then$/' "$SCRIPTS/smoke.sh" > "$WORK/probes.sh"
 bad=""; n=0
 while IFS= read -r words; do
   n=$((n + 1))

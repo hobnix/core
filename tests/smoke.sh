@@ -41,17 +41,16 @@ check_eq "exit status 1 when something failed" "1" "$(HS_SMOKE_TOOLS="" $S >/dev
 printf 'a good one\tgood\t0\n' > "$WORK/probes"
 check_eq "exit status 0 when all is well" "0" "$(HS_SMOKE_TOOLS="" $S >/dev/null 2>&1; echo $?)"
 
-echo "-- coverage: every read-only command has a probe (or a reason)"
+echo "-- coverage: every read-only command has a probe"
 REAL=$SCRIPTS/lib/registry.tsv
 COV="bash $SCRIPTS/smoke.sh --coverage"
-check_out "every reads row of the real registry is probed or skipped" "every reads row has a probe" env HS_REGISTRY=$REAL $COV
+check_out "every reads row of the real registry is probed" "every reads row has a probe" env HS_REGISTRY=$REAL $COV
 check_eq "and the exit status is 0" "0" "$(HS_REGISTRY=$REAL $COV >/dev/null 2>&1; echo $?)"
 { cat "$REAL"; printf 'user\tbrandnew thing\tx.sh\t-\th\th\ttopic:system,reads\nuser\tbrandnew other\tx.sh\t-\th\th\ttopic:system,changes\n'; } > "$WORK/reg-new.tsv"
-check_out "a new reads row without probe is reported" "no probe and no skip entry: brandnew thing" env HS_REGISTRY=$WORK/reg-new.tsv $COV
+check_out "a new reads row without probe is reported" "no probe: brandnew thing" env HS_REGISTRY=$WORK/reg-new.tsv $COV
 check_eq "with exit status 1" "1" "$(HS_REGISTRY=$WORK/reg-new.tsv $COV >/dev/null 2>&1; echo $?)"
 if HS_REGISTRY=$WORK/reg-new.tsv $COV 2>&1 | grep -q 'brandnew other'; then fail "a changes row needs no probe"; else pass "a changes row needs no probe"; fi
-grep -av '^user	smoke	' "$REAL" > "$WORK/reg-nosmoke.tsv"
-check_out "a skip entry for a row that is gone is reported" "stale skip entry .*: smoke" env HS_REGISTRY=$WORK/reg-nosmoke.tsv $COV
+check_eq "there is no list of reads that are left out" "0" "$(grep -c 'SKIP_READS' "$SCRIPTS/smoke.sh")"
 echo "-- programs"
 tl=$(HS_SMOKE_TOOLS="smartctl restic" $S --no-run --list 2>&1 || true)
 check_out "a missing program is named with the scripts that use it" "tool	smartctl	fail	not installed; used by: .*disk-health" echo "$tl"

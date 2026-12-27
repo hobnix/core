@@ -1,0 +1,4 @@
+date  = "2026-12-27"
+type  = "change"
+title = "hs smoke checks every read-only command, 13 more than before"
+body  = """Commands that need a name or a file are checked with one that does not exist; they must refuse it. Not tested on hardware yet."""
