@@ -100,3 +100,6 @@ parts-pending	parts pending	60	run	-	system,network	-	-	idle:600
 rebuild-pending	rebuild pending	60	run	-	system,network,security,backup	-	-	idle:600
 preset-list	preset list	3600	run	-	-	-
 blueprint-list	blueprint list	3600	run	-	-	-
+incident-state	incident state	10	run	-	disks,instances,system	-	-	idle:300
+release-show	release show	10	skip	-	system	-	-	idle:300
+testlab-results	testlab results	15	run	testlab	system	-	-	idle:300

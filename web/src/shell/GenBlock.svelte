@@ -34,7 +34,7 @@
   function src(path, ms, topic) {
     if (!path) return null;
     if (data && data[path]) return { data: data[path], error: null, loaded: true };
-    return topic ? poll(path, ms, topic) : poll(path, ms);   // no topic: the timed read with a reason in read-reasons.tsv
+    return topic ? poll(path, ms, topic) : poll(path, ms);   // no topic: a generic page, on demand (scripts/dev/reads-inventory.py)
   }
   // a `log` block reads through its own feed (LogBlock); a `progress` block of a job reads the job records and follows their topic, no timer while the stream is up
   const JOBS = '/api/sys/jobs/records?n=50';

@@ -56,7 +56,7 @@ export function netmapCounters() {
     return () => { alive = false; clearTimeout(retry); close(); document.removeEventListener('visibilitychange', onVis); };
   });
 
-  // the fallback: the timed read, only while the stream is not what serves the page (reason in scripts/lib/read-reasons.tsv)
+  // the fallback: the timed read, only while the stream is not what serves the page (a read with a free argument is on demand, scripts/dev/reads-inventory.py)
   $effect(() => {
     if (st.mode !== 'poll') return;
     let alive = true, timer = 0;

@@ -1,0 +1,6 @@
+date  = "2026-12-27"
+type  = "change"
+title = "Storage incident, release and test-lab pages follow live updates"
+body  = """
+These pages now read their data through live topics. While Settings, Updates or Releases is open, release data is refreshed every 10 seconds (60 seconds before on the Updates page). With no page open, each is read every 5 minutes.
+"""
