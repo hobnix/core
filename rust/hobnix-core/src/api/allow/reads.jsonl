@@ -5,7 +5,7 @@
 {"words": ["pool", "info"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}], "topic": ["pool", "info"], "ttl": 15}
 {"words": ["pool", "members"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}], "topic": ["pool", "members"], "ttl": 15}
 {"words": ["pool", "state"], "kind": "tsv", "tier": "internal", "query": [{"name": "pool", "pattern": "^[a-z][a-z0-9]{0,11}$", "flag": ""}], "topic": ["pool", "state"], "ttl": 10}
-{"words": ["incident", "state"], "kind": "tsv", "tier": "internal", "ttl": 10}
+{"words": ["incident", "state"], "kind": "tsv", "tier": "internal", "topic": "incident-state", "ttl": 10}
 {"words": ["storage", "discover"], "kind": "tsv", "tier": "internal", "ttl": 30}
 {"words": ["pool", "list"], "kind": "tsv", "tier": "internal", "ttl": 15}
 {"words": ["pool", "disks"], "kind": "tsv", "tier": "internal", "query": [{"name": "role", "pattern": "^adopt$", "flag": "--role"}], "ttl": 15}
@@ -15,7 +15,7 @@
 {"words": ["live", "inspect"], "kind": "json", "tier": "internal", "ttl": 0}
 {"words": ["live", "raw"], "kind": "json", "tier": "internal", "args": ["^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$"], "ttl": 0}
 {"words": ["state", "events"], "kind": "tsv", "tier": "internal", "query": [{"name": "n", "pattern": "^[0-9]{1,4}$", "flag": ""}], "ttl": 10}
-{"words": ["testlab", "results"], "kind": "tsv", "tier": "internal", "ttl": 10}
+{"words": ["testlab", "results"], "kind": "tsv", "tier": "internal", "topic": "testlab-results", "ttl": 10}
 {"words": ["event", "list"], "kind": "tsv", "tier": "internal", "query": [{"name": "n", "pattern": "^[0-9]{1,4}$", "flag": ""}, {"name": "source", "pattern": "^[a-z][a-z0-9-]{0,30}$", "flag": "--source"}, {"name": "after", "pattern": "^[0-9]{1,9}$", "flag": "--after"}, {"name": "before", "pattern": "^[0-9]{1,9}$", "flag": "--before"}], "ttl": 10}
 {"words": ["ct", "list"], "kind": "tsv", "tier": "internal", "topic": "ct-list", "ttl": 5}
 {"words": ["netmap", "topology"], "kind": "tsv", "tier": "internal", "topic": "netmap", "ttl": 10}
@@ -30,7 +30,7 @@
 {"words": ["jobs", "record"], "kind": "json", "tier": "public", "args": ["^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]{1,60}-[a-z]{4}$"], "ttl": 0}
 {"words": ["jobs", "tail"], "kind": "tsv", "tier": "public", "args": ["^hs-[A-Za-z0-9@._-]{1,80}$"], "query": [{"name": "from", "pattern": "^[0-9]{1,7}$", "flag": ""}], "ttl": 0}
 {"words": ["system", "updates"], "kind": "tsv", "tier": "internal", "topic": "system-updates", "ttl": 30}
-{"words": ["release", "show"], "kind": "tsv", "tier": "internal", "ttl": 30}
+{"words": ["release", "show"], "kind": "tsv", "tier": "internal", "topic": "release-show", "ttl": 30}
 {"words": ["token", "list"], "kind": "tsv", "tier": "internal", "query": [{"name": "owner", "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$", "flag": "--owner"}], "ttl": 5}
 {"words": ["ssh-key", "list"], "kind": "tsv", "tier": "internal", "topic": "ssh-keys", "ttl": 30}
 {"words": ["node", "list"], "kind": "tsv", "tier": "internal", "topic": "node-list", "ttl": 15}

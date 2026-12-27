@@ -1227,7 +1227,7 @@ READS = {
                           "topic": ("pool", "members")},
     ("pool", "state"): {"kind": "tsv", "ttl": 10, "query": {"pool": (POOL_NAME, "")},
                         "topic": ("pool", "state")},     # bulk lock, health-check pause, last scrub / parity sync (lock, paused, scrub <pool>, sync bulk)
-    ("incident", "state"): {"kind": "tsv", "ttl": 10},     # the storage incident workflow (scripts/storage-incident.sh --state)
+    ("incident", "state"): {"kind": "tsv", "ttl": 10, "topic": "incident-state"},     # the storage incident workflow (scripts/storage-incident.sh --state)
     ("storage", "discover"): {"kind": "tsv", "ttl": 30},     # what is on every whole disk (hs sys storage discover); the first-run Storage step
     ("pool", "list"): {"kind": "tsv", "ttl": 15},     # name, role, kind, state of every pool (hs pool)
     ("pool", "disks"): {"kind": "tsv", "ttl": 15, "query": {"role": (r"^adopt$", "--role")}},
@@ -1237,7 +1237,7 @@ READS = {
     ("live", "inspect"): {"kind": "json", "ttl": 0},      # the Live state page; ttl 0: never cached nor warmed, re-read on each change of topic live
     ("live", "raw"): {"kind": "json", "ttl": 0, "args": [NAME]},      # one topic's stored output for the Live state page (capped in live_state.py)
     ("state", "events"): {"kind": "tsv", "ttl": 10, "query": {"n": (r"^[0-9]{1,4}$", "")}},
-    ("testlab", "results"): {"kind": "tsv", "ttl": 10},      # the Test-lab page (capability testlab)
+    ("testlab", "results"): {"kind": "tsv", "ttl": 10, "topic": "testlab-results"},      # the Test-lab page (capability testlab)
     ("event", "list"): {"kind": "tsv", "ttl": 10, "query": {"n": (r"^[0-9]{1,4}$", ""), "source": (r"^[a-z][a-z0-9-]{0,30}$", "--source"), "after": (r"^[0-9]{1,9}$", "--after"), "before": (r"^[0-9]{1,9}$", "--before")}},      # the event log (docs/adr/0005-events.md)
     ("ct", "list"): {"kind": "tsv", "ttl": 5, "topic": "ct-list"},
     ("netmap", "topology"): {"kind": "tsv", "ttl": 10, "topic": "netmap"},      # the network map graph (docs/PLAN-network-map.md); counters come from the stream
@@ -1252,7 +1252,7 @@ READS = {
     ("jobs", "record"): {"kind": "json", "ttl": 0, "args": [r"^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]{1,60}-[a-z]{4}$"]},
     ("jobs", "tail"): {"kind": "tsv", "ttl": 0, "args": [UNIT], "query": {"from": (r"^[0-9]{1,7}$", "")}},
     ("system", "updates"): {"kind": "tsv", "ttl": 30, "topic": "system-updates"},
-    ("release", "show"): {"kind": "tsv", "ttl": 30},        # the update channel and what the next update does (release-channel.sh)
+    ("release", "show"): {"kind": "tsv", "ttl": 30, "topic": "release-show"},        # the update channel and what the next update does (release-channel.sh)
     ("token", "list"): {"kind": "tsv", "ttl": 5, "query": {"owner": (r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$", "--owner")}},      # a non-admin gets their own (server side, _sys)
     ("ssh-key", "list"): {"kind": "tsv", "ttl": 30, "topic": "ssh-keys"},
     ("node", "list"): {"kind": "tsv", "ttl": 15, "topic": "node-list"},

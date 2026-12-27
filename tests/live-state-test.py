@@ -595,6 +595,11 @@ class Groups(unittest.TestCase):
 
 SYSTEM_TOPICS = {'deck': 5, 'jobs-running': 10, 'jobs-list': 30, 'health-next': 30, 'health-list': 60, 'health-info': 60, 'hardware': 15, 'ups': 30, 'system-updates': 60, 'system-config': 300, 'setup-list': 30, 'config-list': 60, 'parts-list': 60, 'node-list': 30, 'ssh-keys': 60, 'expiry': 300, 'notify-channels': 60, 'notify-providers': 3600}
 
+PAGE_TOPICS = {
+    'incident-state': (['incident', 'state'], 10, 'run', None, {'disks', 'instances', 'system'}),
+    'release-show': (['release', 'show'], 10, 'skip', None, {'system'}),
+    'testlab-results': (['testlab', 'results'], 15, 'run', 'testlab', {'system'}),
+}
 INSTANCE_TOPICS = {
     'ct-list': (['ct', 'list'], 10, 'skip', 'incus', {'instances', 'shares', 'network'}),
     'netmap': (['netmap', 'topology'], 10, 'skip', None, {'instances', 'network'}),
@@ -690,6 +695,13 @@ class Cli(unittest.TestCase):
                 if f[1].split()[0] == "remote":
                     self.assertIn("remote-list", woken_by(g), f[1])
         self.assertTrue({"system", "network", "instances", "shares"} <= seen)
+
+    def test_page_topics(self):
+        info = ls.topic_info()
+        rows = {t[0]: t for t in ls.topics()}
+        for name, (words, iv, lock, cap, groups) in PAGE_TOPICS.items():
+            self.assertEqual(tuple(rows[name][1:]), (words, iv, lock), name)
+            self.assertEqual(info[name], {"cap": cap, "groups": groups, "idle": 300}, name)      # read only while an open page wants them
 
     def test_pending_topics(self):
         info = {t: {k: v for k, v in i.items() if k != "idle"} for t, i in ls.topic_info().items()}      # idle: D14, tests/live-demand-test.py
@@ -893,14 +905,14 @@ class Cli(unittest.TestCase):
             ('expiry', ['expiry', 'list'], 300, 'run'),
             ('notify-channels', ['notify', 'channels'], 60, 'run'),
             ('notify-providers', ['notify', 'providers'], 3600, 'run'),
-        ] + [(n, v[0], v[1], v[2]) for n, v in INSTANCE_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in APP_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in NET_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in ID_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in PENDING_TOPICS.items()])
+        ] + [(n, v[0], v[1], v[2]) for n, v in INSTANCE_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in APP_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in NET_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in ID_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in PENDING_TOPICS.items()] + [(n, v[0], v[1], v[2]) for n, v in PAGE_TOPICS.items()])
 
     def test_status_shape(self):
         import time
         out = io.StringIO()
         self.assertEqual(ls.cli_status(out, docs=self.fake(time.time() - 7).docs()), 0)
         lines = out.getvalue().rstrip("\n").split("\n")
-        self.assertEqual(len(lines), 84)
+        self.assertEqual(len(lines), 87)
         status = [l for l in lines if l.startswith("status\t")][0].split("\t")
         live = [l for l in lines if l.startswith("live\t")][0].split("\t")
         self.assertEqual(len(status), 14)
@@ -923,7 +935,7 @@ class Cli(unittest.TestCase):
         self.assertTrue(all(l.split("\t")[8] == "-" for l in raw))
         lines = sorted("\t".join(l.split("\t")[:7]) for l in raw)
         old = ['disk-health	30	-1	0	-	-	-', 'disk-inventory	30	-1	0	-	-	-', 'disk-marks	15	-1	0	-	-	-', 'encryption	30	-1	0	-	-	-', 'fm-locations	15	-1	0	-	-	-', 'live	5	-1	0	-	-	-', 'monitor-disks	15	-1	0	-	-	-', 'pool-disks	30	-1	0	-	-	-', 'pool-info-bulk	15	-1	0	-	-	-', 'pool-info-fast	15	-1	0	-	-	-', 'pool-members-bulk	15	-1	0	-	-	-', 'pool-members-fast	15	-1	0	-	-	-', 'pool-state-bulk	10	-1	0	-	-	-', 'pool-state-fast	10	-1	0	-	-	-', 'shares-deleted	60	-1	0	-	-	-', 'shares-overview	30	-1	0	-	-	-', 'shares-principals	60	-1	0	-	-	-', 'state-history	30	-1	0	-	-	-', 'status	15	-1	0	-	-	-', 'temp-disks	30	-1	0	-	-	-', 'vault-list	60	-1	0	-	-	-', 'vault-usage	30	-1	0	-	-	-', 'vault-uses	60	-1	0	-	-	-']
-        self.assertEqual(lines, sorted(old + ["%s	%s	-1	0	-	-	-" % (t, iv) for t, iv in SYSTEM_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in INSTANCE_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in APP_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in NET_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in ID_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in PENDING_TOPICS.items()]))
+        self.assertEqual(lines, sorted(old + ["%s	%s	-1	0	-	-	-" % (t, iv) for t, iv in SYSTEM_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in INSTANCE_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in APP_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in NET_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in ID_TOPICS.items()] + ["%s	%s	-1	0	-	-	-" % (t, v[1]) for t, v in PENDING_TOPICS.items()] + ["%s\t%s\t-1\t0\t-\t-\t-" % (t, v[1]) for t, v in PAGE_TOPICS.items()]))
 
     def test_status_of(self):
         n = 1000.0

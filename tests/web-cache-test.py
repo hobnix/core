@@ -137,9 +137,9 @@ class Cache(unittest.TestCase):
     def test_warm_targets_hold_every_read_without_arguments(self):
         r = self.reads()
         names = {"/".join(k[0].words) if hasattr(k[0], "words") else "/".join(k[1]) for k in r.warm_targets()}
-        for must in ("net/nics", "system/doctor", "logs/units", "testlab/results", "pool/list"):
+        for must in ("net/nics", "system/doctor", "logs/units", "pool/list"):
             self.assertIn(must, names)
-        for topic in ("ct/list", "shares/overview", "recipes/list", "services/list", "dc/state", "state/disks"):
+        for topic in ("ct/list", "shares/overview", "recipes/list", "services/list", "dc/state", "state/disks", "testlab/results"):
             self.assertNotIn(topic, names)              # a live topic: the collector keeps it, the warm-up leaves it alone
         self.assertNotIn("config/check", names)         # ttl 0: always read fresh, never warmed
         self.assertFalse(any(k[1][:2] == ["ct", "bindings"] for k in r.warm_targets()))   # needs an argument nobody gave yet
