@@ -1,5 +1,5 @@
 // The declared form block (web/src/shell/genform.js): checks as data, plan arguments, the secret only as stdin.
-import { initialValues, fieldError, formArgs, formStdin, formTitle, formReady } from '../web/src/shell/genform.js';
+import { initialValues, fieldError, formArgs, formStdin, formTitle, formReady, formArea, formDocument } from '../web/src/shell/genform.js';
 
 let ok = 0, bad = 0;
 const check = (name, cond) => { if (cond) { ok++; console.log(`  ok    ${name}`); } else { bad++; console.log(`  FAIL  ${name}`); } };
@@ -36,6 +36,15 @@ check('the secret is the one stdin line', formStdin(block, v) === 'S3cret value'
 check('a secret template in the plan is empty, never the secret', JSON.stringify(formArgs({ ...block, plan: ['ext/x', '{token}'] }, v)) === JSON.stringify(['']));
 check('a newline cannot make a second stdin line', formStdin(block, { ...v, token: 'a\nb' }) === 'ab');
 check('no secret field: no stdin', formStdin({ fields: [] }, {}) === undefined);
+
+const secretBlock = { type: 'form', fields: [{ key: 'value', label: 'Private key', type: 'secret', secret: 'app_key', package: 'demo', kind: 'text' }] };
+const pem = { value: 'BEGIN\nabc\nEND\n' };
+check('a package secret is planned in the area pkg', formArea(secretBlock) === 'pkg' && formArea(block) === 'ext/x');
+check('its arguments are the fixed words', JSON.stringify(formArgs(secretBlock, pem)) === JSON.stringify(['secret-set', 'demo', 'app_key']));
+check('the value is the document of the start, byte for byte', formDocument(secretBlock, pem).secret === pem.value);
+check('it is not a stdin line, an argument or the title', formStdin(secretBlock, pem) === undefined && !JSON.stringify([formArgs(secretBlock, pem), formTitle(secretBlock, pem)]).includes('abc'));
+check('other forms send no document', formDocument(block, v) === undefined);
+check('more than 64 KiB is refused', fieldError(secretBlock.fields[0], 'a'.repeat(65537)) !== '' && formArgs(secretBlock, { value: '' }) === null);
 
 console.log(`${ok} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);

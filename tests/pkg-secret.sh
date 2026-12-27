@@ -202,4 +202,41 @@ m = lambda kind: {"permissions": ["secrets:a"], "secret": [{"name": "a", "label"
 print(p.upgrade(m("line"), m("text")), p.upgrade(m("line"), m("line")))' "$SCRIPTS/lib/pkg_perms.py")
 check_match "a changed kind shows in the permission diff" "secrets:a .its kind is now text.'\] \[\]" "$upgrade"
 
+echo "-- the web form of a package (ADR 0057 S3)"
+C="bash $SCRIPTS/pkg-change.sh"
+export HS_VAULT_OPEN=1
+out=$($C plan secret-set demo password 2>&1); rc=$?
+check_eq "a plan for a declared secret is allowed" "0 status	ok" "$rc $(head -n 1 <<<"$out")"
+check_match "the plan names the fixed command" "command	hs pkg secret set demo password" "$out"
+rc=0; out=$(printf '%s' "$VALUE" | $C start secret-set demo password 2>&1) || rc=$?
+check_eq "start stores what comes on stdin" "0 status	done $VALUE" "$rc $(head -n 1 <<<"$out") $(cat "$F")"
+check_eq "and prints no value" "0" "$(grep -c "$VALUE" <<<"$out")"
+out=$($C plan secret-set demo password 2>&1)
+check_match "a plan says that a set value is replaced" "it is replaced" "$out"
+out=$(printf 'two\nlines' | $C start secret-set demo password 2>&1 || true)
+check_match "a second line is refused and the value stays" "one line" "$out"
+check_eq "the old value is there" "$VALUE" "$(cat "$F")"
+for bad in "demo other" "nosuch password" "demo ../../restic-password" "../demo password" "demo"; do
+  rc=0
+  # shellcheck disable=SC2086
+  out=$(echo x | $C start secret-set $bad 2>&1) || rc=$?
+  check_eq "refused: secret-set $bad" "1 status	refused" "$rc $(head -n 1 <<<"$out")"
+done
+unset HS_VAULT_OPEN
+out=$($C plan secret-set demo password 2>&1 || true)
+check_match "a closed vault refuses the plan" "code	vault.locked" "$out"
+
+echo "-- the form of a package page"
+forms() { python3 -I -c 'import sys, json, importlib.util
+spec = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+block = json.loads(sys.stdin.read())
+print("; ".join(b.form_problems("demo", block, "form", [], ["password"])) or "ok")' "$SCRIPTS/lib/pkg_blocks.py"; }
+field='{"key": "value", "label": "Password", "type": "secret", "secret": "password"}'
+check_eq "a form that sets a secret" ok "$(forms <<<"{\"fields\": [$field]}")"
+check_match "it may not have a plan of the package" "has no plan" "$(forms <<<"{\"fields\": [$field], \"plan\": [\"ext/demo\", \"x\"]}")"
+check_match "it may not put the value on stdin of a command" "has no stdin" "$(forms <<<"{\"fields\": [$field], \"stdin\": \"value\"}")"
+check_match "only a declared secret" "names no" "$(forms <<<"{\"fields\": [${field/\"password\"/\"other\"}]}")"
+check_match "no second field" "one field only" "$(forms <<<"{\"fields\": [$field, $field]}")"
+check_match "a manifest cannot name the package" "no key package" "$(forms <<<"{\"fields\": [${field%\}}, \"package\": \"victim\"}]}")"
+
 finish

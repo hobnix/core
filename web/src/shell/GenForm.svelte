@@ -6,6 +6,7 @@
   import Muted from '../ui/Muted.svelte';
   import { openCreate } from '../ui.svelte.js';
   import { areaRole } from '../roles.js';
+  import { formArea } from './genform.js';
   import GenFormDialog from '../forms/ops/GenFormDialog.svelte';
 
   let { block } = $props();
@@ -13,5 +14,5 @@
 
 <Card title={block.title ?? ''}>
   {#if block.text}<Muted as="p">{block.text}</Muted>{/if}
-  <div><Button variant="primary" need={areaRole(block.plan?.[0])} onclick={() => openCreate(GenFormDialog, { block })}>{block.submit ?? 'Fill in'}</Button></div>
+  <div><Button variant="primary" need={areaRole(formArea(block))} onclick={() => openCreate(GenFormDialog, { block })}>{block.submit ?? 'Fill in'}</Button></div>
 </Card>

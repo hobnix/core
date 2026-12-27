@@ -79,6 +79,30 @@ class ExtPages(unittest.TestCase):
         self.assertEqual(run(base + secret), [])                                           # no stdin mapping: the package is dropped
         self.assertEqual(run(base + 'stdin = "token"\n[[web.page.blocks.fields]]\nkey = "a"\nlabel = "A"\ntype = "blob"\n'), [])   # an unknown field type
 
+    def test_a_form_that_sets_a_secret_names_its_own_package(self):
+        rows = [["sys", "sys ext demo list", "x.sh", "list", "h", "-"]]
+        base = '[[web.reads]]\nwords = "list"\nkind = "tsv"\nttl = 10\n[web.page]\ntitle = "Demo"\n[[web.page.blocks]]\ntype = "form"\n'
+        field = '[[web.page.blocks.fields]]\nkey = "value"\nlabel = "Key"\ntype = "secret"\nsecret = "app_key"\n'
+        manifest = 'name = "demo"\n[[secret]]\nname = "app_key"\nlabel = "Key"\nkind = "text"\n'
+
+        def run(text):
+            folder = package(self.pk, "demo", rows, text) or os.path.join(self.pk, "demo")
+            write(os.path.join(folder, "package.toml"), manifest)
+            ws.ext_refresh(force=True)
+            return ws.ext_pages()
+        got = run(base + field)[0]["blocks"][0]["fields"][0]
+        self.assertEqual((got["package"], got["kind"]), ("demo", "text"))
+        self.assertEqual(run(base + field + 'package = "other"\n'), [])       # only the core says which package
+        self.assertEqual(run(base + field.replace("app_key", "nope")), [])     # not declared
+
+    def test_the_secret_value_is_a_document_of_the_fixed_change_only(self):
+        body = {"area": "pkg", "args": ["secret-set", "demo", "app_key"], "document": {"secret": "BEGIN\nabc\n"}}
+        self.assertEqual(ws.validate_change(body), ("pkg", body["args"], None, b"BEGIN\nabc\n"))
+        self.assertFalse(ws.plan_cacheable("pkg", body["args"], None))
+        for bad in ({"stdin": "x"}, {"document": {"secret": ""}}, {"document": {"secret": "a\0b"}}, {"document": {"secret": "a" * 65537}},
+                    {"args": ["secret-set", "demo", "../x"]}, {"args": ["secret-set", "demo", "app_key", "--yes"]}, {"args": ["install", "demo"]}, {"document": {"manifest": "x"}}, {"args": ["check-draft"]}):
+            self.assertIsNone(ws.validate_change({**body, **({"document": None} if "stdin" in bad else {}), **bad}), sorted(bad))
+
     def test_an_input_action_needs_a_label_and_the_input_in_its_plan(self):
         act = '[web.page]\ntitle = "Demo"\n[[web.page.actions]]\nlabel = "Go"\nplan = ["ext/demo", "go", "{input}"]\n'
         self.assertEqual(self.pages(act + 'input = { label = "Name", pattern = "^[a-z]+$", suggest = { read = "list" } }\n')[0]["name"], "demo")

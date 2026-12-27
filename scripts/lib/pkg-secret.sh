@@ -12,6 +12,7 @@
 #   locked <package>            the kept names the closed vault holds, one per line
 #   drop <package>              remove every secret of a package (hs pkg remove); the vault is open
 #   declared <package>          name TAB kind of every declared secret
+#   check <package> <name>      kind TAB ok|missing|locked TAB none|open|closed (the vault); nothing for a name the package does not declare
 #   grant <package>             for systemd LoadCredential=: name TAB state TAB file (- unless ok); logs the hand-over
 #   open <package>              a private folder with the files: `dir TAB <path>`, then name TAB state; the caller removes the folder
 #   run <package> -- <cmd...>   run a command with CREDENTIALS_DIRECTORY set to such a folder, removed when it ends
@@ -209,6 +210,16 @@ erase() {   # erase <package> <name>: the value wherever it is, and the link
   record removed "$1" "$2"
 }
 
+cmd_check() {   # what hs sys pkg plan|start secret-set asks before it says anything
+  local kind vault=none
+  [ $# -eq 2 ] || exit 1
+  need_words "$1" "$2"
+  kind=$(kind_of "$1" "$2")
+  [ -n "$kind" ] || return 0
+  if vault_configured; then vault=open; vault_is_open || vault=closed; fi
+  printf '%s\t%s\t%s\n' "$kind" "$(state_of "$1" "$2")" "$vault"
+}
+
 cmd_drop() {
   local name
   need_words "${1:-}"
@@ -289,6 +300,7 @@ case "$verb" in
   names)    need_words "${1:-}"; names "$1" ;;
   locked)   need_words "${1:-}"; locked_names "$1" ;;
   drop)     cmd_drop "$@" ;;
+  check)    cmd_check "$@" ;;
   declared) need_words "${1:-}"; declared "$1" ;;
   grant)    cmd_grant "$@" ;;
   open)     cmd_open "$@" ;;

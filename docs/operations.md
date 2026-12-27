@@ -824,6 +824,7 @@ sudo hs pkg secret set <package> <name> < key.pem   # a key of several lines, fr
 sudo hs pkg secret remove <package> <name>     # asks you to type the name
 ```
 
+- A package may offer the same as a field on its page of the web interface (admin only): you type or paste the value and it is stored as `set` stores it. It cannot be read back there either.
 - No command shows a value. A value is at most 64 KiB; a `line` secret is one line, a `text` secret is kept as it is. Delete a file you read it from when you no longer need it.
 - With a vault the value is in the vault. While the vault is closed the secret is `locked`: `set` and `remove` are refused until `sudo hs unlock`.
 - **Without a vault the value is a root-only file on the system disk, not encrypted.** Set up a vault ([Encryption and vault](encryption-and-vault.md)) before you store a key that matters. A value set before the vault was set up moves with `sudo hs vault move`.

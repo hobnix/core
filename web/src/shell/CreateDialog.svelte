@@ -12,6 +12,7 @@
   // The dialog asks the server for a plan at once when it opens, then 400 ms after the last change (the older request is aborted), and shows what
   // comes back: allowed / needs input / refused. Start is enabled only for the plan of the current form. A password or a
   // passphrase is returned by `stdin` (one line): it is sent in the request body for the server to put on the command's standard input, never in `args`.
+  // `startDocument`: a body only the start carries, never a plan (the value of a package's secret).
   import { plan as askPlan, start as doStart } from '../api.js';
   import { ui, track, showTab, openSaved } from '../ui.svelte.js';
   import { staysForRebuild } from './planstart.js';
@@ -20,7 +21,7 @@
   import Dialog from '../ui/Dialog.svelte';
 
   const PLAN_DEBOUNCE_MS = 400;       // quiet time after the last edit before the plan is asked again
-  let { title, kicker = 'New', area, args, stdin = () => undefined, form, onclose = () => { ui.create = null; }, ondone = () => {} } = $props();
+  let { title, kicker = 'New', area, args, stdin = () => undefined, startDocument = () => undefined, form, onclose = () => { ui.create = null; }, ondone = () => {} } = $props();
 
   let p = $state(null);
   let asking = $state(false);
@@ -70,7 +71,7 @@
     busy = true;
     startError = '';
     try {
-      const r = await doStart(area, a, p.confirm_name ? confirm : '', s);
+      const r = await doStart(area, a, p.confirm_name ? confirm : '', s, undefined, startDocument());
       if (r.status === 'started' && r.unit) {
         track(r.unit, title);
         showTab('tasks');

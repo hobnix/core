@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: install, update or remove a package, fetch the repositories, add or remove a repository, without asking anything: what would happen (plan), then do it (start)
 # help.de: ein Paket installieren, aktualisieren oder entfernen, die Repositories abrufen, ein Repository hinzufügen oder entfernen, ohne etwas zu fragen: was passieren würde (plan), dann ausführen (start)
-# args: plan|start install <name> [--repo R] | update <name> | remove <name> | fetch [<repo>] | repo-add <name> <url> | repo-remove <name> | check-draft
+# args: plan|start install <name> [--repo R] | update <name> | remove <name> | fetch [<repo>] | repo-add <name> <url> | repo-remove <name> | check-draft | secret-set <package> <secret>
 # System command (hs sys pkg plan|start): for the interface (Marketplace) and tests. It never asks and prints plain key<TAB>value lines like
 # node-change.sh. The work is pkg.sh's (hs pkg install|update|remove|fetch|repo ...); this script checks the input and says what would happen.
 #   install <name> [--repo R]  fetch the package at the verified release into /var/lib/hs/packages/current (it is not run: a recipe is run from Apps)
@@ -13,6 +13,8 @@
 #                              The release is fetched at once; if nothing verifies the repository is taken out again. Red: the typed word is the name.
 #   check-draft                (plan only) check a package.toml draft given on stdin with the checks of hs pkg validate (ADR 0020, the web package
 #                              builder): status ok|refused, `finding<TAB>error|warn<TAB>where<TAB>text` lines; nothing is written anywhere
+#   secret-set <package> <name> set a secret the package declares (ADR 0057): the value is standard input of start, never an argument, and the work
+#                              is `hs pkg secret set`. plan reads no value.
 #   repo-remove <name>         take an added repository out (the defaults stay); installed packages stay as they are. Red: the typed word is the name.
 # A package from a repository that was ADDED (not recipes/extensions of this project) runs as root once installed: install and update are red
 # for it, the typed word is the package name. For the default repositories the plan is the confirmation.
@@ -40,8 +42,8 @@ sys.stdout.buffer.write(clean_text(sys.stdin.buffer.read().decode("utf-8", "repl
 refuse_clean() { printf '%s' "$1" | clean one; }   # the reason of a refusal (lib/refuse-code.sh)
 
 verb=${1:-}; action=${2:-}; name=${3:-}
-case "$verb" in plan|start) ;; *) echo "usage: pkg-change.sh plan|start install|update|remove <name> | fetch [<repo>] | repo-add <name> <url> | repo-remove <name>" >&2; exit 1 ;; esac
-case "$action" in install|update|remove|fetch|repo-add|repo-remove|check-draft) ;; *) refuse_code action.unknown "unknown action (install, update, remove, fetch, repo-add or repo-remove)" ;; esac
+case "$verb" in plan|start) ;; *) echo "usage: pkg-change.sh plan|start install|update|remove <name> | fetch [<repo>] | repo-add <name> <url> | repo-remove <name> | secret-set <package> <secret>" >&2; exit 1 ;; esac
+case "$action" in install|update|remove|fetch|repo-add|repo-remove|check-draft|secret-set) ;; *) refuse_code action.unknown "unknown action (install, update, remove, fetch, repo-add, repo-remove or secret-set)" ;; esac
 shift 2 || true
 if [ "$action" = check-draft ]; then
   [ "$verb" = plan ] || refuse_code pkg.draft-readonly "a draft is only checked (plan); nothing is started"
@@ -54,6 +56,33 @@ if [ "$action" = check-draft ]; then
   printf '%s\n' "$out" | awk -F'\t' 'NF == 3 { printf "finding\t%s\t%s\t%s\n", $1, $2, $3 }' | clean keep
   printf 'long\tno\n'
   [ "$errs" -eq 0 ] || exit 1
+  exit 0
+fi
+if [ "$action" = secret-set ]; then
+  # both words are checked against the installed manifest on every request; the command is built here, a package supplies none of it
+  package=${1:-}; secret=${2:-}
+  [ $# -eq 2 ] || refuse_code args.unexpected "secret-set takes a package and a secret name"
+  [[ "$package" =~ ^[a-z][a-z0-9-]{0,40}$ ]] || refuse_code name.invalid "not a package name (lower case letters, digits and dashes)"
+  [[ "$secret" =~ ^[a-z][a-z0-9_-]{0,40}$ ]] || refuse_code name.invalid "not a secret name"
+  facts=$(bash "$here/lib/pkg-secret.sh" check "$package" "$secret" </dev/null 2>/dev/null) || facts=""
+  [ -n "$facts" ] || refuse_code pkg.secret-unknown "The package $package declares no secret $secret."
+  IFS=$'\t' read -r kind state vault <<<"$facts"
+  [ "$vault" != closed ] || refuse_code vault.locked "The vault is closed: unlock it first."
+  if [ "$verb" = start ]; then
+    rc=0; out=$(HS_PLAIN=1 HS_LANG=en bash "$pkg" secret set "$package" "$secret" 2>&1) || rc=$?   # the value: our standard input, passed on
+    if [ "$rc" -ne 0 ]; then
+      refuse_code pkg.action-failed "$(printf '%s' "$out" | sed -e 's/^[[:space:]]*//' -e 's/^[✗!] *//' | awk 'NF' | tail -n 1)"
+    fi
+    printf 'status\tdone\n'; exit 0
+  fi
+  {
+    printf 'status\tok\nheading\tset the secret %s of %s\n' "$secret" "$package"
+    if [ "$kind" = line ]; then printf 'step\tstore the value (one line) for %s\n' "$package"; else printf 'step\tstore the value (text) for %s\n' "$package"; fi
+    [ "$state" != ok ] || printf 'note\tA value is set already: it is replaced and cannot be read back.\n'
+    [ "$vault" != none ] || printf 'note\tThere is no vault: the value is a root-only file on the system disk, not encrypted.\n'
+    printf 'note\tA service of the package that runs is restarted.\n'
+    printf 'command\ths pkg secret set %s %s\nlong\tno\n' "$package" "$secret"
+  } | clean keep
   exit 0
 fi
 name=${1:-}; [ $# -eq 0 ] || shift

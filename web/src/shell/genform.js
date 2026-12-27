@@ -3,6 +3,9 @@
 import { planArgs, tpl } from './generic.js';
 
 export const secretField = (block) => (block.fields ?? []).find((f) => f.type === 'secret');
+// the field that sets a secret of the package (ADR 0057): `secret` is from the manifest, `package` and `kind` are set by the server
+export const packageSecret = (block) => (block.fields ?? []).find((f) => f.secret);
+export const formArea = (block) => (packageSecret(block) ? 'pkg' : block.plan?.[0]);
 
 // the first values: a toggle is on/off, a select its default or first option, a secret is always empty (it is never stored or shown back)
 export function initialValues(block) {
@@ -19,6 +22,10 @@ export function initialValues(block) {
 // '' when the value is fine, else the sentence to show under the field
 export function fieldError(f, value) {
   const v = f.type === 'secret' ? String(value ?? '') : String(value ?? '').trim();
+  if (f.secret) {      // the value of a package's secret: the server takes it byte for byte, at most 64 KiB
+    if (v === '') return 'This is needed.';
+    return new TextEncoder().encode(v).length > 65536 || v.includes('\0') ? 'At most 64 KiB of text.' : '';
+  }
   if (f.type === 'toggle') return '';
   if (v === '') return f.required ? 'This is needed.' : '';
   if (f.type === 'select') return f.options?.includes(v) ? '' : 'Choose one of the options.';
@@ -45,12 +52,22 @@ const visible = (block, values) => {
 };
 
 // the plan arguments, or null while the form cannot name a command yet
-export const formArgs = (block, values) => (formReady(block, values) ? planArgs(block.plan, visible(block, values)) : null);
-export const formTitle = (block, values) => tpl(block.planTitle ?? block.title ?? block.submit ?? 'Change', visible(block, values));
+export const formArgs = (block, values) => {
+  if (!formReady(block, values)) return null;
+  const s = packageSecret(block);
+  return s ? ['secret-set', s.package, s.secret] : planArgs(block.plan, visible(block, values));
+};
+export const formTitle = (block, values) => (packageSecret(block) ? `Set ${packageSecret(block).label}`
+  : tpl(block.planTitle ?? block.title ?? block.submit ?? 'Change', visible(block, values)));
+// the body the start of a package secret carries; a plan carries none
+export const formDocument = (block, values) => {
+  const f = packageSecret(block);
+  return f && values[f.key] ? { secret: String(values[f.key]) } : undefined;
+};
 
 // the one secret as the one line for stdin, or undefined
 export const formStdin = (block, values) => {
-  const f = secretField(block);
+  const f = packageSecret(block) ? undefined : secretField(block);
   const s = f ? String(values[f.key] ?? '').replace(/[\r\n]+/g, '').trim() : '';
   return s || undefined;
 };

@@ -370,6 +370,7 @@ pkg.repo-default	script	Remove was asked for a default repository.	A default rep
 pkg.key-invalid	script	The public signing key of the repository is missing or is not an SSH public key.	An SSH public key is needed.	-
 pkg.repo-add-failed	script	The repository could not be added.	The repository could not be added.	-
 pkg.repo-unreadable	script	No signed release could be read from a new repository with the given key.	No signed release could be read, so the repository was not kept.	-
+pkg.secret-unknown	script	A secret was to be set that the package does not declare.	The package declares no such secret.	-
 pkg.action-failed	script	The package command failed.	The action on the package failed.	-
 pkg.storage-locked	script	The storage is locked, so the rebuild would refuse.	The storage is locked.	-
 pkg.no-network	script	The step needs the network and it is down.	This needs the network.	-

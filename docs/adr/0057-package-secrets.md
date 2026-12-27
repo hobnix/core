@@ -1,6 +1,6 @@
 # 0057: Package secrets: declared in the manifest, stored by the core, handed over as a file
 
-Status: Accepted (2026-12-25) by the owner, with the recommended answer to P-1 to P-4. Built in 0.15.1 (#1125) except the form field of S3. Not tested on hardware yet.
+Status: Accepted (2026-12-25) by the owner, with the recommended answer to P-1 to P-4. Built in 0.15.1 (#1125); the form field of S3 works in the Python web server (the Rust one serves no package pages yet). Not tested on hardware yet.
 Issue: hobnix/core#1125. Needed by ADR 0054 G1 (the GitHub App key of Hobnix Agents, #1370). Related: ADR 0010 (command protocol), 0011
 (services), 0014 (permissions), 0031 (Rust packages), 0045 (operations); `scripts/lib/secret.sh`, `scripts/lib/vault.sh`.
 

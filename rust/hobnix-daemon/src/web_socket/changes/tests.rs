@@ -188,6 +188,29 @@ fn what_the_allowlist_does_not_take_is_refused() {
 }
 
 #[test]
+fn the_value_of_a_package_secret_is_a_document_of_that_change_only() {
+    use super::body::validate;
+    let changes = hobnix_core::api::allow::Changes::core().expect("the list of the core");
+    let request = |args: &[&str], stdin: Option<&str>, value: &str| {
+        let mut fields = body("anna-token", &["web", "start"]);
+        fields["area"] = json!("pkg");
+        fields["args"] = json!(args);
+        fields["document"] = json!({"secret": value});
+        if let Some(stdin) = stdin {
+            fields["stdin"] = json!(stdin);
+        }
+        serde_json::from_value::<PlanRequest>(fields).expect("a request")
+    };
+    let set = ["secret-set", "demo", "app_key"];
+    let accepted = validate(&changes, &request(&set, None, "a\nb\n")).expect("allowed");
+    assert_eq!(accepted.input.expect("input").expose(), "a\nb\n");
+    assert!(validate(&changes, &request(&set, Some("x"), "v")).is_none());
+    assert!(validate(&changes, &request(&set, None, "")).is_none());
+    assert!(validate(&changes, &request(&["install", "demo"], None, "v")).is_none());
+    assert!(validate(&changes, &request(&["check-draft"], None, "v")).is_none());
+}
+
+#[test]
 fn a_plan_runs_the_plan_row_for_the_actor_without_confirm() {
     let world = world("plan");
     let mut request = body("anna-token", &["web", "start"]);
