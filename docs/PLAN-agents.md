@@ -36,8 +36,8 @@ The records are newer and count.
 | A server with Incus and room for two VMs of 4 vCPU and 8 GiB | owner | not measured |
 
 ## Build order
-Until 0.15.0 is out, features get design records only ([PLAN-next-milestones](PLAN-next-milestones.md)). The owner made one exception on
-2026-12-27: the packaging trial (#1374, step 3), pinned to `v0.15.0-beta.2`. Steps 4 and later wait.
+On 2026-12-27 the owner decided that 0.15.1 is built beside 0.15 (ADR 0035, amendment of that day). The
+steps run in the order of their needs and do not wait for 0.15.0. The SDK is pinned to `v0.15.0-beta.2` until a newer tag is needed.
 
 Each step is done when it is merged; a run on a server is a box in the hardware-test tracker. The package is `agents` in hobnix/official.
 
