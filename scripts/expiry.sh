@@ -22,6 +22,18 @@ day_no() {   # ISO date -> days since 1970 (fails for anything else)
 }
 today() { day_no "${HS_EXPIRY_TODAY:-$(date +%F)}"; }
 
+# a change the program makes (ADR 0034), after the checks above; 1 = no program or it failed, then the script writes the list itself
+changed_by_program() { program_read "$here" expiry start "$@" >/dev/null; }
+write_entry() {   # <name> <date> <how>: the script's own write, a name that exists changes its date
+  mkdir -p "$(dirname "$file")"
+  tmp=$(mktemp "$file.XXXXXX")
+  { [ ! -r "$file" ] || awk -F'\t' -v n="$1" '$1 != n' "$file"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } > "$tmp"
+  chmod 644 "$tmp"; mv "$tmp" "$file"
+}
+drop_entry() {   # <name>
+  tmp=$(mktemp "$file.XXXXXX")
+  awk -F'\t' -v n="$1" '$1 != n' "$file" > "$tmp"; chmod 644 "$tmp"; mv "$tmp" "$file"
+}
 rows() {   # name TAB date TAB days TAB state TAB how
   local name date how t d days state
   t=$(today)
@@ -68,17 +80,13 @@ case "$cmd" in
     case "$name" in *$'\t'*|\#*) fail "The name must not contain a tab or start with #." ;; esac
     day_no "$date" >/dev/null || fail "$(t "'%s' is not a date. Use YYYY-MM-DD." "$date")"
     how="$*"; how=${how//$'\t'/ }
-    mkdir -p "$(dirname "$file")"
-    tmp=$(mktemp "$file.XXXXXX")
-    { [ ! -r "$file" ] || awk -F'\t' -v n="$name" '$1 != n' "$file"; printf '%s\t%s\t%s\n' "$name" "$date" "$how"; } > "$tmp"
-    chmod 644 "$tmp"; mv "$tmp" "$file"
+    changed_by_program add "$name" --date "$date" --renew "$how" || write_entry "$name" "$date" "$how"
     ok "$(t '%s expires on %s' "$name" "$date")"
     ;;
   remove)
     name=${2:-}; [ -n "$name" ] || usage
     { [ -r "$file" ] && awk -F'\t' -v n="$name" '$1 == n {f=1} END {exit !f}' "$file"; } || fail "$(t "No entry called '%s'. See: hs expiry list" "$name")"
-    tmp=$(mktemp "$file.XXXXXX")
-    awk -F'\t' -v n="$name" '$1 != n' "$file" > "$tmp"; chmod 644 "$tmp"; mv "$tmp" "$file"
+    changed_by_program remove "$name" || drop_entry "$name"
     ok "$(t '%s removed' "$name")"
     ;;
   *) usage ;;
