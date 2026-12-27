@@ -1,0 +1,6 @@
+date  = "2026-12-27"
+type  = "change"
+title = "The health check's messages are sent by the Rust program"
+body  = """The 15-minute health check still runs every check and every automatic reaction itself. The heartbeat, the held messages, the decision whether to send, the message and the record of the last message are now done by the Rust program. If it fails or is missing, the check does this itself as before.
+
+Not tested on hardware yet."""

@@ -624,6 +624,20 @@ if [ -d "$prom" ] && [ -w "$prom" ]; then
   } > "$prom/hs.prom.tmp" && mv "$prom/hs.prom.tmp" "$prom/hs.prom"
 fi
 
+# >>> program first (ADR 0034). The end of a real run (heartbeat, held messages, the send decision, the message, health.state) is the
+# program's when it is there (HOBNIX_BIN, else hobnix on the PATH); the checks and every automatic reaction stay above. The open problems go
+# on its input as key NUL text NUL. Anything but 0 (no program, an older one, a failure): this script does it all below, so no alarm is lost.
+_hn=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)}
+if ! $dry && ! $test_msg && [ -n "$_hn" ] && [ -x "$_hn" ]; then
+  report=(health report --acked "$n_acked")
+  have curl || report+=(--no-heartbeat)
+  if for i in "${!keys[@]}"; do printf '%s\0%s\0' "${keys[$i]}" "${texts[$i]}"; done |
+    HS_SCRIPTS=${HS_SCRIPTS:-$(cd "$here" && pwd)} "$_hn" "${report[@]}"; then
+    exit 0
+  fi
+fi
+# <<< program first
+
 # ── "Still alive" for the watcher outside (heartbeatUrl in machine.toml; scripts/vps-watch.sh) ──
 # Sent at every real run, also with problems; it never fails the check.
 # The heartbeat is a message class: notify.sh hands it to the channels that carry `heartbeat` (the old
@@ -654,12 +668,12 @@ fi
 # ── Send only when something changed ──
 # State file: first line = time of the last message, then the keys it listed.
 new=""
-[ ${#keys[@]} -eq 0 ] || new=$(printf '%s\n' "${keys[@]}" | sort)
+[ ${#keys[@]} -eq 0 ] || new=$(printf '%s\n' "${keys[@]}" | LC_ALL=C sort)   # C locale, as the program sorts
 last=0
 old=""
 if [ -r "$state" ]; then
   last=$(head -n1 "$state")
-  old=$(tail -n +2 "$state")
+  old=$(tail -n +2 "$state" | LC_ALL=C sort)
 fi
 [[ "$last" =~ ^[0-9]+$ ]] || last=0
 

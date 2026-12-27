@@ -3,6 +3,16 @@
 use crate::system::error::SystemError;
 use crate::system::health_state::{HealthState, MarkerFile, MitigationMarks};
 
+/// Whether a file of the fake may be written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FakeAccess {
+    /// Writing is refused.
+    #[default]
+    ReadOnly,
+    /// Writing works.
+    Writable,
+}
+
 /// The fake [`HealthState`].
 #[derive(Debug, Clone, Default)]
 pub struct FakeHealthState {
@@ -42,6 +52,8 @@ pub struct FakeHealthState {
     pub message_state: Option<String>,
     /// What `hostname` prints.
     pub host_name: String,
+    /// Whether `health.state` may be written.
+    pub message_state_access: FakeAccess,
 }
 
 impl HealthState for FakeHealthState {
@@ -51,6 +63,16 @@ impl HealthState for FakeHealthState {
 
     fn message_state_text(&self) -> Result<Option<String>, SystemError> {
         Ok(self.message_state.clone())
+    }
+
+    fn message_state_writable(&self) -> Result<bool, SystemError> {
+        Ok(self.message_state_access == FakeAccess::Writable)
+    }
+
+    fn write_message_state(&self, text: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_message_state {}", text.replace('\n', "|")));
+        Ok(())
     }
 
     fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError> {
