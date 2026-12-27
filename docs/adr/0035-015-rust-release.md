@@ -2,7 +2,8 @@
 
 Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 15 were confirmed after the first nine, the same day. Amended (2026-12-04): the owner's decision on
 the scope of the DCO check is in "Amendment" below; it narrows item 7. Amended (2026-12-27): what item 13 does not wait for is in "Amendment
-(owner decision of 2026-12-27)" below.
+(owner decision of 2026-12-27)" below. Amended (2026-12-27): the old live collector stays until 0.16, in
+"Amendment (owner decision of 2026-12-27): the old live collector stays until 0.16".
 Issue: hobnix/core#1189 (epic: Rust as the main language). Related: ADR 0001, 0032, 0033, 0034, docs/PLAN-core-daemon.md, docs/PLAN-rust.md,
 docs/PLAN-game-servers.md, docs/CODE-PRACTICES.md.
 
@@ -119,3 +120,12 @@ The owner made this decision on 2026-12-27 (#1450). Item 13 keeps its text; this
   `ext_watch.py`) may slip past 0.15.0 if the step that moves their callers slips (docs/PLAN-rust.md).
 - **The tolerated list of the pool names check** (`tests/pool-names-ratchet.tsv`) waits for hobnix/core#459.
 - **The collector's own database access** does not keep #1450 open.
+
+## Amendment (owner decision of 2026-12-27): the old live collector stays until 0.16
+
+The owner made this decision on 2026-12-27 (#1267). Item 3 keeps its text; this amendment narrows it for one program.
+
+- **`scripts/live-collect.py` is not removed before 0.15.0.** It stays until the extension host of `hobnixd` is built (hobnix/core#1674,
+  0.16), with what it needs to run: `scripts/live_state.py`, which it imports, and the way back `daemonLiveCollect` with its unit `hs-live`.
+- **What does not change:** item 10, so the hardware box for the new collector still has to be ticked before 0.15.0; item 3 for every other
+  moved program; every other rule of this record.
