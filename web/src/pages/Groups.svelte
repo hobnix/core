@@ -56,14 +56,14 @@
 
 <PageHeader title="Groups" sub="Who is in which group, and which shares a group is entered on.">
   {#snippet actions()}
-    <Button icon="arrows-clockwise" busy={rowstate.pending('users', ['all', 'flush'])} busyLabel="Flushing…" tooltip={'Make the file server forget cached users and groups'} onclick={() => openPlan('users', ['all', 'flush'], 'Flush caches')}>Flush caches</Button>
-    <Button variant="primary" tooltip={'Create a group of users'} onclick={() => openCreate(NewGroup, { existing: groups.map((g) => g.name) })}><i class="ph ph-plus"></i>New group</Button>
+    <Button need="admin" icon="arrows-clockwise" busy={rowstate.pending('users', ['all', 'flush'])} busyLabel="Flushing…" tooltip={'Make the file server forget cached users and groups'} onclick={() => openPlan('users', ['all', 'flush'], 'Flush caches')}>Flush caches</Button>
+    <Button need="admin" variant="primary" tooltip={'Create a group of users'} onclick={() => openCreate(NewGroup, { existing: groups.map((g) => g.name) })}><i class="ph ph-plus"></i>New group</Button>
   {/snippet}
 </PageHeader>
 
 <PageState loading={!list.loaded} error={list.error?.message} hasData={list.data != null} empty={list.loaded && !groups.length}
            emptyIcon="users-four" emptyTitle="No groups" emptyText="The domain controller (dc1) may be down, or the storage is locked. Otherwise add the first group.">
-  {#snippet emptyAction()}<Button variant="primary" tooltip={'Create a group of users'} onclick={() => openCreate(NewGroup, { existing: [] })}><i class="ph ph-plus"></i>New group</Button>{/snippet}
+  {#snippet emptyAction()}<Button need="admin" variant="primary" tooltip={'Create a group of users'} onclick={() => openCreate(NewGroup, { existing: [] })}><i class="ph ph-plus"></i>New group</Button>{/snippet}
   <div style="position:relative">
       <Card style="padding:0">
         <Table id="groups" {columns} rows={groups} key="name" selected={sel?.name} onrow={(g) => { tab = 'info'; select(g.name); }}>
@@ -93,9 +93,9 @@
             {/if}
           {/snippet}
           {#snippet actions()}
-            <Button disabled={builtin(sel.name)} tooltip={builtin(sel.name) ? 'A built-in group cannot be edited' : 'Change the description'} onclick={() => openCreate(EditGroup, { name: sel.name })}><i class="ph ph-pencil-simple"></i>Edit</Button>
-            <Button disabled={sel.name.toLowerCase() === 'domain users'} tooltip={'Choose the members'} onclick={() => openCreate(Membership, { subject: 'group', name: sel.name, have: sel.members, options: userNames })}><i class="ph ph-user-plus"></i>Members</Button>
-            <Button variant="danger" icon="trash" disabled={builtin(sel.name)} busy={rowstate.pending('users', [sel.name, 'group-delete'])} busyLabel="Deleting…" tooltip={builtin(sel.name) ? 'A built-in group cannot be deleted' : 'Delete the group (cannot be undone; you type the name)'}
+            <Button need="admin" disabled={builtin(sel.name)} tooltip={builtin(sel.name) ? 'A built-in group cannot be edited' : 'Change the description'} onclick={() => openCreate(EditGroup, { name: sel.name })}><i class="ph ph-pencil-simple"></i>Edit</Button>
+            <Button need="admin" disabled={sel.name.toLowerCase() === 'domain users'} tooltip={'Choose the members'} onclick={() => openCreate(Membership, { subject: 'group', name: sel.name, have: sel.members, options: userNames })}><i class="ph ph-user-plus"></i>Members</Button>
+            <Button need="admin" variant="danger" icon="trash" disabled={builtin(sel.name)} busy={rowstate.pending('users', [sel.name, 'group-delete'])} busyLabel="Deleting…" tooltip={builtin(sel.name) ? 'A built-in group cannot be deleted' : 'Delete the group (cannot be undone; you type the name)'}
               onclick={() => openPlan('users', [sel.name, 'group-delete'], `Delete ${sel.name}`)}>Delete</Button>
           {/snippet}
         </QuickLook>

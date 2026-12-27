@@ -58,8 +58,8 @@
 
 <PageHeader title="Vault" sub="Secrets for the server's own services, in a LUKS partition of their own.">
   {#snippet actions()}
-    <Button icon="arrow-square-in" busy={rowstate.pending('secrets', ['move'])} disabled={u.state !== 'open'} tooltip={'Move the usual secrets into the vault'} onclick={() => openPlan('secrets', ['move'], 'Move secrets into the vault')}>Move secrets in</Button>
-    <Button icon="lock-simple" busy={rowstate.pending('secrets', ['close'])} disabled={u.state !== 'open'} tooltip={'Close the vault (refused while something uses it)'} onclick={() => openPlan('secrets', ['close'], 'Close the vault')}>Close…</Button>
+    <Button need="admin" icon="arrow-square-in" busy={rowstate.pending('secrets', ['move'])} disabled={u.state !== 'open'} tooltip={'Move the usual secrets into the vault'} onclick={() => openPlan('secrets', ['move'], 'Move secrets into the vault')}>Move secrets in</Button>
+    <Button need="admin" icon="lock-simple" busy={rowstate.pending('secrets', ['close'])} disabled={u.state !== 'open'} tooltip={'Close the vault (refused while something uses it)'} onclick={() => openPlan('secrets', ['close'], 'Close the vault')}>Close…</Button>
     <Menu label="More vault actions" items={moreVault} />
   {/snippet}
 </PageHeader>

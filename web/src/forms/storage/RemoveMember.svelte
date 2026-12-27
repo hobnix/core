@@ -37,7 +37,7 @@
             <code>hs disk list</code> and <code>lsblk -o NAME,LABEL,SIZE</code> show whether the disk is there at all. Replacing needs the parity to be in good order and no more
             disks missing than there are parity disks.</Muted>
         </Stack>
-        {#snippet action()}<Button variant="primary" tooltip={'Replace the disk instead of removing it'} onclick={() => openCreate(ReplaceMember, { pool, member, snap })}><i class="ph ph-swap"></i>Replace {member}…</Button>{/snippet}
+        {#snippet action()}<Button need="admin" variant="primary" tooltip={'Replace the disk instead of removing it'} onclick={() => openCreate(ReplaceMember, { pool, member, snap })}><i class="ph ph-swap"></i>Replace {member}…</Button>{/snippet}
       </Banner>
     {:else if !snap}
       <Field label="What happens to the mirror" help={mode === 'detach' ? 'The other disk of the mirror stays alone; nothing moves.' : 'The data moves to the other mirrors first; both disks leave the pool.'}>
