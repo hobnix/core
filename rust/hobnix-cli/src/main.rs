@@ -55,6 +55,7 @@ mod secrets;
 mod setup;
 mod ssh_key;
 mod state;
+mod state_put;
 mod system;
 mod token;
 mod token_store;
@@ -95,6 +96,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("ops") => packaged::run(rest, config),
         Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),
+        Some("state-put") => state_put::run(rest),
         Some("help") => help::run(rest, config),
         Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),

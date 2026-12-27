@@ -21,18 +21,7 @@ const MAX_FILE: u64 = 8192;
 /// A half-written file older than this is removed.
 const STALE: Duration = Duration::from_hours(1);
 
-/// `O_NOFOLLOW | O_NONBLOCK` of Linux; the core has no libc, so the numbers of the architectures a server runs on are here.
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(super) const OPEN_FLAGS: i32 = 0o400_000 | 0o4_000;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-pub(super) const OPEN_FLAGS: i32 = 0o100_000 | 0o4_000;
-#[cfg(not(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")
-)))]
-compile_error!(
-    "OPEN_FLAGS (O_NOFOLLOW | O_NONBLOCK) is known only for Linux on x86_64, aarch64 and arm"
-);
+pub(super) use crate::system::OPEN_FLAGS;
 
 fn pattern(text: &str) -> Option<Regex> {
     Regex::new(text).ok()

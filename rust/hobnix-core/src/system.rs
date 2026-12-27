@@ -63,6 +63,7 @@ mod net_cards;
 mod notify_channels;
 mod notify_providers;
 mod notify_route;
+mod open_flags;
 mod package_catalog;
 mod package_folder;
 mod packages;
@@ -83,6 +84,7 @@ mod shells;
 mod shlex;
 pub mod socket;
 mod state_db;
+pub mod state_put;
 mod status_reads;
 mod storage_pools;
 mod storage_probe;
@@ -128,6 +130,7 @@ pub use notify_channels::{
 };
 pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
+pub(crate) use open_flags::OPEN_FLAGS;
 pub use package_catalog::{
     CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict, first_published, older_versions,
 };
