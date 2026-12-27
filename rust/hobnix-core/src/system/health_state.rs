@@ -9,8 +9,9 @@ mod since;
 mod tools;
 
 use super::config::Config;
-use super::error::SystemError;
+use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::program::Program;
+use super::writable::is_writable;
 use acks::AckWriter;
 pub use contract::{HealthState, MarkerFile};
 use marks::MarkPaths;
@@ -191,6 +192,29 @@ impl HealthState for HealthFiles {
 
     fn message_state_text(&self) -> Result<Option<String>, SystemError> {
         Ok(regular_file_text(&self.message_state))
+    }
+
+    fn message_state_writable(&self) -> Result<bool, SystemError> {
+        let folder = self
+            .message_state
+            .parent()
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        // a folder that cannot be made is a folder that cannot be written: the check below says so
+        drop(fs::create_dir_all(folder));
+        Ok(folder.is_dir() && is_writable(folder))
+    }
+
+    fn write_message_state(&self, text: &str) -> Result<(), SystemError> {
+        fs::write(&self.message_state, text).map_err(|cause| {
+            SystemError::new(
+                SystemName::Health,
+                "write",
+                self.message_state.display().to_string(),
+                SystemErrorKind::Refused,
+            )
+            .with_detail(&cause.to_string())
+        })
     }
 
     fn write_metrics(&self, problems: usize, now: i64) -> Result<(), SystemError> {

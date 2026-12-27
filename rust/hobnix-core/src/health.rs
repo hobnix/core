@@ -15,6 +15,7 @@ mod mitigation;
 mod next;
 mod notifications;
 mod record;
+mod report;
 mod shares;
 mod space;
 mod storage;
@@ -205,6 +206,7 @@ pub fn next_lines(host: &Host) -> Result<String> {
 }
 
 pub use dry_run::DryRun;
+pub use report::{ReportRun, report};
 
 /// What `scripts/health-check.sh --dry-run` says: the open problems, the acknowledged ones, and the message that would go. As the script
 /// does, the run leaves its record first (the file of the times, the events, the channels told that are forgotten). Nothing is sent.
