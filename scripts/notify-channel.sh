@@ -23,6 +23,7 @@ here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/channels.sh"
 . "$here/lib/notify-route.sh"
+. "$here/lib/effect.sh"
 # the channel files are root only (0600): a caller that cannot read them goes through sudo
 chan_need_root "$0" "$@"
 
@@ -267,6 +268,7 @@ cmd_remove() {
     confirm_name "$name" "the channel" || fail "cancelled"
   fi
   chan_migrate || fail "The channel list could not be written."
+  if [ "$name" = heartbeat ]; then effect_say now; fi
   chan_remove "$name"
   # the heartbeat channel stands for the setting heartbeatUrl: without clearing it the channel would be derived again
   if [ "$name" = heartbeat ]; then setting_unset heartbeatUrl; fi
