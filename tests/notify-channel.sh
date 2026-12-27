@@ -400,7 +400,8 @@ C test byprog; check_eq "test is the program's" "notify start test byprog" "$(as
 check_eq "and done" 0 "$rc"
 n=$(n_calls); export PROGRAM_REFUSES=1
 C test byprog
-check "a refused test fails with the program's reason" grep -q "program said no" "$WORK/err"
+check "a refused test fails with the program's reason" has "program said no"
+check_eq "and exits 1" 1 "$rc"
 check_eq "and nothing is sent a second time" "$n" "$(n_calls)"
 unset PROGRAM_REFUSES; asked >/dev/null
 C remove byprog --yes; check_eq "remove is the program's" "notify start remove byprog --confirm byprog" "$(asked)"
