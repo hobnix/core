@@ -12,7 +12,7 @@ pub struct FakeCapacityProbe {
     pub knobs: CapacityKnobs,
     /// The readings of a volume, by its key.
     pub history: BTreeMap<String, String>,
-    /// What `forecast.py` prints for a call, by its first word (`days-to-full`, `growth-pct-per-day`, `wear`, `cache-age-hours`).
+    /// What the forecast says to a call, by its first word (`days-to-full`, `growth-pct-per-day`, `wear`, `cache-age-hours`).
     pub forecasts: BTreeMap<String, String>,
     /// The names of the SSDs.
     pub ssds: Vec<String>,

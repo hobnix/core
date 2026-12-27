@@ -15,6 +15,7 @@ pub mod capability;
 pub mod db;
 pub mod error;
 pub mod events;
+pub mod forecast;
 pub mod health;
 pub mod jobs;
 pub mod live;

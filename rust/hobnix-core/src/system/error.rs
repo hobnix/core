@@ -73,7 +73,7 @@ pub enum SystemName {
     Health,
     /// The storage, through `zpool`, `df`, `mountpoint`, `find` and `date`.
     Storage,
-    /// The capacity check, through `forecast.py`, `smartctl` and `find`.
+    /// The capacity check, through `smartctl` and `find`.
     Capacity,
     /// The scripts that read the disks for the health check.
     Disks,
