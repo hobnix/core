@@ -30,7 +30,7 @@ The records are newer and count.
 | CI: no secret where pull request code runs (ADR 0055 V13) | pull request | approved 2026-12-25 |
 | CI settings: protection of the environment `release`, read-only default token, "Actions may approve pull requests" off; put `CACHIX_AUTH_TOKEN` in an environment limited to `develop` and tags | owner | not checked |
 | A 0.15 core tag with the SDK to pin | release | open |
-| The C compiler of package builds (#1389): SQLite and TLS need one | build | decided 2026-12-27: nixpkgs `pkgsCross.musl64.stdenv.cc` pinned in the package repository, `rust-lld`, a run check ([extensions-sdk.md](extensions-sdk.md) "How a shipped program is built"); hobnix/official#51, not merged |
+| The C compiler of package builds (#1389): SQLite and TLS need one | build | decided 2026-12-27: nixpkgs `pkgsCross.musl64.stdenv.cc` pinned in the package repository, `rust-lld`, a run check ([extensions-sdk.md](extensions-sdk.md) "How a shipped program is built"); hobnix/official#51, merged 2026-12-27 |
 | Create the GitHub App, install it on the repository, note its ids | owner | open; needed for step 6 |
 | Branch rules so only a person merges (ADR 0054 G-3), checked against the owner's own pull requests | owner | open; needed before step 9 |
 | A server with Incus and room for two VMs of 4 vCPU and 8 GiB | owner | not measured |
@@ -42,7 +42,7 @@ Each step is done when it is merged; a run on a server is a box in the hardware-
 | --- | --- | --- | --- |
 | 1 | #1125 | package secrets as ADR 0057 | nothing |
 | 2 | #1544 | hobnix/core: task issue template and labels | nothing |
-| 3 | #1374 | packaging trial on the 0.15 SDK, renamed to `agents` (draft hobnix/official#46) | core tag, hobnix/official#51 |
+| 3 | #1374 | packaging trial on the 0.15 SDK, renamed to `agents` (draft hobnix/official#46) | core tag |
 | 4 | #1375 | store, states, recovery, tick (ADR 0052) | 3 |
 | 5 | #1376, first part | the checks of ADR 0053 R3 in a throwaway VM; results written into the record | a server, the owner's sign-in |
 | 6 | #1543 | GitHub App adapter, tested against a fake GitHub (ADR 0054) | 1, 4, the App |
