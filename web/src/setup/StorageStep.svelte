@@ -47,7 +47,7 @@
   <Table id="first-run-import" columns={pickCols} rows={g.importable} key="pool">
     {#snippet cell(row, col)}
       {#if col.key === 'go'}
-        <Button size="sm" tooltip="Bring this pool in under its own name; nothing on the disks is erased" onclick={() => openPlan('pool', [row.pool, 'import', '--use', 'data'], 'Import the pool ' + row.pool)}>Import</Button>
+        <Button need="admin" size="sm" tooltip="Bring this pool in under its own name; nothing on the disks is erased" onclick={() => openPlan('pool', [row.pool, 'import', '--use', 'data'], 'Import the pool ' + row.pool)}>Import</Button>
       {:else}{col.value ? col.value(row) : row[col.key]}{/if}
     {/snippet}
   </Table>
@@ -66,7 +66,7 @@
     <TextInput value={name} oninput={(e) => { typed = e.target.value; touched = true; }} autocomplete="off" spellcheck={false} />
   </Field>
   <div>
-    <Button variant="primary" disabled={!!why} tooltip={why || 'Show the plan for a new mirror pool on the ticked disks'}
+    <Button need="admin" variant="primary" disabled={!!why} tooltip={why || 'Show the plan for a new mirror pool on the ticked disks'}
             onclick={() => openPlan('pool', [name, 'add', '--use', 'data', '--disks', ids.join(',')], 'Create the pool ' + name)}>Create the pool</Button>
   </div>
   {#if g.empty.length === 1}<p class="muted">A pool needs two disks; add one more.</p>{/if}

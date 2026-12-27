@@ -24,7 +24,7 @@
 
 {#if !caps.length}
   <Banner tone="info">No optional parts are offered yet. Reading the signed repositories needs the network; you can add parts later with hs pkg install.</Banner>
-  <div><Button tooltip="Read the package repositories again (needs the network)" onclick={() => openPlan('pkg', ['fetch'], 'Read the repositories')}>Read the repositories</Button></div>
+  <div><Button need="admin" tooltip="Read the package repositories again (needs the network)" onclick={() => openPlan('pkg', ['fetch'], 'Read the repositories')}>Read the repositories</Button></div>
 {:else}
   {#each caps as c (c.name)}
     <Checkbox checked={!!picked[c.name]} disabled={c.installed} label={c.title} onchange={(e) => { picked[c.name] = e.target.checked; }}>

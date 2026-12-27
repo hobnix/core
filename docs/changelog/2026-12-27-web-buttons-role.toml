@@ -1,0 +1,4 @@
+date  = "2026-12-27"
+type  = "change"
+title = "Web: every button that starts a change is greyed for a role that may not use it"
+body  = """Some buttons had no role of their own, most on pages only an admin opens. They are now drawn disabled with the reason, like the others. An app manager who saves an app change that waits for a rebuild sees "Rebuild now" greyed. The server checked the role before and still does. Not tested on hardware yet."""

@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { plan as askPlan, start as doStart } from '../api.js';
   import { ui, starting, track, trackDone, showTab, openPlan } from '../ui.svelte.js';
+  import { areaRole } from '../roles.js';
   import { toast, dismissToast } from '../ui/toast.svelte.js';
   import { effectOf } from './effect.js';
   import { staysForRebuild, typedNames, allTyped, startRequest } from './planstart.js';
@@ -146,7 +147,7 @@
     <div class="dfoot">
       <span class="note"></span>
       <Button onclick={close}>Later</Button>
-      <Button variant="primary" onclick={() => { close(); openPlan('system', ['rebuild'], 'Rebuild now'); }}><i class="ph ph-hammer"></i>Rebuild now…</Button>
+      <Button need="admin" variant="primary" onclick={() => { close(); openPlan('system', ['rebuild'], 'Rebuild now'); }}><i class="ph ph-hammer"></i>Rebuild now…</Button>
     </div>
     {:else}
     <div class="dfoot">
@@ -156,7 +157,7 @@
         <Button variant="primary" onclick={() => { const cb = dialog.onReload; close(); cb(); }}>Reload</Button>
       {/if}
       {#if allowed}
-        <Button variant={danger ? 'danger' : 'primary'} tooltip={canStart ? '' : !named ? 'Type the name to confirm first' : busy ? 'Starting' : 'This change cannot be started now'} disabled={!canStart} onclick={() => { go(); }}>
+        <Button need={areaRole(dialog?.area)} variant={danger ? 'danger' : 'primary'} tooltip={canStart ? '' : !named ? 'Type the name to confirm first' : busy ? 'Starting' : 'This change cannot be started now'} disabled={!canStart} onclick={() => { go(); }}>
           <i class="ph ph-play"></i>{busy ? 'Starting…' : 'Start job'}
         </Button>
       {/if}

@@ -28,7 +28,7 @@
   <PageHeader title="Test-lab" sub={tr('Builds the installer ISO of a Hobnix branch and checks it in a virtual machine (stages 1 to 6).')}>
     {#snippet actions()}
       {#if on}
-        <Button variant="primary" icon="flask" busy={jobRunning('testlab', ['run'])} busyLabel="Running…" tooltip={'Shows the plan first'}
+        <Button need="admin" variant="primary" icon="flask" busy={jobRunning('testlab', ['run'])} busyLabel="Running…" tooltip={'Shows the plan first'}
                 onclick={() => openPlan('testlab', ['run'], 'Run the test-lab on develop')}>{tr('Run on develop')}</Button>
       {/if}
     {/snippet}

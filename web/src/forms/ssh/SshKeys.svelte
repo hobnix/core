@@ -39,7 +39,7 @@
               <td class="n400 opt">{k.type}</td>
               <td class="n400 fp">{k.id}</td>
               <td class="act">
-                <Button variant="ghost" class="danger icon" icon="trash" busy={jobRunning('ssh-key', ['remove', k.id])} tooltip={keys.length === 1 ? 'The last key cannot be removed' : k.session ? 'This is the key of your current SSH session' : 'Remove this key (shows the plan first)'}
+                <Button need="admin" variant="ghost" class="danger icon" icon="trash" busy={jobRunning('ssh-key', ['remove', k.id])} tooltip={keys.length === 1 ? 'The last key cannot be removed' : k.session ? 'This is the key of your current SSH session' : 'Remove this key (shows the plan first)'}
                   disabled={keys.length === 1 || k.session} aria-label="Remove {k.comment || k.id}" onclick={() => remove(k)} />
               </td>
             </tr>

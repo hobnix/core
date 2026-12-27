@@ -111,15 +111,11 @@ function changesOf(code, src, areas, seen, file) {
   return { areas: [...found], unknown };
 }
 
-// pages that only an admin can open (the page frame refuses them below): their buttons need no gate of their own
-const SKIP = [/\/forms\//, /\/setup\//, /\/files\//, /shell\/PlanDialog/, /shell\/Shell/, /pages\/Vault/, /pages\/Users/, /pages\/Groups/, /pages\/TestLab/];
-
 export function scan() {
   const areas = serverAreaRoles();
   const rows = [];
   for (const file of walk(SRC).filter((f) => f.endsWith('.svelte')).sort()) {
     const rel = file.slice(SRC.length + 1).replaceAll('\\', '/');
-    if (SKIP.some((r) => r.test('/' + rel))) continue;
     const src = readFileSync(file, 'utf8');
     for (const { tag, line } of buttonTags(src)) {
       const click = attr(tag, 'onclick');
