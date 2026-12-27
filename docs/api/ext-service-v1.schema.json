@@ -26,6 +26,7 @@
         "lang": { "enum": ["en", "de"] },
         "subscribe": { "type": "array", "items": { "type": "string" }, "description": "event kind globs from the manifest, e.g. job.* ; empty for a pure collector" },
         "health_interval": { "type": "number", "minimum": 0.1, "description": "seconds between `health` messages the core expects at most" },
+        "secrets": { "type": "object", "additionalProperties": { "enum": ["ok", "missing", "locked"] }, "description": "optional, additive (v stays 1): only for a package that declares [[secret]] (ADR 0057): the state of each declared name. No value: an ok one is the file secret-<name> in $CREDENTIALS_DIRECTORY." },
         "integrations": {
           "type": "array",
           "description": "optional, additive (v stays 1): the rows of the integrations the package declared as integration:<name> in `permissions` (what `hs sys pkg integrations <name>` lists), because a confined service cannot run `hs`. No key and no key path: keys are systemd credentials. An older service ignores the field.",

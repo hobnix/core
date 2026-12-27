@@ -28,6 +28,7 @@ $state/zoraxy-admin|admin login of Zoraxy for hs services apply (name, then pass
 $state/dc-ca-key|key of the CA that signs the domain controllers' certificates (hs dc cert)|no: hs dc cert ca makes a new CA, every controller then needs a new certificate|file
 $samba|Samba domain database (private)|covered by the backup (hs backup)|bind"
 for k in "$state"/stat-*; do [ -e "$k" ] || [ -L "$k" ] && items+=$'\n'"$k|API key of a dashboard value|no: make a new one in the app (hs services key)|file"; done
+for k in "$state"/pkg-secrets/*/*; do [ -e "$k" ] || [ -L "$k" ] && items+=$'\n'"$k|secret of a package|no: set it again with hs pkg secret set|file"; done
 for k in "$ssh_dir"/ssh_host_*_key; do [ -e "$k" ] && items+=$'\n'"$k|SSH host key|covered by the backup, otherwise clients see a new host key|"; done
 
 # The vault: its secrets are links at the old paths. Mode and owner of what is inside the
@@ -41,6 +42,7 @@ rows=""
 while IFS='|' read -r path what keep where; do
   [ -n "$path" ] || continue
   name=$(basename "$path")
+  case "$path" in "$state"/pkg-secrets/*) name=${path#"$state"/} ;; esac
   if $vault_conf && [ "$where" = file ] && [ -L "$path" ]; then
     # a link into the vault: open = the file is there, closed = the link dangles (NOT "not set up")
     if [ -e "$path" ]; then
@@ -78,7 +80,7 @@ while IFS='|' read -r path what keep where; do
     mv_name=$name; [ "$where" != bind ] || mv_name='samba-private'
     state_="$(t 'move it: hs vault move %s' "$mv_name")"; moves=$((moves + 1))
   fi
-  rows+="$(basename "$path")"$'\t'"$mode"$'\t'"$owner"$'\t'"$state_"$'\t'"$what; $keep"$'\n'
+  rows+="$name"$'\t'"$mode"$'\t'"$owner"$'\t'"$state_"$'\t'"$what; $keep"$'\n'
 done <<<"$items"
 if [ "$bad" -eq 0 ]; then status_line "Secrets" "Readable by root only" ok
 elif $fix; then status_line "Secrets" "$(t '%s fixed' "$bad")" ok

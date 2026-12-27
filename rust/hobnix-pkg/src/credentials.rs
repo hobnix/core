@@ -1,4 +1,5 @@
-//! The key of an integration, read from `$CREDENTIALS_DIRECTORY` (systemd credentials), never from argv or the environment.
+//! The key of an integration and the package's own secrets, read from the folder `$CREDENTIALS_DIRECTORY` names (systemd credentials, or
+//! the core's private folder of a command), never from argv or the environment.
 use std::path::{Path, PathBuf};
 
 use crate::Secret;
@@ -11,6 +12,26 @@ use crate::Secret;
 /// the provider has no key, the key is locked or missing) or a name is not `[a-z0-9-]+`.
 pub fn credential_for(name: &str, provider: &str) -> Option<Secret> {
     credential_in(&credentials_dir()?, name, provider)
+}
+
+/// The package's own secret `name` (`[[secret]]` in package.toml, ADR 0057): the file `secret-<name>` in `$CREDENTIALS_DIRECTORY`,
+/// unchanged (a `text` secret keeps its final newline). `None` when it is missing or locked (`request.secrets` says which), when it is
+/// not UTF-8, or when the name is not one.
+pub fn secret(name: &str) -> Option<Secret> {
+    secret_in(&credentials_dir()?, name)
+}
+
+/// [`secret`] from the folder `dir`.
+pub(crate) fn secret_in(dir: &Path, name: &str) -> Option<Secret> {
+    let starts_well = name.starts_with(|first: char| first.is_ascii_lowercase());
+    let fits = name
+        .chars()
+        .all(|character| matches!(character, 'a'..='z' | '0'..='9' | '_' | '-'));
+    if !starts_well || !fits {
+        return None;
+    }
+    let text = std::fs::read_to_string(dir.join(format!("secret-{name}"))).ok()?;
+    Some(Secret::new(text))
 }
 
 /// `$CREDENTIALS_DIRECTORY`, read where a credential is asked for (the tests pass a folder to [`credential_in`] instead).
@@ -38,6 +59,20 @@ pub(crate) fn credential_in(dir: &Path, name: &str, provider: &str) -> Option<Se
 mod tests {
     use super::*;
     use crate::integrations::{Integration, parse};
+
+    #[test]
+    fn a_secret_is_the_file_of_its_name_unchanged() {
+        let dir = std::env::temp_dir().join(format!("hs-pkg-secret-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("secret-app_key"), "line one\nline two\n").unwrap();
+        let read = |name: &str| secret_in(&dir, name).map(|secret| secret.expose().to_owned());
+
+        assert_eq!(read("app_key").as_deref(), Some("line one\nline two\n"));
+        assert!(read("other").is_none());
+        assert!(read("../app_key").is_none());
+        assert!(read("").is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// One credential per provider (hobnix/core#1135): each row reads only its own file. The folder is passed in, the environment of the
     /// test process is not changed (tests/ext-sdk-rust.sh covers `$CREDENTIALS_DIRECTORY` end to end).

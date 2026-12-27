@@ -27,6 +27,7 @@ pub enum Call {
 struct State {
     calls: Vec<Call>,
     credentials: Vec<(String, String, String)>,
+    secrets: Vec<(String, String)>,
 }
 
 /// A [`Ctx`] that writes nothing and records every call; clones share the record.
@@ -36,7 +37,7 @@ pub struct FakeCtx {
     integrations: Arc<[Integration]>,
 }
 
-/// Calls, integrations and the names of the credentials; never a credential's key.
+/// Calls, integrations and the names of the credentials and secrets; never a value.
 impl std::fmt::Debug for FakeCtx {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let state = self.lock();
@@ -45,10 +46,16 @@ impl std::fmt::Debug for FakeCtx {
             .iter()
             .map(|(name, provider, _)| (name.as_str(), provider.as_str()))
             .collect();
+        let secrets: Vec<&str> = state
+            .secrets
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
         f.debug_struct("FakeCtx")
             .field("calls", &state.calls)
             .field("integrations", &self.integrations)
             .field("credentials", &credentials)
+            .field("secrets", &secrets)
             .finish_non_exhaustive()
     }
 }
@@ -72,6 +79,13 @@ impl FakeCtx {
         self.lock()
             .credentials
             .push((name.into(), provider.into(), key.into()));
+        self
+    }
+
+    /// Make `secret(name)` answer `value`.
+    #[must_use]
+    pub fn with_secret(self, name: &str, value: &str) -> Self {
+        self.lock().secrets.push((name.into(), value.into()));
         self
     }
 
@@ -101,6 +115,11 @@ impl Ctx for FakeCtx {
                 stored_name == name && stored_provider == provider
             });
         hit.map(|(_, _, key)| Secret::new(key.as_str()))
+    }
+    fn secret(&self, name: &str) -> Option<Secret> {
+        let state = self.lock();
+        let hit = state.secrets.iter().find(|(stored, _)| stored == name);
+        hit.map(|(_, value)| Secret::new(value.as_str()))
     }
     fn integrations(&self) -> &[Integration] {
         &self.integrations
@@ -149,6 +168,17 @@ mod tests {
                 Call::Emit(Event::new("pkg.t.x", "s"))
             ]
         );
+    }
+
+    #[test]
+    fn a_secret_is_answered_and_debug_does_not_show_it() {
+        let ctx = FakeCtx::new().with_secret("app_key", "value-9d2e7b");
+        let value = ctx.secret("app_key");
+        assert_eq!(value.as_ref().map(Secret::expose), Some("value-9d2e7b"));
+        assert!(ctx.secret("other").is_none());
+        let debug = format!("{ctx:?}");
+        assert!(!debug.contains("value-9d2e7b"), "{debug}");
+        assert!(debug.contains("app_key"), "{debug}");
     }
 
     #[test]

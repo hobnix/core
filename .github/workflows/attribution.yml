@@ -22,10 +22,17 @@ jobs:
   attribution:
     runs-on: ubuntu-latest
     steps:
+      # This job's token can write to pull requests, so it runs the scripts of the base branch, never the pull request's (ADR 0055 V13). The
+      # pull request's commits are only fetched, to read their messages.
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Fetch the commits of the pull request
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --quiet origin "refs/pull/$PR/head"
       - name: Check commit messages and the pull request description
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

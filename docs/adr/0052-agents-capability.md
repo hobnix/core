@@ -1,6 +1,6 @@
 # 0052: The agents capability: a deterministic orchestrator with one store, run by a timer
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
 Issue: hobnix/core#1539 (epic #1370, milestone "0.15.1 — Hobnix Agents"). Related: ADR 0053 (Claude Code runtime), 0054 (GitHub), 0055 (task VM);
 ADR 0031 (Rust extensions), 0036 and 0045 (operations), 0038 (job runner), 0039 (Core API contract).
 
@@ -18,12 +18,11 @@ What the code allows today (read on `develop`):
 - A package change can be an operation run as a job (ADR 0045 O1 to O9). Job records are kept for years (ADR 0034).
 - Package secrets (#1125) are not built and have no accepted record.
 
-`docs/PLAN-autopilot.md` is **stale**. Its header plans milestone 0.15, its note of 2026-11-28 says 0.16; the work is now in 0.15.1 (#1370).
-It also has a fresh run per step, one job at a time and the label `agent:ok`, all replaced on 2026-12-03 (#1370), and a later step that merges
-small changes automatically, which this record does not allow. #1370 asks for `docs/PLAN-agents.md` to replace it. That file is not written
-here: it is built from ADR 0052 to 0055 once the owner has decided them.
+This record and ADR 0053 to 0055 replace the earlier design, `docs/PLAN-autopilot.md` (removed; it is in the git history). It had a fresh run
+per step, one job at a time, the label `agent:ok` and a later step that merged small changes automatically, which this record does not allow.
+The build order is [PLAN-agents](../PLAN-agents.md).
 
-## Decision (proposed)
+## Decision
 
 ### Process
 1. **A1. A tick, no daemon.** A systemd timer of the package runs `tick` every 2 minutes (setting). One tick at a time (a lock in the state
@@ -64,7 +63,7 @@ here: it is built from ADR 0052 to 0055 once the owner has decided them.
 ### Scheduling
 8. **A8. Deterministic.** A free slot is filled at the next tick. Candidates are `resume-pending` and `queued`. A task is skipped while a
    dependency is open or its scope overlaps a running or open task. Order: `resume-pending` first, then explicit priority, then
-   `agent:vacation` (open decision A-3), then the oldest, then the lowest issue number. A task with no declared scope overlaps everything.
+   `agent:vacation` (decision A-3), then the oldest, then the lowest issue number. A task with no declared scope overlaps everything.
 9. **A9. Budgets** (settings): check-in every 30 minutes, preferred 30 minutes, hard stop at 4 hours of active time. The check-in is not a
    timeout: a session whose files changed goes on; one that did not is asked once for a progress summary, paused and resumed later.
 
@@ -95,7 +94,7 @@ here: it is built from ADR 0052 to 0055 once the owner has decided them.
 - **A tick as an operation of ADR 0045.** One record per tick.
 - **One SDK run per step** (the earlier plan): replaced by one resumable session per task (#1370).
 
-## Security points for the owner's review
+## Security points
 - **The tick runs as root** (it manages VMs) and parses untrusted input from GitHub and the VM in the same process that holds the GitHub
   credential. ADR 0014 confinement does not cover it. The alternative is a split (an unprivileged forge part, a small root part for Incus),
   which needs a host-command path the SDK does not have.
@@ -105,17 +104,16 @@ here: it is built from ADR 0052 to 0055 once the owner has decided them.
 - The state is in one place, and a restart needs no special path.
 - An answer or a freed slot waits up to one tick.
 - Needs: #1125 (with its own record) before any task with a login; a musl C compiler for SQLite (#1389); #1374 first.
-- Follows: #1375, #1377, #1378; `docs/PLAN-agents.md`.
+- Follows: #1375, #1377, #1378; [PLAN-agents](../PLAN-agents.md).
 
-## Open decisions (each with a recommendation)
-- **A-1. Process model.** Recommended: the timer tick (A1).
-- **A-2. Store.** Recommended: SQLite (A4).
-- **A-3. What `agent:vacation` means.** No issue defines it. Recommended: an extra mark beside `agent:ready` for work the owner wants picked
-  up first while away; it changes the order only and never loosens a rule.
-- **A-4. The tick as unconfined root** in 0.15.1. Recommended: accept for 0.15.1 with all VM and GitHub parsing in safe Rust and size limits,
-  and record the split as a follow-up.
-- **A-5. No merge setting at all** (A13), where #1539 proposes "merge off". Recommended: none; automatic merge (#1546) would need a new
-  record.
+## Decided by the owner (2026-12-25)
+- **A-1. Process model:** the timer tick (A1).
+- **A-2. Store:** SQLite (A4).
+- **A-3. `agent:vacation`:** an extra mark beside `agent:ready` for work the owner wants picked up first while away. It changes the order
+  only and never loosens a rule.
+- **A-4. The tick runs as unconfined root** in 0.15.1, with all VM and GitHub parsing in safe Rust and size limits. Splitting it is a
+  follow-up.
+- **A-5. There is no merge setting** (A13). Automatic merge (#1546) would need a new record.
 
 ## Open points
 - Whether `hs ext agents tick` from a unit records anything today: not checked.

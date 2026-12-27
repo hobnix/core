@@ -39,6 +39,7 @@ mod logs;
 mod notify;
 mod output;
 mod overview;
+mod packaged;
 mod packages;
 mod pair;
 mod parts;
@@ -91,6 +92,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("preset") => preset::run(rest, config),
         Some("iso") => iso::run(rest, config),
         Some("health") => health::run(rest, config),
+        Some("ops") => packaged::run(rest, config),
         Some("overview") => overview::run(rest, config),
         Some("state") => state::run(rest, config),
         Some("help") => help::run(rest, config),

@@ -459,6 +459,17 @@ typed_words="${*:1:$consumed}"
 shift "$consumed"
 legacy_guard
 row_command "$row_script" "$row_flags"
+# before long_guard: a background job runs the same wrapped command
+# the secrets of a package (ADR 0057): when the command is a file of a package, CREDENTIALS_DIRECTORY is that package's alone or unset.
+# A protocol row gets it from ext_proto.py, which also puts the states into the request; every other program is wrapped here.
+secret_owner "$(script_file "$row_script")"
+if [ -n "$SECRET_OWNER" ] && [ "${row_script#rust:}" = "$row_script" ]; then
+  unset CREDENTIALS_DIRECTORY
+  case ",$row_flags," in
+    *,proto,*) ;;
+    *) ! secret_declared "$SECRET_OWNER" || run_cmd=(bash "$here/pkg-secret.sh" run "${SECRET_OWNER##*/}" -- "${run_cmd[@]}") ;;
+  esac
+fi
 extra_guard "$@"
 sys_guard
 # system commands (hs sys ...) are for programs and timers: never the styled form, even on a terminal

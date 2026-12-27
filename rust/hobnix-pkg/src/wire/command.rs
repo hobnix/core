@@ -1,9 +1,11 @@
 //! The messages of the command protocol (ADR 0010, docs/api/ext-protocol-v1.schema.json): one `request` from the core, then `progress`,
 //! `log` and `event` lines and exactly one `result` from the extension.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Log, Message, ProtocolError, fields, one_line, truncate};
+use super::{Log, Message, ProtocolError, SecretState, fields, one_line, truncate};
 use crate::{Event, Lang};
 
 /// Longest `text` of a `progress` message, in characters.
@@ -41,6 +43,9 @@ pub struct Request {
     pub caller: Caller,
     /// The limit the core enforces; a hint only.
     pub timeout_ms: u64,
+    /// The state of each secret the package declares; empty (and not written) when it declares none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, SecretState>,
 }
 
 impl Request {
@@ -53,6 +58,7 @@ impl Request {
             lang: Lang::En,
             caller: Caller::Cli,
             timeout_ms: 60_000,
+            secrets: BTreeMap::new(),
         }
     }
 

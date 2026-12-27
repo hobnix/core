@@ -247,6 +247,12 @@ cmd_move() {
   need_vault
   vault_is_open || fail "$(vault_locked_note)"
   if [ $# -gt 0 ]; then names=("$@"); explicit=true; else for n in $vault_default_secrets; do names+=("$n"); done; fi
+  # the secrets of packages (ADR 0057) go along when no names are given
+  if [ "$explicit" = false ]; then
+    for n in "$crypt_state"/pkg-secrets/*/*; do
+      [ -f "$n" ] && [ ! -L "$n" ] && names+=("${n#"$crypt_state"/}")
+    done
+  fi
   # the Samba folder is the optional last item of the default list
   if [ "$explicit" = false ] && { [ -d "$vault_samba_dir" ] || vault_samba_bound; }; then names+=("$vault_samba_name"); fi
   step "Move secrets into the vault"

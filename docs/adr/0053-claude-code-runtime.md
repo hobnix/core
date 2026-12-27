@@ -1,6 +1,6 @@
 # 0053: Claude Code runtime: sign-in in Claude Code itself, managed settings, one resumable session per task
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
 Issue: hobnix/core#1540 (epic #1370). Related: ADR 0052 (orchestrator), 0054 (questions), 0055 (task VM); #1125 (package secrets), #1538
 (attribution in this repository).
 
@@ -33,9 +33,9 @@ limits "assume ordinary, individual usage".
 
 #1370 and #1540 plan a login on the Hobnix page (device flow or pasted file), kept as a package secret and written into each VM. For a
 package that other people install, that reads like storing a Claude.ai credential. This is not a legal judgement; it is the reason the
-decision below differs from the plan, and open decision R-1.
+decision below differs from the plan (decision R-1).
 
-## Decision (proposed)
+## Decision
 
 ### Sign-in
 1. **R1. A person signs in in the unmodified Claude Code binary, through Anthropic's own flow.** The page starts a terminal in a small
@@ -85,7 +85,7 @@ decision below differs from the plan, and open decision R-1.
 ## Rejected options
 | Option | Why not |
 | --- | --- |
-| Credentials file stored as a package secret and copied into each VM (#1540 as written) | the program collects and stores a Claude.ai credential (see Terms). Open for the owner as R-1 (b) |
+| Credentials file stored as a package secret and copied into each VM (#1540 as written) | the program collects and stores a Claude.ai credential (see Terms) |
 | `setup-token` in `CLAUDE_CODE_OAUTH_TOKEN` | breaks the rule "secrets never in argv or the environment", which has no exceptions (ADR 0035); it would need a changed rule, and the token is stored by the program |
 | A proxy on the server that adds the login | excluded by #1540; it is "intermediating" in the words above |
 | `acceptEdits` | commands outside the file list are still refused in `-p`; less predictable than a list |
@@ -93,7 +93,7 @@ decision below differs from the plan, and open decision R-1.
 | `bypassPermissions` | excluded by #1540 |
 | A new run per step | loses the context; replaced by one session per task |
 
-## Security points for the owner's review
+## Security points
 - **The Claude login is readable inside every task VM**, by the session and by anything a build or test runs, dependencies included. The
   outbound limit (ADR 0055) narrows where it can go and does not remove the risk. A leak means use of the account until it is signed out.
 - The shared volume lets one task VM change what the next one reads (credential, user settings, transcripts). Managed settings stay per VM;
@@ -104,13 +104,13 @@ decision below differs from the plan, and open decision R-1.
 - The person signs in again when the login expires; how often is **not checked**.
 - #1376 builds this; the checks of R3 come first.
 
-## Open decisions (each with a recommendation)
-- **R-1. Sign-in.** (a) R1 and R2: sign-in in Claude Code, credential never handled by the program; (b) #1540 as written: package secret
-  copied into VMs; (c) `setup-token` with a changed secrets rule; (d) API key only, billed per use. **Recommended: (a).** Before the package is
-  published for other people, ask Anthropic whether (a) is allowed. If (a) fails its checks, (d) is the clear path.
-- **R-2. Permission mode.** Recommended: `dontAsk` with managed lists (R8).
-- **R-3. Unattended use.** The terms give no number for "ordinary, individual usage". Recommended: keep 2 tasks as the default, no automatic
-  refill beyond labelled issues, and the owner accepts the account risk in writing when accepting this record.
+## Decided by the owner (2026-12-25)
+- **R-1. Sign-in:** in the unmodified Claude Code, the credential never handled by the program (R1, R2). Before the package is published for
+  other people, Anthropic is asked whether this is allowed. If the checks of R3 fail, the record comes back to the owner; an API key (R5) is
+  the clear path then.
+- **R-2. Permission mode:** `dontAsk` with managed lists (R8).
+- **R-3. Unattended use:** 2 tasks by default, no refill beyond labelled issues. The terms give no number for "ordinary, individual usage".
+  The owner accepted this record including the risk to the account from unattended use as described here.
 
 ## Open points
 - All items marked **not checked** and R3.

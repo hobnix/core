@@ -16,6 +16,8 @@ const CHECKOUT_FOLDERS: [&str; 2] = ["packages", "capabilities"];
 const INSTALLED_FOLDER: &str = "packages/current";
 /// The record of what was applied, under the state folder.
 const INSTALLED_FILE: &str = "packages/installed.toml";
+/// The state of the package index, under the state folder.
+const INDEX_STATE_FILE: &str = "pkg-index-state";
 /// The repositories that were added, under the state folder.
 const ADDED_FILE: &str = "packages/repos.toml";
 /// The default repositories, in the tree.
@@ -31,6 +33,8 @@ pub struct PackageFile {
     pub path: String,
     /// The text.
     pub text: String,
+    /// The text of the `commands.tsv` beside it; None when there is none or it cannot be read.
+    pub commands: Option<String>,
 }
 
 /// The two files that list the package repositories.
@@ -77,6 +81,13 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// None today.
     fn installed(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. The state of the package index as `pkg-refresh.sh` wrote it (`pkg-index-state`); None when there is no such file (nothing was
+    /// fetched yet).
+    ///
+    /// # Errors
+    /// `Refused` when the file is there and cannot be read, `Unparsable` when it is not UTF-8.
+    fn index_state(&self) -> Result<Option<String>, SystemError>;
+
     /// Read. The files that list the repositories.
     ///
     /// # Errors
@@ -103,6 +114,7 @@ pub(crate) struct PackageFiles {
     folders: Vec<PathBuf>,
     current: PathBuf,
     installed: PathBuf,
+    index_state: PathBuf,
     defaults: PathBuf,
     added: PathBuf,
     core_level_file: Option<PathBuf>,
@@ -127,6 +139,7 @@ impl PackageFiles {
             folders,
             current: state.join(INSTALLED_FOLDER),
             installed: state.join(INSTALLED_FILE),
+            index_state: state.join(INDEX_STATE_FILE),
             defaults: root.join(DEFAULTS_FILE),
             added: state.join(ADDED_FILE),
             core_level_file: scripts.map(|folder| folder.join("lib/api-level")),
@@ -194,6 +207,7 @@ impl Packages for PackageFiles {
                 found.push(PackageFile {
                     path: path.display().to_string(),
                     text,
+                    commands: fs::read_to_string(folder.join(&name).join("commands.tsv")).ok(),
                 });
             }
         }
@@ -249,6 +263,17 @@ impl Packages for PackageFiles {
             .collect();
         copies.sort_by(|left, right| left.name.cmp(&right.name));
         Ok(copies)
+    }
+
+    fn index_state(&self) -> Result<Option<String>, SystemError> {
+        if !self.index_state.is_file() {
+            return Ok(None);
+        }
+        let bytes = fs::read(&self.index_state)
+            .map_err(|_unreadable| failure(&self.index_state, SystemErrorKind::Refused))?;
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_not_utf8| failure(&self.index_state, SystemErrorKind::Unparsable))
     }
 
     fn repositories(&self) -> Result<RepositoryFiles, SystemError> {

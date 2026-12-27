@@ -28,7 +28,7 @@ NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,40}")   # used with fullmatch: "$" would
 # tests/ext-state.sh scans the sources for every /var/lib/hs/<x> and fails when one is missing here (it cannot go stale: it reads the code).
 # Not the same as the list of reserved package names: the official packages (posters, media-hub) are fine and must stay allowed.
 RESERVED = frozenset("""adopting api-tokens apps apps-autoupdate backup capabilities config deck detached disks docker ext ext-svc expiry generated
-health heartbeat hs hs-ext iso jobs last-rebuild live luks machine matrix metrics migrate nodes notify packages parity pci pkg pkg-events ports private
+health heartbeat hs hs-ext iso jobs last-rebuild live luks machine matrix metrics migrate nodes notify packages parity pci pkg pkg-events pkg-secrets ports private
 recovering remote removals removed restic scrub selftest services settings share snapshots state sync tailscale testlab vault vps
 current repos keys previous lock golden docs-site index index-cache iso-cache runs src src-old reports homepage-hide incident-paused disks-seen
 dhcp-ranges cf-dns-api-token dc-ca-key grafana-admin vps-key zoraxy-admin unifi unifi-write-networks matrix-hook media-ntfy node-known-hosts

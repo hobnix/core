@@ -295,6 +295,19 @@ A confined service cannot write `state.db` or read `/var/lib/hs` (ADR 0014): it 
 
 A service that declares `permissions = ["integration:<name>"]` gets one key per provider of that integration: the provider `radarr` of `media` is the file `$CREDENTIALS_DIRECTORY/integration-media-radarr` (a systemd credential: not in argv, not in the environment). The provider is the `package` column of the row in `hs pkg integrations` (the `integration` column is `<name>`), so a row names its credential and a service never has to guess whose key it holds: `integration-<integration>-<package>`. A provider that offers the integration without a `key_file` gives no credential and no failure. Only integrations the package declared are handed over, never a key of an integration it did not declare, and never the key of its own provider block. Every key goes through the same strict check (registered provider, key file below that provider's folder, read once on the open descriptor, private 0600 copy). The key files stay hidden from the service. Python: `ext_sdk.credential("<name>", "<provider>")`; Rust: `hobnix_pkg::credentials::credential_for("<name>", "<provider>")`, or `row.credential()` on a row of `integrations::parse` (both a `Secret`). They return `None` when there is none (not declared, the provider has no key, the vault is locked, the file is missing). A confined service cannot run `hs pkg integrations` (the vault is an empty tmpfs there), so the core sends the rows of the declared integrations in `init`: Rust `Init::integrations: Vec<Integration>`, Python `ext_sdk.init_integrations(init)`. The rows hold no key and no key path; call `row.credential()` for the key. An undeclared integration is never in the list. Not tested on hardware yet. The rows may change while the service is on (a provider app stops, restarts, gets another address, or has none yet at boot): the core then stops the process (`shutdown`) and starts it again with a new `init`, after an event of the provider instance or within 30 minutes without one, so a service only reads the rows at start; it must not poll a row without an `api_url`. Not tested on hardware yet. The one-name form (`ext_sdk.credential("<name>")` in Python, the file `integration-<name>`; in Rust it was only in the removed crate `hobnix-ext-sdk`) is deprecated: it was the key of the first provider with a key, without the owner. The core still hands that file over for one release; move to the provider form. Not tested on hardware yet.
 
+## Your own secrets
+
+Declare them in `package.toml` ([Package-API](Package-API.md#level-12-0151-secrets-of-a-package)); a person sets them with `hs pkg secret set`.
+Read one where you use it, never at the top of a long-running program, and never put the value in an argument, an environment variable or a log line.
+
+| Language | Value | State |
+| --- | --- | --- |
+| Rust | `ctx.secret("app_key")` (a `Secret`) | `request.secrets`, `init.secrets` |
+| Python | `ctx.secret("app_key")` or `ext_sdk.secret("app_key")` | `req.secrets`, `init.get("secrets")` |
+| Shell | `ext_secret_file app_key` (the path of the file) | `ext_secret_state app_key` |
+
+A test answers with `FakeCtx::new().with_secret("app_key", "test value")`. Not tested on hardware yet.
+
 ## Keep a monthly rollup instead of raw ticks
 
 An event that is only counted (a play, a request, a bandwidth sample) is declared with `retention = "metric"` in `[[events]]`: the core deletes

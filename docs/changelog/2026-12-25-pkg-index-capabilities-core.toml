@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "hs sys pkg index and capabilities are read by the core"
+body  = """`hs sys pkg index` (the state of the package index) and `hs sys pkg capabilities` (the capability packages the repositories offer) are now read by the Rust core. The lines are the same as before; the scripts still answer when the program is missing.
+
+Not tested on hardware yet."""

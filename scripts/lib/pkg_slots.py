@@ -27,7 +27,8 @@ WEB_KEYS = ("reads", "changes", "page", "actions")      # the tables a package m
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 LEVELS = ("ok", "info", "warn", "bad")      # the health system has no info level: ok and info rows are never problems (see problems())
-ACTION_KEYS = ("id", "label", "plan", "role", "main", "danger", "icon", "requires")
+ACTION_KEYS = ("id", "label", "plan", "action", "input", "role", "main", "danger", "icon", "requires")
+FIELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 HEALTH_KEYS = ("id", "read", "title", "requires")
 MAX_ACTIONS, MAX_HEALTH = 8, 8
 
@@ -57,6 +58,39 @@ def _requires_problem(where, entry, own):
     if r == own:
         return ["%s: requires names the package itself" % where]
     return []
+
+
+def _action_target(w, a, name):
+    """An action is a button for one change: `plan`, an argument list of the package's own area, or `action`, the name of one of its
+    [[operation]] changes (ADR 0045 O9) with fixed values for its input."""
+    if ("plan" in a) == ("action" in a):
+        return ["%s: an action has plan or action, one of the two" % w]
+    if "plan" in a:
+        pl = a["plan"]
+        if "input" in a:
+            return ["%s: input belongs to action, not to plan" % w]
+        if not isinstance(pl, list) or not pl or not all(isinstance(x, str) for x in pl) or pl[0] != "ext/" + str(name):
+            return ["%s: plan must be a list that starts with \"ext/%s\" (an action plans a change of its own area)" % (w, name)]
+        return []
+    out = []
+    if not isinstance(a["action"], str) or not a["action"].startswith(str(name) + " "):
+        out.append("%s: action must name an operation of the package (\"%s <word>\")" % (w, name))
+    given = a.get("input", {})
+    if not isinstance(given, dict) or not all(FIELD.match(k) and isinstance(v, (str, int, bool)) for k, v in given.items()):
+        out.append("%s: input is a table of field = value" % w)
+    return out
+
+
+def _as_plan(a):
+    """The action as the web interface takes it: `action` becomes the plan of the core's area ops."""
+    a = {k: v for k, v in a.items() if k != "requires"}
+    if "action" not in a:
+        return a
+    plan = ["ops", a.pop("action")]
+    for field, value in a.pop("input", {}).items():
+        plan += ["--set", "%s=%s" % (field, str(value).lower() if isinstance(value, bool) else value)]
+    a["plan"] = plan
+    return a
 
 
 def manifest_problems(name, doc):
@@ -99,9 +133,7 @@ def manifest_problems(name, doc):
             ids.add(a["id"])
         if not isinstance(a.get("label"), str) or not 1 <= len(a["label"]) <= 40:
             out.append("%s: label is 1 to 40 characters" % w)
-        pl = a.get("plan")
-        if not isinstance(pl, list) or not pl or not all(isinstance(x, str) for x in pl) or pl[0] != "ext/" + str(name):
-            out.append("%s: plan must be a list that starts with \"ext/%s\" (an action plans a change of its own area)" % (w, name))
+        out += _action_target(w, a, name)
         if "role" in a and roles.of(a) is None:
             out.append("%s: role must be one of %s" % (w, ", ".join(roles.ROLES)))
         for k in ("main", "danger"):
@@ -168,7 +200,7 @@ def declared(name, doc, on):
     if bad:
         raise ValueError(bad[0])
     web = (doc or {}).get("web", {})
-    acts = [{k: v for k, v in a.items() if k != "requires"} for a in web.get("actions", []) if not _off(a.get("requires"), on)]
+    acts = [_as_plan(a) for a in web.get("actions", []) if not _off(a.get("requires"), on)]
     if acts and not any(a.get("main") for a in acts):
         acts[0]["main"] = True
     checks = [{k: v for k, v in h.items() if k != "requires"} for h in doc.get("health", []) if not _off(h.get("requires"), on)]

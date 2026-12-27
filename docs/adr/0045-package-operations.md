@@ -1,6 +1,8 @@
 # 0045: Package operations: a declaration in the manifest, one list with the core's operations, and the end of package `sys` rows
 
 Status: Accepted (2026-12-17) by the owner, as written, with the recommended answer to each open decision (open decisions 1 to 6: 0.16 as the removing release, yes, yes, yes, yes, yes). Nothing is built, measured or run on a server yet. Not tested on hardware yet.
+Later (2026-12-25): ADR 0056 (accepted): rule O5 ("the package never calls the core") stays for the `run` program of an `[[operation]]`. A recipe program is
+another thing: it sends requests, to its own job's runner only.
 Issue: hobnix/core#1379 (gap 8 of docs/PLAN-core-daemon-migration.md; needed before P8, #1445). Related: ADR 0008 (rule 4, deprecation), 0010 (command
 protocol), 0012 (roles), 0014 (permissions), 0033, 0034, 0036 (OP1 to OP15, rejected options), 0038 (job runner), docs/PLAN-core-daemon.md (10, 13.1),
 docs/PLAN-package-sdk.md, docs/extensions.md. Federation (#203) is only kept in mind (rule O12): no transport and no remote caller is part of this record.
@@ -100,6 +102,26 @@ What is true today (read on `develop`, 2026-12-14):
 12. **O12. Federation, only not blocked (#203).** The list of O4 is the only place an operation is found; a later caller on another node takes the same
     entries and the same checks (a `Requester` kind that is a peer, built then). Nothing here defines a transport, a peer identity or a remote
     caller, and `hobnix-core` gets no network dependency (plan 13.1).
+
+## Amendment (2026-12-25, by the owner; #1126)
+
+Accepted by the owner while step (a) was built. The rules above keep their text; this widens or narrows them.
+
+- **A1 (O1).** The German summary is the key `summary_de`, not `summary.de`: TOML cannot hold a text and a table under one key.
+- **A2 (O2).** A package whose name is a word of the core (a first word of `scripts/lib/registry.tsv`, such as `backup`) declares no operations. It
+  installs as before without them.
+- **A3 (O8, ADR 0014).** Two new permissions, `target:instance` and `target:volume`. A package with a target of a kind declares the permission of that
+  kind in `permissions`, else the manifest is refused.
+- **A4 (O1, O5, O7; approved 2026-12-25 by the coordinating session).** A program of an `[[operation]]` speaks the protocol of ADR 0010. Its
+  request has one new optional field, `input`: the input fields by name, without the `secret` ones (ADR 0010 rule 9); the version stays 1. The plan
+  program answers with a result whose `data` is `{ "steps": [text, ...], "confirm": text or null, "facts": object }`; this replaces "one step per
+  line, `confirm=` line and `fact` lines" of O1. `confirm` is the text a person types, null when the manifest says `none`; for `input.<field>` it
+  equals that input's value. `facts` is compared as a whole before `run` (O7). The field is in
+  docs/api/ext-protocol-v1.schema.json.
+- **A5 (O5; accepted by the owner 2026-12-25, relayed by the coordinating session).** A program of an operation runs as a command of a package does
+  today: as root, unless the operation says `confine = true` (optional, false without it), which runs it with the permissions of the package
+  (ADR 0014). The install discloses which operations run as root and which confined. This replaces the last sentence of O5 where it says that
+  confinement applies to `run` without being asked for.
 
 ## Rejected options
 

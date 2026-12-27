@@ -6,7 +6,7 @@ is in [PLAN-app-lifecycle](PLAN-app-lifecycle.md) (Q4 and Q5); the states of a p
 
 **These field names are a contract.** The Apps and Marketplace pages and the later steps of the lifecycle plan (0.11, 0.13) read them. The field
 names are stable for milestones 0.11 and 0.13: a field is renamed or removed only with an API level bump and one level in which the old name still
-works. The checks live in `scripts/lib/pkg_app.py` (called by `scripts/pkg.py`); the level is 11. Adding an optional key
+works. The checks live in `scripts/lib/pkg_app.py` (called by `scripts/pkg.py`); the level is 12. Adding an optional key
 is a bump too, because an older core would refuse the unknown key.
 
 ## Level 9: the app contract and store fields
@@ -169,6 +169,85 @@ Not tested on hardware yet: only a fake `systemd-run` that records its arguments
 `kind = "blueprint"` (docs/PLAN-registry.md "Blueprints"): an ordered package list plus fill-only config, no script and no Nix. A blueprint says
 `requires_core = ">=11"`, so a core that does not know the kind (level 10 or lower) refuses it instead of installing it. Validated by
 `scripts/lib/pkg_blueprint.py`; a blueprint is applied (`hs blueprint apply`, a later release), never installed.
+
+## Level 12 (0.15): `[[operation]]`
+
+A package declares what it can do as data (ADR 0045). **Declared and checked only:** nothing lists or runs these operations yet; a button and a web
+call still go through `[[web.actions]]` and `[[web.changes]]`. A manifest with the table says `requires_core = ">=12"` or higher. Checked by
+`scripts/lib/pkg_operations.py`; every key not named here refuses the manifest. A package without the table validates as before.
+
+```toml
+[[operation]]
+name = "jellyfin library restore"        # the package name, then 1 to 4 lowercase words
+summary = "Restore the library"          # one English line
+summary_de = "Bibliothek wiederherstellen"   # optional, one German line
+kind = "change"                          # read | change
+role = "admin"                           # viewer | app-manager | admin; none means admin; a change is never viewer
+callers = ["cli", "web"]                 # cli, web; timer only for a change that is safe-to-repeat
+run = "restore.sh"                       # a file in the package folder
+targets = ["instance:{instance}"]        # needs "target:instance" in permissions
+danger = "destructive"                   # change only: normal | destructive
+cancel = "at-safe-point"                 # change only: now | at-safe-point | never
+push_on_success = true                   # change only, optional
+time_rule = { longest_quiet = 600 }      # change only: { limit = s } or { longest_quiet = s }
+after_interrupt = { inspect_first = "Look at the library before you start it again" }   # change only: or "safe-to-repeat"
+[[operation.input]]
+name = "instance"
+type = "name"                            # string | int | bool | enum (with values) | name | secret (stdin only)
+help = "The instance"
+required = true
+positional = true
+[operation.plan]                         # change only
+run = "restore-plan.sh"                  # prints the plan; reads only
+confirm = "input.instance"               # the typed text: input.<field> or none; a destructive change asks for one
+```
+
+**Targets:** `targets = ["instance:{instance}", "volume:tank/{name}"]`; `{x}` is an input of type `name` or `enum`. Each kind needs
+its permission in `permissions`, `target:instance` or `target:volume`, else the manifest is refused (ADR 0045 amendment). A destructive change is `inspect_first`. A change with `targets` is destructive whatever it says (ADR 0045 O7): `inspect_first` and a typed
+`confirm`. `confine = true` (optional) runs the programs with the permissions of the package; without it they run as root, like commands. The
+install and update prompt says which.
+
+**How a program is called** (ADR 0045 amendment A4; run by the core as a job): the protocol of ADR 0010. The request carries `input`, an object of the
+input fields by name without the `secret` ones. The plan program answers `ok` with this `data`:
+
+```json
+{"steps": ["Stop the server", "Copy the world back"], "confirm": "enshrouded", "facts": {"world_bytes": 1048576}}
+```
+
+`steps` are plain English; `confirm` is the text a person types (null for `confirm = "none"`, else the value of the named input); `facts` is
+compared as a whole right before `run`. A package whose name is a word of the core (`backup`, `apps`, ...) cannot declare operations.
+
+**Running a change** (ADR 0045 step (c)). `hs sys ops list` names the changes; `hs sys ops plan "<name>" --set <field>=<value>` shows the plan and
+`hs sys ops start "<name>" --set ... --confirm <name>` starts it as a job (tab Tasks, `hs sys jobs`). The core checks the role, the way it was
+asked and the input, asks the plan program again inside the job and refuses when the `facts` changed. A web button for it:
+`[[web.actions]]` with `action = "<name>"` (and `input = { field = "value" }`) instead of `plan`.
+
+Not built yet: reads (`kind = "read"`) are listed and not run; an operation with a `secret` input or a `volume:` target is refused at start;
+a package's own timer cannot start one; the web has no form for inputs (a button gives fixed values); there is no `hs` command beside the
+`sys` rows. Progress and log messages of a job are not shown, only its end. Stopping: `cancel = "now"` stops the job's unit; a confined
+program runs in a unit of its own, which the stop may not reach. Not tested on hardware yet.
+
+## Level 12 (0.15.1): secrets of a package
+
+A package declares the secrets it needs (ADR 0057). The names are its own; the core stores the values and a person sets them.
+
+```toml
+requires_core = ">=12"
+permissions = ["secrets:app_key"]
+
+[[secret]]
+name = "app_key"          # a-z, 0-9, _ and -, starting with a letter
+label = "Private key"     # 1 to 80 characters
+kind = "text"             # line (one line) or text (several), at most 64 KiB
+```
+
+- At most 20. Each needs its permission `secrets:<name>`. An update that adds a secret or changes its kind asks for it like a new permission.
+- Whenever the core starts code of the package (a command, a service, a recipe run, the plan and run programs of an operation), each secret that is set is the file `secret-<name>` in the folder `$CREDENTIALS_DIRECTORY`. The variable holds a path. A package never reads the store by path, and cannot write a secret.
+- A protocol `request` and a service `init` carry `secrets`: `{"app_key": "ok" | "missing" | "locked"}`. A package that needs a locked secret waits and says so; a timer or job run ends without an error.
+- A program that the package's own systemd unit starts (not the core) gets no secret.
+- SDK: `ctx.secret("app_key")` (Rust, Python), `ext_secret_file app_key` and `ext_secret_state app_key` (shell).
+
+Not tested on hardware yet.
 
 ## The core range: `requires_core` and `requires_core_max` (hobnix/core#1265)
 

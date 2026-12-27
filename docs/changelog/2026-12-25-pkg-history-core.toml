@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "hs sys pkg history is read by the core"
+body  = """`hs sys pkg history`, the versions of a package as its repository lists them (the package page), is now read by the Rust core. The lines are the same as before; the script still answers when the program is missing.
+
+Not tested on hardware yet."""

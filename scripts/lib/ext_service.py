@@ -149,7 +149,7 @@ def file_events(path):
 
 
 def supervise(prog, name, subscribe=(), fetch=None, cursor_file=None, ready_timeout=30.0, health_interval=30.0, missed=3,
-              grace=10.0, stop=None, on_state=None, on_message=None, lang="en", integrations=()):
+              grace=10.0, stop=None, on_state=None, on_message=None, lang="en", integrations=(), secrets=None):
     """Run the service until `stop` is set or it ends. Returns {"state", "code", "reason", "exit"}."""
     stop = stop or threading.Event()
     state = {"v": None}
@@ -198,6 +198,8 @@ def supervise(prog, name, subscribe=(), fetch=None, cursor_file=None, ready_time
     init = {"type": "init", "name": name, "lang": lang, "subscribe": list(subscribe), "health_interval": health_interval}
     if integrations:    # additive: a service that does not know the field ignores it (ADR 0011)
         init["integrations"] = list(integrations)
+    if secrets:    # only for a package that declares secrets (ADR 0057): name -> ok|missing|locked, never a value
+        init["secrets"] = dict(secrets)
     send(init)
 
     cursor = read_cursor(cursor_file) if cursor_file else 0
@@ -667,11 +669,12 @@ def sweep_creds(name, active=None):
             pass
 
 
-def confined_program(name, pkgdir, prog, creds=()):
+def confined_program(name, pkgdir, prog, creds=(), secrets=()):
     """(argv, None) or (None, problem): PROG as a transient systemd unit confined by the declared permissions (scripts/lib/ext_confine.py, the same
     mapping as a confined command), as the dynamic user hsx-<name> (#1134; svc_run prepares its state, ext_state.py). The bridge itself stays outside the sandbox: it alone writes state.db, the snapshots and the cursors, so
     `emit`, `rollup` and `snapshot` need no wider mount. creds = [(credential name, key file)]: systemd LoadCredential= reads the file as root
-    before the sandbox and the service finds it in $CREDENTIALS_DIRECTORY (never argv or environment). Not tested on hardware yet."""
+    before the sandbox and the service finds it in $CREDENTIALS_DIRECTORY (never argv or environment). secrets = the LoadCredential=secret-<name>
+    properties of the package's own secrets (ADR 0057, ext_proto.unit_secrets). Not tested on hardware yet."""
     spec = importlib.util.spec_from_file_location("ext_confine", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext_confine.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -722,7 +725,7 @@ def confined_program(name, pkgdir, prog, creds=()):
     cmd = [os.environ.get("HS_SYSTEMD_RUN", "systemd-run"), "--pipe", "--wait", "--collect", "--quiet", "--unit=" + unit_of(name),
            f"--description=hs extension service {name}", "--property=KillMode=control-group", "--property=TimeoutStopSec=15", "--property=MountFlags=private",
            f"--property=BindsTo=hs-ext-svc@{name}.service", f"--property=After=hs-ext-svc@{name}.service", "--setenv=PATH=" + path_env]
-    return cmd + ["--property=" + x for x in props] + ["--"] + prog, None
+    return cmd + ["--property=" + x for x in props + list(secrets)] + ["--"] + prog, None
 
 
 def integration_rows(text, perms):
@@ -820,7 +823,16 @@ def svc_run(name, pkgdir, state_dir, creds=(), integrations_text=""):
     try:
         while True:    # one round per set of integration rows: a restart in the same unit, systemd counts no start (#1328)
             sweep_creds(name)
-            prog, bad = confined_program(name, pkgdir, program_of(pkgdir, table["exec"]), creds)
+            states, load = {}, []    # the package's own secrets, read again for every start
+            proto = _load_lib("ext_proto")
+            try:
+                if proto.declares_secrets(os.path.join(pkgdir, "package.toml")):
+                    states, load = proto.unit_secrets(name)
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                print(f"ext_service.py: {name}: {e}", file=sys.stderr)
+                record_failure(state_dir, name, "secrets_failed", str(e))
+                return 69
+            prog, bad = confined_program(name, pkgdir, program_of(pkgdir, table["exec"]), creds, load)
             if bad:     # fail closed: a service whose confinement cannot be set up does not run
                 print(f"ext_service.py: {name}: {bad}", file=sys.stderr)
                 drop_creds(name)    # never a copy left by a refused start
@@ -852,7 +864,7 @@ def svc_run(name, pkgdir, state_dir, creds=(), integrations_text=""):
                     watch.start()
             try:
                 res = supervise(prog, name, subscribe, db_events() if subscribe else None, cursor_path(name), 30,
-                                float(table.get("health_interval", 30)), 3, 10, halt, on_state, handler, integrations=rows)
+                                float(table.get("health_interval", 30)), 3, 10, halt, on_state, handler, integrations=rows, secrets=states)
             finally:
                 stop_unit(name)
                 drop_creds(name)

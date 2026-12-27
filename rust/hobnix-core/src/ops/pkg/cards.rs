@@ -71,7 +71,7 @@ fn is_day(text: &str) -> bool {
 }
 
 /// The manifest of a listed package; empty when it cannot be had or read (the card then shows `-` and `?`).
-fn manifest(host: &Host, listed: &Listed) -> Table {
+pub(super) fn manifest(host: &Host, listed: &Listed) -> Table {
     let entry = &listed.offer.entry;
     // `str(e.get("path", ""))`: a missing path is empty, a null one reads "None"
     let path = match entry.get("path") {

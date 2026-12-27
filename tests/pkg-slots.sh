@@ -115,4 +115,26 @@ check_eq "a read that fails is a problem, not silence" "ext:hx:stale	Hx tool: th
 printf 'other\n' > "$WORK/caps3"
 out=$(env HS_PACKAGES_DIR=$WORK/pk HS_CAPABILITIES_FILE=$WORK/caps3 HS_STATE_DIR=$WORK/state HS_BIN=$WORK/fakehs $SL problems 2>&1)
 check_eq "a package that is off adds no problem" "" "$out"
+# a button for a declared operation (ADR 0045 O9) and the web's change area of it
+check "action = an operation becomes a plan of the area ops, and the web takes only its words" python3 -I - "$SCRIPTS" <<'PY'
+import importlib.util, sys
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+slots = load("pkg_slots", sys.argv[1] + "/lib/pkg_slots.py")
+doc = {"web": {"actions": [{"id": "r", "label": "Restart", "action": "game server restart", "input": {"ct": "web", "now": True}}]}}
+plan = slots.declared("game", doc, set())["actions"][0]["plan"]
+assert plan == ["ops", "game server restart", "--set", "ct=web", "--set", "now=true"], plan
+for bad in ({"id": "a", "label": "x"}, {"id": "a", "label": "x", "action": "other x"}, {"id": "a", "label": "x", "plan": ["ext/game"], "input": {}}):
+    assert slots.manifest_problems("game", {"web": {"actions": [bad]}}), bad
+sys.path.insert(0, sys.argv[1])
+web = load("web_serve", sys.argv[1] + "/web-serve.py")
+body = lambda args: {"area": "ops", "args": args}
+assert web.validate_change(body(plan[1:]))
+for args in (["game server restart", "--role", "admin"], ["game server restart", "--set", "x"], ["game"]):
+    assert web.validate_change(body(args)) is None, args
+assert not web.plan_cacheable("ops", plan[1:], None)
+PY
 finish

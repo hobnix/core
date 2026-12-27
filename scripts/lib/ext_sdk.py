@@ -50,6 +50,7 @@ class Request:
         self.lang = raw["lang"]
         self.caller = raw["caller"]
         self.timeout_ms = raw["timeout_ms"]
+        self.secrets = dict(raw.get("secrets") or {})    # declared name -> "ok" | "missing" | "locked" (ADR 0057)
 
 
 class Ctx:
@@ -76,12 +77,30 @@ class Ctx:
             raise ValueError("level is debug|info|warn|error")
         self._send(type="log", level=level, text=str(text)[:1000])
 
+    def secret(self, name):
+        """The package's own secret `name` (module function `secret`)."""
+        return secret(name)
+
     def event(self, kind, subject, text=None, level=None, payload=None):
         m = {"type": "event", "kind": kind, "subject": subject}
         for k, v in (("text", text), ("level", level), ("payload", payload)):
             if v is not None:
                 m[k] = v
         self._send(**m)
+
+
+def secret(name):
+    """The package's own secret `name` ([[secret]] in package.toml, ADR 0057): the file secret-<name> in $CREDENTIALS_DIRECTORY, unchanged
+    (a `text` secret keeps its final newline); None when it is missing or locked (request.secrets or init["secrets"] says which). Never argv
+    or the environment."""
+    d = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not d or not name or not name[0].isalpha() or not all(c in "abcdefghijklmnopqrstuvwxyz0123456789_-" for c in name):
+        return None
+    try:
+        with open(os.path.join(d, "secret-" + name), encoding="utf-8", newline="") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def credential(name, provider=None):

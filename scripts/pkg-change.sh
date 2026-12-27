@@ -242,6 +242,7 @@ case "$action" in
     printf 'heading\tinstall %s %s\n' "$name" "$avail"
     printf 'step\tfetch %s %s from the signed release of the repository %s\n' "$kind" "$name" "$repo"
     printf 'note\t%s\n' "$title"
+    printf 'note\tA command of a package that is not confined runs as root and can read any file, the secrets of other packages too.\n'
     if [ "$kind" = recipe ]; then printf 'note\tThis only puts the recipe on the server. Run it from Apps to set the app up.\n'; else printf 'note\tAn extension is off until you switch it on.\n'; fi
     if [ -n "$red" ]; then
       printf 'danger\tThe repository %s was added by you, not by the project. This package runs as root on this server.\n' "$repo"
@@ -261,7 +262,9 @@ case "$action" in
   remove)
     printf 'heading\tremove %s\n' "$name"
     printf 'step\tforget the installed copy of %s (version %s)\n' "$name" "$inst"
-    printf 'note\tA container or data made by the recipe stays; hs pkg install brings the package back.\n' ;;
+    printf 'note\tA container or data made by the recipe stays; hs pkg install brings the package back.\n'
+    secrets=$(bash "$pkg" secret names "$name" </dev/null 2>/dev/null | paste -sd' ' -) || secrets=""
+    [ -z "$secrets" ] || printf 'note\tIts secrets are deleted with it: %s\n' "$secrets" ;;
   fetch)
     printf 'heading\tread the repositories again\n'
     printf 'step\tfetch %s and find the newest release whose signature verifies\n' "${repo:-every repository}"

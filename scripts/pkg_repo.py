@@ -907,9 +907,13 @@ class Repos:
         if pm:
             self.rm_quiet(tmp)
             raise Refused("%s: package.toml permissions: %s" % (name, pm[0]))
+        sp = self.pkg.pkg_perms.secret_problems(m)
+        if sp:
+            self.rm_quiet(tmp)
+            raise Refused("%s: package.toml: %s" % (name, sp[0]))
         if accepted is not None:
             # the bytes that get installed, not what a plan read earlier
-            extra = [p for p in self.pkg.pkg_perms.added(self.installed_permissions(name), self.pkg.pkg_perms.of(m)) if p not in accepted]
+            extra = [p for p in self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m) if p not in accepted]
             if extra:
                 self.rm_quiet(tmp)
                 raise Refused("%s: it asks for permissions that were not accepted: %s; read the plan again" % (name, ", ".join(extra)), "plan.changed")
@@ -917,6 +921,10 @@ class Repos:
         if sl:
             self.rm_quiet(tmp)
             raise Refused("%s: slots: %s" % (name, sl[0]))
+        ops = self.pkg.pkg_operations.manifest_problems(m, tmp)
+        if ops:
+            self.rm_quiet(tmp)
+            raise Refused("%s: package.toml operations: %s" % (name, ops[0]))
         vendored = m.get("kind") == "capability" and bool(m.get("module"))
         if vendored:
             # Nix code from outside the checkout: default repositories only, never a name of the core, only files of its own folder (docs/PLAN-capabilities-repo.md, Q2/Q3)
@@ -967,6 +975,7 @@ class Repos:
         except OSError as e:
             print("%s: its events were not installed: %s" % (name, e), file=sys.stderr)
         self.last_permissions = self.pkg.pkg_perms.of(m)
+        self.last_secrets = [n for n, _, _ in self.pkg.pkg_perms.secrets_of(m)]
         return entry["version"], r_name, tag
 
     def stage_problems(self, name, tmp, r_name, m):
@@ -1085,13 +1094,13 @@ class Repos:
                 out.append((n, str(now[n].get("version", "-")), str(before[n].get("version", "-"))))
         return out
 
-    def installed_permissions(self, name):
-        """The permissions of the installed copy (None = not declared, or not installed)."""
+    def installed_manifest(self, name):
+        """The package.toml of the installed copy, {} when not installed or unreadable."""
         try:
             with open(os.path.join(self.state, "current", name, "package.toml"), "rb") as f:
-                return self.pkg.pkg_perms.of(tomllib.load(f))
+                return tomllib.load(f)
         except (OSError, tomllib.TOMLDecodeError):
-            return None
+            return {}
 
     def confine_text(self, name, commit):
         """The prompt lines about the commands of the package that run confined (flag `confine`, ADR 0014: partial). `commit` None = the installed copy."""
@@ -1107,15 +1116,29 @@ class Repos:
         proto = self.pkg.pkg_protocol
         return proto.confine_lines([w for _, w in proto.confine_rows_of(text)])
 
+    def operation_text(self, name, commit):
+        """The prompt lines about who the operations of the package run as (ADR 0045 A5). `commit` None = the installed copy."""
+        try:
+            if commit is None:
+                with open(os.path.join(self.state, "current", name, "package.toml"), "rb") as f:
+                    manifest = tomllib.load(f)
+            else:
+                r_name, entry, _, _ = self.choose_installed(name, self.recorded(name)["repo"])
+                manifest = tomllib.loads(self.read_at(r_name, entry, commit, "package.toml").decode("utf-8", "replace"))
+        except (OSError, ValueError, Refused, subprocess.SubprocessError):
+            return []
+        return [clean_text(line) for line in self.pkg.pkg_operations.disclosure(manifest)]
+
     def new_permissions(self, name, commit):
-        """The permissions the release `commit` declares: (declared list or None, the ones the installed copy lacks)."""
+        """The permissions the release `commit` declares: (declared list or None, the ones the installed copy lacks, with a secret
+        whose kind changed)."""
         r_name, entry, _, _ = self.choose_installed(name, self.recorded(name)["repo"])
         raw = self.read_at(r_name, entry, commit, "package.toml")
         try:
-            new = self.pkg.pkg_perms.of(tomllib.loads(raw.decode("utf-8", "replace")))
+            m = tomllib.loads(raw.decode("utf-8", "replace"))
         except tomllib.TOMLDecodeError as e:
             raise Refused("%s: package.toml of the new release is not valid (%s)" % (name, e))
-        return new, self.pkg.pkg_perms.added(self.installed_permissions(name), new)
+        return self.pkg.pkg_perms.of(m), self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m)
 
     def seen_key(self, name, tag, commit, fresh):
         """What an update plan showed, as one word: the release, the installed copy and the NEW permissions. A start that sends another one is refused."""
@@ -1593,8 +1616,11 @@ def run(pkg, cmd, rest, repos=None):
             v, r_name, tag = R.install(rest[0], repo, want)
             print("%s %s from %s (%s)" % (rest[0], v, r_name, tag))
             print("permissions it declares (not enforced, it runs as root): %s" % pkg.pkg_perms.describe(R.last_permissions))
-            for ln in R.confine_text(rest[0], None):
+            for ln in R.confine_text(rest[0], None) + R.operation_text(rest[0], None):
                 print(ln)
+            if R.last_secrets:    # ADR 0057 S3, S9
+                print("secrets it needs: %s (set each: hs pkg secret set %s <name>)" % (", ".join(R.last_secrets), rest[0]))
+                print("its commands that are not confined run as root and can read any file, other packages' secrets too")
             if R.last_permissions is None:
                 print("warning: %s" % pkg.pkg_perms.missing_text(rest[0]), file=sys.stderr)
         elif cmd == "update":
@@ -1619,7 +1645,7 @@ def run(pkg, cmd, rest, repos=None):
             # the files and the manifest come from the package: a CR or U+2028 would start a forged line for whoever splits on it (web-serve.py)
             print(clean_text(text.replace("\r\n", "\n"), True))
             print("permissions it declares (not enforced, it runs as root): %s" % clean_text(pkg.pkg_perms.describe(new)))
-            for ln in R.confine_text(rest[0], commit):
+            for ln in R.confine_text(rest[0], commit) + R.operation_text(rest[0], commit):
                 print(ln)
             if fresh:
                 print("NEW permissions compared with the installed version: %s" % clean_text(", ".join(fresh)))

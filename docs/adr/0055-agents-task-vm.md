@@ -1,9 +1,9 @@
 # 0055: The task VM: one Incus VM per task, outbound only through an allow-listing proxy, no GitHub credential
 
-Status: Proposed
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
 Issue: hobnix/core#1542 (epic #1370). Related: ADR 0052 (orchestrator), 0053 (Claude Code), 0054 (GitHub).
 
-A design record. **Network and firewall: the owner decides before anything is built** (CLAUDE.md). Nothing is built, run or measured. Not tested
+A design record. The owner decided the network and firewall design (V-1, V-2) on 2026-12-25; nothing is built, run or measured. Not tested
 on hardware yet.
 
 ## Context
@@ -16,7 +16,7 @@ variable `CACHIX_CACHE` is set) and runs repository scripts afterwards. It runs 
 cache that servers use. `BUMP_TOKEN`, `RELEASE_SIGNING_KEY` and `INDEX_SIGNING_KEY` are used by other workflows; the protection of their
 environments was **not checked**.
 
-## Decision (proposed)
+## Decision
 
 ### VM
 1. **V1. One Incus VM per task** from an image with the toolchain and a pinned Claude Code (ADR 0053 R7). Never a container. No disk, share,
@@ -69,7 +69,7 @@ environments was **not checked**.
 | Source in | the VM clones from GitHub; **a bundle from the server** | bundle: works for a private repository with no token in the VM |
 | CI secrets | agent pull requests from a fork (no secrets by GitHub's rule); **secrets removed from pull request runs** | remove: also protects against every other branch |
 
-## Security points for the owner's review
+## Security points
 - **Network and firewall:** the new bridge, its ACL, the proxy instance and the host list (V6 to V8). No inbound port and no public route.
 - **The login in the VM** is readable by everything that runs there (ADR 0053).
 - **The CI finding in Context** exists for any same-repository pull request today, agents or not.
@@ -82,13 +82,12 @@ environments was **not checked**.
 - Some builds or tests will need a host that is not listed; they fail until a person adds it.
 - #1376 builds V1 to V11; a CI issue covers V13 before #1545.
 
-## Open decisions (each with a recommendation)
-- **V-1. Outbound limit** (network and firewall). Recommended: V6 to V8, proxy instance.
-- **V-2. Host list** of V8. Recommended: as written, changed only by an admin after the watched runs.
-- **V-3. Size.** Recommended: V3 as a start, measured in the watched runs (#1376).
-- **V-4. CI secrets** (V13). Recommended: fix now, not only before unattended runs.
-- **V-5. The held list** (V9). Recommended: as written, with the path globs for storage, network and firewall agreed when the capability is
-  built.
+## Decided by the owner (2026-12-25)
+- **V-1. Outbound limit** (network and firewall): V6 to V8, the proxy instance.
+- **V-2. Host list:** V8, changed only by an admin after the watched runs.
+- **V-3. Size:** V3 as a start, measured in the watched runs (#1376).
+- **V-4. CI secrets** (V13): fixed now, not only before unattended runs.
+- **V-5. The held list** (V9), with the path globs for storage, network and firewall agreed when the capability is built.
 
 ## Open points
 - Whether Claude Code, Nix, cargo and npm all work through a `CONNECT` proxy: not checked.

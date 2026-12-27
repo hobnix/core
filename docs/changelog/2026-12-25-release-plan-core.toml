@@ -1,0 +1,6 @@
+date  = "2026-12-25"
+type  = "change"
+title = "hs sys release plan is read by the core"
+body  = """`hs sys release plan`, what switching the update channel would do (Settings, update channel), is now worked out by the Rust core. The lines are the same as before. A refusal and the switch itself are still the script's.
+
+Not tested on hardware yet."""

@@ -10,6 +10,8 @@ pub struct FakePackages {
     pub manifests: Vec<PackageFile>,
     /// The text of `installed.toml`; None is no file.
     pub installed: Option<String>,
+    /// The text of `pkg-index-state`; None is no file.
+    pub index_state: Option<String>,
     /// The files that list the repositories.
     pub repositories: RepositoryFiles,
     /// The levels; the core is at 11 and the Nix interface at 1 unless a test says otherwise.
@@ -25,6 +27,10 @@ impl Packages for FakePackages {
 
     fn installed(&self) -> Result<Option<String>, SystemError> {
         Ok(self.installed.clone())
+    }
+
+    fn index_state(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.index_state.clone())
     }
 
     fn api_levels(&self) -> Result<ApiLevels, SystemError> {

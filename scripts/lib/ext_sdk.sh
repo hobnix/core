@@ -33,6 +33,8 @@ ext_init() {
   local x
   while IFS= read -r -d '' x; do EXT_WORDS+=("$x"); done < <(jq -j '.command[] | ., "\u0000"' <<<"$line")
   while IFS= read -r -d '' x; do EXT_ARGV+=("$x"); done < <(jq -j '.argv[] | ., "\u0000"' <<<"$line")
+  declare -gA EXT_SECRETS=()
+  while IFS= read -r -d '' x; do EXT_SECRETS["${x%%=*}"]=${x#*=}; done < <(jq -j '(.secrets // {}) | to_entries[] | "\(.key)=\(.value)\u0000"' <<<"$line")
 }
 
 ext_progress() {   # [fraction|-] [text]
@@ -47,6 +49,16 @@ ext_log() {   # level text
 ext_event() {   # kind subject [text]
   jq -nc --arg k "${1:?kind}" --arg s "${2:-}" --arg t "${3:-}" \
     '{v:1,type:"event",kind:$k,subject:$s} + (if $t == "" then {} else {text:$t} end)'
+}
+
+# The package's own secrets (ADR 0057). Declared ones are files; a value is never put into a variable or an argument here.
+#   ext_secret_state <name>    ok | missing | locked, as the request says it (nothing for a name the package does not declare)
+#   ext_secret_file <name>     the path of the file that holds it; exit 1 when it is not set or locked
+ext_secret_state() { local s=${EXT_SECRETS["${1:?name}"]:-}; [ -z "$s" ] || printf '%s\n' "$s"; }
+ext_secret_file() {
+  [[ "${1:?name}" =~ ^[a-z][a-z0-9_-]*$ ]] || return 1
+  [ -n "${CREDENTIALS_DIRECTORY:-}" ] && [ -f "$CREDENTIALS_DIRECTORY/secret-$1" ] || return 1
+  printf '%s\n' "$CREDENTIALS_DIRECTORY/secret-$1"
 }
 
 ext_ok() {   # [text] [data-json]

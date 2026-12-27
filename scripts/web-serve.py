@@ -522,7 +522,7 @@ TOKEN_DENIED = frozenset(("token", "users", "secrets", "unlock", "vault", "termi
 # sets (tests/token-test.py fails for a new one); the denied areas can add keys, packages, routes, people or settings that survive a revoked token.
 TOKEN_CHANGE_ALLOWED = frozenset(("ct", "backup", "shares", "docker", "docker-app", "docker-registry", "apps", "recipes", "jobs", "notify", "health", "expiry", "iso"))
 TOKEN_CHANGE_DENIED = frozenset(("token", "users", "secrets", "ssh-key", "pkg", "config", "system", "routes", "net", "dc", "node", "migrate", "incident",
-                                 "pool", "disk", "peers", "testlab", "admin", "setup", "preset", "blueprint", "vps", "parts", "release", "gateway", "fm", "ext"))
+                                 "pool", "disk", "peers", "testlab", "admin", "setup", "preset", "blueprint", "vps", "parts", "release", "gateway", "fm", "ext", "ops"))
 
 _actor = threading.local()      # who a command runs for: _run hands it to the command as HS_ACTOR (the audit line, scripts/lib/audit.sh); .request = HS_REQUEST_ID
 
@@ -1514,6 +1514,7 @@ def overlay_layout():
         return {}
 
 
+OPERATION_NAME = r"^[a-z][a-z0-9-]{0,30}( [a-z][a-z0-9-]{0,30}){1,4}$"
 CHANGES = {
     "jobs": [[r"^(run|stop)$", UNIT],
              # ADR 0018: the answer to a question of an interactive recipe run is ONE line on stdin; --by and --role are added by the server, never by the client
@@ -1723,6 +1724,8 @@ CHANGES = {
                 "opts": {"--date": (r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", False), "--renew": (r"^[^\t\r\n\x00]{0,120}$", False)}},
                [r"^remove$", r"^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,60}$"]],
     # the ISO library (iso-change.sh): add a file or URL (the checksum or --no-checksum is asked for by the plan), remove an image (red: the name is typed)
+    # the changes of packages (ADR 0045, `hs sys ops`): the operation's name and its input; the core checks both and the role
+    "ops": [{"fixed": [OPERATION_NAME], "opts": {"--set": (r"^[a-z][a-z0-9_]{0,30}=[^\t\r\n\x00]{0,1000}$", True)}}],
     "iso": [{"fixed": [r"^add$", r"^(https?://[A-Za-z0-9._~%/+=:@,;&?-]{1,1000}|/[A-Za-z0-9._/@+ ~-]{1,1000})$"],
              "opts": {"--name": (r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.[iI][sS][oO]$", False), "--checksum": (r"^(sha(256|512):)?[0-9A-Fa-f]{64,128}$", False),
                       "--no-checksum": (None, False)}},
@@ -2168,7 +2171,7 @@ class RequestIds:
 
 def plan_cacheable(area, args, stdin):
     """Never a plan that carried stdin (password, passphrase, file manager selection, docker document), nor one whose matching entry takes stdin, a selection or a document."""
-    if stdin is not None:
+    if stdin is not None or area == "ops":     # ops: the core checks the person's role, so no plan of another person is served
         return False
     for e in CHANGES.get(area, []):
         ok, st = _entry_match(e, args)
@@ -4108,6 +4111,8 @@ def make_handler(app):
             if (area == "jobs" and args[:1] == ["answer"]) or (area == "recipes" and "--interactive" in args) or (area == "apps" and verb == "start"):
                 # ADR 0018 rule 11: who answers / who started the run, and with which role (ADR 0012)
                 cmd += ["--by", re.sub(r"[^A-Za-z0-9._@-]", "_", str(s["user"])), "--role", self._role(s)]
+            if area == "ops":
+                cmd += ["--role", self._role(s)]      # the core checks it against the operation (ADR 0045 O6); last word wins, never from the client
             if area == "token":
                 cmd += ["--by", actor_name(s["user"]), "--cap", self._role(s)]      # the owner of a new token and the most it may have; never from the client
             if area == "fm" and verb == "start":

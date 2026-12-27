@@ -41,6 +41,8 @@ mod tests_inline;
 #[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
+mod tests_packaged;
+#[cfg(test)]
 mod tests_push;
 #[cfg(test)]
 mod tests_start;
@@ -51,6 +53,7 @@ mod tests_unsafe;
 mod unsafe_jobs;
 
 pub use cancel::{CancelVerdict, verdict};
+pub(crate) use context::Context;
 pub use credentials::Credentials;
 pub use events::{JobEvent, JobEvents, LogEvents};
 pub use inline::run_inline;
@@ -59,8 +62,10 @@ pub use live::LiveSignals;
 pub use locker::{KernelLocker, Locking, TIMER_WAIT, wait_for};
 pub use lockset::lock_set;
 pub use run::{Ended, RunWith, Tell, run_change};
+pub(crate) use run::{Task, drive};
 pub use signals::refresh_resources;
 pub use start::{Origin, Started, start_change};
+pub(crate) use start::{Submission, submit, target_of};
 pub use stop::{Stopping, stop_job};
 pub use store_book::StoreBook;
 pub use table::{declared_cancel, run_as, run_job, run_stored};

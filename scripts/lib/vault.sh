@@ -151,8 +151,12 @@ vault_header_age_days() {   # days since the header backup was made; empty when 
 vault_move_secret() {   # vault_move_secret <name>: 0 moved, 3 was in the vault already, 2 nothing to move, 1 error (closed, directory, bad name)
   local name=$1 src dst tmp mode
   src=$crypt_state/$name; dst=$vault_dir/secrets/$name
-  case "$name" in ""|.*|*/*) warn "$(t 'Not a secret name: %s' "$name")" >&2; return 1 ;; esac
+  # one file name, or a package's secret pkg-secrets/<package>/<secret> (ADR 0057)
+  if [[ ! "$name" =~ ^pkg-secrets/[a-z][a-z0-9-]*/[a-z][a-z0-9_-]*$ ]]; then
+    case "$name" in ""|.*|*/*) warn "$(t 'Not a secret name: %s' "$name")" >&2; return 1 ;; esac
+  fi
   if ! vault_is_open; then vault_locked_note >&2; return 1; fi
+  case "$name" in pkg-secrets/*) ( umask 077; mkdir -p "$vault_dir/secrets/${name%/*}" ) || return 1 ;; esac
   if [ -L "$src" ] && [ "$(readlink "$src")" = "$dst" ] && [ -e "$dst" ]; then return 3; fi
   if [ -d "$src" ] && [ ! -L "$src" ]; then warn "$(t '%s is a folder: use hs vault bind' "$name")" >&2; return 1; fi
   if [ ! -e "$src" ] && [ ! -L "$src" ]; then

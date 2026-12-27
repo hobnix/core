@@ -293,6 +293,34 @@ The main session orchestrates and keeps its context small. It delegates to the a
 
 A session starts with a short summary from `scripts/dev/session-context.sh`: the branch, the changed files and the next open issues of the milestone.
 
+## Issues for Hobnix Agents
+
+Hobnix Agents (#1370) is a feature in design: the orchestrator that would take these issues is not built, so a label starts nothing yet. The
+rules are in ADR 0054 (`docs/adr/`); this section says how to prepare an issue.
+
+1. Open an issue with the template "Agent task" and fill in every part. The session gets the title and the body only, not the comments and
+   not the linked issues, so write what it needs into the body.
+2. Name the dependencies as `Depends on: #N`; write `Depends on: none` when there are none.
+3. Assign the issue to the owner. An epic or a tracker is never taken.
+4. Set `agent:ready` last. The issue is taken when it is open, carries that label, is assigned to the owner, is no epic or tracker, and every
+   dependency is closed.
+
+Only the owner sets `agent:ready` (by user id; ADR 0054 G3 and G-4). GitHub lets other people with access to the repository set labels too,
+and the orchestrator ignores their `agent:ready`. Editing the title or body after the label was set stops the task until the label is set
+again. Removing `agent:ready` or closing the issue cancels it.
+
+| Label | Set by | Meaning |
+| --- | --- | --- |
+| `agent:ready` | the owner | an agent may take this issue |
+| `agent:working` | orchestrator | a task is running |
+| `agent:blocked` | orchestrator | a question waits for an answer in a comment |
+| `agent:review` | orchestrator | the pull request is open and CI is green; a person reviews and merges |
+| `agent:done` | orchestrator | the task is finished |
+| `agent:failed` | orchestrator | the task stopped without a result |
+| `agent:vacation` | a person | marks an issue of the vacation queue (ADR 0052 A-3) |
+
+The labels of the orchestrator show the state and never drive it: changing one by hand has no effect.
+
 ## Keep the context small
 
 - The root `CLAUDE.md` holds only the rules that always apply. Area rules in `.claude/rules/` (storage, web, packages, commands, shell,

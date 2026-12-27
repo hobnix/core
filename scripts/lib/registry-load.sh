@@ -211,6 +211,21 @@ _ext_claims() {   # inside _ext_with_index
   done
 }
 
+# Which package a program belongs to, for the hand-over of its secrets (ADR 0057).
+#   secret_owner <program>      sets SECRET_OWNER: the nearest folder above <program> that has a package.toml (empty for a program of the core)
+#   secret_declared <folder>    0 when the manifest may declare a secret (cheap: lib/pkg-secret.sh reads it properly)
+export SECRET_OWNER=""
+secret_owner() {
+  local d=$1
+  SECRET_OWNER=""
+  while [[ "$d" == */* ]]; do
+    d=${d%/*}
+    if [ -n "$d" ] && [ -f "$d/package.toml" ]; then SECRET_OWNER=$d; return 0; fi
+  done
+  return 0
+}
+secret_declared() { grep -q 'secrets:' "$1/package.toml" 2>/dev/null; }
+
 ext_package_dir() {   # ext_package_dir <name>
   local r
   [[ "${1:-}" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || return 1

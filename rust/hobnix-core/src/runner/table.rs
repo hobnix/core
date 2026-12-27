@@ -10,7 +10,7 @@ use crate::ops::users::{
     UsersFlush, UsersGroupAdd, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword,
     UsersUnlock, UsersUserAdd, UsersUserEdit,
 };
-use crate::ops::{CancelClass, Change, Plan};
+use crate::ops::{CancelClass, Change, Plan, packaged};
 use crate::system::Host;
 use crate::{Error, Result};
 use serde::Deserialize;
@@ -98,8 +98,12 @@ pub fn run_stored(
     locking: Locking<'_>,
 ) -> Result<Ended> {
     let operation = details.operation.as_str();
-    let runner = runner_of(operation)
-        .ok_or_else(|| Error::refused(format!("no change is called {operation}")))?;
+    let Some(runner) = runner_of(operation) else {
+        let Some(packaged) = packaged::find(host, operation)? else {
+            return Err(Error::refused(format!("no change is called {operation}")));
+        };
+        return packaged::run(&packaged, job, details, host, book, tell, &locking);
+    };
     runner(job, details, host, book, tell, credentials, locking)
 }
 
@@ -131,7 +135,9 @@ pub fn run_job(
             format!("job {job} has no details"),
         ));
     };
-    if runner_of(&details.operation).is_none() {
+    if runner_of(&details.operation).is_none()
+        && packaged::find(host, &details.operation)?.is_none()
+    {
         let text = format!("no change is called {}", details.operation);
         return Err(unstarted(book, &events, job, text));
     }

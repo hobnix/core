@@ -313,6 +313,8 @@ pub(super) const CHANNEL_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTI
 pub(super) const REGISTRY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// `event-notify.sh --spools`.
 pub(super) const EVENT_SPOOLS: &[&[&str]] = &[TOOLS, UI, SHARES, EVENT_SPOOL];
+/// A program of a package operation (`lib/ext_proto.py`), which gets what a command of a package finds.
+pub(super) const PACKAGE_PROGRAM: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
 /// overview-status.sh, the facts of the Overview and the sign-in page.
 pub(super) const OVERVIEW_STATUS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, OVERVIEW];
 

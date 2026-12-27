@@ -5,6 +5,7 @@ use crate::locks::InstanceName;
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::fake::FakeFollower;
 use crate::system::{JobSpec, LineFollower, LiveRead, Push, Scripts, SysChange};
+use crate::system::{ProgramAnswer, ProgramCall};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -44,6 +45,8 @@ pub struct FakeScripts {
     pub event_spools: Vec<String>,
     /// The change calls.
     pub changes: Changes,
+    /// What the programs of package operations answer, first first; none left is a failed one.
+    pub programs: std::sync::Mutex<Vec<ProgramAnswer>>,
 }
 
 impl FakeScripts {
@@ -55,6 +58,25 @@ impl FakeScripts {
 }
 
 impl Scripts for FakeScripts {
+    fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer> {
+        self.changes.record(format!(
+            "program {} {} {} confine={} limit={}",
+            call.program,
+            call.words.join(" "),
+            call.input,
+            call.confine.unwrap_or("-"),
+            call.limit_s
+        ));
+        let mut programs = self
+            .programs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if programs.is_empty() {
+            return Err(Error::failed("the operation could not be run"));
+        }
+        Ok(programs.remove(0))
+    }
+
     fn vault_usage(&self) -> String {
         match self.failure {
             Some(_) => String::new(),

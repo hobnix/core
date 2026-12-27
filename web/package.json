@@ -29,6 +29,6 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "5.0.3",
     "svelte": "5.57.3",
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   }
 }

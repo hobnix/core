@@ -59,7 +59,7 @@ fn by(user: &str) -> String {
 }
 
 /// The words after `hs sys` of a change.
-fn command(principal: &Principal, verb: &str, change: &PlanRequest) -> Vec<String> {
+pub(super) fn command(principal: &Principal, verb: &str, change: &PlanRequest) -> Vec<String> {
     let area = change.area.as_str();
     let mut words: Vec<String> = area.split('/').map(str::to_owned).collect();
     words.push(verb.to_owned());
@@ -83,6 +83,10 @@ fn command(principal: &Principal, verb: &str, change: &PlanRequest) -> Vec<Strin
             "--role".to_owned(),
             role.clone(),
         ]);
+    }
+    if area == "ops" {
+        // the core checks it against the operation (ADR 0045 O6); never from the client
+        words.extend(["--role".to_owned(), role.clone()]);
     }
     if area == "token" {
         // the owner of a new token and the most it may have; never from the client
