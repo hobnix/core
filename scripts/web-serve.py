@@ -1634,7 +1634,9 @@ CHANGES = {
             {"fixed": [r"^repo-add$", r"^[a-z0-9][a-z0-9-]{0,40}$", r"^(https://|ssh://git@|git@)[A-Za-z0-9._:/@~+-]{3,200}$"], "stdin": True},
             [r"^repo-remove$", r"^[a-z0-9][a-z0-9-]{0,40}$"],
             # the package builder (ADR 0020): a package.toml draft as text on stdin, checked by pkg.py, never written anywhere (plan only)
-            {"fixed": [r"^check-draft$"], "document": True}],
+            {"fixed": [r"^check-draft$"], "document": True},
+            # the secret field of a package's form (ADR 0057 S3): pkg-change.sh checks both words against the manifest; the value is the document {"secret": ...}
+            {"fixed": [r"^secret-set$", r"^[a-z][a-z0-9-]{0,40}$", r"^[a-z][a-z0-9_-]{0,40}$"], "document": True}],
     # the Optional parts step of the first-run wizard (pkg-bundle.sh): install, switch on, rebuild as one job; one comma list of names
     "pkg/bundle": [[r"^[a-z0-9][a-z0-9-]{0,40}(,[a-z0-9][a-z0-9-]{0,40}){0,15}$"]],
     # One Install (apps-change.sh, docs/PLAN-app-lifecycle.md Q2): `apps plan|start install <package>`; --tag is the release the plan showed (the job refuses another),
@@ -1876,10 +1878,17 @@ def _selection_ok(sel):
 
 
 DRAFT_MAX = 65536      # bytes of a package.toml draft
+SECRET_MAX = 65536     # bytes of a secret of a package (scripts/lib/pkg-secret.sh)
 
 
 def _document_bytes(doc):
     """-> bytes or None. Validates the docker app-save document and serializes it deterministically."""
+    if isinstance(doc, dict) and set(doc) == {"secret"}:     # the value of a package's secret, byte for byte
+        try:
+            data = doc["secret"].encode("utf-8")     # a lone surrogate is refused, never stored as something else
+        except (AttributeError, UnicodeEncodeError):
+            return None
+        return data if b"\0" not in data and 1 <= len(data) <= SECRET_MAX else None
     if isinstance(doc, dict) and set(doc) == {"manifest"}:     # a package.toml draft (pkg check-draft)
         m = doc["manifest"]
         if not isinstance(m, str) or "\0" in m or len(m.encode("utf-8")) > DRAFT_MAX:
@@ -1943,6 +1952,9 @@ def validate_change(body):
     doc = body.get("document")
     if doc is not None:
         if stdin is not None or sel is not None or not takes_document:
+            return None
+        # the value of a package's secret goes to that change only, and that change takes nothing else
+        if (isinstance(doc, dict) and set(doc) == {"secret"}) != (area == "pkg" and args[:1] == ["secret-set"]):
             return None
         stdin = _document_bytes(doc)
         if stdin is None:

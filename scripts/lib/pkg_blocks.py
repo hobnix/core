@@ -22,24 +22,30 @@ def registry():
 
 
 FIELD_TYPES = ("text", "number", "toggle", "select", "secret")
-FIELD_KEYS = {"key": str, "label": str, "type": str, "required": bool, "pattern": str, "invalid": str, "hint": str, "placeholder": str,
+FIELD_KEYS = {"key": str, "label": str, "type": str, "required": bool, "secret": str, "pattern": str, "invalid": str, "hint": str, "placeholder": str,
               "min": (int, float), "max": (int, float), "options": list, "default": (str, int, float, bool)}   # a bool is only a toggle default; a number only a number field (a wrong one is a type error)
 FIELD_KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 PLACEHOLDER = re.compile(r"\{(\w+)(?:\|\w+)?\}")
 
 
-def form_problems(name, block, where, changes):
+def form_problems(name, block, where, changes, secrets=()):
     """[text] for one `form` block (docs/extensions.md "The form block"): fields are data, the submit goes to the package's own plan area
     (`ext/<name>`) and ends in the plan dialog. `changes`: the [[web.changes]] entries of the package. A secret field travels on stdin only: it
-    needs `stdin = "<its key>"`, a change that takes stdin, and it may not appear in `plan` or `planTitle` (those are argv and the Tasks list)."""
+    needs `stdin = "<its key>"`, a change that takes stdin, and it may not appear in `plan` or `planTitle` (those are argv and the Tasks list).
+    `secrets`: the names the package declares with [[secret]]. A field with `secret = "<name>"` sets one (ADR 0057 S3); the core builds that
+    command, so such a form has no other field and no plan of its own."""
+    fields = block.get("fields")
+    if isinstance(fields, list) and any(isinstance(f, dict) and "secret" in f for f in fields):
+        return secret_form_problems(block, where, secrets)
     out = []
+    if "plan" not in block:
+        out.append("%s: block form needs plan" % where)
     plan = block.get("plan")
     if isinstance(plan, list):
         if not plan or not all(isinstance(w, str) for w in plan) or plan[0] != "ext/" + name:
             out.append("%s: a form may only plan changes of its own area (plan starts with ext/%s)" % (where, name))
         elif len(plan) < 2 or not changes:
             out.append("%s: the plan is not allowlisted: the package declares no [[web.changes]] for it" % where)
-    fields = block.get("fields")
     keys, secrets = {}, []
     if isinstance(fields, list):
         if not 1 <= len(fields) <= 20:
@@ -108,7 +114,34 @@ def form_problems(name, block, where, changes):
     return out
 
 
-def _check(reg, block, where, out, name=None, changes=()):
+def secret_form_problems(block, where, declared):
+    """[text] for a form that sets a secret of the package."""
+    out = []
+    fields = block["fields"]
+    if len(fields) != 1:
+        return ["%s: a form that sets a secret has that one field only" % where]
+    f = fields[0]
+    w = "%s.fields[0]" % where
+    for k, v in f.items():
+        if k not in ("key", "label", "type", "secret", "hint", "placeholder", "required"):
+            out.append("%s: a field that sets a secret has no key %s" % (w, k))
+        elif not isinstance(v, FIELD_KEYS[k]):
+            out.append("%s: %s has the wrong type" % (w, k))
+    if f.get("type") != "secret":
+        out.append("%s: a field with secret = ... has type secret" % w)
+    if not isinstance(f.get("key"), str) or not FIELD_KEY.match(f.get("key", "")):
+        out.append("%s: key must be a-z, 0-9 and _, starting with a letter" % w)
+    if not isinstance(f.get("label"), str) or not 1 <= len(f.get("label", "")) <= 80:
+        out.append("%s: a field needs a label of 1 to 80 characters" % w)
+    if f.get("secret") not in declared:
+        out.append("%s: secret names no [[secret]] of this package" % w)
+    for k in ("plan", "planTitle", "stdin", "actions"):
+        if k in block:
+            out.append("%s: a form that sets a secret has no %s: the value never reaches a command of the package" % (where, k))
+    return out
+
+
+def _check(reg, block, where, out, name=None, changes=(), secrets=()):
     if not isinstance(block, dict):
         out.append("%s: a block is a table" % where)
         return
@@ -128,17 +161,17 @@ def _check(reg, block, where, out, name=None, changes=()):
         elif not isinstance(v, TYPES[keys[k]]) or (keys[k] == "number" and isinstance(v, bool)):
             out.append("%s: %s of block %s must be a %s" % (where, k, t, keys[k]))
     if t == "form" and name:
-        out += form_problems(name, block, where, changes)
+        out += form_problems(name, block, where, changes, secrets)
     for path in sch.get("blocks", []):
         head, _, tail = path.partition(".")
         sub = block.get(head)
         inner = sub.get(tail, []) if isinstance(sub, dict) else []
         for i, b in enumerate(inner if isinstance(inner, list) else []):
-            _check(reg, b, "%s.%s[%d]" % (where, path, i), out, name, changes)
+            _check(reg, b, "%s.%s[%d]" % (where, path, i), out, name, changes, secrets)
 
 
-def manifest_problems(cap):
-    """[text] for the [web.page] blocks of a parsed capability.toml (None or without a page: nothing)."""
+def manifest_problems(cap, secrets=(), name=None):
+    """[text] for the [web.page] blocks of a parsed capability.toml (None or without a page: nothing). `secrets`, `name`: of its package.toml."""
     page = ((cap or {}).get("web") or {}).get("page")
     if not isinstance(page, dict) or not isinstance(page.get("blocks", []), list):
         return []
@@ -147,9 +180,10 @@ def manifest_problems(cap):
         return []
     out = []
     changes = ((cap or {}).get("web") or {}).get("changes") or []
+    name = (cap or {}).get("name") or name
     for i, b in enumerate(page.get("blocks", [])):
-        _check(reg, b, "web.page.blocks[%d]" % i, out, (cap or {}).get("name"), changes)
+        _check(reg, b, "web.page.blocks[%d]" % i, out, name, changes, secrets)
     for j, t in enumerate(page.get("tabs", []) if isinstance(page.get("tabs", []), list) else []):
         for i, b in enumerate(t.get("blocks", []) if isinstance(t, dict) and isinstance(t.get("blocks", []), list) else []):
-            _check(reg, b, "web.page.tabs[%d].blocks[%d]" % (j, i), out, (cap or {}).get("name"), changes)
+            _check(reg, b, "web.page.tabs[%d].blocks[%d]" % (j, i), out, name, changes, secrets)
     return out

@@ -12,6 +12,7 @@ const SELECTION_MAX: usize = 20_000;
 const SELECTION_BYTES: usize = 4 * 1024 * 1024;
 const NAME_MAX: usize = 255;
 const DRAFT_MAX: usize = 65_536;
+const SECRET_MAX: usize = 65_536;
 const COMPOSE_MAX: usize = 262_144;
 const ENV_MAX: usize = 65_536;
 const VALUE_MAX: usize = 4096;
@@ -48,6 +49,14 @@ pub(super) fn validate(changes: &Changes, request: &PlanRequest) -> Option<Accep
     };
     if let Some(document) = &request.document {
         if line.is_some() || request.selection.is_some() || !hit.document {
+            return None;
+        }
+        // the value of a package's secret goes to that change only, and that change takes nothing else
+        let is_value = document
+            .as_object()
+            .is_some_and(|object| only(object, &["secret"]));
+        let sets_secret = request.area == "pkg" && args.first() == Some(&"secret-set");
+        if is_value != sets_secret {
             return None;
         }
         return document_text(document).map(accepted);
@@ -107,9 +116,14 @@ fn variable_name(name: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-/// `_document_bytes`: a package draft, a compose file with its `.env`, or a compose file with variables to set and remove.
+/// `_document_bytes`: the value of a package's secret, a package draft, a compose file with its `.env`, or a compose file with variables to set and remove.
 fn document_text(document: &Value) -> Option<String> {
     let object = document.as_object()?;
+    if only(object, &["secret"]) {
+        return bounded(object.get("secret"), SECRET_MAX)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+    }
     if only(object, &["manifest"]) {
         return bounded(object.get("manifest"), DRAFT_MAX).map(str::to_owned);
     }

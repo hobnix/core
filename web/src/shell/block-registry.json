@@ -49,9 +49,9 @@
     },
     "form": {
       "component": "GenForm",
-      "text": "A declared form: fields with checks (text, number, toggle, select, secret) that end in the package's own plan dialog; a secret goes on stdin.",
+      "text": "A declared form: fields with checks (text, number, toggle, select, secret) that end in the package's own plan dialog; a secret goes on stdin. A field with secret sets a [[secret]] of the package instead, with no plan.",
       "schema": {
-        "required": ["fields", "plan"],
+        "required": ["fields"],
         "keys": { "fields": "list", "plan": "list", "planTitle": "string", "submit": "string", "stdin": "string", "text": "string" },
         "blocks": []
       }

@@ -177,6 +177,23 @@ What a package can and cannot do:
 - The secret is not stored in the page, not echoed back, not part of any request address and not in the Tasks list. It travels once in the request body to the server, which puts it on standard input.
 - A page with an unknown field type, a plan of another area, a plan without `[[web.changes]]` or a secret field without `stdin` is refused by `hs pkg validate`, and the web interface drops the whole declaration of the package.
 
+**A field that sets a secret of the package** (ADR 0057). The package declares the `[[secret]]` in package.toml; the field names it:
+
+```toml
+[[web.page.blocks]]
+type = "form"
+title = "App key"
+submit = "Set the key"
+
+[[web.page.blocks.fields]]
+key = "value"
+label = "Private key"
+type = "secret"
+secret = "app_key"
+```
+
+The form has this one field and no `plan`, `planTitle`, `stdin` or `actions`: the core runs `hs pkg secret set <this package> app_key` itself, with the value on standard input, and no command of the package sees it. A `text` secret gets a field of several lines. Admin only; the value cannot be read back. A core that does not know the key ignores the whole `[web]` declaration of the package. Not tested on hardware yet.
+
 ## Check that it worked
 
 - `hs ext list` shows the extension as on, with its permissions.

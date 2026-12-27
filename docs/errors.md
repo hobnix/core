@@ -2920,6 +2920,14 @@ No signed release could be read from a new repository with the given key.
 - Text: No signed release could be read, so the repository was not kept.
 - Fix: none
 
+### pkg.secret-unknown
+
+A secret was to be set that the package does not declare.
+
+- Layer: script
+- Text: The package declares no such secret.
+- Fix: none
+
 ### pkg.action-failed
 
 The package command failed.

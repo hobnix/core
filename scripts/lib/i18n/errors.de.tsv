@@ -363,6 +363,7 @@ pkg.repo-default	Ein Standard-Repository bleibt erhalten.
 pkg.key-invalid	Ein öffentlicher SSH-Schlüssel ist nötig.
 pkg.repo-add-failed	Das Repository konnte nicht hinzugefügt werden.
 pkg.repo-unreadable	Keine signierte Version konnte gelesen werden, deshalb wurde das Repository nicht behalten.
+pkg.secret-unknown	Das Paket deklariert kein solches Geheimnis.
 pkg.action-failed	Die Aktion mit dem Paket ist fehlgeschlagen.
 pkg.storage-locked	Der Speicher ist gesperrt.
 pkg.no-network	Dafür ist das Netzwerk nötig.

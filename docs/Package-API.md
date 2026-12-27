@@ -244,6 +244,7 @@ kind = "text"             # line (one line) or text (several), at most 64 KiB
 - At most 20. Each needs its permission `secrets:<name>`. An update that adds a secret or changes its kind asks for it like a new permission.
 - Whenever the core starts code of the package (a command, a service, a recipe run, the plan and run programs of an operation), each secret that is set is the file `secret-<name>` in the folder `$CREDENTIALS_DIRECTORY`. The variable holds a path. A package never reads the store by path, and cannot write a secret.
 - A protocol `request` and a service `init` carry `secrets`: `{"app_key": "ok" | "missing" | "locked"}`. A package that needs a locked secret waits and says so; a timer or job run ends without an error.
+- A field of the package's own web form may set one (`secret = "<name>"`, [extensions](extensions.md#the-form-block)).
 - A program that the package's own systemd unit starts (not the core) gets no secret.
 - SDK: `ctx.secret("app_key")` (Rust, Python), `ext_secret_file app_key` and `ext_secret_state app_key` (shell).
 

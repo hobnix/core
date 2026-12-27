@@ -179,6 +179,16 @@ def ext_manifest(d):
         return tomllib.load(f)
 
 
+def _declared_secrets(d):
+    """{name: kind} of the [[secret]] entries of the package.toml in the folder `d` (ADR 0057); {} without the file."""
+    import tomllib
+    try:
+        with open(os.path.join(d, "package.toml"), "rb") as f:
+            return {name: kind for name, kind, _ in _perms_module().secrets_of(tomllib.load(f))}
+    except FileNotFoundError:
+        return {}
+
+
 def _pattern(p):
     if not isinstance(p, str) or not 1 <= len(p) <= 400:
         raise ValueError("bad pattern")
@@ -246,7 +256,7 @@ def ext_read(name, rd, rows, caps=None):
     return words, spec
 
 
-def _ext_page(name, page, words, recipe=False, changes=()):
+def _ext_page(name, page, words, recipe=False, changes=(), secrets=None):
     """The [web.page] declaration of a package for the generic page of the frontend (web/src/shell/GenericPage.svelte): plain data, checked here so
     that it names only reads the package declared and changes of its own area. Raises ValueError. -> the declaration as it goes out.
     `recipe`: the page of a recipe (an app, no capability.toml) is the object page /apps/<name> opened from the Installed list: template object, no place
@@ -305,9 +315,12 @@ def _ext_page(name, page, words, recipe=False, changes=()):
             if node.get("type") is not None and node["type"] not in EXT_BLOCKS:
                 raise ValueError("unknown block type")
             if node.get("type") == "form":     # fields are data; the plan stays in the package's own area; a secret field goes on stdin (lib/pkg_blocks.py)
-                bad = _blocks_module().form_problems(name, node, "form", changes)
+                bad = _blocks_module().form_problems(name, node, "form", changes, list(secrets or {}))
                 if bad:
                     raise ValueError(bad[0])
+                for f in node.get("fields", []):
+                    if "secret" in f:      # which package, and one line or text: the core says it, a manifest cannot (refused above)
+                        f.update(package=name, kind=secrets[f["secret"]])
             for key in ("actions", "rowActions"):
                 for a in node.get(key, []):
                     if "role" in a and _roles_module().of(a) is None:
@@ -388,7 +401,7 @@ def ext_declarations(log=None):
                             raise ValueError("bad flag")
                     c_new.append(ent)
             if "page" in web:
-                p_new = _ext_page(name, web["page"], list(r_new), recipe, web.get("changes", []))
+                p_new = _ext_page(name, web["page"], list(r_new), recipe, web.get("changes", []), _declared_secrets(d))
                 p_new = _slots_module().gate_page(p_new, set(caps) | applied_recipes())      # a page, tab or state card whose `requires` is off shows nothing
             heads = {w[:3] for w in rows}
             if c_new and not (("ext", name, "plan") in heads and ("ext", name, "start") in heads):

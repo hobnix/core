@@ -569,7 +569,7 @@ def manifest_problems(m, path=None, seen=None, core=False, warnings=None):
         bad(t)
     for t in pkg_roles.manifest_problems(web):
         bad(t)
-    for t in pkg_blocks.manifest_problems(web):
+    for t in pkg_blocks.manifest_problems(web, [s[0] for s in pkg_perms.secrets_of(m)], n):
         bad(t)
     out += pkg_slots.manifest_problems(n, pkg_slots.doc_of(cap, m))
     out += pkg_protocol.manifest_problems(m, os.path.dirname(path) if path else None)
