@@ -29,13 +29,16 @@ The records are newer and count.
 | Move #1125 to milestone 0.15.1 (ADR 0057 P-1) | owner or board | decided 2026-12-25; the issue still says 0.15 |
 | CI: no secret where pull request code runs (ADR 0055 V13) | pull request | approved 2026-12-25 |
 | CI settings: protection of the environment `release`, read-only default token, "Actions may approve pull requests" off; put `CACHIX_AUTH_TOKEN` in an environment limited to `develop` and tags | owner | not checked |
-| A 0.15 core tag with the SDK to pin | release | open |
+| A 0.15 core tag with the SDK to pin | release | `v0.15.0-beta.2`, used by the packaging trial |
 | The C compiler of package builds (#1389): SQLite and TLS need one | build | decided 2026-12-27: nixpkgs `pkgsCross.musl64.stdenv.cc` pinned in the package repository, `rust-lld`, a run check ([extensions-sdk.md](extensions-sdk.md) "How a shipped program is built"); hobnix/official#51, merged 2026-12-27 |
 | Create the GitHub App, install it on the repository, note its ids | owner | open; needed for step 6 |
 | Branch rules so only a person merges (ADR 0054 G-3), checked against the owner's own pull requests | owner | open; needed before step 9 |
 | A server with Incus and room for two VMs of 4 vCPU and 8 GiB | owner | not measured |
 
 ## Build order
+Until 0.15.0 is out, features get design records only ([PLAN-next-milestones](PLAN-next-milestones.md)). The owner made one exception on
+2026-12-27: the packaging trial (#1374, step 3), pinned to `v0.15.0-beta.2`. Steps 4 and later wait.
+
 Each step is done when it is merged; a run on a server is a box in the hardware-test tracker. The package is `agents` in hobnix/official.
 
 | # | Issue | Content | Still needs |
@@ -73,8 +76,8 @@ orchestrator; the person's own Claude Code sessions (on a PC or in the cloud) or
 | managed | the `agents` package on a server | show, pause, resume, cancel, retry, show and link its questions |
 | observed | a Claude Code session of the person's own, which reports what it does | show only |
 
-Fields to add before #1375 fixes the store, because they are cheap now: node id, orchestrator id, kind, and a short `current activity` of a
-session with its time. The existing `Event` record stays the source for history.
+What the store and the reads need for this is the proposed amendment A17 to A22 of ADR 0052; it must be decided before #1375 fixes the
+store. The existing `Event` record stays the source for history.
 
 ### The overview
 In this order: what needs the person (questions, pull requests to merge, failures), what works now (who, which issue, where, since when),
@@ -97,7 +100,7 @@ Security workers on the same model: detection without a model (#1883), an explan
 ### Order
 | When | What |
 | --- | --- |
-| before #1375 | the added fields, decided in an amendment of ADR 0052 |
+| before #1375 | A17 to A22 of ADR 0052, decided by the owner |
 | 0.15.1, with #1378 | the overview, managed orchestrators only |
 | after #1545 | observed sessions and the workshop view (#1546) |
 | after security events exist (#1883) | guards |

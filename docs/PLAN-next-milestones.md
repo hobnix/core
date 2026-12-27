@@ -139,7 +139,7 @@ In the order they unblock work.
 | # | Question | Recommended |
 | --- | --- | --- |
 | 1 | Accept the amendment of ADR 0035 above? | yes |
-| 2 | Features before 0.15.0: design only? | **chosen 2026-12-25: yes**, and no long-lived feature branch |
+| 2 | Features before 0.15.0: design only? | **chosen 2026-12-25: yes**, and no long-lived feature branch; 2026-12-27: the packaging trial #1374 may be built (hobnix/official) |
 | 3 | #1381: start the CLI as `hs`? | yes, as the working decision of 2026-12-12 |
 | 4 | #1383: Python extensions after P8 | decide in 0.16, before P8 |
 | 5 | Move #1125, #1126, #1219, #1269 to 0.16? | yes, except what 0.15.1 needs |

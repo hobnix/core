@@ -1,6 +1,7 @@
 # 0052: The agents capability: a deterministic orchestrator with one store, run by a timer
 
-Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Nothing is built yet.
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Amendment of 2026-12-27 (A17 to A22, one view of
+all agents): **proposed**, not accepted by the owner. Nothing of the orchestrator is built.
 Issue: hobnix/core#1539 (epic #1370, milestone "0.15.1 — Hobnix Agents"). Related: ADR 0053 (Claude Code runtime), 0054 (GitHub), 0055 (task VM);
 ADR 0031 (Rust extensions), 0036 and 0045 (operations), 0038 (job runner), 0039 (Core API contract).
 
@@ -85,6 +86,30 @@ The build order is [PLAN-agents](../PLAN-agents.md).
 15. **A15. API:** the reads and changes are operations of ADR 0045 and appear on the contract of ADR 0039. No second API framework.
 16. **A16. In 0.15.1:** one package `agents` in hobnix/official, off by default, `requires = ["incus"]`, three crates (orchestration, runtime,
     forge), one server, one runtime, one forge. More runtimes, forges, nodes and several accounts are only a boundary (#1546).
+
+## Amendment (2026-12-27, proposed): what one view of all agents needs
+
+Why: the proposal "one view of all agents" in [PLAN-agents](../PLAN-agents.md) wants to show every orchestrator, what each works on and what
+needs a person. These rules add what the store (#1375) and the reads (A15) must carry for that. They add no interface and no permission.
+
+17. **A17. Identity.** At its creation the store gets a random node id and a random orchestrator id and keeps them for its life. Neither is
+    derived from the host name, a hardware id or the account. One store is one orchestrator on one node, so records do not repeat the ids;
+    every read carries both.
+18. **A18. Kind.** Every orchestrator a read reports has a kind, `managed` or `observed`. The orchestrator of this record is `managed`. Nothing
+    in 0.15.1 produces `observed`: how a person's own session reports is a later record. A client offers no action on an `observed` one.
+19. **A19. Current activity.** A `Session` has `activity` and `activity_at`. `activity` is one word of a closed set: `reading`, `editing`,
+    `testing`, `working` (anything else), `waiting`; or `-` when unknown. It never holds a command line, a file name, a path or model text, so
+    it cannot carry a secret or injected text to the page. It comes only from runtime events (A12) and is `-` when the session is not running.
+20. **A20. Subagent.** A `Session` may name its active subagent (`subagent`, a name of at most 32 characters of `[a-z0-9-]`, else `-`).
+    Subagents are not records.
+21. **A21. Age.** Every read carries `as_of`, the end of the last completed tick. A client shows it, and shows no progress the store does not
+    hold (no percentage).
+22. **A22. Needs a person.** Derived when read, not stored: tasks in `waiting-input`, `pr-open` or `failed`, and an expired login or a secret
+    that is `locked` or `missing` (A11).
+
+Open with this amendment:
+- Which runtime events give the words of A19 and the name of A20: not checked; it belongs to the checks of ADR 0053 R3. Until then `working`
+  or `-`.
 
 ## Rejected options
 - **A long-lived daemon.** Faster reaction, but a second supervisor with its own recovery; recovery after a restart is needed either way.
