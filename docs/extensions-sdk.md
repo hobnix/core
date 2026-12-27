@@ -152,6 +152,25 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 On `develop` the program is not committed and `sha256` stays empty. The release preparation builds the static program (`x86_64-unknown-linux-musl`), writes its hash and commits it on the release pull request (ADR 0031, `docs/adr/0031-rust-extensions.md`). Before a release the SDK pin in `Cargo.toml` must be a core tag (`tag = "vX.Y.Z"`): the template pins a commit when it was written by a core between releases, and a release refuses that.
 
+### How a shipped program is built
+
+A program that is committed must be the same from every build, so everything that writes into it is pinned (hobnix/core#1389). hobnix/official does this in `scripts/rust-build.sh`; a repository of your own has no such script from `hs pkg new` and must do the same itself:
+
+| Part | Pinned by |
+| --- | --- |
+| Rust | `rust-toolchain.toml` |
+| C compiler (crates with C code: TLS with `ring`, SQLite) | `pkgsCross.musl64.stdenv.cc` of the nixpkgs revision in `c-compiler.toml` of the package repository |
+| Linker | `rust-lld` of the Rust toolchain (`CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`), also for a crate without C code |
+
+Before a program is accepted it is run: the crate's tests built for `x86_64-unknown-linux-musl` with the same compiler and linker, then the program with no input. The run reaches only the C code that a test or the start reaches, so a crate with C code needs a test that uses it.
+
+Do not link C objects of this compiler with the `cc` of an Ubuntu machine: a SQLite built that way built without an error and segfaulted when a database was opened (the cause is not known).
+
+- `c-compiler.toml` holds `rev` (a nixpkgs commit) and `sha256` (`nix hash path` of its unpacked tarball). Raise it in a pull request of its own.
+- It does not follow `config/nixpkgs-pin.toml` of the core: the weekly bump there does not change your programs.
+
+Not tested on hardware yet.
+
 ### Install it on a server
 
 After a release, on the server: add the repository with the key that signs its release tags, fetch it, install the package and switch it on.
