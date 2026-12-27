@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs notify channel list, show and providers read through the Rust core"
+body = "These three views get their lines from the hobnix program and show them as before; a secret is still only shown as set. Without the program, or when it fails, the script reads the channels itself. Adding, changing, removing and testing are unchanged."

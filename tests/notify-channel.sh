@@ -342,4 +342,29 @@ echo "-- the sources of curl"
 cnt=$(grep -lE '^[^#]*curl' "$SCRIPTS"/notify/*.sh "$SCRIPTS"/lib/channels.sh "$SCRIPTS"/lib/notify-route.sh "$SCRIPTS"/notify.sh "$SCRIPTS"/notify-channel.sh 2>/dev/null | grep -v "scripts/notify/" || true)
 check_eq "no curl in the routing, the library or the commands" "" "$cnt"
 
+echo "-- list, show and providers read through the program, and through the script when it fails"
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+[ -z "${PROGRAM_FAILS:-}" ] || { echo "half a line"; exit 70; }
+case "$*" in
+  "notify --list") printf 'from-program\tntfy\tyes\tmin\trespect\toutside\tfile\tok\talarm\talarm\t-\t-\t-\n' ;;
+  "notify --show seen") printf 'name\tseen\nprovider\tfrom-program\n' ;;
+  "notify --providers") printf 'from-program\turl\tAddress\tsecret\trequired\t-\talarm\n' ;;
+  *) exit 64 ;;
+esac
+FAKE
+chmod +x "$WORK/hobnix"
+C add seen --provider rec --set room=hall
+export HOBNIX_BIN=$WORK/hobnix
+C list; check "list: the program answers" has "from-program"
+C show seen; check "show: the program answers" has "from-program"
+C providers; check "providers: the program answers" has "from-program"
+C --list; if has "from-program"; then fail "--list stays the script's own"; else pass "--list stays the script's own"; fi
+export PROGRAM_FAILS=1
+C list; check "list: a failing program, the script reads" has "seen"
+C show seen; check "show: a failing program, the script reads" has "hall"
+C providers; check "providers: a failing program, the script reads" has "Room"
+if has "half a line"; then fail "nothing of the failed program is shown"; else pass "nothing of the failed program is shown"; fi
+unset PROGRAM_FAILS
+export HOBNIX_BIN=$WORK/no-program
 finish

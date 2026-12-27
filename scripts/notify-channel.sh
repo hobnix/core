@@ -24,6 +24,7 @@ here=$(dirname "$0")
 . "$here/lib/channels.sh"
 . "$here/lib/notify-route.sh"
 . "$here/lib/effect.sh"
+. "$here/lib/program.sh"
 # the channel files are root only (0600): a caller that cannot read them goes through sudo
 chan_need_root "$0" "$@"
 
@@ -88,7 +89,7 @@ cmd_list() {
 
 cmd_list_people() {
   local rows
-  rows=$(cmd_list)
+  rows=$(program_read "$here" notify --list || cmd_list)
   if [ -z "$rows" ]; then
     note "There are no notification channels yet."
     note "Add one: hs notify channel add <name> --provider ntfy --secret url"
@@ -115,8 +116,9 @@ cmd_show() {   # key<TAB>value
 }
 
 cmd_show_people() {
-  local k v
-  while IFS=$'\t' read -r k v; do kv "$k" "$v"; done < <(cmd_show "$1")
+  local k v rows
+  rows=$(program_read "$here" notify --show "$1" || cmd_show "$1")
+  while IFS=$'\t' read -r k v; do kv "$k" "$v"; done <<<"$rows"
 }
 
 cmd_providers() {
@@ -132,7 +134,7 @@ cmd_providers() {
 
 cmd_providers_people() {
   local rows
-  rows=$(cmd_providers)
+  rows=$(program_read "$here" notify --providers || cmd_providers)
   [ -n "$rows" ] || { note "No providers installed."; return 0; }
   { thead "Provider" "Setting" "Meaning" "Kind" "Needed"; printf '%s\n' "$rows" | cut -f1-5; } | table
 }
