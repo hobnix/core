@@ -10,12 +10,15 @@
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
+. "$here/lib/health-dry-run.sh"
 hc=${HS_HEALTH_CHECK:-$here/health-check.sh}
 
 if [ "${1:-}" = test ]; then bash "$hc" --test; exit 0; fi
 next_only=false; [ "${1:-}" = next ] && next_only=true
 
-out=$(bash "$hc" --dry-run 2>&1 | sed -n '1,/^$/p' | sed '/^$/d' || true)
+# `hs health` reads program first (ADR 0034); `next` stays on the script (it is the fallback of the sys row), and so does a given HS_HEALTH_CHECK
+dry_run() { if $next_only || [ -n "${HS_HEALTH_CHECK:-}" ]; then bash "$hc" --dry-run; else health_dry_run "$here"; fi; }
+out=$(dry_run 2>&1 | sed -n '1,/^$/p' | sed '/^$/d' || true)
 if grep -q '^No problems found' <<<"$out"; then $next_only || status_line "Problems" "None" ok; exit 0; fi
 
 # what to run for which kind of problem (first match wins)
