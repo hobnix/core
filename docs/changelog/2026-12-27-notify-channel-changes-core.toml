@@ -1,0 +1,6 @@
+date  = "2026-12-27"
+type  = "change"
+title = "Adding, changing and testing a notification channel from the web runs in the Rust program"
+body  = """The web interface's add, change and test of a notification channel are now done by the Rust program. The channel files and their permissions are the same as before, and the secret reaches the provider on its input only. The hs notify channel commands stay as they were.
+
+Not tested on hardware yet."""

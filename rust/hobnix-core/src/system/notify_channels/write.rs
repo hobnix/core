@@ -41,6 +41,11 @@ impl ChannelFiles {
 
     /// `chan_migrate`: the channels of the old settings as files, then the marker; nothing when the marker is there. False when a write
     /// failed.
+    /// `chan_write`: the folder, then the file.
+    pub(super) fn save(&self, name: &str, text: &str) -> bool {
+        self.make_folder() && self.write_conf(name, text)
+    }
+
     pub(super) fn migrate_files(&self) -> bool {
         if self.is_migrated() {
             return true;

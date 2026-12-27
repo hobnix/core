@@ -95,6 +95,37 @@ impl NotifyChannels for FakeNotifyChannels {
         Ok(())
     }
 
+    fn conf_text(&self, name: &str) -> Result<Option<Secret>, SystemError> {
+        Ok(self
+            .channels
+            .iter()
+            .find(|(candidate, _, _)| candidate == name)
+            .map(|(_, _, text)| Secret::new(text.as_str())))
+    }
+
+    fn conf_channel(&self, name: &str, text: &Secret) -> Result<Channel, SystemError> {
+        Ok(crate::system::notify_channels::parse_conf(
+            name,
+            ChannelSource::File,
+            text.expose(),
+            &|_| String::new(),
+        ))
+    }
+
+    fn check_channel(
+        &self,
+        channel: &Channel,
+        _shown: &[&str],
+    ) -> Result<Option<SettingsCheck>, SystemError> {
+        Ok(self.checks.get(&channel.provider).cloned())
+    }
+
+    fn write(&self, name: &str, text: &Secret) -> Result<bool, SystemError> {
+        self.changes
+            .record(format!("write {name} {}", text.expose().replace('\n', "|")));
+        Ok(!self.write_fails)
+    }
+
     fn migrate(&self) -> Result<bool, SystemError> {
         self.changes.record("migrate".to_string());
         Ok(!self.write_fails)

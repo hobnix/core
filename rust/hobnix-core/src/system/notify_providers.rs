@@ -206,11 +206,23 @@ impl ProviderScripts {
                     .map(|(key, value)| format!("{key}={}\n", value.expose())),
             )
             .collect();
-        let input = Secret::new(lines.concat());
         let masks: Vec<Secret> = secrets
             .iter()
             .map(|(_, value)| Secret::new(value.expose()))
             .collect();
+        self.check_input(name, &Secret::new(lines.concat()), &masks)
+    }
+
+    /// `check` with the settings as lines on the input, and what it said as one line with every mask taken out.
+    pub(crate) fn check_input(
+        &self,
+        name: &str,
+        input: &Secret,
+        masks: &[Secret],
+    ) -> Option<(bool, String)> {
+        let program = self.bash.as_ref()?;
+        let script = self.folder.as_ref()?.join(format!("{name}.sh"));
+        let script = script.to_str()?;
         let marker = [("HS_CHANNEL_STDIN", OsStr::new("1"))];
         let call = Call {
             program,
@@ -218,8 +230,8 @@ impl ProviderScripts {
             search_path: &self.search_path,
             env: &marker,
             streams: Streams::SecretScrubbed {
-                stdin: &input,
-                masks: &masks,
+                stdin: input,
+                masks,
             },
             time_limit: Some(self.time_limit),
             output_limit: OUTPUT_LIMIT,

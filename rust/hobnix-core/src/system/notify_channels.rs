@@ -1,8 +1,9 @@
-//! The notification channels, read only (ADR 0036 SA1, ADR 0044 H7): the files of `/var/lib/hs/notify-channels`, the channels that are derived
+//! The notification channels (ADR 0036 SA1, ADR 0044 H7): the files of `/var/lib/hs/notify-channels`, the channels that are derived
 //! from the old settings while nothing is migrated, and what a channel's provider says about it (`check`, `where`). The settings of a
 //! channel are secrets: they are kept as [`Secret`] and reach a provider on its input only (`scripts/lib/channel-stdin.sh`), never in
 //! its environment or arguments. This is `scripts/lib/channels.sh`; nothing is sent and nothing is written.
 
+mod contract;
 mod files;
 mod parse;
 mod records;
@@ -15,120 +16,15 @@ use super::error::SystemError;
 use super::notify_providers::{ProviderScripts, is_provider_name};
 use crate::Secret;
 use std::collections::BTreeMap;
-use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 
+pub use self::contract::NotifyChannels;
 use self::files::KNOBS;
 pub use self::parse::Channel;
 use self::parse::derived_conf;
 pub(crate) use self::parse::parse_conf;
 pub use self::types::{ChannelSource, Delivery, ProviderAnswer, SendAnswer, SettingsCheck};
-
-/// The notification channels.
-pub trait NotifyChannels: fmt::Debug + Send + Sync {
-    /// Read. Every channel name: `main` first, then the others in the order of the bytes.
-    ///
-    /// # Errors
-    /// None today.
-    fn names(&self) -> Result<Vec<String>, SystemError>;
-
-    /// Read. Whether the folder of the channels is there and this process cannot read it (`[ -d dir ] && [ ! -r dir ]`: it is for root only).
-    ///
-    /// # Errors
-    /// None today.
-    fn is_folder_unreadable(&self) -> Result<bool, SystemError>;
-
-    /// Read. The text of the file that keeps which channels took the last message about each problem (`.told` in the folder of the channels:
-    /// key, time and the channels, tab separated); None when there is none.
-    ///
-    /// # Errors
-    /// None today.
-    fn told_text(&self) -> Result<Option<String>, SystemError>;
-
-    /// Change. Forgets the channels told about every problem that is not in `keep` (`chan_told_prune`); the file is left alone when it cannot be
-    /// written or does not exist.
-    ///
-    /// # Errors
-    /// None today.
-    fn prune_told(&self, keep: &[String]) -> Result<(), SystemError>;
-
-    /// Read. What the provider says to `check` of settings that are not saved yet (`notify plan add`): whether it ended well and what it said on
-    /// its error output. A secret never goes in the environment, and when one is among the settings the error output is kept as one line with
-    /// every secret taken out of it (the process runner's scrubbed mode): empty when nothing is left. None when the provider cannot run.
-    ///
-    /// # Errors
-    /// None today.
-    fn check_settings(
-        &self,
-        provider: &str,
-        texts: &[(String, String)],
-        secrets: &[(String, Secret)],
-    ) -> Result<Option<SettingsCheck>, SystemError>;
-
-    /// Change. `chan_migrate`: writes the channels derived from the old settings as files and the marker `.migrated` (nothing when it is
-    /// there). False when a file could not be written.
-    ///
-    /// # Errors
-    /// None today.
-    fn migrate(&self) -> Result<bool, SystemError>;
-
-    /// Change. `chan_remove`: deletes the file of the channel (`rm -f`); with the name `heartbeat` it also clears the setting `heartbeatUrl`,
-    /// or the channel would be derived again. False when a file could not be removed.
-    ///
-    /// # Errors
-    /// None today.
-    fn remove(&self, name: &str) -> Result<bool, SystemError>;
-
-    /// Change. Hands one message to the provider of `channel`: `<provider>.sh send <priority> <title> <message>`, the settings on its input,
-    /// never in its environment. None when the provider cannot run.
-    ///
-    /// # Errors
-    /// None today.
-    fn send(
-        &self,
-        channel: &Channel,
-        delivery: &Delivery<'_>,
-    ) -> Result<Option<SendAnswer>, SystemError>;
-
-    /// Change. `chan_result_set`: what happened to the last send to the channel (`state` is `ok` or `failed`; the reason is cut down to one
-    /// short line). A write that fails is ignored.
-    ///
-    /// # Errors
-    /// None today.
-    fn record_result(&self, name: &str, state: &str, reason: &str) -> Result<(), SystemError>;
-
-    /// Change. `chan_told_set`: the channels took the last message about the problems in `keys` (comma separated). A write that fails is
-    /// ignored.
-    ///
-    /// # Errors
-    /// None today.
-    fn record_told(&self, keys: &str, channels: &[String]) -> Result<(), SystemError>;
-
-    /// Read. The channel `name` with its references to settings resolved; None when there is none (or it cannot be read).
-    ///
-    /// # Errors
-    /// None today.
-    fn load(&self, name: &str) -> Result<Option<Channel>, SystemError>;
-
-    /// Read. What happened to the last send to the channel: `time`, `ok|failed` and a short reason, tab separated, one line for each line
-    /// of the file that names the channel; none when nothing was sent.
-    ///
-    /// # Errors
-    /// None today.
-    fn last_results(&self, name: &str) -> Result<Vec<String>, SystemError>;
-
-    /// Read. What the provider of `channel` prints for `word` (`check` or `where`) when it gets the settings of the channel on its input;
-    /// None when it cannot run.
-    ///
-    /// # Errors
-    /// None today.
-    fn ask_provider(
-        &self,
-        channel: &Channel,
-        word: &str,
-    ) -> Result<Option<ProviderAnswer>, SystemError>;
-}
 
 /// The [`NotifyChannels`] of this machine.
 #[derive(Debug)]
@@ -163,6 +59,21 @@ impl ChannelFiles {
             providers: ProviderScripts::new(config),
             now_knob: config.filled("HS_NOW").map(str::to_string),
         }
+    }
+}
+
+impl ChannelFiles {
+    /// `chan_conf`: where the channel is defined and its text.
+    fn text_of(&self, name: &str) -> Option<(ChannelSource, String)> {
+        let source = self.source_of(name)?;
+        let text = match source {
+            ChannelSource::File => {
+                let bytes = self.file_of(name).and_then(|file| fs::read(file).ok())?;
+                String::from_utf8_lossy(&bytes).into_owned()
+            }
+            ChannelSource::Derived => self.derived(name).unwrap_or_default(),
+        };
+        Some((source, text))
     }
 }
 
@@ -261,6 +172,43 @@ impl NotifyChannels for ChannelFiles {
         Ok(())
     }
 
+    fn conf_text(&self, name: &str) -> Result<Option<Secret>, SystemError> {
+        Ok(self.text_of(name).map(|(_, text)| Secret::new(text)))
+    }
+
+    fn conf_channel(&self, name: &str, text: &Secret) -> Result<Channel, SystemError> {
+        Ok(parse_conf(
+            name,
+            ChannelSource::File,
+            text.expose(),
+            &|key| self.setting(key),
+        ))
+    }
+
+    fn check_channel(
+        &self,
+        channel: &Channel,
+        shown: &[&str],
+    ) -> Result<Option<SettingsCheck>, SystemError> {
+        if !is_provider_name(&channel.provider) {
+            return Ok(None);
+        }
+        let masks: Vec<Secret> = channel
+            .settings
+            .iter()
+            .filter(|(key, _)| !shown.contains(&key.as_str()))
+            .map(|(_, value)| Secret::new(value.expose()))
+            .collect();
+        Ok(self
+            .providers
+            .check_input(&channel.provider, &channel.provider_input(), &masks)
+            .map(|(is_good, said)| SettingsCheck { is_good, said }))
+    }
+
+    fn write(&self, name: &str, text: &Secret) -> Result<bool, SystemError> {
+        Ok(self.save(name, text.expose()))
+    }
+
     fn migrate(&self) -> Result<bool, SystemError> {
         Ok(self.migrate_files())
     }
@@ -275,17 +223,8 @@ impl NotifyChannels for ChannelFiles {
     }
 
     fn load(&self, name: &str) -> Result<Option<Channel>, SystemError> {
-        let Some(source) = self.source_of(name) else {
+        let Some((source, text)) = self.text_of(name) else {
             return Ok(None);
-        };
-        let text = match source {
-            ChannelSource::File => {
-                let Some(bytes) = self.file_of(name).and_then(|file| fs::read(file).ok()) else {
-                    return Ok(None);
-                };
-                String::from_utf8_lossy(&bytes).into_owned()
-            }
-            ChannelSource::Derived => self.derived(name).unwrap_or_default(),
         };
         Ok(Some(parse_conf(name, source, &text, &|key| {
             self.setting(key)

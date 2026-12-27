@@ -33,8 +33,6 @@ pub struct FakeScripts {
     pub sys_bytes: Vec<(&'static str, &'static [u8])>,
     /// What `hs sys <words>` of a plan or start answers, as `sys_reads`.
     pub sys_changes: Vec<(&'static str, i32, &'static str)>,
-    /// What `notify-channel.sh <words>` answers: the words joined by a space, the exit code and the output.
-    pub channel_scripts: Vec<(&'static str, i32, &'static str)>,
     /// What `docker-registry-change.sh --internal <words>` answers: the words joined by a space, the exit code and the output.
     pub registry_scripts: Vec<(&'static str, i32, &'static str)>,
     /// The exit code and output of an unlock (the first one is used).
@@ -313,21 +311,6 @@ impl Scripts for FakeScripts {
             stdin.map_or_else(|| "-".to_string(), |token| token.expose().len().to_string())
         ));
         self.registry_scripts
-            .iter()
-            .find(|(name, _, _)| *name == words)
-            .map_or((127, String::new()), |(_, code, output)| {
-                (*code, (*output).to_string())
-            })
-    }
-
-    /// Recorded as `channel_script <words> stdin <text or ->`.
-    fn channel_script(&self, words: &[&str], stdin: Option<&Secret>) -> (i32, String) {
-        let words = words.join(" ");
-        self.changes.record(format!(
-            "channel_script {words} stdin {}",
-            stdin.map_or("-", Secret::expose)
-        ));
-        self.channel_scripts
             .iter()
             .find(|(name, _, _)| *name == words)
             .map_or((127, String::new()), |(_, code, output)| {
