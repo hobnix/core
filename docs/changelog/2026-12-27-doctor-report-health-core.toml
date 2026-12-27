@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs doctor and hs report ask the Rust core for the health check"
+body = "hs doctor and hs report now get the dry run of the health check from the hobnix program, which says the same as the script. Without the program, or when it fails, they run health-check.sh --dry-run as before. Nothing is sent either way."

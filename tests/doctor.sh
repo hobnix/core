@@ -6,9 +6,9 @@
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 TZ=UTC
 BIN=$WORK/bin; D=$WORK/scripts; mkdir -p "$BIN" "$D/lib"
-cp "$SCRIPTS/doctor.sh" "$SCRIPTS/jobs.sh" "$D/"
+cp "$SCRIPTS/doctor.sh" "$SCRIPTS/report.sh" "$SCRIPTS/jobs.sh" "$D/"
 cp "$SCRIPTS"/lib/ui.sh "$SCRIPTS"/lib/vault.sh "$SCRIPTS"/lib/crypt.sh "$SCRIPTS"/lib/secret.sh "$SCRIPTS"/lib/i18n.sh "$SCRIPTS"/lib/setting.sh "$SCRIPTS"/lib/live.sh "$SCRIPTS"/lib/pools.sh "$D/lib/"
-cp "$SCRIPTS"/lib/machine.sh "$D/lib/"; cp "$SCRIPTS"/machine-toml.py "$D/"
+cp "$SCRIPTS"/lib/machine.sh "$SCRIPTS"/lib/health-dry-run.sh "$D/lib/"; cp "$SCRIPTS"/machine-toml.py "$D/"
 cat > "$D/health-check.sh" <<'FAKE'
 #!/usr/bin/env bash
 if [ -n "${PROBLEMS:-}" ]; then printf '%s\n\n' "$PROBLEMS"; else printf 'No problems found.\n\n'; fi
@@ -48,6 +48,7 @@ cat > "$BIN/wbinfo" <<'FAKE'
 FAKE
 chmod +x "$BIN"/* "$D/health-check.sh"
 export PATH=$BIN:$PATH
+export HOBNIX_BIN=$WORK/no-program   # the stub health check answers, also where hobnix is installed
 printf 'hostName = "x"\n' > "$WORK/plain.toml"
 printf 'adDomain = "ad.home.lan"\n' > "$WORK/domain.toml"
 export HS_MACHINE_FILE=$WORK/plain.toml
@@ -87,4 +88,23 @@ check_out "with a domain: the join is checked, and healthy" "The domain join is 
 check_out "without root the trust check is skipped, not alarming" "cannot be checked without root" env HS_DOCTOR_UID=1000 HS_MACHINE_FILE=$WORK/domain.toml NO_TRUST=1 bash $D/doctor.sh
 check_out "a broken trust says how to repair it" "The trust to the domain is broken" env HS_MACHINE_FILE=$WORK/domain.toml NO_TRUST=1 $Dr
 check_out "the final line says something needs a look" "Something needs a look" env NO_DNS=1 $Dr
+
+echo "-- the program answers the health check when it is there, the script when it fails"
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+[ "$*" = "health --dry-run" ] && [ -f "$HS_SCRIPTS/doctor.sh" ] || exit 64
+[ -z "${PROGRAM_FAILS:-}" ] || { echo "half a line"; exit 70; }
+printf 'From the program\n\n'
+FAKE
+chmod +x "$WORK/hobnix"
+out=$(HOBNIX_BIN=$WORK/hobnix PROBLEMS="From the script" $Dr 2>&1 || true)
+check_out "doctor shows what the program says" "From the program" echo "$out"
+out=$(HOBNIX_BIN=$WORK/hobnix PROGRAM_FAILS=1 PROBLEMS="From the script" $Dr 2>&1 || true)
+check_out "a failing program: doctor asks the script" "From the script" echo "$out"
+if grep -q "half a line" <<<"$out"; then fail "nothing of the failed program is shown"; else pass "nothing of the failed program is shown"; fi
+R=$WORK/report.txt
+HOBNIX_BIN=$WORK/hobnix bash "$D/report.sh" --out "$R" >/dev/null 2>&1
+check_out "the report holds what the program says" "^From the program" cat "$R"
+HOBNIX_BIN=$WORK/hobnix PROGRAM_FAILS=1 PROBLEMS="From the script" bash "$D/report.sh" --out "$R" >/dev/null 2>&1
+check_out "a failing program: the report asks the script" "^From the script" cat "$R"
 finish

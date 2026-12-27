@@ -5,6 +5,7 @@
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
+. "$here/lib/health-dry-run.sh"
 state=${HS_STATE_DIR:-/var/lib/hs}
 out=""
 while [ $# -gt 0 ]; do
@@ -24,7 +25,7 @@ run() {   # run <title> <command...>: the output, or a note that it failed
   echo "hs report $(date -Is) on $(hostname)"
   run "system" bash "$here/system.sh" info
   run "doctor" bash "$here/doctor.sh"
-  run "health" bash "$here/health-check.sh" --dry-run
+  run "health" health_dry_run "$here"
   run "jobs" bash "$here/jobs.sh" --list
   run "pools" bash "$here/manage-pool.sh" bulk --members
   run "disks (SMART verdicts)" bash "$here/disk-health.sh" --list

@@ -8,6 +8,7 @@ here=$(dirname "$0")
 . "$here/lib/machine.sh"
 . "$here/lib/vault.sh"
 . "$here/lib/pools.sh"
+. "$here/lib/health-dry-run.sh"
 
 bad=0
 # A section collects its lines, then prints its summary (status_line) first and the details underneath.
@@ -23,7 +24,7 @@ flush() {   # prints the collected lines
 }
 
 step "Health check"
-out=$(bash "$here/health-check.sh" --dry-run 2>&1 | sed -n '1,/^$/p' | sed '/^$/d' || true)
+out=$(health_dry_run "$here" 2>&1 | sed -n '1,/^$/p' | sed '/^$/d' || true)
 n=0
 if grep -q '^No problems found' <<<"$out"; then :; else
   while IFS= read -r l; do [ -z "$l" ] || { d warn "$l"; n=$((n + 1)); }; done <<<"$out"
