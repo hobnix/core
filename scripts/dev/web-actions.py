@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Action-row ratchet (#457, docs/PLAN-navigation.md step 6): no action row with more than three visible buttons.
+"""Action-row check (#457, docs/PLAN-navigation.md step 6): no action row with more than three visible buttons.
 
-  web-actions.py [--root DIR] [--baseline FILE] [--update] [--files]
+  web-actions.py [--root DIR]
 
 An action row is a `{#snippet actions()}` block (PageHeader, Section, ...) or an element whose class is `actions`, `acts` or ends in
 `-actions`. Visible buttons are the `<Button` tags in the row that can be shown at the same time: the branches of one `{#if}`/`{:else}` are alternatives,
 so only the largest branch counts; a `<Menu` inside the row is not counted. A file's number is its largest row.
---files prints `file<TAB>buttons` for the files over the limit; the baseline (tests/web-actions.tsv) holds exactly those.
-Exit 1 if a file is over three and not in the baseline, rose above its baseline, or fell without the baseline being lowered.
---update rewrites the baseline from the tree (use it only to lower numbers).
+Exit 1 if any file has a row with more than three; there is no baseline and no list (ADR 0035).
 """
 import argparse
 import re
@@ -106,46 +104,14 @@ def current(root):
     return out
 
 
-def render(d):
-    return "file\tbuttons\n" + "".join("%s\t%d\n" % (f, d[f]) for f in sorted(d))
-
-
-def parse(text):
-    d = {}
-    for line in text.splitlines()[1:]:
-        if line.strip():
-            f, n = line.split("\t")
-            d[f] = int(n)
-    return d
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=str(REPO / "web" / "src"))
-    ap.add_argument("--baseline", default=str(REPO / "tests" / "web-actions.tsv"))
-    ap.add_argument("--update", action="store_true")
-    ap.add_argument("--files", action="store_true")
     a = ap.parse_args()
-    new = current(a.root)
-    if a.files:
-        sys.stdout.write(render(new))
-        return 0
-    base = Path(a.baseline)
-    if a.update:
-        base.write_text(render(new), encoding="utf-8", newline="\n")
-        print("wrote %s" % base)
-        return 0
-    old = parse(base.read_text(encoding="utf-8")) if base.is_file() else {}
-    bad = 0
-    for f in sorted(set(old) | set(new)):
-        n, b = new.get(f, 0), old.get(f, LIMIT)
-        if n > b:
-            print("web/src/%s: %d visible buttons in an action row > %d: keep at most %d visible, put the rest in a Menu" % (f, n, b, LIMIT))
-            bad += 1
-        elif n < b and f in old:
-            print("web/src/%s: %d < %d: lower the number in tests/web-actions.tsv (python3 scripts/dev/web-actions.py --update)" % (f, n or LIMIT, b))
-            bad += 1
-    return 1 if bad else 0
+    over = current(a.root)
+    for f in sorted(over):
+        print("web/src/%s: %d visible buttons in an action row > %d: keep at most %d visible, put the rest in a Menu" % (f, over[f], LIMIT, LIMIT))
+    return 1 if over else 0
 
 
 if __name__ == "__main__":
