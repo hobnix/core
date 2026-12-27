@@ -54,14 +54,14 @@ cli=$(bash "$SCRIPTS/config.sh" set syncEveryHours 6 2>&1 || true)
 n1=$(grep -n "$RB" <<<"$cli" | head -n 1 | cut -d: -f1); n2=$(grep -n 'is set' <<<"$cli" | head -n 1 | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && pass "the sentence comes before 'is set'" || fail "order: $cli"
 
-echo "-- no path forgets it: every script that writes machine.toml or the settings uses lib/effect.sh or is listed with a reason"
-# Not config paths that ask: the helpers themselves, the installer (writes the file of a server that does not run yet), the files the notify and
-# UniFi commands keep in /var/lib/hs (credentials and channels, saved and used at once, no plan), and ssh-key-change.sh / docker-setup.sh which
-# only call the scripts below.
-exempt=" lib/machine.sh lib/setting.sh install-wizard.sh notify-channel.sh unifi.sh "
+echo "-- no path forgets it: every script that writes machine.toml or the settings uses lib/effect.sh"
+# Where the rule applies: to every script that calls a writer. The files that define the writers are not callers. It does not cover the installer
+# (install-wizard.sh): it writes the machine.toml of a server that does not run yet, so no change can take effect there.
+writers='machine_set|machine_unset|setting_set|setting_unset'
 missing=""
-for f in $(cd "$SCRIPTS" && grep -rlE 'machine_set|machine_unset|setting_set|setting_unset' --include=*.sh . | sed 's|^\./||' | sort); do
-  case "$exempt" in *" $f "*) continue ;; esac
+for f in $(cd "$SCRIPTS" && grep -rlE "$writers" --include=*.sh . | sed 's|^\./||' | sort); do
+  grep -qE "^($writers)\(\)" "$SCRIPTS/$f" && continue
+  [ "$f" = install-wizard.sh ] && continue
   grep -q 'lib/effect.sh' "$SCRIPTS/$f" || missing="$missing $f"
 done
 check_eq "every config-writing script sources lib/effect.sh (missing:$missing)" "" "$missing"
