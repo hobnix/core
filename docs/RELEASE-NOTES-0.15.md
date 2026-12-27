@@ -1,19 +1,23 @@
-# Hobnix 0.15.0-beta.2 release notes
+# Hobnix 0.15.0-beta.3 release notes
 
-Second beta of "0.15 Core and Jobs", built from the entries of `docs/changelog/` that are new since `v0.14.1` and from the pull requests merged into
-`develop` up to 2026-12-25 (the last one is
-[#1915](https://github.com/hobnix/core/pull/1915), package secrets). Beta tag: `v0.15.0-beta.2`. This is not the release 0.15.0.
+Third beta of "0.15 Core and Jobs", built from the entries of `docs/changelog/` that are new since `v0.14.1` and from the pull requests merged into
+`develop` up to 2026-12-27 (the last one is
+[#1954](https://github.com/hobnix/core/pull/1954)). Beta tag: `v0.15.0-beta.3`. This is not the release 0.15.0.
 
 ## Read this first
 
-**Nothing of 0.15 has been run on a real server**, in this beta or in `v0.15.0-beta.1`, as far as the tracker records: the issue
-[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 326 open boxes (65 for the test lab, 261 for a real server) and **none is
+**Nothing of 0.15 has been run on a real server**, in this beta or in the two before, as far as the tracker records: the issue
+[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 346 open boxes (65 for the test lab, 281 for a real server) and **none is
 ticked**. The tests ran in CI and on development machines. An unticked box is postponed, not a blocker: it moves on with the next release.
+
+**Since beta.2** the `hs` commands for health, expiry, UPS and notification channels use the Rust core too, with the script behind them. Several of
+these changes run as root and some handle secrets; see "New since beta.2".
 
 **The biggest change since beta.1: much more runs in the Rust core, and it is on by default.** In beta.1 the core answered 19 `hs sys` rows with one
 write among them. Now it answers 92: most reads of the pages, changes users, settings and notification channels, sends the push messages and does
 file restores, prune and verify of the backup. **No setting switches a single one of these back.** The old shell code runs when the program
-`hobnix` is missing (some rows also when it cannot start or crashes); the way back for the whole is the rollback to the release before.
+`hobnix` is missing (some rows also when it cannot start or crashes, and the `hs` commands named under "New since beta.2" on any failure); the way back for the whole
+is the rollback to the release before.
 
 What else is different on a server that takes this beta (as in beta.1 unless named here):
 
@@ -39,7 +43,8 @@ destructive steps on test objects only. None of these steps has been run: **Not 
 2. **The way back, before you change anything.** Roll back to the release before, check events and live updates, and update again
    ([#1352](https://github.com/hobnix/core/issues/1352), [#1336](https://github.com/hobnix/core/issues/1336)).
 3. **Alarms.** `hs health test` and `hs notify channel test <name>` must reach your phone: the core sends the messages now. The scheduled health
-   check itself is still the shell script.
+   check still runs its checks and automatic pauses in the shell script; the program sends at the end of a run. Watch that one run of
+   `hs-health-check` with a new problem sends one message ([#1440](https://github.com/hobnix/core/issues/1440)).
 4. **Rust reads against the scripts** (they change little or nothing and find most differences): `hs sys ct list`
    ([#1338](https://github.com/hobnix/core/issues/1338)), the health rows ([#1440](https://github.com/hobnix/core/issues/1440)), the package lists and
    `hs pkg updates` ([#1436](https://github.com/hobnix/core/issues/1436)), Docker and ISO ([#1435](https://github.com/hobnix/core/issues/1435)), apps
@@ -51,16 +56,44 @@ destructive steps on test objects only. None of these steps has been run: **Not 
    reproduced on a real Incus host). Then `restore ct` on a test container and a restore in place of a test path only.
 6. **Package operations** ([#1126](https://github.com/hobnix/core/issues/1126)): `hs pkg install` of a package that declares an operation, then
    `hs sys ops plan` and `start` with the typed name, and watch the job on Tasks. You need such a package; the core repository ships none.
-7. **Writes through the core**, on test objects: add, lock and unlock a test user; one harmless setting
+7. **The `hs` commands new in beta.3** ([#1440](https://github.com/hobnix/core/issues/1440)): `hs expiry`, `hs ups`, `hs health` and
+   `hs notify channel list` show what the scripts show; then on test entries `hs expiry add` and `remove`, `hs health ack` and `unack`, and
+   `hs notify channel add`, `set`, `test` and `remove` on a test channel. Check that the channel file is `0600` in a `0700` folder.
+8. **Writes through the core**, on test objects: add, lock and unlock a test user; one harmless setting
    (`hs sys config plan set timeZone <zone>`); add and remove a second SSH key while another stays; an expiry entry; a health acknowledgement
    ([#1437](https://github.com/hobnix/core/issues/1437), [#1441](https://github.com/hobnix/core/issues/1441),
    [#1440](https://github.com/hobnix/core/issues/1440)).
-8. **The job system** ([#1339](https://github.com/hobnix/core/issues/1339), [#1342](https://github.com/hobnix/core/issues/1342)): app start and stop,
+9. **The job system** ([#1339](https://github.com/hobnix/core/issues/1339), [#1342](https://github.com/hobnix/core/issues/1342)): app start and stop,
    then the lock refusals on a throwaway container. This is the largest group (66 boxes); most of its lab boxes need no real server.
 
 The opt-ins (`webRustRoutes`, `HS_FRONT=rust`, `historyStore`) come last, one at a time, or not at all in this round.
 
 ## What the beta carries
+
+### New since beta.2
+
+- **`hs` commands through the core** ([#1440](https://github.com/hobnix/core/issues/1440)): `hs expiry` (list, `add`, `remove`), `hs ups`,
+  `hs health`, `hs health ack`, `unack`, `resume`, `list-acks`, and `hs notify channel` (list, `show`, `providers`, `add`, `set`, `remove`, `test`,
+  `migrate`). The script still checks what you type and prints the answer; the program does the read or the change, and the script does it itself
+  when the program is missing or fails. A test message the program could not send is not sent again. `hs doctor` and `hs report` ask the program for
+  the health check.
+- **A change that fails in the program is tried again by the script.** For a change this means the same step can be done twice; each of these steps
+  is meant to give the same result then. This has not been provoked on a server.
+- **Notification channels from the web:** add, change and test run in the program; the secret reaches the provider on its input only.
+- **The scheduled health check:** the end of a run (heartbeat, held messages, whether to send, the message, the record of it) is done by the
+  program. The checks and every automatic reaction stay in the script, as decided for 0.15, and so does `hs motd`.
+- **The capacity forecast** (days until a volume is full, SSD wear) runs in the program. The health check runs it as root, and an urgent forecast
+  pauses the parity sync and the cache mover, so compare its lines before and after the update
+  ([#1267](https://github.com/hobnix/core/issues/1267)).
+- **Restore of service state** (`hs backup config restore --with-state`) writes the files through the program, as root
+  ([#1450](https://github.com/hobnix/core/issues/1450)). The installer restore may still use the Python script.
+- **Package secrets in the web interface:** a package's page can have a field that sets one of its secrets
+  ([#1125](https://github.com/hobnix/core/issues/1125)). Only an admin can use it. The value crosses the network like a password of the web
+  interface: plain HTTP on the home network and Tailscale unless HTTPS is set up. The page was not opened in a browser.
+- **Fixes and smaller things:** a TOML date or time in `machine.toml` no longer empties the list of changes that wait for a rebuild; buttons that a
+  role may not use are drawn disabled; the pages for storage incidents, release and test lab follow live updates; `hs net setup` and removing the
+  heartbeat channel say that the change takes effect at once; `hs smoke` checks 13 more commands.
+- **For authors of packages:** the C compiler and the linker of a shipped Rust program are pinned, and the program is run before it is accepted.
 
 ### New since beta.1: more of the pages in the core
 
@@ -68,7 +101,7 @@ Each row below is meant to give the same lines as its script (the known differen
 back.
 
 - **Health and status:** `hs sys status` (the Overview), `health list`, `info`, `acks`, `next`, `dry-run`, `state problems`, `hardware`, `ups status`,
-  `expiry list`. The alert line of a storage incident is read by the core too. The check that the timer runs (`health-check.sh`) is unchanged.
+  `expiry list`. The alert line of a storage incident is read by the core too. The checks of the timer (`health-check.sh`) are unchanged.
 - **Users:** the list, groups and details, the domain controller's certificate state, and the API token list.
 - **Apps and instances:** recipes (list, asks, steps, versions), apps list and declared health, storage pools, network profiles, snapshots.
 - **Docker, ISO library, presets:** status, health, lists, app logs and registry logins of Docker; the ISO list and folder; the preset list.
@@ -120,8 +153,8 @@ A package can declare a secret, such as a private key or a password (`[[secret]]
   vault is closed.
 - **A service that started while the vault was closed does not get the value after `hs unlock` by itself:** `hs ext stop <package>`, then
   `hs ext start <package>`.
-- **There is no field in the web interface** ([#1125](https://github.com/hobnix/core/issues/1125) stays open for it): secrets are set on the command
-  line.
+- **The field in the web interface** came in beta.3 (above). beta.2 and beta.3 both have API level 12, and beta.2 ignores the whole `[web]`
+  declaration of a package that uses the field.
 - No recipe or extension in the core repository declares one, so you need a package that does.
 
 Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these boxes are in that tracker,
@@ -165,6 +198,7 @@ Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these 
   actions, creating a backup. The list and the reasons are in [PLAN-core-daemon-migration](PLAN-core-daemon-migration.md); several are 0.16 work
   ([#1896](https://github.com/hobnix/core/issues/1896), [#1897](https://github.com/hobnix/core/issues/1897)). `hs update`, `hs rebuild` and
   `hs rollback` stay in shell.
+- **Health check and `hs motd`:** the checks and automatic pauses of the timer and `hs sys motd status` stay in shell in 0.15.
 - **Old code is not removed** (ADR 0035 item 10) until the hardware boxes that name it are ticked. Only an unused GPU passthrough parser
   (`scripts/lib/iommu.py`, never called) was deleted.
 - **Design records that are accepted but not (fully) built.** ADR 0044 (health and notifications): the plan it describes is not built; the health
@@ -177,15 +211,15 @@ Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these 
 
 - Look first with `hs update --preview`. **Not tested on hardware yet.**
 - Old units for a part: `daemonUnitWatch = false`, `daemonEventNotify = false` or `daemonLiveCollect = false` in `machine.toml`, then `hs rebuild`.
-  Old web path: `hs config set webRustRoutes none`. For the ported rows above the way back is the rollback.
+  Old web path: `hs config set webRustRoutes none`. For the ported rows and commands above the way back is the rollback.
 - A rollback to 0.14.1 keeps events and live updates working: the state database stores which releases may still write it (`oldest_writer`). A
   rollback to 0.14.0 or older does not read it. A rollback from here has not been run.
 - Authors of Rust extensions: move the pin from `hobnix-ext-sdk` to the new crates (see the 0.14 notes).
 
 ## Hardware boxes, all unticked
 
-Source: `bash scripts/dev/hwtest.sh list` on 2026-12-25, tracker [#1397](https://github.com/hobnix/core/issues/1397). 326 open boxes in 36 issues;
-65 are for the test lab (`[lab]`), 261 for a real server.
+Source: `bash scripts/dev/hwtest.sh list` on 2026-12-27, tracker [#1397](https://github.com/hobnix/core/issues/1397). 346 open boxes in 38 issues;
+65 are for the test lab (`[lab]`), 281 for a real server.
 
 | Issue | Subject | Open boxes |
 | --- | --- | --- |
@@ -215,7 +249,7 @@ Source: `bash scripts/dev/hwtest.sh list` on 2026-12-25, tracker [#1397](https:/
 | [#1437](https://github.com/hobnix/core/issues/1437) | users, groups, SSH keys, API tokens, admin chores, domain controller in the core | 13 |
 | [#1432](https://github.com/hobnix/core/issues/1432) | `hobnix-web` streams, browser terminal | 6 |
 | [#1433](https://github.com/hobnix/core/issues/1433) | `hobnix-web` remaining routes (`rest` group) | 10 |
-| [#1440](https://github.com/hobnix/core/issues/1440) | health, status, hardware, UPS, expiry and notification channels in the core | 17 |
+| [#1440](https://github.com/hobnix/core/issues/1440) | health, status, hardware, UPS, expiry and notification channels in the core | 32 |
 | [#1443](https://github.com/hobnix/core/issues/1443) | backup in the core | 23 |
 | [#1821](https://github.com/hobnix/core/issues/1821) | `hs sys notify plan` | 1 |
 | [#1822](https://github.com/hobnix/core/issues/1822) | `hs sys notify start remove` and `migrate` | 1 |
@@ -225,6 +259,10 @@ Source: `bash scripts/dev/hwtest.sh list` on 2026-12-25, tracker [#1397](https:/
 | [#1435](https://github.com/hobnix/core/issues/1435) | Docker, ISO library, registry logins and presets in the core | 14 |
 | [#1434](https://github.com/hobnix/core/issues/1434) | apps, containers and recipes reads in the core | 8 |
 | [#1126](https://github.com/hobnix/core/issues/1126) | package operations as background jobs | 3 |
+| [#1267](https://github.com/hobnix/core/issues/1267) | the capacity forecast in the Rust program | 2 |
+| [#1450](https://github.com/hobnix/core/issues/1450) | restore of service state through `hobnix state-put` | 3 |
+
+The boxes of package secrets are in [Hardware test: 0.15.1](https://github.com/hobnix/core/issues/1918).
 
 Older milestones have open boxes too (0.14: [#1366](https://github.com/hobnix/core/issues/1366), 0.13: [#1137](https://github.com/hobnix/core/issues/1137)
 and earlier); `bash scripts/dev/hwtest.sh list` shows them all.
