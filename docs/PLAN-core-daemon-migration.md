@@ -114,7 +114,7 @@ What stays on the scripts in 0.15, and why. The work left goes to 0.16: #1896 (b
 | `hs backup list`, `find`, `ct <ct> paths`; `--covers` | nothing | reads without a `sys` row of their own | #1896 |
 | `hs backup init` | the safety check | the disk is formatted: storage | #1896 |
 | `hs backup restore`, `restore ct`, `prune`, `verify`, `drill`, `status`, `config` | the checks, plans, reads and the one restic run | dialogue, typed names and the way back | with the way back |
-| `hs backup config restore` | nothing | writes service state through `state_put.py` and handles secrets | #1860 |
+| `hs backup config restore` | nothing | writes service state through `state_put.py` (its port, `hobnix state-put`, comes on its own in 0.15, #1450) and handles secrets | #1860 |
 
 **Docker, ISO library, blueprints and presets (#1435).**
 

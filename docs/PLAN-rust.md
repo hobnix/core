@@ -15,7 +15,7 @@ Design record. Contributor document, not a guide. Written 2026-11-24 during 0.13
 3. **Bash stays, in a small role:** the launcher (`hs` dispatcher until it moves), installer and first run, unlock and recovery, `hs update` and its rollback, thin wrappers around one external command, and the dialogues of `ui.sh` until a later record says otherwise. This is ADR 0001's "Stays" list, unchanged. The reason for bash there is that these paths must work when the Rust binary is missing or broken.
 4. **No flag day, no deadline for a single command.** Moves follow the touch rule. Python is the exception: it has a target release per program (step 2), because it is the layer with no reason to stay.
 
-**Changed on 2026-11-28 (ADR 0035):** 0.15 is the Rust release. The touch rule of point 4 is replaced: what ADR 0032 decision 3 does not keep in bash moves in 0.15. A 0.15 beta that has run on the owner's server is the one release side by side. Where this file says "touch rule", "later" or names 0.14 as a target, that change applies. The three "debt" rows below are exceptions that ADR 0035 removes.
+**Changed on 2026-11-28 (ADR 0035):** 0.15 is the Rust release. The touch rule of point 4 is replaced: what ADR 0032 decision 3 does not keep in bash moves in 0.15. A 0.15 beta that has run on the owner's server is the one release side by side. Where this file says "touch rule", "later" or names 0.14 as a target, that change applies. When the Python programs added after ADR 0032 move is said below the runtime table heading (#1450).
 
 ## What moves, what stays
 
@@ -59,11 +59,11 @@ Reading the verdict column, after ADR 0001 and ADR 0032:
 - **Target** is filled only where this plan already names a release (step 5: 0.14 and later). The web backend and the generators have no release yet: ADR 0032 decision 5 and step 7 leave them open. `-` means none named.
 - **(new)** marks a Python file added after ADR 0001 (2026-11-10). `ext_state.py` (#1195), `pkg_blueprint.py` and `schema_options.py` (#1197) merged after the first count and have their rows now; the step 1 done condition holds again.
 
-### Python: runtime programs (63)
+### Python: runtime programs (65)
 
 Sorted by size. All of them move except where stated, because ADR 0032 retires Python.
 
-Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_state.py`, `pkg_blueprint.py`, `schema_options.py`) were added before it and accepted as debt by the maintainer's decision of 2026-11-24 ("merge, list as debt"); their target release is `-` until this plan names one.
+Rule: no new Python program after ADR 0032. Five programs were added after it: `ext_state.py`, `pkg_blueprint.py`, `schema_options.py`, `ext_watch.py` and `state_put.py`. The owner decided on 2026-12-27 (#1450): `state_put.py` is ported within 0.15, as a `hobnix` subcommand of its own that the bash restore calls (`hs backup config restore` itself stays with #1860). The other four cannot be ported apart from the Python that imports them: each moves in the step that moves its callers (the Target column).
 
 | Path | Lines | Called by | Verdict | Target |
 |---|---|---|---|---|
@@ -100,6 +100,7 @@ Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_s
 | `scripts/lib/pkg_vendor.py` (new) | 234 | pkg.py, pkg_repo.py, CI | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/lib/answers.py` | 222 | answers.sh, apps-change.sh, backup-change.sh ... | moves: structured answers file | - |
 | `scripts/lib/docker_import.py` | 213 | docker-import.sh | moves: parser | - |
+| `scripts/lib/ext_watch.py` (new) | 206 | ext_service.py | moves: see below | with the extension host (`ext_service.py`) |
 | `scripts/lib/pkg_events.py` | 201 | pkg.py, event-notify.py | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/recipes/files/hs-media-notify.py` | 200 | recipe `_media.sh` (runs in the app container) | moves with the recipe (package-owned) | - |
 | `scripts/lib/docker_app_doc.py` | 198 | docker.sh, docker-app-change.sh | moves: parser | - |
@@ -107,7 +108,7 @@ Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_s
 | `scripts/lib/unraid_import.py` | 186 | import-unraid.sh | moves: parser of foreign data; low priority | - |
 | `scripts/lib/ext_confine.py` (new) | 180 | ext.sh, ext_service.py, pkg_perms.py | moves with the extension host | - |
 | `scripts/lib/ask-q.py` | 175 | ask.sh, recipes/_lib.sh, apps-change.sh, jobs-answer.sh | moves: question protocol (ADR 0018) | - |
-| `scripts/lib/ext_state.py` (new) | 169 | ext.sh, tests/ext-state.sh (ext_service.py not yet) | moves: debt, see below | - |
+| `scripts/lib/ext_state.py` (new) | 169 | ext.sh, tests/ext-state.sh (ext_service.py not yet) | moves: see below | with the extension host (`ext_proto.py`, `ext_service.py`) |
 | `scripts/lib/pkg_perms.py` | 168 | pkg.py, pkg_integrations.py, hs_ext.py | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/unit-watch.py` (new) | 164 | systemd unit `hs-unit-watch` | moves: long-running watcher | 0.14 and later (step 5) |
 | `scripts/lib/pkg_blocks.py` (new) | 155 | pkg.py, pkg_slots.py | moves with pkg.py | 0.14 and later (step 5) |
@@ -115,8 +116,9 @@ Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_s
 | `scripts/lib/vzdump_import.py` | 155 | import-vzdump.sh | moves: parser | - |
 | `scripts/lib/ext_sdk.py` (new) | 153 | ext_sdk.sh, pkg_new.py | moves: Python SDK for extensions; ADR 0032 decision 7 (SDK crates) | - |
 | `scripts/forecast.py` | 143 | backup.sh, health-check.sh, capacity.sh, state-db.py | moves: timer/collector class | 0.14 and later (step 5) |
+| `scripts/lib/state_put.py` (new) | 133 | restore.sh, backup.sh (`hs backup config restore`) | moves: see below | 0.15 |
 | `scripts/pkg_states.py` (new) | 131 | pkg.py, pkg.sh, app_health.py | moves with pkg.py | 0.14 and later (step 5) |
-| `scripts/lib/pkg_blueprint.py` (new) | 127 | pkg.py (manifest checks) | moves: debt, see below | - |
+| `scripts/lib/pkg_blueprint.py` (new) | 127 | pkg.py (manifest checks) | moves: see below | with `pkg.py` and `pkg_repo.py` |
 | `scripts/lib/iommu.py` | 130 | none in scripts (test only; `tests/iommu.sh`) | removed (P8 step 1): no caller | - |
 | `scripts/config-list.py` | 116 | backup.sh, config-read.sh | moves with machine-toml.py | - |
 | `scripts/preset.py` | 116 | install-wizard.sh, install-restore.sh, lib/answers.py | stays for now: installer path (ADR 0001 Stays) | - |
@@ -125,7 +127,7 @@ Rule: no new Python program after ADR 0032. The three rows marked "debt" (`ext_s
 | `scripts/app_health.py` (new) | 94 | apps-list.sh | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/providers/reverse-proxy/zoraxy-list.py` | 77 | zoraxy.sh | moves with the Zoraxy provider; thin helper | - |
 | `scripts/job-records.py` | 76 | jobs.sh | moves with job-record.py | 0.14 and later (step 5) |
-| `scripts/lib/schema_options.py` (new) | 44 | preset.py (checks of presets and blueprints) | moves: debt, see below | - |
+| `scripts/lib/schema_options.py` (new) | 44 | preset.py (checks of presets and blueprints) | moves: see below | with `preset.py` |
 | `scripts/lib/pkg_probes.py` (new) | 75 | smoke.sh | moves with pkg.py | 0.14 and later (step 5) |
 | `scripts/deck-serve.py` | 70 | systemd unit `hs-deck-api` (configuration.nix, edge-status part) | moves: small server, also runs on edge nodes | - |
 | `scripts/lib/pkg_restart.py` (new) | 49 | pkg.sh | moves with pkg.py | 0.14 and later (step 5) |
