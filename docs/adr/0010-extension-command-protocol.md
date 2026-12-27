@@ -70,3 +70,8 @@ Issue: hobnix/server#237 (epic #197). Service extensions are #238, permissions #
 - A request channel for the extension to ask the core (read a setting, ask a question) in the middle of a call. Version 1 has none: everything
   the extension needs is in the request or read by itself.
 - Permissions are #239; a service extension's lifecycle is #238; neither changes these rules.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Declared shape for data, and a way to ask the core mid-call? **Decided:** Use the operation schema of ADR 0045. No request channel.

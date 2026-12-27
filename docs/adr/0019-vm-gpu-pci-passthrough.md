@@ -74,3 +74,8 @@ is from the Incus documentation or general Linux knowledge and is marked **Unver
 3. NIC default: the installer's bridge exists already? To check before the step offers `bridged`.
 4. Should a stopped VM with a GPU block `hs update`/reboot flows (a reset-bug card)? No data.
 5. vGPU/mdev licensing (NVIDIA) is out of scope; Intel GVT-g is deprecated upstream for newer CPUs. **Unverified**.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- GPU passthrough: who writes kernel settings, is losing the console allowed? **Decided:** Print them first; allow after typed confirmation.

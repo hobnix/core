@@ -64,3 +64,8 @@ It moves in its own pull request with its own twin test, or stays bash if the tw
 - Whether `config check` keeps its text for people unchanged (the rows are plain text, not tab separated).
 - Whether `sys config` rows move together with `hs config` (user rows) or the user rows follow after the web interface.
 - The name of the lock and whether `ilock.sh` can take it without a change to its callers.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- A TOML date makes 'sys rebuild pending' crash in Python. **Decided:** Print it as text on both sides and fix the bash side first, so no known difference has to be listed.

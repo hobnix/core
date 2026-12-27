@@ -45,3 +45,8 @@ Issue: hobnix/server#268 (part of #205). Builds on ADR 0006 (the `hs sys` contra
 - Whether capabilities (ADR 0009, a third kind) get a template and form in step 2 or wait for hobnix/capabilities.
 - Where the pull request step gets its credentials on a server without a GitHub account of the user (an archive is the fallback).
 - Whether the page offers a diff against the installed version when a draft starts from an installed package.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Builder: capability template, PR credentials, diff against installed? **Decided:** Template waits; offer an archive instead of stored credentials; show the diff.

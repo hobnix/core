@@ -1,6 +1,6 @@
 # 0040: Core jobs send the same job events as shell jobs
 
-Status: Proposed
+Status: Accepted (2026-12-27) by the owner.
 Issue: hobnix/core#1565. Related: ADR 0005 (rule 9), 0038 (decision table, row "The job code does record and `job.*` events for every
 operation", left open there).
 

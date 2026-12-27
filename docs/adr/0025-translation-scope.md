@@ -122,3 +122,8 @@ surface. The web is where non-expert users live and where a German text is neede
 5. Should `# help.de:` stay, move to the web docs, or go?
 6. Should job logs and errors shown in the web be translated at all, or is English acceptable there? (This decides whether C is needed.)
 7. Is a stable message code per web-visible sentence acceptable as an API contract (renames need a deprecation)?
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Translate only in the web, not in hs commands? **Decided:** Yes, decide it with the translations milestone (0.17) and ADR 0025.

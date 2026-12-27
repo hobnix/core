@@ -103,3 +103,8 @@ Run once on a NixOS host or the throwaway VM (`scripts/dev/t vm`), and attach th
 - [Wasmtime documentation](https://docs.wasmtime.dev/) and its [`wasmtime_wasi::p2` module](https://docs.wasmtime.dev/api/src/wasmtime_wasi/p2/mod.rs.html), which lists the wasi-sockets bindings (a search found no single dated status statement; check release notes for the version in nixpkgs).
 - [Extism manifest schema](https://docs.rs/extism-manifest/1.12.0/src/extism_manifest/lib.rs.html) (`allowed_hosts`, `allowed_paths`) and the [Extism Go SDK](https://beta.pkg.go.dev/github.com/extism/go-sdk).
 - [WASI repository](https://github.com/WebAssembly/WASI) for the preview 2 and 3 interface status.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Is a Wasm runtime a goal? **Decided:** No. Revisit when a package needs it; the other Wasm questions wait with it.

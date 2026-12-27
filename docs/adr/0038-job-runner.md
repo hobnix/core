@@ -890,3 +890,15 @@ Where a rule collides with the work, ADR 0035 allows no exception: the owner dec
    change; `jobs-answer.sh` and the web's job code; whether a ZFS pool change takes the bulk lock on a path not read here; the scripts that JR24
     names and the counts it gives (taken from the third comment, not checked for this record).
 11. Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- A terminal command can hold a lock without being a job. What does a refusal name? **Decided:** Every lock holder writes a note: command, process id, start time. The refusal names that.
+- How do old commands take the new locks? **Decided:** Same order as job locks, and they keep waiting as they do today.
+- What happens to the other lock files? **Decided:** Leave each until its command is ported. First trace whether any run holds two.
+- Who sees the new job details, and are they backed up? **Decided:** Admin only at first. Back them up only after checking that the file holds no secret.
+- Repair jobs when no file can be written. **Decided:** Pass non-secret inputs as unit arguments.
+- Changes that are not jobs, when no status can be saved. **Decided:** Keep the refusal rule to jobs. Other changes come under it when they become jobs.
+- Older recipes and changes made directly with incus. **Decided:** Show 'update this recipe' for old ones. Changes outside Hobnix are out of scope.
+- A pool export or destroy beside an instance change. **Decided:** A pool change takes the lock of every instance on that pool, and is refused if one is held. Decide before pool changes move to the core.

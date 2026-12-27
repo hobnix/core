@@ -280,3 +280,9 @@ The text of these records is not edited. ADR 0033 carries a note at each item.
    owner before `ct update` moves to the core.
 8. The unchecked points listed under Context.
 9. Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- How does the boundary scan tell Hobnix's own sockets from another service's? **Decided:** A socket is Hobnix's own when its path is under /run/hobnixd/. The legacy web-serve socket counts as another service's.
+- Does the ban on shell strings cover a fixed shell text run inside an instance? **Decided:** No: scope that rule to the host. Inside an instance only a constant text, with nothing inserted into it.

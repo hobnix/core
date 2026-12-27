@@ -94,3 +94,8 @@ environments was **not checked**.
 - Whether an Incus ACL on the bridge also closes the paths to the host's own services with this server's firewall: not checked; a lab run must
   try each of V6 from inside a VM.
 - Where the image is built and how often it is renewed.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Where is the task VM image built, and how often? **Decided:** On the server from a pinned definition, renewed monthly and on a pin change.

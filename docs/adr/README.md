@@ -58,9 +58,9 @@ Issue: hobnix/server#<n>
 | [0036](0036-operations-and-system-access.md) | An operation is plain Rust (`Read` or `Change`) in one list; one blocking system layer, system tools first, is the only way to the system | Accepted (2026-11-28) |
 | [0037](0037-web-server.md) | `hobnix-web` takes the web port and replaces `web-serve.py` route group by route group: JSON lines to the daemon, own user, daemon writes sessions, one Rust token store | Accepted (2026-11-28) |
 | [0038](0038-job-runner.md) | The job runner: the core starts its jobs; shared storage lock plus a lock per item; passwords by systemd; stop, update and reboot rules; repair list and push rules | Accepted (2026-11-29) |
-| [0039](0039-core-api-contract.md) | The Core API contract: a small public tier, one `api-level`, coded errors, a resumable event stream, `Idempotency-Key` on starts | Proposed |
-| [0040](0040-core-job-events.md) | Core jobs send the same `job.*` events as shell jobs, after the record write and matching the record's end state | Proposed |
-| [0041](0041-hobnixd-and-job-monitor.md) | One `hobnixd` binary (root daemon or `hobnix-web`); a job monitor ends dead job records, jobs poke it; background programs move in one at a time with a way back | Proposed |
+| [0039](0039-core-api-contract.md) | The Core API contract: a small public tier, one `api-level`, coded errors, a resumable event stream, `Idempotency-Key` on starts | Accepted (2026-12-27) |
+| [0040](0040-core-job-events.md) | Core jobs send the same `job.*` events as shell jobs, after the record write and matching the record's end state | Accepted (2026-12-27) |
+| [0041](0041-hobnixd-and-job-monitor.md) | One `hobnixd` binary (root daemon or `hobnix-web`); a job monitor ends dead job records, jobs poke it; background programs move in one at a time with a way back | Accepted (2026-12-27) |
 | [0042](0042-history-db.md) | history.db: how events and job records move, and what the owner must confirm first | Accepted (2026-12-11) |
 | [0043](0043-job-records-in-history-db.md) | Job records move into history.db in steps: finished jobs first, then the readers, then the files | Accepted (2026-12-13) |
 | [0044](0044-health-and-notifications.md) | Health and notifications: checks and delivery in the core, series measurements in their own `measurements.db`, alerts without the daemon | Accepted (2026-12-17) |

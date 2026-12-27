@@ -113,3 +113,8 @@ Two facts shape the identity:
 - Whether a 304 answer counts against the rate limit for an App: not checked.
 - How "edited after the label" is read reliably (`lastEditedAt` in GraphQL against the label event): not tried.
 - The "Hardware test" boxes after the merge: by `hwtest.sh` rules, a step of the adapter in #1543 or a person's.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Who adds the hardware-test boxes after a merge? **Decided:** A person in 0.15.1.

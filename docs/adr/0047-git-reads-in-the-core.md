@@ -57,3 +57,8 @@ What is true today (read on `develop`, 2026-12-14):
   owner may decide that the core reads the keys from a root-owned copy.
 - Whether the program may drop to a user whose home does not exist (`HOME` is then `/nonexistent`; Git still works for these reads).
 - Whether `hobnixd` or the CLI front runs these reads for the web interface (a question of ADR 0033, not of this record).
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Git's trusted keys come from the same checkout they protect. **Decided:** Read them from a root-owned copy. Its own issue; not built.

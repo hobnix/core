@@ -1,10 +1,13 @@
 # 0041: `hobnixd`, the job monitor and the background programs one at a time
 
-Status: Proposed
+Status: Accepted (2026-12-27) by the owner.
 Issue: hobnix/core#1341. Related: ADR 0026 (decision 9), 0033 (D2, D5, D6, P-c, P-g, P-h), 0035 (item 3), 0036 (SA1, SA5, SA7, SA10), 0037
 (rule 8), 0038 (decision table, item 9), 0040; #1340 (records in the database), #1429 (`hobnix-web`).
 
-Nothing here is built. Not tested on hardware yet.
+Status note (2026-12-27): the daemon is built in part (`rust/hobnix-daemon`, unit `hobnixd`). A search of the code, not a review of every rule,
+showed these differences, which the code decides: the `web` role exists (#1429, rule 1); the runtime directory is 0750 so that `hobnix-web`
+reaches `web.sock` (rules 11 and 14 say 0700); the key of rule 17 is `daemonLiveCollect`, not `daemonLive`. The extension host (rule 16) has not
+moved, so there is no `daemonExtHost`. Not tested on hardware yet.
 
 ## Context
 - No daemon exists. Background work is one program per systemd unit: `hs-unit-watch` (scripts/unit-watch.py), the 30 s timer `hs-event-notify`
@@ -108,3 +111,9 @@ ADRs 0033, 0036, 0037 and 0038 are accepted and stay unchanged; this record answ
 4. Where the job events are sent after 0.15, and whether the monitor's records move to SQLite (#1340: only the store behind `Store`/`JobBook`).
 5. The cost of a look with many jobs and the `systemctl show` output on the pinned systemd: measured in the monitor step.
 6. Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- ADR 0041, still Proposed although the daemon exists. **Decided:** Accept it (see the status note).
+- How does the boundary scan tell Hobnix's own sockets from another service's? **Decided:** A socket is Hobnix's own when its path is under /run/hobnixd/. The legacy web-serve socket counts as another service's.
