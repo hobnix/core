@@ -65,12 +65,13 @@ and `rollback` do not restart a running service; services run as uid 0 (#1134); 
 11. **Test.** `cargo test` with fixtures in the package; the built program is driven through the reference supervisor `scripts/lib/ext_service.py`. Core CI adds the musl
     target to the rust job and, after #1074, a job that builds the Rust crates of the package repository against the SDK of the pull request (`[patch]` onto
     `rust/hobnix-ext-sdk`).
+12. **Compiler and linker.** A shipped program is built with the Rust toolchain of the package repository's `rust-toolchain.toml`, C code with `pkgsCross.musl64.stdenv.cc` of the nixpkgs revision that the repository's `c-compiler.toml` pins, and it is linked with the toolchain's `rust-lld`. No compiler or linker of the build machine writes into it. The pin does not follow the core's nixpkgs pin; it changes in a pull request of its own. Before a program is committed it is run: its tests built for the target with the same compiler and linker, then the program itself.
 
 ## Consequences
 
 - media-hub moves to the listing from `init` and to the event trigger. The `init` field, the hardening, the dynamic user, the restart and the index field are separate core
   steps (issue #1129).
-- A toolchain bump changes every binary hash, so every binary package needs a version bump. The binary is not reviewable; reproducibility depends on the pinned toolchain.
+- A toolchain bump changes every binary hash, so every binary package needs a version bump. The binary is not reviewable; reproducibility depends on the pinned toolchain and C compiler.
 - Restart on provider change couples `hs pkg` to the services; it stays best effort.
 - Risk, not run anywhere: the namespace order of `DynamicUser`, `StateDirectory` and `TemporaryFileSystem=/var/lib/hs`. Run the VM stage `confine` before the hardware test.
 - Commands (`proto` rows) keep root and unconfined unless the row has `confine`; with decision 4 the `confine` rows get the dynamic user too.
