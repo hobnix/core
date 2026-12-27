@@ -19,6 +19,7 @@ here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/bulklock.sh"
 . "$here/lib/event.sh"
+. "$here/lib/program.sh"
 ack_file=${HS_ACK_FILE:-/var/lib/hs/health-ack}
 hc=${HS_HEALTH_CHECK:-$here/health-check.sh}
 
@@ -26,6 +27,10 @@ usage() { say "usage: hs health ack [<id> [--for 7d] [--note <text>]] | hs healt
 can_write() { mkdir -p "$(dirname "$ack_file")" 2>/dev/null && { [ -w "$ack_file" ] || { [ ! -e "$ack_file" ] && [ -w "$(dirname "$ack_file")" ]; }; }; }
 is_acked() { [ -r "$ack_file" ] && awk -F'	' -v k="$1" -v now="$(date +%s)" '$1 == k && !($3 ~ /^[0-9]+$/ && $3 + 0 < now) { f = 1 } END { exit !f }' "$ack_file"; }
 active() { bash "$hc" --list 2>/dev/null || true; }   # id TAB text TAB acked|- (then since, channels: ignored here)
+
+# the two lists a person asks for, program first (ADR 0034); a change checks the ids with the script's own list
+shown() { if [ -z "${HS_HEALTH_CHECK:-}" ] && program_read "$here" health --list; then return 0; fi; active; }
+acks() { awk -F'\t' -v now="$(date +%s)" -v OFS='\t' 'NF && $1 != "" && !($3 ~ /^[0-9]+$/ && $3 + 0 < now) { print $1, ($2 == "" ? "-" : $2), ($3 == "" ? "-" : $3), ($4 == "" ? "-" : $4), ($5 == "" ? "-" : $5) }' "$ack_file" 2>/dev/null || true; }
 
 who_am_i() { local w=${HS_ACTOR:-${SUDO_USER:-$(id -un 2>/dev/null || echo root)}}; w=$(printf '%s' "$w" | tr -c 'A-Za-z0-9._@ -' '_' | cut -c1-80); echo "${w:--}"; }
 clean_note() { local n; n=$(printf '%s' "$1" | tr '\t\r\n' '   ' | cut -c1-200); echo "${n:--}"; }
@@ -56,7 +61,7 @@ case "$cmd" in
       esac
     done
     if [ -z "$id" ]; then
-      out=$(active)
+      out=$(shown)
       if [ -z "$out" ]; then ok "No problems found."; exit 0; fi
       if [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && [ -z "${HS_PLAIN:-}" ]; then
         { thead 'Id' 'Problem' 'State'
@@ -85,7 +90,7 @@ case "$cmd" in
   list-acks)
     [ $# -eq 0 ] || usage
     tty_out=false; { [ -t 1 ] && [ -z "${HS_CALLER:-}" ] && [ -z "${HS_PLAIN:-}" ]; } && tty_out=true
-    rows=$(awk -F'\t' -v now="$(date +%s)" -v OFS='\t' 'NF && $1 != "" && !($3 ~ /^[0-9]+$/ && $3 + 0 < now) { print $1, ($2 == "" ? "-" : $2), ($3 == "" ? "-" : $3), ($4 == "" ? "-" : $4), ($5 == "" ? "-" : $5) }' "$ack_file" 2>/dev/null || true)
+    rows=$(program_read "$here" health list-acks || acks)
     if [ -z "$rows" ]; then $tty_out && note "Nothing is acknowledged."; exit 0; fi
     if $tty_out; then
       { thead 'Id' 'Since' 'Until' 'By' 'Note'

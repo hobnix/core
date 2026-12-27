@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs health reads the problems and acknowledgements through the Rust core"
+body = "hs health, the list of hs health ack and hs health list-acks get their lines from the hobnix program and show them as before. Without the program, or when it fails, the script reads them itself. Acknowledging, taking back, resume and hs health test are unchanged."
