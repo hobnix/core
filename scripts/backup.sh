@@ -2060,8 +2060,8 @@ state_skip() {  # state_skip <path relative to $STATE>
 }
 
 # The state of an extension service lives in a folder the service owns (ext_state.py: /var/lib/hs/<name> is a link to it). Root must never open or write
-# by name in there without refusing links: the service could plant one. Rows below such a link go through scripts/lib/state_put.py (O_NOFOLLOW).
-STATE_PUT=$(dirname "$0")/lib/state_put.py
+# by name in there without refusing links: the service could plant one. Rows below such a link go through state_put_run (lib/state-put.sh).
+. "$(dirname "$0")/lib/state-put.sh"
 svc_state_row() {  # svc_state_row <absolute path>: 0 + SVC_TOP, SVC_REL for a file in the state folder of a service; 1 for any other file;
                    # 2 for a name below the state roots that is no package name (refused: never falls through to cp, which follows links)
   local rel name
@@ -2218,7 +2218,7 @@ cmd_config_restore() {
     svc_rc=0; svc_state_row "$f" || svc_rc=$?
     if [ "$svc_rc" = 2 ]; then state=refused
     elif [ "$svc_rc" = 0 ]; then
-      if python3 -I "$STATE_PUT" same "$tmp$f" "$SVC_TOP" "$SVC_REL"; then state=same
+      if state_put_run same "$tmp$f" "$SVC_TOP" "$SVC_REL"; then state=same
       elif [ ! -e "$live" ] && [ ! -L "$live" ]; then state=new
       else state=changed; fi
     elif [ ! -e "$live" ]; then state=new
@@ -2268,8 +2268,8 @@ cmd_config_restore() {
   for f in "${rows[@]}"; do
     svc_rc=0; svc_state_row "$f" || svc_rc=$?
     if [ "$svc_rc" = 2 ]; then warn "$(t '%s is not restored (it is not the state of a package)' "$f")"; continue; fi
-    if [ "$svc_rc" = 0 ]; then    # the service's own folder: no link below it is followed (state_put.py), the old file is moved aside
-      if python3 -I "$STATE_PUT" put "$tmp$f" "$SVC_TOP" "$SVC_REL" "$stamp"; then ok "$(t 'Restored %s' "$f")"; else warn "$(t '%s was not restored (a link or folder is in the way)' "$f")"; fi
+    if [ "$svc_rc" = 0 ]; then    # the service's own folder: no link below it is followed (lib/state-put.sh), the old file is moved aside
+      if state_put_run put "$tmp$f" "$SVC_TOP" "$SVC_REL" "$stamp"; then ok "$(t 'Restored %s' "$f")"; else warn "$(t '%s was not restored (a link or folder is in the way)' "$f")"; fi
       continue
     fi
     cmp -s "$tmp$f" "$f" 2>/dev/null && continue

@@ -51,15 +51,15 @@ restore_files() {   # restore_files <dir>: the files restore_apply would put in 
 }
 
 restore_apply() {   # restore_apply <dir> <target root>: copy the files of restore_files into the new system, keeping modes
-  local d=$1 t=$2 f p c rel name put
-  put=$(dirname "${BASH_SOURCE[0]}")/state_put.py
+  local d=$1 t=$2 f p c rel name
+  . "$(dirname "${BASH_SOURCE[0]}")/state-put.sh"
   while IFS= read -r f; do
     case "$f" in
-      /var/lib/private/hs-ext/*|/var/lib/hs-ext/*)    # service state: never cp (it follows links); state_put.py opens every folder with O_NOFOLLOW
+      /var/lib/private/hs-ext/*|/var/lib/hs-ext/*)    # service state: never cp (it follows links); state_put_run follows none
         rel=${f#/var/lib/private/hs-ext/}; [ "$rel" != "$f" ] || rel=${f#/var/lib/hs-ext/}
         name=${rel%%/*}
         if [ "$name" != "$rel" ] && [[ "$name" =~ ^[a-z][a-z0-9-]{0,40}$ ]]; then
-          python3 -I "$put" put "$d$f" "$t/var/lib/hs-ext/$name" "${rel#*/}" restore || warn "$f was not restored"
+          state_put_run put "$d$f" "$t/var/lib/hs-ext/$name" "${rel#*/}" restore || warn "$f was not restored"
         else
           warn "$f is not the state of a package, skipped"
         fi

@@ -169,6 +169,8 @@ jobs:
         run: cargo build --locked
       - name: tests/vault-change.sh against the binary, and shell and Rust side by side (tests/vault-change-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/vault-change-rust.sh
+      - name: Service state restore, Python and Rust side by side (tests/state-put-rust.sh, tests/backup-state-restore.sh against the binary)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/state-put-rust.sh && HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-state-restore.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)
