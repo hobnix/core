@@ -1,6 +1,6 @@
 //! The capacity check: volumes that will be full in a few weeks, SSDs that are worn out, an upload cache that is not drained, a backup disk
 //! that grows towards full (`capacity_problems` of scripts/lib/capacity.sh). The readings come from `state.sh usage` and the maths from
-//! `forecast.py`, so the numbers are those of the script; the loops, the keys and the texts are here. Writing the readings (`capacity_record`)
+//! [`crate::forecast`]; the loops, the keys and the texts are here. Writing the readings (`capacity_record`)
 //! stays in the script that runs every 15 minutes.
 
 use super::Problem;
@@ -118,7 +118,7 @@ fn human_days(days: i64) -> String {
     }
 }
 
-/// What `forecast.py <word>` prints for the readings of a volume; "-" when it does not run.
+/// What the forecast `<word>` says for the readings of a volume; "-" when it does not run.
 fn forecast(
     probe: &dyn CapacityProbe,
     word: &str,
@@ -186,7 +186,7 @@ fn forecasts(host: &Host, knobs: &CapacityKnobs, found: &mut Vec<Problem>) -> Re
     Ok(())
 }
 
-/// The wear of an SSD in percent as text, or "-": what `smartctl -A` says through `forecast.py wear`. A `smartctl` that ends with another code
+/// The wear of an SSD in percent as text, or "-": what `smartctl -A` says through the forecast `wear`. A `smartctl` that ends with another code
 /// than 0 gives nothing, because the script's pipeline fails then.
 fn wear_of(probe: &dyn CapacityProbe, device: &str) -> Result<String> {
     let Some(attributes) = probe.smart_attributes(device)? else {

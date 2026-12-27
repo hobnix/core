@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The capacity check of the health check that Rust has taken over (forecasts, SSD wear, the upload cache backlog; hobnix_core::health, `hobnix health
-# problems`) and scripts/health-check.sh --list side by side, over the same readings, fake zpool, df, lsblk and smartctl, the real scripts/forecast.py and
-# find, and a pretended time (HS_NOW). The readings of state.db are served by a fake state.sh in a copy of the scripts folder. The script also runs the
+# problems`) and scripts/health-check.sh --list side by side, over the same readings, fake zpool, df, lsblk and smartctl, the real scripts/forecast.py
+# (the script side gets no hobnix, so it does not use the Rust maths) and find, and a pretended time (HS_NOW). The readings of state.db are served by a fake state.sh in a copy of the scripts folder. The script also runs the
 # areas that are not ported; the test compares only the lines of the keys of the area under test. The contract is the key and the text of each problem,
 # in the same order, byte for byte, and the cache of the SSD wear that both keep.
 # Not compared, because the script does not do what it says or the row does not promise it:
@@ -69,7 +69,7 @@ export PATH=$WORK/bin:$PATH
 
 reset() { rm -rf "${ZP:?}"/* "${DF:?}"/* "${HIST:?}"/* "${SMART:?}"/*; rm -rf "${WORK:?}/cache"; rm -f "$MOUNTED" "$HS_BACKUP_STATE" "$WORK/lsblk" "$WORK/smart-calls" "$HS_STATE_DIR/wear-cache" "$HS_MACHINE_FILE"; unset HS_SMARTCTL HS_CAP_WEAR_TTL HS_CAP_CACHE; }
 compare() {   # compare <what> <number of problems>
-  bash "$WORK/scripts/health-check.sh" --list </dev/null 2>/dev/null | cut -f1,2 | grep -aE "$AREAS" > "$WORK/sh.out" || true
+  HOBNIX_BIN=/nonexistent bash "$WORK/scripts/health-check.sh" --list </dev/null 2>/dev/null | cut -f1,2 | grep -aE "$AREAS" > "$WORK/sh.out" || true
   [ ! -f "$HS_STATE_DIR/wear-cache" ] || cp "$HS_STATE_DIR/wear-cache" "$WORK/sh.cache"
   rm -f "$HS_STATE_DIR/wear-cache"; [ ! -f "$WORK/cache.in" ] || cp "$WORK/cache.in" "$HS_STATE_DIR/wear-cache"
   "$bin" health problems </dev/null 2>"$WORK/rs.err" | grep -aE "$AREAS" > "$WORK/rs.out" || true
