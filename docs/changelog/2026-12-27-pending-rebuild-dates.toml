@@ -1,0 +1,4 @@
+date  = "2026-12-27"
+type  = "fix"
+title = "A date or time in machine.toml no longer empties the list of changes that wait for a rebuild"
+body  = """The script behind `hs sys rebuild pending` ended with an error on a TOML date or time. It now lists it as a text. Not tested on hardware yet."""

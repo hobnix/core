@@ -3,7 +3,6 @@
 # same machine.toml and the same copy that hs rebuild keeps. The contract of the row is stdout and the exit code: both must be the same, byte for byte.
 # Not compared, because the row does not promise it:
 #   - the text on stderr of a refusal (the program puts "hobnix: " before its sentence);
-#   - a TOML date or time as a value: the script ends with a Python error and prints nothing for it, the program writes the date as a text in quotes;
 #   - a float: Python writes `1e+16`, the program `10000000000000000`; no option of machine.toml.example is a float;
 #   - the words after --list: both ignore them.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one or off Linux the test is skipped (77).
@@ -69,6 +68,10 @@ case_of "a value of 61 characters is cut" $'a = "x"\n' "a = \"$(printf 'y%.0s' $
 case_of "a long value is cut at 60 characters" $'a = "x"\n' "a = \"$(printf 'y%.0s' $(seq 1 90))\""$'\n'
 case_of "a long value with letters beyond ASCII is cut by characters" $'a = "x"\n' "a = \"$(printf 'ä%.0s' $(seq 1 90))\""$'\n'
 case_of "a cut in the middle of an escape" $'a = "x"\n' "a = \"$(printf 'y%.0s' $(seq 1 55))\\\\\\\\\\\\\\\\yy\""$'\n'
+
+case_of "a date and a time" $'a = "x"\n' $'a = 2026-12-27\nb = 07:32:00\nc = 2026-12-27 07:32:00\n'
+case_of "offsets and fractions of a time" "" $'a = 2026-12-27T07:32:00Z\nb = 2026-12-27T07:32:00.5+01:00\nc = 07:32:00.000\nd = 2026-12-27T07:32:00.1234567-00:00\n'
+case_of "a date inside an array and a table" "" $'a = [2026-12-27, 2027-01-01]\nt = { at = 07:32:00 }\n'
 
 echo "-- the words of the call"
 printf '%s' "$base" > "$built"; printf '%s' $'hostName = "hs"\n' > "$HS_MACHINE_FILE"

@@ -21,6 +21,8 @@ check_eq "a new option: built is -" "smbAllow${T}-${T}[\"10.0.0.0/24\"]" "$(grep
 check_eq "a removed option: now is -" "gpu${T}\"nvidia\"${T}-" "$(grep '^gpu' <<<"$out")"
 check_eq "an unchanged option is not listed" 0 "$(grep -c '^hostName' <<<"$out" || true)"
 check_eq "three changes, sorted, no empty field" "3" "$(awk -F'\t' 'NF == 3 && $1 != "" && $2 != "" && $3 != "" { n++ } END { print n }' <<<"$out")"
+printf 'since = 2026-12-27\n' > "$HS_MACHINE_FILE"
+check_eq "a TOML date is listed as a text" "since${T}-${T}\"2026-12-27\"" "$($P | grep '^since')"
 printf 'not toml [[[\n' > "$HS_MACHINE_FILE"
 check_eq "a file that does not parse: nothing is listed (the check says so elsewhere)" "" "$($P)"
 rm -f "$HS_MACHINE_FILE"; check_eq "no machine.toml: nothing" "" "$($P)"
