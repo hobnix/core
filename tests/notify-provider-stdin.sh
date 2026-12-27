@@ -29,12 +29,12 @@ done
 echo "-- email"
 for w in fields caps check where; do
   same "email $w, nothing set" email "$w"
-  same "email $w, a good setting" email "$w" host=smtp.example.org port=587 security=starttls user=me password=pw from=a@b.org to=c@d.org
-  same "email $w, a local host without login" email "$w" host=mail.lan security=none from=a@b.org to=c@d.org
-  same "email $w, a bad host" email "$w" 'host=bad host' from=a@b.org to=c@d.org
-  same "email $w, a user without a password" email "$w" host=smtp.example.org user=me from=a@b.org to=c@d.org
-  same "email $w, a quote in the password" email "$w" host=smtp.example.org user=me 'password=a"b' from=a@b.org to=c@d.org
-  same "email $w, a password with equals signs and spaces" email "$w" host=smtp.example.org user=me 'password=a = b=c' from=a@b.org to=c@d.org
+  same "email $w, a good setting" email "$w" host=smtp.example.org port=587 security=starttls user=me password=pw from=a@example.org to=c@example.org
+  same "email $w, a local host without login" email "$w" host=mail.lan security=none from=a@example.org to=c@example.org
+  same "email $w, a bad host" email "$w" 'host=bad host' from=a@example.org to=c@example.org
+  same "email $w, a user without a password" email "$w" host=smtp.example.org user=me from=a@example.org to=c@example.org
+  same "email $w, a quote in the password" email "$w" host=smtp.example.org user=me 'password=a"b' from=a@example.org to=c@example.org
+  same "email $w, a password with equals signs and spaces" email "$w" host=smtp.example.org user=me 'password=a = b=c' from=a@example.org to=c@example.org
 done
 echo "-- matrix"
 for w in fields caps check where; do
