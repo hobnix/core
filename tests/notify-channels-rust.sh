@@ -66,7 +66,7 @@ reset
 list "no channel" 0
 conf main 'provider=ntfy\nenabled=yes\nminprio=low\nquiet=respect\ncategories=alarm,status\nurl=https://ntfy.example.org/topic-secret-abc\n'
 conf lan 'provider=ntfy\nurl=http://192.168.1.5/t\n'
-conf mail 'provider=email\nhost=smtp.example.org\nuser=me\npassword=pw-secret\nfrom=a@b.org\nto=c@d.org\ncategories=alarm,digest\n'
+conf mail 'provider=email\nhost=smtp.example.org\nuser=me\npassword=pw-secret\nfrom=a@example.org\nto=c@example.org\ncategories=alarm,digest\n'
 conf badmail 'provider=email\nhost=smtp.example.org\n'
 conf hook 'provider=matrix\nurl=https://hook.example.org/x\n'
 list "ntfy, email and matrix channels" 5
