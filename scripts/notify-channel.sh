@@ -41,6 +41,21 @@ usage() {
 }
 interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GUIDED_TTY:-}" ]; }
 
+# Changes are the program's when it is there (ADR 0034), after the checks here. An older program runs THIS script for add, set and test
+# (`hs sys notify start`), so a script whose parent is hobnix never hands back to it: the two would call each other for ever.
+program_for_changes() {   # prints the program, or 1
+  local hn parent=""
+  hn=${HOBNIX_BIN:-$(command -v hobnix 2>/dev/null || true)}
+  [ -n "$hn" ] && [ -x "$hn" ] || return 1
+  [ ! -r "/proc/$PPID/comm" ] || read -r parent < "/proc/$PPID/comm"
+  [[ "$parent" != *hobnix* ]] || return 1
+  printf '%s' "$hn"
+}
+change_by_program() {   # <notify start words...>, a secret on stdin: 0 = the program did it, 1 = the script does it
+  program_for_changes >/dev/null || return 1
+  program_read "$here" notify start "$@" >/dev/null
+}
+
 valid_prio() { case "$1" in min|low|default|high|urgent) return 0 ;; *) return 1 ;; esac; }
 dash() { if [ -n "$1" ]; then printf '%s' "$1"; else printf -- '-'; fi; }
 
@@ -175,7 +190,7 @@ norm_cats() {
 
 # apply <name> <add|set>: build the conf from the stored one and the options, check it with the provider, write it
 apply() {
-  local name=$1 mode=$2 k v kv val text caps c dc
+  local name=$1 mode=$2 k v kv val text caps c dc given="" words
   declare -A new=()
   if [ "$mode" = set ]; then
     while IFS= read -r kv || [ -n "$kv" ]; do
@@ -215,6 +230,7 @@ apply() {
     [ -n "$val" ] || fail "$(t 'No value for %s on stdin.' "$k")"
     [[ "$val" != *$'\r'* ]] || val=${val//$'\r'/}
     new[$k]=$val
+    given=$val
   done
   # the conf text: the fixed keys first, then the provider's, sorted
   text="provider=${new[provider]}"$'\n'"enabled=${new[enabled]}"$'\n'"minprio=${new[minprio]}"$'\n'"quiet=${new[quiet]}"$'\n'"categories=${new[categories]}"$'\n'
@@ -228,6 +244,16 @@ apply() {
     if [ "${FREQ[$k]}" = required ] && [ -z "${CH[$k]:-}" ]; then fail "$(t 'The setting %s is needed.' "$k")"; fi
   done
   if ! val=$(chan_run "${CH[provider]}" check 2>&1); then fail "${val:-The settings are not usable.}"; fi
+  words=("$mode" "$name")
+  [ -z "$opt_provider" ] || words+=(--provider "$opt_provider")
+  [ -z "$opt_min" ] || words+=(--min-priority "$opt_min")
+  [ -z "$opt_quiet" ] || words+=(--quiet "$opt_quiet")
+  [ -z "$opt_enabled" ] || words+=(--enabled "$opt_enabled")
+  [ -z "$opt_cats" ] || words+=(--categories "$opt_cats")
+  for kv in ${opt_sets[@]+"${opt_sets[@]}"}; do words+=(--set "$kv"); done
+  for k in ${opt_secrets[@]+"${opt_secrets[@]}"}; do words+=(--secret "$k"); done
+  # the program takes one secret on its input, never in its words; more than one is written here
+  if [ "${#opt_secrets[@]}" -le 1 ] && change_by_program "${words[@]}" < <(printf '%s\n' "$given"); then return 0; fi
   chan_migrate || fail "The channel list could not be written."
   printf '%s' "$text" | chan_write "$name" || fail "The channel could not be written."
 }
@@ -271,7 +297,7 @@ cmd_remove() {
   fi
   chan_migrate || fail "The channel list could not be written."
   if [ "$name" = heartbeat ]; then effect_say now; fi
-  chan_remove "$name"
+  change_by_program remove "$name" --confirm "$name" </dev/null || chan_remove "$name"
   # the heartbeat channel stands for the setting heartbeatUrl: without clearing it the channel would be derived again
   if [ "$name" = heartbeat ]; then setting_unset heartbeatUrl; fi
   ok "$(t 'Channel %s removed' "$name")"
@@ -279,9 +305,19 @@ cmd_remove() {
 
 # the message is NOT translated (push messages never are); it ignores the minimum priority, the quiet hours and `enabled`
 cmd_test() {
-  local name=${1:-} err
+  local name=${1:-} err hn out
   [ -n "$name" ] || usage
   chan_load "$name" || fail "$(t 'There is no channel called %s.' "$name")"
+  # an answer of the program is final, also a refusal: asking again here would send the message a second time
+  if hn=$(program_for_changes); then
+    out=$(HS_SCRIPTS=${HS_SCRIPTS:-$(cd "$here" && pwd)} "$hn" notify start test "$name" </dev/null 2>/dev/null) || true
+    case "$out" in
+      $'status\tdone') ok "$(t 'The test message was handed to channel %s' "$name")"; return 0 ;;
+      $'status\trefused\nreason\t'*)
+        err=${out#*$'reason\t'}; err=${err%%$'\n'*}
+        fail "$(t 'The test message did not arrive: %s' "${err#The test message did not arrive: }")" ;;
+    esac
+  fi
   export CHAN_CATEGORY=info
   if err=$(chan_run "${CH[provider]}" send default "$(hostname 2>/dev/null || echo server): test message" "This is a test of the notification channel $name." 2>&1); then
     chan_result_set "$name" ok
@@ -294,7 +330,7 @@ cmd_test() {
 
 cmd_migrate() {
   if chan_migrated; then note "Already migrated: the channels are files."; return 0; fi
-  chan_migrate || fail "The channel list could not be written."
+  change_by_program migrate </dev/null || chan_migrate || fail "The channel list could not be written."
   ok "The channels are files now"
   note "$(t 'Channels: %s' "$(chan_names | tr '\n' ' ')")"
 }
