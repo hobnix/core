@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs expiry reads the list through the Rust core"
+body = "hs expiry list gets the entries from the hobnix program and shows them as before. Without the program, or when it fails, the script reads the list itself. hs expiry add and remove are unchanged."

@@ -11,6 +11,7 @@
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
+. "$here/lib/program.sh"
 file=${HS_STATE_DIR:-/var/lib/hs}/expiry
 soon_days=30; due_days=7
 
@@ -42,7 +43,7 @@ cmd=${1:-list}
 case "$cmd" in
   --list) rows ;;
   list)
-    out=$(rows)
+    out=$(program_read "$here" expiry --list || rows)
     if [ -z "$out" ]; then
       note "Nothing is entered. Add something that expires: hs expiry add <name> <YYYY-MM-DD> [how to renew]"
       exit 0
