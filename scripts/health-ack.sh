@@ -44,18 +44,31 @@ add_ack() {   # <id> [until-epoch|-] [note]
   event_emit health.acked "$1" "Acknowledged by $who" --payload "{\"who\":\"$(json_str "$who")\",\"until\":\"${2:--}\"}"
 }
 
+# a change the program makes (ADR 0034), after the checks here; 1 = no program or it failed (or a given HS_HEALTH_CHECK), then the script does it
+changed_by_program() { [ -z "${HS_HEALTH_CHECK:-}" ] && program_read "$here" health start "$@" >/dev/null; }
+take_back() {   # <id>: the script's own unack
+  awk -F'\t' -v k="$1" '$1 != k' "$ack_file" > "$ack_file.tmp" && mv "$ack_file.tmp" "$ack_file"
+  event_emit health.unacked "$1" "Acknowledgement taken back by $(who_am_i)" --payload '{"reason":"taken back"}'
+}
+lift_pause() {   # <comma separated keys>: the script's own resume
+  local k ks
+  IFS=, read -r -a ks <<<"$1"
+  for k in "${ks[@]}"; do [ -z "$k" ] || add_ack "$k"; done
+  rm -f "$bulk_pause"
+}
+
 cmd=${1:-ack}; [ $# -eq 0 ] || shift
 case "$cmd" in
   ack)
     id=${1:-}; [ $# -eq 0 ] || shift
-    until_at=- ; note_txt=
+    until_at=- ; note_txt= ; for_txt=
     while [ $# -gt 0 ]; do
       case "$1" in
         --for) [ $# -ge 2 ] || usage
                [[ "$2" =~ ^([0-9]{1,4})([mhdw])$ ]] || fail "--for needs a time such as 90m, 12h, 7d or 2w."
                case "${BASH_REMATCH[2]}" in m) mul=60 ;; h) mul=3600 ;; d) mul=86400 ;; w) mul=604800 ;; esac
                [ "${BASH_REMATCH[1]}" -gt 0 ] || fail "--for needs a time above zero."
-               until_at=$(( $(date +%s) + ${BASH_REMATCH[1]} * mul )); shift 2 ;;
+               for_txt=$2; until_at=$(( $(date +%s) + ${BASH_REMATCH[1]} * mul )); shift 2 ;;
         --note) [ $# -ge 2 ] || usage; note_txt=$2; shift 2 ;;
         *) usage ;;
       esac
@@ -76,15 +89,17 @@ case "$cmd" in
     if ! awk -F'\t' -v k="$id" '$1 == k { f = 1 } END { exit !f }' <<<"$(active)"; then
       is_acked "$id" || fail "$id is not an active problem. List the ids: hs health ack"
     fi
-    add_ack "$id" "$until_at" "$note_txt"
+    words=(ack "$id")
+    [ -z "$for_txt" ] || words+=(--for "$for_txt")
+    [ -z "$note_txt" ] || words+=(--note "$note_txt")
+    changed_by_program "${words[@]}" || add_ack "$id" "$until_at" "$note_txt"
     if [ "$until_at" = - ]; then ok "Acknowledged $id: silent until it clears."; else ok "Acknowledged $id: silent until $(date -d "@$until_at" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$until_at") or until it clears."; fi
     ;;
   unack)
     id=${1:-}; [ -n "$id" ] || usage
     can_write || fail "Cannot write $ack_file: run it with sudo."
     is_acked "$id" || fail "$id is not acknowledged."
-    awk -F'\t' -v k="$id" '$1 != k' "$ack_file" > "$ack_file.tmp" && mv "$ack_file.tmp" "$ack_file"
-    event_emit health.unacked "$id" "Acknowledgement taken back by $(who_am_i)" --payload '{"reason":"taken back"}'
+    changed_by_program unack "$id" || take_back "$id"
     ok "Back in the reports: $id"
     ;;
   list-acks)
@@ -108,9 +123,7 @@ case "$cmd" in
     if [ ! -e "$bulk_pause" ]; then note "Nothing is paused."; exit 0; fi
     keys=$(sed -n 's/^keys=//p' "$bulk_pause" | head -n1)
     can_write || fail "Cannot write $ack_file: run it with sudo."
-    IFS=, read -r -a ks <<<"$keys"
-    for k in "${ks[@]}"; do [ -z "$k" ] || add_ack "$k"; done
-    rm -f "$bulk_pause"
+    changed_by_program resume || lift_pause "$keys"
     ok "Lifted: the parity sync, the scrub and the cache mover run again."
     [ -z "$keys" ] || note "Acknowledged: ${keys//,/, }. Unsilence with: hs health unack <id>"
     ;;

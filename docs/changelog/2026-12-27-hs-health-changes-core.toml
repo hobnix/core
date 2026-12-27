@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "Acknowledging a health problem with hs is done by the Rust core"
+body = "hs health ack, unack and resume check what was typed as before and let the hobnix program change the list and lift the pause. Without the program, or when it fails, the script does it itself. The scheduled health check is unchanged."
