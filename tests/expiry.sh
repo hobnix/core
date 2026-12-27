@@ -3,6 +3,7 @@
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_LANG=en HS_PLAIN=1 HS_CALLER=test HS_STATE_DIR=$WORK/state HS_HEALTH_STATE=$WORK/h.state HS_EXPIRY_TODAY=2026-10-11
+export HOBNIX_BIN=$WORK/no-program   # the script answers, also where hobnix is installed
 export HS_REPO=$WORK/norepo HS_BACKUP_STATE=$WORK/none HS_HEARTBEAT_URL=
 mkdir -p "$HS_STATE_DIR"
 E="bash $SCRIPTS/expiry.sh"
@@ -62,4 +63,18 @@ echo "-- registry and help"
 check_out "hs expiry is a command" "Days left|Nothing is entered" bash "$SCRIPTS/lib/hs.sh" expiry
 check_out "help explains it" "30 and 7 days|expiry" bash "$SCRIPTS/lib/hs.sh" help expiry
 
+echo "-- hs expiry list reads through the program, and through the script when it fails"
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+[ "$*" = "expiry --list" ] || exit 64
+[ -z "${PROGRAM_FAILS:-}" ] || { echo "half a line"; exit 70; }
+printf 'from-the-program\t2030-01-01\t900\tok\t\n'
+FAKE
+chmod +x "$WORK/hobnix"
+printf 'from-the-script\t2030-01-01\t\n' > "$HS_STATE_DIR/expiry"
+check_out "the program answers" "from-the-program" env HOBNIX_BIN=$WORK/hobnix $E list
+out=$(HOBNIX_BIN=$WORK/hobnix PROGRAM_FAILS=1 $E list 2>&1)
+check_out "a failing program: the script reads" "from-the-script" echo "$out"
+if grep -q "half a line" <<<"$out"; then fail "nothing of the failed program is shown"; else pass "nothing of the failed program is shown"; fi
+check_out "--list stays the script's own" "from-the-script" env HOBNIX_BIN=$WORK/hobnix $E --list
 finish
