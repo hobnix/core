@@ -56,6 +56,59 @@ Steps 1, 2, 3 and 5 can start side by side. Step 5 comes before the runtime code
 The bridge, its ACL and the proxy instance (ADR 0055 V6 to V8) have no issue of their own; they are part of step 7 unless they get one. A lab
 run tries, from inside a task VM, every destination that V6 says is closed.
 
+## Proposed: one view of all agents, and the workshop (2026-12-27)
+
+Status: **proposed**, not decided by the owner. Nothing is built or run. It changes no accepted record: what it adds to ADR 0052, or as an
+ingest interface, needs its own record or an amendment first. Not tested on hardware yet.
+
+### Aim
+One look shows every orchestrator, what each is working on and what needs the person. The page of #1378 lists the tasks of one server's
+orchestrator; the person's own Claude Code sessions (on a PC or in the cloud) orchestrate agents too and would not appear.
+
+### Model
+`node -> orchestrator -> task (issue) -> session -> subagents`, with two kinds of orchestrator:
+
+| Kind | What | The view can |
+| --- | --- | --- |
+| managed | the `agents` package on a server | show, pause, resume, cancel, retry, show and link its questions |
+| observed | a Claude Code session of the person's own, which reports what it does | show only |
+
+Fields to add before #1375 fixes the store, because they are cheap now: node id, orchestrator id, kind, and a short `current activity` of a
+session with its time. The existing `Event` record stays the source for history.
+
+### The overview
+In this order: what needs the person (questions, pull requests to merge, failures), what works now (who, which issue, where, since when),
+then counts of queued, waiting for the usage limit and finished. The tick runs every 2 minutes (A1), so the view says how old its data is.
+
+### The workshop, a second view of the same data
+An idle game: orchestrators run a workshop, sessions are workers, subagents are helpers, the task slots of A7 are the work slots, a question
+is a raised hand, and a "while you were away" list sums up what happened.
+
+- Every worker, step and reward comes from a record. No invented progress and no percentage that the runtime does not report.
+- Progress is earned by merged pull requests and by hardware tests somebody saw pass. Tokens, hours, opened pull requests and fast merges
+  earn nothing: they would reward spending the usage limit, busywork or a skipped review.
+- The plain list stays, with a switch between the two. The workshop has its own name and art.
+- A security alert looks plain and serious in both views, never like a game event.
+
+### Guards, later
+Security workers on the same model: detection without a model (#1883), an explanation and a proposal from Hobnix Intelligence
+([PLAN-intelligence](PLAN-intelligence.md)), and a change only after the person approves it.
+
+### Order
+| When | What |
+| --- | --- |
+| before #1375 | the added fields, decided in an amendment of ADR 0052 |
+| 0.15.1, with #1378 | the overview, managed orchestrators only |
+| after #1545 | observed sessions and the workshop view (#1546) |
+| after security events exist (#1883) | guards |
+| after 1.0 | a fleet view in Hobnix Cloud (#1516): each node sends summaries outward, without logs or credentials; an action from Cloud is a request that the node checks itself |
+
+### Open points for the owner
+1. Is the order above right, and does the workshop wait until the overview has run?
+2. How an observed session reports to a server: a new authenticated interface, so a network and security decision with its own record.
+   A cloud session should not reach a home server; its branches and pull requests on GitHub may be enough.
+3. Which events of Claude Code can feed an observed session and its subagents: not checked.
+
 ## Follow-ups without an issue
 - Split the tick into an unprivileged part and a small root part (ADR 0052 A-4).
 - Ask Anthropic whether the sign-in of ADR 0053 is allowed, before the package is published for other people.
