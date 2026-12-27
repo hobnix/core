@@ -54,6 +54,7 @@ pub use health::{HealthRefusal, check_for, check_id, check_note};
 pub use input::{Access, Field, FieldKind, NoInput, Resource, Target};
 pub use iso::IsoRefusal;
 pub use listed::list;
+pub use notify::apply::{NotifyStartError, start_notify};
 pub use notify::plan::{
     NotifyAction, NotifyPlan, NotifyRequest, PlanStop, check_options, is_channel_name, plan_notify,
 };

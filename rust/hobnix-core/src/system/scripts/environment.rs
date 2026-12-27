@@ -307,8 +307,6 @@ pub(super) const BUMP_JOB_RECORDS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, JO
 pub(super) const MANAGE_CT_USERS: &[&[&str]] = &[TOOLS, UI, MANAGE_CT];
 /// notify.sh (it sources lib/event.sh).
 pub(super) const NOTIFY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
-/// notify-channel.sh (the channels and their providers; the same lists as notify.sh, which it sources the routing of).
-pub(super) const CHANNEL_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, NOTIFY];
 /// `docker-registry-change.sh --internal ...`: what it sources reads the lists of [`VAULT`] (lib/secret.sh, lib/vault.sh) and the state folder.
 pub(super) const REGISTRY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAULT];
 /// `event-notify.sh --spools`.
@@ -357,7 +355,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 12] = [
+    const ALL: [&[&[&str]]; 11] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -365,7 +363,6 @@ mod tests {
         REFRESH_LIVE,
         BUMP_JOB_RECORDS,
         NOTIFY_SCRIPT,
-        CHANNEL_SCRIPT,
         REGISTRY_SCRIPT,
         EVENT_SPOOLS,
         OVERVIEW_STATUS,

@@ -196,11 +196,6 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// request id of `change`, in 60 s at most.
     fn sys_change(&self, change: &SysChange<'_>) -> (i32, String);
 
-    /// Change. Runs `notify-channel.sh <words>` (the shell script of `hs notify channel`) as the web interface does, with `stdin` (the
-    /// secret of a channel, one line) on its input; never in `words`. The exit code and the output, in one minute at most; 127 and no output
-    /// when it could not run, 124 when it did not end in time.
-    fn channel_script(&self, words: &[&str], stdin: Option<&Secret>) -> (i32, String);
-
     /// Change. Runs `docker-registry-change.sh --internal <words>` (`forget <host>`, `store <host> <user>`): the shape that only the core uses, with `stdin`
     /// (the token, one line) on its input; never in `words`. The exit code and the output, in one minute at most; 127 and no output when it could
     /// not run, 124 when it did not end in time.

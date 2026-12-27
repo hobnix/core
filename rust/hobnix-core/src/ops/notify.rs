@@ -1,5 +1,6 @@
 //! The reads of the notification channels (`hs sys notify ...`, scripts/notify-channel.sh). Nothing is sent and nothing is changed.
 
+pub(crate) mod apply;
 pub(crate) mod channel;
 pub(crate) mod channels;
 pub(crate) mod plan;
