@@ -273,3 +273,8 @@ The text of these records is not edited. Each has a Status note that points here
 5. The sockets of the CLI and the jobs (#1341).
 6. The unchecked points listed under Context.
 7. Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- HTTPS on the home network. **Decided:** Yes, after 0.15, with its own record. It also covers the plain-HTTP setup page (0022).

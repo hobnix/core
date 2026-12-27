@@ -478,7 +478,7 @@ run=$!
 for _ in {1..200}; do grep -q 'run --stage all' "$B/nested.log" 2>/dev/null && break; sleep 0.1; done
 sleep 2; kill -TERM -- "-$run"
 log_says() { grep -Eq "$1" "$B"/state/runs/*/run.log 2>/dev/null; }
-for _ in {1..150}; do ! log_says 'delete the test VM' || break; sleep 0.1; done
+for _ in {1..150}; do ! log_says 'incus delete -f hs-testlab-[0-9]+-[0-9]+' || break; sleep 0.1; done   # the second of the two lines: killing after the first can lose it
 kill -KILL -- "-$run" 2>/dev/null; wait "$run" 2>/dev/null
 unhold
 check "the log names the VM it waits for" log_says 'Waiting up to 40 s to delete the test VM hs-testlab-'

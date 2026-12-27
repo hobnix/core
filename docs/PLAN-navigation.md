@@ -116,7 +116,7 @@ Three layers so that the visible change is small and late:
 prefetch test stays green), a card per place that shows that place's **state** (a number, a chip, the last job) instead of its description, one or two actions and a `Menu`.
 Storage: pool capacity bars (exists), disks needing attention, last scrub/SMART test, shares count, vault locked or not. Backup: last result per job, next run, oldest unverified
 restore, expiry dates soon. System (the former Health): problems by severity (reads the Health data), plus the places moved into it: Hardware, Updates, Certificates, last events, jobs running. The other groups (Instances, Apps, Network, People) follow D9. The rule of
-#457 "no action row with more than three visible buttons" is a ratchet (tests/web-actions.sh counts `Button` siblings in `.actions`/`PageHeader` snippets per file, baseline file, number only goes down, as web-ratchet).
+#457 "no action row with more than three visible buttons" is a ratchet (tests/web-actions.sh counts `Button` siblings in `.actions`/`PageHeader` snippets per file, baseline file, number only goes down, as web-ratchet). Since #1450 it has no baseline: any row over three fails.
 
 ### #427 / #487 / #488
 
@@ -222,6 +222,6 @@ The same holds for **Shares** (owner, 2026-11-23): each row ends with **Browse f
 - A link to a disk, a share, an instance and a user, pasted into a new browser tab, opens the same page; a link to `?sel=` opens the same quick look; Back closes it, Forward opens it.
 - Opening and closing a quick look changes no width, no column and no scroll position of the list, at 1920, 1280 and 390 px (the numbers are in the PR).
 - The tree has Summary and the eight groups of D2 (Storage, Instances, Apps, Network, People, System, Backup, Settings; Hardware, Updates and Certificates sit inside System) (two levels), no pool name and no entry that is not a place, and the group pages for Storage, Backup and System show state.
-- No page has more than three visible action buttons (`tests/web-actions.sh` baseline lowered), and no destructive action has a visible button outside the danger section.
+- No page has more than three visible action buttons (`tests/web-actions.sh`, no baseline since #1450), and no destructive action has a visible button outside the danger section.
 - `t quick web-routes web-prefetch web-select web-redirects web-actions web-undefined web-ratchet web-buttons` is green; the browser stage axe check is green with its baseline unchanged or lower.
 - The hardware boxes of the issues are ticked only for what was seen; the epic lists what was not.

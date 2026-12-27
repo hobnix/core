@@ -89,3 +89,8 @@ Issue: hobnix/server#238 (epic #197). Command extensions are ADR 0010 (#237), pe
   with a permission check belongs to #239.
 - Ordering across restarts of the same event for two services is not defined (each has its own cursor).
 - Whether the core should read the log with a push (a counter bump, ADR 0005 rule 5) instead of polling once a second.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Do the service restart limits fit? **Decided:** Keep them until a real extension shows otherwise.

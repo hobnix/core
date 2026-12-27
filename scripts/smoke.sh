@@ -2,9 +2,9 @@
 # help: quick check that the commands work on this server: tools they need are installed, read-only commands run without errors
 # help.de: schneller Test, ob die Befehle auf diesem Server funktionieren: die nötigen Programme sind da, lesende Befehle laufen ohne Fehler
 # args: [--list] [--no-run] [--coverage]
-# --coverage = developer check, runs nothing: every user row of the registry flagged `reads` must have a probe (default_probes below)
-# or an entry in SKIP_READS with the reason, and a skip entry must still name a `reads` row; prints what is missing, exit 1.
-# tests/smoke.sh runs it, so a new read-only command cannot be added without a probe. Probe line: label, words, ok exit codes, time limit.
+# --coverage = developer check, runs nothing: every user row of the registry flagged `reads` must have a probe (default_probes below), with no
+# list of rows left out; prints what is missing, exit 1. A read that needs a name or a file is probed with one that does not exist and
+# must refuse. tests/smoke.sh runs it, so a new read-only command cannot be added without a probe. Probe line: label, words, ok exit codes, time limit.
 # Changes nothing: step 1 looks for the programs the scripts call (incus, zpool, smartctl, restic, ...); step 2 runs a fixed
 # list of read-only commands (hs ct list, hs disk list, hs user list, ...) with a time limit and calls it a failure when
 # one exits with an error or prints "command not found" / "syntax error". Needs root (like most commands).
@@ -128,7 +128,7 @@ probe_capability() {
   }' <(registry_rows)
 }
 
-# ---- the probes and the rows that are left out on purpose ----------------------------------------
+# ---- the probes ------------------------------------------------------------------------------------
 # One line per read-only user command (registry flag `reads`): label, words, ok exit codes, time limit (optional), tab separated.
 # The words resolve to the longest registry row they match. Exit 1 is allowed where a command reports findings with it (doctor,
 # ports ...) or works on something that may not exist yet (no backup disk, no UniFi key). A value that cannot be found here
@@ -264,7 +264,20 @@ default_probes() {
     $'hs pkg list\tpkg list\t0' \
     $'hs pkg secret list\tpkg secret list\t0' \
     $'hs pkg integrations\tpkg integrations\t0' \
-    $'hs pkg updates\tpkg updates\t0 1'
+    $'hs pkg updates\tpkg updates\t0 1' \
+    $'hs pkg validate\tpkg validate\t0 1' \
+    $'hs pkg repo list\tpkg repo list\t0' \
+    $'hs pkg available\tpkg available\t0' \
+    $'hs ext list\text list\t0' \
+    $'hs ext status\text status\t0 1' \
+    $'hs pc list\tpc list\t0 1' \
+    $'hs smoke --no-run\tsmoke --no-run\t0 1' \
+    $'hs testlab results\ttestlab results\t0 1' \
+    $'hs installer check-answers (empty file)\tinstaller check-answers /dev/null\t1' \
+    $'hs ct import-vzdump (no archive)\tct import-vzdump /nonexistent/hs-smoke\t1' \
+    $'hs node show (no such node)\tnode show hs-smoke-none\t1' \
+    $'hs node status (no such node)\tnode status hs-smoke-none\t1' \
+    $'hs notify channel show (no such channel)\tnotify channel show hs-smoke-none\t1'
   package_lines probes
   if [ -n "$first_share" ]; then
     printf '%s\t%s\t%s\n' "hs share $first_share show" "share $first_share show" "0" "hs share $first_share snapshots" "share $first_share snapshots" "0 1"
@@ -276,52 +289,39 @@ default_probes() {
     printf '%s\t%s\t%s\t%s\n' "hs disk $first_disk health" "disk $first_disk health" "0 1" 120 "hs disk $first_disk results" "disk $first_disk results" "0 1" ""
   fi
 }
-# reads rows that have no probe, with the reason (one per line: registry path, TAB, reason)
-SKIP_READS=$'smoke	it is this command (it would call itself)
-installer check-answers	needs an answers file (probed by tests/answers.sh)
-ct import-vzdump	needs an archive (probed by tests/import-vzdump.sh)
-node show	needs a registered node (probed by tests/node.sh)
-node status	needs a registered node that answers over ssh
-notify channel show	needs a channel name (probed by tests/notify-channel.sh)
-pc list	the old word of hs ext games list, which is probed
-ext list	the same script as hs ext games list, which is probed (the row `ext <name>` of the same length hides this one from the matcher)
-ext status	the same script as hs ext list, which has no probe either (the row `ext <name>` hides it from the matcher; tests/ext-service.sh runs it)
-pkg validate	checks one folder given as argument (tests/pkg.sh)
-pkg repo list	probed as pkg repo list is empty without repositories (tests/pkg-repo.sh)
-pkg available	needs a fetched repository (tests/pkg-repo.sh)
-testlab results	the capability testlab is off on a normal server (probed by tests/testlab.sh)'
-
 if $coverage; then
   cov=$(mktemp -d); trap 'rm -rf "$cov"' EXIT
   registry_rows > "$cov/rows"
-  printf '%s\n' "$SKIP_READS" | cut -f1 > "$cov/skip"
   default_probes | cut -f2 > "$cov/probes"
   awk -F'\t' '
-    FILENAME == ARGV[1] { skip[$1] = 1; next }
-    FILENAME == ARGV[2] {
+    FILENAME == ARGV[1] {
       if ($1 != "user") next
       rows[$2] = 1
       if (("," $7 ",") ~ /,reads,/) reads[$2] = 1
       next
     }
     {
-      m = split($0, q, " "); best = ""; bn = 0
+      m = split($0, q, " "); best = ""; bn = 0; bl = 0
       for (r in rows) {
-        n = split(r, p, " "); if (n > m || n <= bn) continue
-        good = 1
-        for (i = 1; i <= n; i++) if (substr(p[i], 1, 1) != "<" && p[i] != q[i]) { good = 0; break }
-        if (good) { best = r; bn = n }
+        n = split(r, p, " "); if (n > m || n < bn) continue
+        good = 1; literal = 0
+        for (i = 1; i <= n; i++) {
+          if (substr(p[i], 1, 1) == "<") continue
+          if (p[i] != q[i]) { good = 0; break }
+          literal++
+        }
+        # of two rows of the same length the one with more literal words is the command that runs (ext list, not ext <package>)
+        if (good && (n > bn || literal > bl)) { best = r; bn = n; bl = literal }
       }
       if (best != "") covered[best] = 1
     }
     END {
       bad = 0
-      for (r in reads) if (!(r in covered) && !(r in skip)) { print "no probe and no skip entry: " r; bad = 1 }
-      for (r in skip) if (!(r in reads)) { print "stale skip entry (not a reads row): " r; bad = 1 }
+      for (r in reads) if (!(r in covered)) { print "no probe: " r; bad = 1 }
       exit bad
-    }' "$cov/skip" "$cov/rows" "$cov/probes"
+    }' "$cov/rows" "$cov/probes"
   rc=$?
-  [ "$rc" -ne 0 ] || echo "every reads row has a probe or a reason"
+  [ "$rc" -ne 0 ] || echo "every reads row has a probe"
   exit "$rc"
 fi
 

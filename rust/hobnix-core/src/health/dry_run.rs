@@ -1,4 +1,4 @@
-//! `scripts/health-check.sh --dry-run`: the problems that are not acknowledged, then what the run would send. The decision is the script's:
+//! What a run of `scripts/health-check.sh` sends: the problems that are not acknowledged, then the message (`--dry-run` shows it, `report` sends it). The decision is the script's:
 //! a message goes when the set of keys changed since the last message (`health.state`), or when the same set has stood for a day.
 
 use super::Problem;
@@ -68,7 +68,8 @@ fn body(heading: &str, texts: &[&str], incident: &str) -> String {
     lines.join("\n")
 }
 
-/// `health.state`: the time of the last message (0 when it is no number) and the keys it listed, without trailing newlines.
+/// `health.state`: the time of the last message (0 when it is no number) and the keys it listed, sorted by their bytes. The script sorts in
+/// the C locale too, so the same set is the same text whoever wrote the file.
 fn last_message(host: &Host) -> Result<(i64, String)> {
     let state = host
         .health_state()
@@ -82,17 +83,23 @@ fn last_message(host: &Host) -> Result<(i64, String)> {
     } else {
         0
     };
-    let old = state_lines.collect::<Vec<_>>().join("\n");
-    Ok((last, old.trim_end_matches('\n').to_string()))
+    let mut old: Vec<&str> = state_lines.filter(|key| !key.is_empty()).collect();
+    old.sort_unstable();
+    Ok((last, old.join("\n")))
+}
+
+/// What the run does after the problems.
+pub(super) struct Decision {
+    /// The text to print before the message is sent.
+    pub(super) lines: String,
+    /// Title, message, priority and category of the message; None when nothing is to be sent.
+    pub(super) message: Option<[String; 4]>,
+    /// The keys of the open problems, sorted by their bytes, one a line: what `health.state` keeps.
+    pub(super) keys: String,
 }
 
 /// The decision of the script after the problems: what to say about acknowledged ones and which message goes.
-fn decide(
-    host: &Host,
-    open: &[&Problem],
-    acked: usize,
-    now: i64,
-) -> Result<(String, Option<[String; 4]>)> {
+pub(super) fn decide(host: &Host, open: &[&Problem], acked: usize, now: i64) -> Result<Decision> {
     let (last, old) = last_message(host)?;
     let old = old.as_str();
     let mut sorted: Vec<&str> = open.iter().map(|problem| problem.key.as_str()).collect();
@@ -144,7 +151,11 @@ fn decide(
         lines.push_str("Nothing to send: unchanged since the last message.\n");
         None
     };
-    Ok((lines, message))
+    Ok(Decision {
+        lines,
+        message,
+        keys: new,
+    })
 }
 
 /// The dry run: the open problems (or `No problems found.`), a blank line, the count of acknowledged ones, and the message.
@@ -164,9 +175,12 @@ pub(super) fn run(host: &Host, found: &[Problem], is_acked: &[bool], now: i64) -
         lines.push_str(&problem.text);
         lines.push('\n');
     }
-    let (rest, message) = decide(host, &open, acked, now)?;
-    lines.push_str(&rest);
-    Ok(DryRun { lines, message })
+    let decision = decide(host, &open, acked, now)?;
+    lines.push_str(&decision.lines);
+    Ok(DryRun {
+        lines,
+        message: decision.message,
+    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,4 @@
+date  = "2026-12-27"
+type  = "change"
+title = "hs net setup and removing the heartbeat channel say that the change takes effect at once"
+body  = """Not tested on hardware yet."""

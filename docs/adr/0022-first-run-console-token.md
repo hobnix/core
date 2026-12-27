@@ -83,3 +83,9 @@ Numbers 0018 to 0021 are taken by other records (interactive recipe runs and the
   field of the flag file; it is gone after Finish. Not tested on hardware yet.
 - TLS or a self-signed certificate for the setup page. **Accepted limit (2026-11-10, owner):** the setup page is plain HTTP on the LAN until TLS is decided; the code and the new password cross the LAN once. The guide says so.
 - Whether `hs setup-code reset` should also be offered from the web while signed in (it is not).
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- HTTPS on the home network. **Decided:** Yes, after 0.15, with its own record. It also covers the plain-HTTP setup page (0022).
+- Offer 'setup-code reset' in the signed-in web interface? **Decided:** No.

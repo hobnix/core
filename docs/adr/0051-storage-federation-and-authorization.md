@@ -119,3 +119,9 @@ None is decided here; each needs the owner.
 
 ## Not tested on hardware yet
 Nothing was run. Every step that follows needs two real servers on one tunnel: a read-only mount, a grant and its revocation seen on both sides, the server turned off to see `Away`, and, if the owner chooses it, an NFS export that is reachable only on the tunnel.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- NFS or SMB for read-write mounts? **Decided:** SMB, since Samba is already there. NFS was never tried.
+- One registry for peers and nodes? How long does a write grant live? **Decided:** One registry, later. Grants expire and you renew them.

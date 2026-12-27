@@ -6,6 +6,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
 . "$(dirname "$0")/lib/secret.sh"   # address and key may live in the vault
 . "$(dirname "$0")/lib/setting.sh"
+. "$(dirname "$0")/lib/effect.sh"
 
 # Talks to the UniFi Network application on the router with an API key
 # (UniFi: Network -> Settings -> Control Plane -> Integrations -> Create API Key).
@@ -66,6 +67,7 @@ if [ "$cmd" = setup ]; then
   mkdir -p "$state"
   ( umask 077; printf '%s\n%s\n' "${url%/}" "$key" > "$conf" )
   ok "$(t 'Saved to %s (readable by root only)' "$conf")"
+  effect_say now
   setting_set networkProvider unifi || true   # switches the capability "network" on
   exec bash "$0" check
 fi

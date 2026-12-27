@@ -2,9 +2,10 @@
 //! the row keeps as its fallback). `hobnix health --list` writes the lines of `health-check.sh --list` and leaves its record (the times, the events,
 //! the channels told), `--info` those of `health-check.sh --info`: the rows `hs sys health list` and `hs sys health info`, which keep the script as
 //! their fallback. `list` is the same as `--list`. `hobnix health problems` writes `key<TAB>text` for each problem, in the order of the script; no row
-//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `next` writes the lines of `health.sh next` (the row `hs sys health next`, which keeps the script as its fallback). `--dry-run` writes what `health-check.sh --dry-run` says (the row `hs sys health dry-run`, which keeps the script as its fallback). The sending is not ported yet.
+//! uses it, tests/health-checks-rust.sh compares it with `health-check.sh --list`. `next` writes the lines of `health.sh next` (the row `hs sys health next`, which keeps the script as its fallback). `--dry-run` writes what `health-check.sh --dry-run` says (the row `hs sys health dry-run`, which keeps the script as its fallback). `report` is the end of a real run of the script (see report.rs).
 
 mod change;
+mod report;
 
 use crate::ct::requester;
 use crate::output;
@@ -14,11 +15,14 @@ use hobnix_core::{EXIT_OK, Error, Result};
 use serde_json::{Map, Value};
 
 const USAGE: &str =
-    "usage: hobnix health list-acks|problems|list|--list|--info|next|--dry-run|plan|start";
+    "usage: hobnix health list-acks|problems|list|--list|--info|next|--dry-run|plan|start|report";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     if matches!(args.first().map(String::as_str), Some("plan" | "start")) {
         return change::run(args, config);
+    }
+    if args.first().is_some_and(|word| word == "report") {
+        return report::run(args.get(1..).unwrap_or_default(), config);
     }
     match args {
         [word] if word == "list-acks" => read("health acks", config),

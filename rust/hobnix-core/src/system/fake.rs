@@ -60,7 +60,7 @@ pub use expiry::FakeExpiry;
 pub use first_run::FakeFirstRun;
 pub use folder_sizes::FakeFolderSizes;
 pub use git::FakeGit;
-pub use health_state::FakeHealthState;
+pub use health_state::{FakeAccess, FakeHealthState};
 pub use incus::FakeIncus;
 pub use incus_reads::FakeIncusReads;
 pub use iso::FakeIso;

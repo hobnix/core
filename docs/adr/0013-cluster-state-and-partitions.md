@@ -128,3 +128,10 @@ forced command and the recorded host key are the only defence. #203 (security re
   read a node it is not the main of.
 - Time: nodes should keep their clocks in line by NTP; nothing in this record depends on it (decision 5).
 - Not tested on hardware: nothing here was run; the Nodes page and the forced command are not run on a real VPS either (the former TODO.md item D1).
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Polling and silence limits. **Decided:** Take the proposed 60 s, stale after 3, alarm at 15 min, unknown after a day.
+- Who says that the home server is down? **Decided:** A watcher on the edge node that only notifies.
+- Are changes to a remote node ever allowed? **Decided:** No for now.

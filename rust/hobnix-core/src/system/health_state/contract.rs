@@ -144,6 +144,18 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn message_state_text(&self) -> Result<Option<String>, SystemError>;
 
+    /// Read. Whether `health.state` can be written: its folder can be made and written to.
+    ///
+    /// # Errors
+    /// None today.
+    fn message_state_writable(&self) -> Result<bool, SystemError>;
+
+    /// Change. Writes `health.state` over, as the script's redirect does (the file keeps its owner and mode).
+    ///
+    /// # Errors
+    /// The file cannot be written.
+    fn write_message_state(&self, text: &str) -> Result<(), SystemError>;
+
     /// Change. Writes the numbers for Prometheus (`hs.prom` in the folder of the metrics) when that folder can be written: the problems counted, the
     /// time of the check and, where they exist, the last sync of the parity and the uploads waiting in the cache. A dry run does so too.
     ///

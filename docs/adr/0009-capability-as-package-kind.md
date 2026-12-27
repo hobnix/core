@@ -60,3 +60,8 @@ Issue: hobnix/server#219 (epic #217). Extends ADR 0008 (capabilities and package
 - The API level for capabilities beyond `requires_core` (for example a level for the `module.nix` option names under `hs.*`).
 
 *Note (2026-12-16, ADR 0048, K1, accepted by the owner): the short list of this record keeps the small storage capability of ADR 0048 (ST8) in the core; technology addons (`storage-<thing>`) are capabilities outside the short list.*
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Do metrics, tailscale and vps leave the core? Are core capabilities fetched at first run? **Decided:** They stay for now. Yes, fetch them at first run.
