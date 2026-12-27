@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "Changes to notification channels with hs are done by the Rust core"
+body = "hs notify channel add, set, remove, test and migrate check what was typed as before and let the hobnix program do the change. A secret goes to the program on its input only. Without the program, or when it fails, the script does it itself; a test message the program could not send is not sent again."
