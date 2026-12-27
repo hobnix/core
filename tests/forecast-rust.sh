@@ -71,8 +71,8 @@ w "nothing" ''
 echo "-- the age of the cache, and calls that are wrong"
 : >"$IN"
 for pair in "180000 0" "172656 0" "171000 0" "0 3600" "x 0" "5" ""; do
-  # shellcheck disable=SC2086
-  same "cache age $pair" cache-age-hours $pair
+  read -ra words <<<"$pair"
+  same "cache age $pair" cache-age-hours ${words[@]+"${words[@]}"}
 done
 same "an unknown word" nothing
 same "no word"
