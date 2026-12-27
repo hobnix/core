@@ -6,6 +6,7 @@ export HS_LANG=en HS_PLAIN=1
 U="bash $SCRIPTS/ups.sh"
 export HS_UPS_CONF=$WORK/ups.conf HS_UPSC=$WORK/upsc HS_NOTIFY=$WORK/notify HS_SYSTEMD_RUN=$WORK/run HS_SYSTEMCTL=$WORK/ctl HS_UPSMON=$WORK/upsmon
 export CALLS=$WORK/calls
+export HOBNIX_BIN=$WORK/no-program   # the script reads the UPS itself, also where hobnix is installed
 : > "$CALLS"
 
 # fake upsc: prints the file $WORK/upsc.out (missing = driver down)
@@ -109,4 +110,21 @@ check_out "unreachable" "the UPS cannot be read" $H
 rm -f "$HS_UPS_CONF"
 if $H 2>&1 | grep -q "UPS"; then fail "not configured: nothing about the UPS"; else pass "not configured: nothing about the UPS"; fi
 
+echo "-- hs ups reads through the program, and through the script when it fails"
+printf 'name=ups\nshutdownMinutes=5\n' > "$HS_UPS_CONF"
+setups OL 100
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+[ "$*" = "ups status" ] || exit 64
+[ -z "${PROGRAM_FAILS:-}" ] || { printf 'reachable\tno\n'; exit 70; }
+printf 'configured\tyes\nname\tups\nreachable\tyes\nstatus\tOB\nstate\tbattery\ncharge\t42\nruntime\t\nload\t\ninput_voltage\t\nmodel\tFrom the program\nreplace\tno\n'
+FAKE
+chmod +x "$WORK/hobnix"
+out=$(HOBNIX_BIN=$WORK/hobnix $U show 2>&1)
+check_out "the program answers" "Charge +42 %" echo "$out"
+check_out "its state is shown" "ON BATTERY" echo "$out"
+if grep -q "Runtime" <<<"$out"; then fail "an empty value shows no line"; else pass "an empty value shows no line"; fi
+out=$(HOBNIX_BIN=$WORK/hobnix PROGRAM_FAILS=1 $U show 2>&1)
+check_out "a failing program: the script reads" "Charge +100 %" echo "$out"
+check_out "status stays the script's own" "^charge	100" env HOBNIX_BIN=$WORK/hobnix $U status
 finish

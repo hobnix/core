@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs ups reads the UPS through the Rust core"
+body = "hs ups gets the values of the UPS from the hobnix program and shows them as before. Without the program, or when it fails, the script asks the UPS itself. The messages on power loss and the shutdown are unchanged."

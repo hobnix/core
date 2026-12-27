@@ -13,6 +13,7 @@
 set -uo pipefail
 here=$(dirname "$0")
 . "$here/lib/ui.sh"
+. "$here/lib/program.sh"
 . "$here/lib/live.sh"
 . "$here/lib/event.sh"
 conf=${HS_UPS_CONF:-/etc/hs/ups}
@@ -43,6 +44,23 @@ read_ups() {
     esac
   done <<<"$out"
   return 0
+}
+# the same r_* variables from the program's status lines (hs ups), or 1: no program, or it failed
+read_ups_program() {
+  local out k v
+  out=$(program_read "$here" ups status) || return 1
+  r_reach=no r_status="" r_charge="" r_runtime="" r_load="" r_vin="" r_model="" r_rp="" r_rpn=""
+  while IFS=$'\t' read -r k v; do
+    case "$k" in
+      reachable) r_reach=$v ;;
+      status) r_status=$v ;;
+      charge) r_charge=$v ;;
+      runtime) r_runtime=$v ;;
+      load) r_load=$v ;;
+      input_voltage) r_vin=$v ;;
+      model) r_model=$v ;;
+    esac
+  done <<<"$out"
 }
 state_of() {   # raw ups.status flags -> online|battery|low|unknown
   case " $1 " in
@@ -81,7 +99,7 @@ case "$cmd" in
       next_step "set ups in machine.toml, then hs rebuild"
       exit 0
     fi
-    read_ups
+    read_ups_program || read_ups
     if [ "$r_reach" != yes ]; then
       status_line "UPS" "not reachable" bad
       note "upsc $name@localhost gives nothing: journalctl -u upsd -u upsdrv"
