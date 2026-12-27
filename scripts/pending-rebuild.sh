@@ -26,7 +26,8 @@ a, b = load(sys.argv[1]), load(sys.argv[2])
 if a is None or b is None: sys.exit(0)
 def show(d, k):
     if k not in d: return '-'
-    s = json.dumps(d[k], separators=(',', ':'), ensure_ascii=False)
+    # a TOML date or time is a text in quotes (default=): json cannot write one
+    s = json.dumps(d[k], separators=(',', ':'), ensure_ascii=False, default=lambda v: v.isoformat())
     s = ''.join(c if c >= ' ' else ' ' for c in s.replace('\t', ' '))
     return (s[:57] + '...') if len(s) > 60 else (s or '-')
 for k in sorted(set(a) | set(b)):

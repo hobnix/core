@@ -87,14 +87,14 @@ fn shown(value: Option<&Value>) -> String {
 }
 
 /// `json.dumps(value, separators=(',', ':'), ensure_ascii=False)`: tables in the order of the file, a text with the escapes of JSON and
-/// every other character as it is. A date is written as its text in quotes (Python cannot write one at all).
+/// every other character as it is. A date or time is written in quotes, as Python's `isoformat()` writes it (`default=` of the script).
 fn json(value: &Value, out: &mut String) {
     match value {
         Value::String(text) => quoted(text, out),
         Value::Integer(number) => out.push_str(&number.to_string()),
         Value::Float(number) => out.push_str(&number.to_string()),
         Value::Boolean(flag) => out.push_str(if *flag { "true" } else { "false" }),
-        Value::Datetime(date) => quoted(&date.to_string(), out),
+        Value::Datetime(date) => quoted(&isoformat(&date.to_string()), out),
         Value::Array(items) => {
             out.push('[');
             for (place, item) in items.iter().enumerate() {
@@ -117,5 +117,28 @@ fn json(value: &Value, out: &mut String) {
             }
             out.push('}');
         }
+    }
+}
+
+/// The TOML text of a date or time as Python's `isoformat()` writes the same value: `Z` and `-00:00` are `+00:00`, a fraction has six
+/// digits (cut, not rounded) and is left out when it is zero.
+fn isoformat(toml_text: &str) -> String {
+    let text = match toml_text.strip_suffix(['Z', 'z']) {
+        Some(local) => format!("{local}+00:00"),
+        None => match toml_text.strip_suffix("-00:00") {
+            Some(local) => format!("{local}+00:00"),
+            None => toml_text.to_string(),
+        },
+    };
+    let Some((before, after)) = text.split_once('.') else {
+        return text;
+    };
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    let offset = after.trim_start_matches(|digit: char| digit.is_ascii_digit());
+    let micros: String = digits.chars().chain("000000".chars()).take(6).collect();
+    if micros == "000000" {
+        format!("{before}{offset}")
+    } else {
+        format!("{before}.{micros}{offset}")
     }
 }

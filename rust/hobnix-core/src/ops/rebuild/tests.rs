@@ -65,3 +65,25 @@ fn a_long_value_is_cut_at_sixty_characters_and_text_is_escaped() {
     let escaped = lines(Some(""), Some("b = \"tab\\there \\\"q\\\" \\\\ ä\"\n"));
     assert_eq!(escaped, "b\t-\t\"tab\\there \\\"q\\\" \\\\ ä\"\n");
 }
+
+#[test]
+fn a_date_or_time_is_a_text_as_python_writes_it() {
+    for (toml, shown) in [
+        ("2026-12-27", "2026-12-27"),
+        ("07:32:00", "07:32:00"),
+        ("2026-12-27 07:32:00", "2026-12-27T07:32:00"),
+        ("2026-12-27T07:32:00Z", "2026-12-27T07:32:00+00:00"),
+        ("2026-12-27T07:32:00-00:00", "2026-12-27T07:32:00+00:00"),
+        (
+            "2026-12-27T07:32:00.5+01:00",
+            "2026-12-27T07:32:00.500000+01:00",
+        ),
+        ("07:32:00.000", "07:32:00"),
+    ] {
+        assert_eq!(
+            lines(Some(""), Some(&format!("d = {toml}\n"))),
+            format!("d\t-\t\"{shown}\"\n"),
+            "{toml}"
+        );
+    }
+}
