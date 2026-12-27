@@ -9,7 +9,7 @@ cat > "$WORK/bin/zpool" <<'FAKE'
 case "$*" in
   "list -H -o name") echo tank ;;
   "status -x tank") echo "pool 'tank' is DEGRADED" ;;
-  "list -H -o health tank") cat "$HS_STATE_DIR/poolstate" 2>/dev/null || echo DEGRADED ;;
+  "list -H -o health tank") cat "$(dirname "$0")/../state/poolstate" 2>/dev/null || echo DEGRADED ;;
   "list -Hp -o name,alloc,size") printf 'tank\t100\t1000\n' ;;
   "list -H -o name,cap") printf 'tank\t10%%\n' ;;
   "status tank") echo "  scan: scrub repaired 0B in 00:01:00 with 0 errors on Sun Oct  4 00:24:01 2099" ;;
@@ -70,7 +70,7 @@ cat > "$WORK/bin/zpool" <<'FAKE'
 case "$*" in
   "list -H -o name") echo tank ;;
   "status -x tank") echo "pool 'tank' is DEGRADED" ;;
-  "list -H -o health tank") cat "$HS_STATE_DIR/poolstate" 2>/dev/null || echo DEGRADED ;;
+  "list -H -o health tank") cat "$(dirname "$0")/../state/poolstate" 2>/dev/null || echo DEGRADED ;;
   "list -Hp -o name,alloc,size") printf 'tank\t100\t1000\n' ;;
   "list -H -o name,cap") printf 'tank\t10%%\n' ;;
   "status tank") echo "  scan: scrub repaired 0B in 00:01:00 with 0 errors on Sun Oct  4 00:24:01 2099" ;;
