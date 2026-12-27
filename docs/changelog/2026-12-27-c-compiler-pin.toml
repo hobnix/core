@@ -1,0 +1,6 @@
+date  = "2026-12-27"
+type  = "change"
+title = "Rust packages: the C compiler and the linker of a shipped program are pinned"
+body  = """A package program is now built with a pinned C compiler (nixpkgs, `c-compiler.toml` of the package repository) and linked with `rust-lld`, and it is run before it is accepted. The guide "Write it in Rust" says how (docs/extensions-sdk.md). Every program built in hobnix/official changes once because of this.
+
+Not tested on hardware yet."""
