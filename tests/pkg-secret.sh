@@ -218,8 +218,8 @@ check_match "a second line is refused and the value stays" "one line" "$out"
 check_eq "the old value is there" "$VALUE" "$(cat "$F")"
 for bad in "demo other" "nosuch password" "demo ../../restic-password" "../demo password" "demo"; do
   rc=0
-  # shellcheck disable=SC2086
-  out=$(echo x | $C start secret-set $bad 2>&1) || rc=$?
+  read -ra words <<<"$bad"
+  out=$(echo x | $C start secret-set "${words[@]}" 2>&1) || rc=$?
   check_eq "refused: secret-set $bad" "1 status	refused" "$rc $(head -n 1 <<<"$out")"
 done
 unset HS_VAULT_OPEN
