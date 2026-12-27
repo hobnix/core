@@ -1,6 +1,6 @@
 # 0039: The Core API contract: a public tier, one api-level, coded errors, a resumable event stream, idempotent starts
 
-Status: Proposed
+Status: Accepted (2026-12-27) by the owner.
 Issue: hobnix/core#1513 (part of #1189). Related: ADR 0001 (decision 4), 0005, 0006, 0012, 0028, 0033, 0035 (item 4), 0036 (OP9), 0037 (rules 7,
 9, 17, 19, 20), 0038 (JR5); #1265 (`requires_core`), #1430 (Rust token store), #1431 (needs this record), #1492 (node transport), #1520 (Cloud API).
 

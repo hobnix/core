@@ -1,7 +1,7 @@
 # 0052: The agents capability: a deterministic orchestrator with one store, run by a timer
 
-Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Amendment of 2026-12-27 (A17 to A22, one view of
-all agents): **proposed**, not accepted by the owner. Nothing of the orchestrator is built.
+Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Amended (2026-12-27) by the owner: A17 to A22, one
+view of all agents. Nothing of the orchestrator is built.
 Issue: hobnix/core#1539 (epic #1370, milestone "0.15.1 — Hobnix Agents"). Related: ADR 0053 (Claude Code runtime), 0054 (GitHub), 0055 (task VM);
 ADR 0031 (Rust extensions), 0036 and 0045 (operations), 0038 (job runner), 0039 (Core API contract).
 
@@ -87,9 +87,9 @@ The build order is [PLAN-agents](../PLAN-agents.md).
 16. **A16. In 0.15.1:** one package `agents` in hobnix/official, off by default, `requires = ["incus"]`, three crates (orchestration, runtime,
     forge), one server, one runtime, one forge. More runtimes, forges, nodes and several accounts are only a boundary (#1546).
 
-## Amendment (2026-12-27, proposed): what one view of all agents needs
+## Amendment (2026-12-27, accepted): what one view of all agents needs
 
-Why: the proposal "one view of all agents" in [PLAN-agents](../PLAN-agents.md) wants to show every orchestrator, what each works on and what
+Why: "one view of all agents" in [PLAN-agents](../PLAN-agents.md) wants to show every orchestrator, what each works on and what
 needs a person. These rules add what the store (#1375) and the reads (A15) must carry for that. They add no interface and no permission.
 
 17. **A17. Identity.** At its creation the store gets a random node id and a random orchestrator id and keeps them for its life. Neither is
@@ -144,3 +144,9 @@ Open with this amendment:
 - Whether `hs ext agents tick` from a unit records anything today: not checked.
 - Whether the state file belongs in the backup of the server (it has no secret; without it open tasks are orphaned).
 - Whether runtime and forge become packages of their own (#1517).
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Is the state file part of the server backup? **Decided:** Yes. It holds no secret, and without it open tasks are orphaned.
+- Do runtime and forge become packages of their own? **Decided:** Not until a second runtime or forge exists.

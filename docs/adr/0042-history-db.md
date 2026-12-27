@@ -49,3 +49,8 @@ Code starts only after the owner has answered items 1 to 3. Steps 2 to 4 each ad
 ## Open points
 - Whether the shell path should call the core instead of writing files (item 3a), which depends on ADR 0038 and 0041.
 - Where the measurement tables live later (#1380).
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Should the shell path call the core instead of writing files? **Decided:** Yes, as each part is ported.

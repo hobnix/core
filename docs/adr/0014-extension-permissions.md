@@ -120,3 +120,10 @@ as root, writes only `/var/lib/hs/<name>`, and the state folder is prepared firs
 at run time no `systemd-run`, no `permissions` or a bad path means exit 69 and no run. The install and update prompts print what it covers and what it
 does not (reads as far as the file modes allow, network, `hs`/`incus`/`systemctl` are not blocked). Other commands stay root and unconfined; a broker stays undecided (D7). Not tested on
 hardware yet: the real `systemd-run` was not run, and whether SIGTERM to the runner stops the transient unit (cancel, timeout) is unverified.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Is showing permissions enough, or must commands be confined? **Decided:** Showing is enough for signed official packages. Confine packages from added repositories.
+- What does net = lan or internet mean, and who enforces it? **Decided:** Offer only none and internet, enforced by the unit. No lan until you decide on firewall rules.
+- May a package run as non-root (needs a broker)? **Decided:** Use the unprivileged user where possible. No broker until a real package needs one.

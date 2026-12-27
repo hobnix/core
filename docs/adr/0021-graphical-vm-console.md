@@ -55,3 +55,8 @@ Issue: hobnix/server#261 (part of #199). Builds on the browser terminal (docs/PL
 - Which viewer (rule 6). Resizing (`control` stream) and keyboard layout are viewer questions.
 - Whether the console needs its own switch instead of sharing `webTerminal` once roles exist (rule 5).
 - Not tested on hardware yet: opening a console of a real VM, a Windows guest, a guest without a GPU.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- VM console: own switch once roles exist? **Decided:** Yes. Choose the viewer when it is tested on a real VM.

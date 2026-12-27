@@ -153,3 +153,8 @@ The text of these records is not edited. Each has a Status note that points here
    P2 (#1340); the measurement tables stay (owner, 2026-11-27, #1337).
 7. The owner of remote, edge and displays (Proposal 22): answered, item 22 is confirmed (2026-11-27).
 8. Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Rename hs to hn, or move the dispatcher to Rust now? **Decided:** No rename, and not in 0.15.

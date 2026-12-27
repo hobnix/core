@@ -144,3 +144,8 @@ None is decided here; each needs the owner.
 ## Not tested on hardware yet
 Nothing was run. The four cases were checked by reading `develop`, not by running them. A step of this record is done only after a person has seen it on a real server: a ZFS pool, a SnapRAID pool with XFS
 members, an NFS export and a restic run, each with a crash injected at a journal step.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- May an addon live outside the core binary? Second confirmation for abandon? **Decided:** Keep them in the core. One typed name is enough.

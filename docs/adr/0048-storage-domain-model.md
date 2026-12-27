@@ -174,3 +174,9 @@ None of these is decided here. Each needs an answer from the owner before this r
 ## Not tested on hardware yet
 Nothing was run. The record rests on a read of `develop`. Every step that follows it (the types, the traits, a first read-only `Pool` list) needs a run on a real
 server with a ZFS pool and a SnapRAID pool before it is called done; the owner agrees each storage change before it is built.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- xfs, ext4, btrfs: three addons or one? **Decided:** One storage-blockfs with a variant.
+- Are Incus volumes datasets of this model? **Decided:** Yes, so they can be backed up; today they are not.

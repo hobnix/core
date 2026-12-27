@@ -193,3 +193,8 @@ Direction chosen by the owner: option 3, an orchestrator. The owner answered the
   only in the web. That touches scripts/lib/i18n.sh, the i18n tests and every command; it needs its own investigation and record. Until then
   rule 16 applies.
 - Not tested on hardware yet.
+
+## Decisions of 2026-12-27 (owner)
+The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
+
+- Translate only in the web, not in hs commands? **Decided:** Yes, decide it with the translations milestone (0.17) and ADR 0025.

@@ -59,10 +59,10 @@ Steps 1, 2, 3 and 5 can start side by side. Step 5 comes before the runtime code
 The bridge, its ACL and the proxy instance (ADR 0055 V6 to V8) have no issue of their own; they are part of step 7 unless they get one. A lab
 run tries, from inside a task VM, every destination that V6 says is closed.
 
-## Proposed: one view of all agents, and the workshop (2026-12-27)
+## One view of all agents, and the workshop (2026-12-27)
 
-Status: **proposed**, not decided by the owner. Nothing is built or run. It changes no accepted record: what it adds to ADR 0052, or as an
-ingest interface, needs its own record or an amendment first. Not tested on hardware yet.
+Status: the order and the way own sessions report were decided by the owner on 2026-12-27; the data model is A17 to A22 of ADR 0052. An
+ingest interface needs its own record first. Nothing is built or run. Not tested on hardware yet.
 
 ### Aim
 One look shows every orchestrator, what each is working on and what needs the person. The page of #1378 lists the tasks of one server's
@@ -76,8 +76,7 @@ orchestrator; the person's own Claude Code sessions (on a PC or in the cloud) or
 | managed | the `agents` package on a server | show, pause, resume, cancel, retry, show and link its questions |
 | observed | a Claude Code session of the person's own, which reports what it does | show only |
 
-What the store and the reads need for this is the proposed amendment A17 to A22 of ADR 0052; it must be decided before #1375 fixes the
-store. The existing `Event` record stays the source for history.
+What the store and the reads need for this is the amendment A17 to A22 of ADR 0052 (accepted 2026-12-27), which #1375 builds. The existing `Event` record stays the source for history.
 
 ### The overview
 In this order: what needs the person (questions, pull requests to merge, failures), what works now (who, which issue, where, since when),
@@ -100,17 +99,18 @@ Security workers on the same model: detection without a model (#1883), an explan
 ### Order
 | When | What |
 | --- | --- |
-| before #1375 | A17 to A22 of ADR 0052, decided by the owner |
+| with #1375 | A17 to A22 of ADR 0052 |
 | 0.15.1, with #1378 | the overview, managed orchestrators only |
 | after #1545 | observed sessions and the workshop view (#1546) |
 | after security events exist (#1883) | guards |
 | after 1.0 | a fleet view in Hobnix Cloud (#1516): each node sends summaries outward, without logs or credentials; an action from Cloud is a request that the node checks itself |
 
-### Open points for the owner
-1. Is the order above right, and does the workshop wait until the overview has run?
-2. How an observed session reports to a server: a new authenticated interface, so a network and security decision with its own record.
-   A cloud session should not reach a home server; its branches and pull requests on GitHub may be enough.
-3. Which events of Claude Code can feed an observed session and its subagents: not checked.
+### Decided (2026-12-27)
+1. The order above is right: the workshop waits until the plain overview has run.
+2. A person's own sessions show through their GitHub branches and pull requests first. A new authenticated interface only if that is too
+   little, with its own record; a cloud session should not reach a home server.
+
+Open: which events of Claude Code can feed a view of sessions and subagents (not checked).
 
 ## Follow-ups without an issue
 - Split the tick into an unprivileged part and a small root part (ADR 0052 A-4).
