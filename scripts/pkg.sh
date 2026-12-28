@@ -59,7 +59,32 @@ pkg_refused() {
   local code reason
   [ -s "${HS_PKG_REFUSAL:-}" ] || { rm -f "${HS_PKG_REFUSAL:-}"; return 0; }
   IFS=$'	' read -r code reason < "$HS_PKG_REFUSAL"; rm -f "$HS_PKG_REFUSAL"
-  refuse_code "$code" "$reason"
+  # every code is a literal word, so tests/error-codes.sh can check it; it also fails when Python has a code without an arm here
+  case "$code" in
+    plan.changed) refuse_code plan.changed "$reason" ;;
+    pkg.blueprint) refuse_code pkg.blueprint "$reason" ;;
+    pkg.other-repo) refuse_code pkg.other-repo "$reason" ;;
+    pkg.rows) refuse_code pkg.rows "$reason" ;;
+    pkg.core-range) refuse_code pkg.core-range "$reason" ;;
+    pkg.core-too-old) refuse_code pkg.core-too-old "$reason" ;;
+    pkg.core-too-new) refuse_code pkg.core-too-new "$reason" ;;
+    binary.shape) refuse_code binary.shape "$reason" ;;
+    binary.path) refuse_code binary.path "$reason" ;;
+    binary.target) refuse_code binary.target "$reason" ;;
+    binary.duplicate) refuse_code binary.duplicate "$reason" ;;
+    binary.missing) refuse_code binary.missing "$reason" ;;
+    binary.unreferenced) refuse_code binary.unreferenced "$reason" ;;
+    binary.hash) refuse_code binary.hash "$reason" ;;
+    binary.exec) refuse_code binary.exec "$reason" ;;
+    binary.arch) refuse_code binary.arch "$reason" ;;
+    binary.unbuilt) refuse_code binary.unbuilt "$reason" ;;
+    binary.runner) refuse_code binary.runner "$reason" ;;
+    binary.drift) refuse_code binary.drift "$reason" ;;
+    binary.table) refuse_code binary.table "$reason" ;;
+    binary.undeclared) refuse_code binary.undeclared "$reason" ;;
+    binary.sdk-pin) refuse_code binary.sdk-pin "$reason" ;;
+    *) fail "$reason" ;;
+  esac
 }
 # a change of the packages or the repositories changes what the web interface shows (Marketplace, repositories, recipes, parts): the live
 # state reads those topics again after it succeeded (a fetch always: one repository may have failed while the others moved); never fails it

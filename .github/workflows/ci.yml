@@ -237,6 +237,9 @@ jobs:
         run: |
           cargo build --locked -p hobnix-daemon
           HOBNIXD_BIN=$PWD/target/debug/hobnixd bash ../tests/live-ext-rust.sh
+      - name: The core topics of the live state in hs-live and hobnixd, side by side (tests/live-core-rust.sh)
+        shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
+        run: HOBNIXD_BIN=$PWD/target/debug/hobnixd bash ../tests/live-core-rust.sh
       - name: hs sys live in live_state.py and in hobnix, on the same state database (tests/live-rows-rust.sh)
         shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/live-rows-rust.sh
