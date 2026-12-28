@@ -1,5 +1,5 @@
 // Accessibility checks that need no browser (docs/PLAN-navigation.md step 11, #487): (1) the static label check, with fixtures that must fail: an icon-only
-// button, an input or an image without a name; on the real tree the findings per file may only go down (baseline tests/web-a11y.tsv, `--update` writes it);
+// button, an input or an image without a name; on the real tree there is no finding;
 // (2) the contrast of the tokens in both themes (tests/web-a11y-contrast.mjs); (3) the keyboard checklist as source checks: roles, labels, Escape and
 // focus return of the quick look, the drawer, the dialog and the object page. The real keyboard walk and the screen reader run are NOT here (they need a
 // real browser). Run with node, no dependencies.
@@ -11,7 +11,6 @@ import { returnTarget } from '../web/src/ui/quicklook.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', 'web', 'src');
-const BASE = path.join(here, 'web-a11y.tsv');
 let ok = 0, bad = 0;
 const pass = (n) => { ok++; console.log(`  ok    ${n}`); };
 const fail = (n, why = '') => { bad++; console.log(`  FAIL  ${n}${why ? ': ' + why : ''}`); };
@@ -52,7 +51,7 @@ t('a button holding an image with alt is fine', labelFindings('<button><img src=
 t('an image without alt is found', labelFindings('<img src="a.png">').length === 1);
 t('a commented-out missing label is ignored', labelFindings('<!-- <img src="a.png"> -->').length === 0);
 
-console.log('-- the label check on the real tree (findings per file may only go down)');
+console.log('-- the label check on the real tree (no finding)');
 function walk(d, o = []) {
   for (const f of fs.readdirSync(d, { withFileTypes: true })) {
     const p = path.join(d, f.name);
@@ -65,17 +64,8 @@ for (const f of walk(root)) {
   const n = labelFindings(fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')).length;
   if (n) counts[path.relative(root, f).replace(/\\/g, '/')] = n;
 }
-if (process.argv.includes('--update')) {
-  fs.writeFileSync(BASE, Object.entries(counts).sort().map(([f, n]) => `${f}\t${n}`).join('\n') + (Object.keys(counts).length ? '\n' : ''));
-  console.log(`wrote ${BASE}`);
-}
-const base = Object.fromEntries((fs.existsSync(BASE) ? fs.readFileSync(BASE, 'utf8') : '').split('\n').filter(Boolean).map((l) => { const [f, n] = l.split('\t'); return [f, +n]; }));
-for (const f of new Set([...Object.keys(counts), ...Object.keys(base)])) {
-  const now = counts[f] ?? 0, was = base[f] ?? 0;
-  if (now > was) fail(`${f}: ${now} unnamed controls, baseline ${was}`);
-  else if (now < was) fail(`${f}: ${now} < baseline ${was}: lower the number in tests/web-a11y.tsv (node tests/web-a11y.mjs --update)`);
-}
-pass(`${Object.keys(counts).length} files with findings, none above the baseline`);
+for (const [f, n] of Object.entries(counts)) fail(`${f}: ${n} unnamed controls (A11Y_DEBUG=1 lists the lines)`);
+t('no unnamed control in any file', Object.keys(counts).length === 0);
 
 console.log('-- the contrast of the tokens in both themes');
 const css = src('tokens.css');
