@@ -4,14 +4,17 @@
 //! (what a read writes, how long a topic waits, which topics a refresh wakes) are `hobnix_core::live::rules`.
 //!
 //! This part: reads, the refresh of topics, the heartbeat, the waves of dependent topics, the watch of the change counters and the
-//! leases, and the watchers of Docker and Incus. The load file follows; the snapshots of service extensions come with the extension host.
+//! leases, the watchers of Docker and Incus, the load file, and the live reads and snapshots of extension packages. The extensions
+//! themselves run as before: their host is not part of the daemon.
 
 mod beat;
 mod counters;
+mod extensions;
 mod load;
 mod read;
 mod shared;
 mod stream;
+mod table;
 mod topic;
 mod watchers;
 mod wave;
@@ -32,13 +35,14 @@ use tokio::task::JoinSet;
 /// Runs every topic and the heartbeat until the shutdown token turns true.
 pub async fn run(shared: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
     let mut tasks = JoinSet::new();
-    for topic in shared.topics() {
+    for topic in &shared.table().topics {
         tasks.spawn(topic::run(
             Arc::clone(&shared),
             topic.clone(),
             shutdown.clone(),
         ));
     }
+    tasks.spawn(extensions::run(Arc::clone(&shared), shutdown.clone()));
     tasks.spawn(beat::run(Arc::clone(&shared), shutdown.clone()));
     tasks.spawn(wave::run(Arc::clone(&shared), shutdown.clone()));
     tasks.spawn(counters::run(Arc::clone(&shared), shutdown.clone()));
@@ -118,7 +122,7 @@ fn prepare(settings: &Settings, host: Arc<Host>, journal: Journal) -> Option<Arc
     };
     let events = topics::load_event_topics(&settings.event_topics_file);
     let shared = Shared::new(settings, table, store, host, journal).with_events(events);
-    for problem in shared.problems() {
+    for problem in &shared.table().problems {
         journal.write(Level::Warn, "live_topics", &[("problem", problem)]);
     }
     Some(Arc::new(shared))

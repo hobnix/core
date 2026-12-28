@@ -188,6 +188,10 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// answers more than can be kept: 127, no output and a text that says so.
     fn live_read(&self, words: &[String]) -> LiveRead;
 
+    /// Read. What `hs_ext.py collector-list` prints: the live reads and snapshot folders of the packages that are on, in 30 s at most.
+    /// None when it cannot run or does not succeed.
+    fn extension_list(&self) -> Option<String>;
+
     /// Read. Whether the capability `name` is on (`capability_on` of lib/capability.sh, as `cap_on` of `scripts/live_state.py` asks it, with
     /// the environment of [`Scripts::live_read`]). False when it is off, and when the question cannot be asked or takes more than 10 s.
     fn capability_on(&self, name: &str) -> bool;

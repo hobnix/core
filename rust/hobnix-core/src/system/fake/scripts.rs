@@ -27,6 +27,8 @@ pub struct FakeScripts {
     pub follows: Vec<(&'static str, Vec<&'static str>)>,
     /// What a read of the live collector answers: the words joined by a space, the exit code, the output and the error output.
     pub live_reads: Vec<(&'static str, i32, &'static str, &'static str)>,
+    /// What `hs_ext.py collector-list` prints; None: it does not run. A test may change it while the collector runs.
+    pub extension_list: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     /// The capabilities that are off; every other one is on.
     pub capabilities_off: Vec<&'static str>,
     /// What `hs sys <words>` prints as bytes: the words joined by a space and the bytes (a missing entry is a run that did not succeed).
@@ -262,6 +264,13 @@ impl Scripts for FakeScripts {
             .find(|(name, _)| *name == words)
             .map(|(_, bytes)| bytes.to_vec())
             .filter(|bytes| !bytes.is_empty() && bytes.len() <= limit)
+    }
+
+    fn extension_list(&self) -> Option<String> {
+        self.extension_list
+            .lock()
+            .ok()
+            .and_then(|list| list.clone())
     }
 
     /// Recorded as `live_read <words>`; the answer is the one named for the words joined by a space, else 127, no output and `not run`.

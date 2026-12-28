@@ -4,6 +4,7 @@
 mod contract;
 mod demand;
 mod environment;
+mod extensions;
 mod finished;
 mod incident;
 mod job;
@@ -68,6 +69,7 @@ pub(crate) struct BashScripts {
     event_environment: Environment,
     live_environment: Environment,
     bump_environment: Environment,
+    extension_environment: Environment,
     instance_environment: Environment,
     notify_environment: Environment,
     registry_environment: Environment,
@@ -99,6 +101,7 @@ impl BashScripts {
             event_environment: environment(environment::EMIT_EVENT, Caller::AsGiven),
             live_environment: environment(environment::REFRESH_LIVE, Caller::AsGiven),
             bump_environment: environment(environment::BUMP_JOB_RECORDS, Caller::AsGiven),
+            extension_environment: environment(environment::EXTENSION_LIST, Caller::AsGiven),
             instance_environment: environment(environment::MANAGE_CT_USERS, Caller::AsGiven),
             notify_environment: environment(environment::NOTIFY_SCRIPT, Caller::AsGiven),
             registry_environment: environment(environment::REGISTRY_SCRIPT, Caller::AsGiven),
@@ -366,6 +369,10 @@ impl Scripts for BashScripts {
 
     fn live_read(&self, words: &[String]) -> LiveRead {
         self.run_live_read(words)
+    }
+
+    fn extension_list(&self) -> Option<String> {
+        self.run_extension_list()
     }
 
     fn capability_on(&self, name: &str) -> bool {
