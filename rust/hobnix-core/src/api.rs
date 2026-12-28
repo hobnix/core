@@ -7,6 +7,7 @@ mod error;
 mod frame;
 mod idempotency;
 mod level;
+mod routes;
 pub mod socket;
 mod tier;
 
@@ -14,6 +15,7 @@ pub use error::{ErrorBody, REQUEST_ID_MISSING, REQUEST_ID_REUSED, UNKNOWN_FIELD}
 pub use frame::{DomainEvent, Frame};
 pub use idempotency::IdempotencyKey;
 pub use level::API_LEVEL;
+pub use routes::{Method, Route, routes};
 pub use tier::Tier;
 
 #[cfg(test)]

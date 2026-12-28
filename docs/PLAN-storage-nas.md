@@ -175,7 +175,7 @@ renews `hs expiry` entry `offline-backup-disk` to today + N days (default 30). T
 ## Steps
 
 Sizes: S up to a day, M two to three days, L a week. Every step adds its tests, `bash -n` for touched scripts, `scripts/dev/t quick <names>`,
-German help text, a changelog entry when users see it, for every new `sys` row `python3 scripts/openapi-gen.py write` and `python3
+German help text, a changelog entry when users see it, for every new `sys` row `cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` and `python3
 scripts/openapi-ts-gen.py write` in the same commit and a smoke probe for each read, `python3 scripts/schema-gen.py write` after a schema change
 (never edit the generated files). Output only through scripts/lib/ui.sh. Destructive steps: plan first, the typed NAME of the disk or instance
 that changes, a background job for long work.

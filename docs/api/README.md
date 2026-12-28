@@ -8,7 +8,7 @@ Decision record: [ADR 0001](../adr/0001-rust-strangler.md).
 
 The file is generated. Never edit it by hand:
 
-    python3 scripts/openapi-gen.py write
+    (cd rust && cargo run -p hobnix-core --example openapi -- write)
 
 Run that in the same commit as a new, renamed or changed `sys` row. `tests/openapi.sh` fails when the file is stale.
 

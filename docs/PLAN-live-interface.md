@@ -70,7 +70,7 @@ choice costs after release.
 ## Steps
 
 Sizes: S up to a day, M two to three days. Every step adds its tests, `bash -n` for touched scripts, `scripts/dev/t quick <names>`, German texts for
-new help, a changelog entry when users see it, `python3 scripts/openapi-gen.py write` and `python3 scripts/openapi-ts-gen.py write` in the same commit
+new help, a changelog entry when users see it, `cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` and `python3 scripts/openapi-ts-gen.py write` in the same commit
 as a new or changed `sys` row (sys.toml), a smoke probe for each new read, `python3 scripts/events-doc-gen.py write` for a new event kind. Output only
 through scripts/lib/ui.sh. No change to a machine-readable line; new facts are new columns at the end or new rows.
 

@@ -149,7 +149,7 @@ Build on the roles step: a second factor and an identity provider both end in "a
 
 Sizes: S up to a day, M two to three days, L a week. Every step adds its tests, `bash -n` for touched scripts, `scripts/dev/t quick <names>`,
 `python3 scripts/pkg.py validate` for manifests, German help text, a changelog entry when users see it, for every new `sys` row
-`python3 scripts/openapi-gen.py write` and `python3 scripts/openapi-ts-gen.py write` in the same commit and a smoke probe for each read,
+`cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` and `python3 scripts/openapi-ts-gen.py write` in the same commit and a smoke probe for each read,
 `python3 scripts/schema-gen.py write` after a schema change (never edit the generated files). Output only through scripts/lib/ui.sh. Security
 steps: no secret through argv or environment, tests with fakes (no real domain controller), refusals tested as much as successes.
 

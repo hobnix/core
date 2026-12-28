@@ -1,4 +1,4 @@
-# Hand-written shapes and roles of `hs sys` rows; scripts/openapi-gen.py turns them into docs/api/openapi.json.
+# Hand-written shapes and roles of `hs sys` rows; rust/hobnix-core/examples/openapi turns them into docs/api/openapi.json.
 # Key = the row path without "sys ". Every row needs `role` = viewer | app-manager | admin (ADR 0012; copied as x-hs-role; a plan or
 # start row cannot be viewer; a new row without a role fails tests/openapi.sh). Shape fields: kind (tsv|json|text); either columns = [...] (every line has these fields) or
 # records = {tag = [fields after the tag]} (the first field names the line); optional enums = {field = [...]}

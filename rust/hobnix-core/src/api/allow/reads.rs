@@ -89,6 +89,48 @@ pub fn core_topics() -> Result<Vec<CoreTopic>> {
     Ok(out)
 }
 
+/// A read of the core as the published document lists it (ADR 0039 rule 15).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreRead {
+    /// The words after `hs sys`.
+    pub words: Vec<String>,
+    /// What it answers.
+    pub kind: Kind,
+    /// Whether its shape is a promise.
+    pub tier: Tier,
+    /// How many path segments follow the words.
+    pub args: usize,
+    /// The names of its query values with their flags (empty: the value alone), in the order of reads.jsonl.
+    pub query: Vec<(String, String)>,
+    /// Seconds an answer is fresh.
+    pub ttl: u64,
+}
+
+/// The core reads, in the order of reads.jsonl.
+///
+/// # Errors
+/// `Failed` when a line of reads.jsonl is not an entry.
+pub fn core_reads() -> Result<Vec<CoreRead>> {
+    CORE.lines()
+        .map(|line| {
+            let row: ReadRow = serde_json::from_str(line)
+                .map_err(|error| Error::failed(format!("reads.jsonl: {error}")))?;
+            Ok(CoreRead {
+                words: row.words,
+                kind: row.kind,
+                tier: row.tier,
+                args: row.args.len(),
+                query: row
+                    .query
+                    .into_iter()
+                    .map(|value| (value.name, value.flag))
+                    .collect(),
+                ttl: row.ttl,
+            })
+        })
+        .collect()
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QueryRow {

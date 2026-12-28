@@ -140,7 +140,6 @@ Run in CI or by the developer, never on a server, except `changelog.py`, which `
 | Path | Lines | Called by | Verdict | Target |
 |---|---|---|---|---|
 | `scripts/schema-gen.py` | 903 | generator: config/schema.toml to defaults.nix, config-keys.sh, capabilities.tsv; also read by config scripts | moves last | - |
-| `scripts/openapi-gen.py` | 299 | generator: registry.tsv + sys.toml to openapi.json (CI) | moves last | - |
 | `scripts/lib/changelog.py` | 190 | `hs changes` (registry), changelog-check.sh, release-gate.sh; parses docs/changelog | moves: ships with the core (runtime use), `changelog` tool | - |
 | `scripts/openapi-ts-gen.py` | 163 | generator: openapi.json to sys.gen.d.ts (CI) | moves last | - |
 | `scripts/roadmap-gen.py` | 121 | generator: roadmap doc | moves last | - |
