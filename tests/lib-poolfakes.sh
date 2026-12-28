@@ -12,6 +12,8 @@ REALFIND=$(command -v find)
 
 cat > "$BIN/zpool" <<FAKE
 #!/usr/bin/env bash
+# one write for the whole answer: a reader that stops early must not break a later line ("write error: Broken pipe")
+if [ -z "\${FAKE_WHOLE:-}" ]; then rc=0; out=\$(FAKE_WHOLE=1 bash "\$0" "\$@") || rc=\$?; [ -z "\$out" ] || cat <<<"\$out"; exit \$rc; fi
 sc=\$(cat "$SCEN")
 case "\$1" in
   status)
