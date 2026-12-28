@@ -472,7 +472,7 @@ def role_ok(have, need):
 
 
 class RoleTable:
-    """The least role of every `hs sys` row: scripts/lib/sys-roles.tsv, generated from docs/api/sys.toml (scripts/openapi-gen.py). A row is the
+    """The least role of every `hs sys` row: scripts/lib/sys-roles.tsv, generated from docs/api/sys.toml (rust/hobnix-core/examples/openapi). A row is the
     words of the registry with `<name>` for an argument. match(words) takes the words after `hs sys` (more words than the row are fine, a query
     flag at the end too) and answers the role of the best matching row: most fixed words, then the longest. No row = admin (ADR 0012 decision 2),
     and an unreadable table = admin for everything, so a missing file locks a viewer out and never lets one in."""

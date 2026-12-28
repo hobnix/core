@@ -117,7 +117,8 @@ def build(openapi):
     ops = []
     for url in sorted(doc["paths"]):
         for method, op in doc["paths"][url].items():
-            ops.append((op["operationId"], member(url, method, op)))
+            if method != "servers" and "x-hs-sys" in op:      # the HTTP routes of the web interface are no `hs sys` operation
+                ops.append((op["operationId"], member(url, method, op)))
     seen = set()
     for oid, text in sorted(ops):
         if oid in seen:
