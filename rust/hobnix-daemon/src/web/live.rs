@@ -117,7 +117,9 @@ where
         client,
     };
     let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
-        return asked.after_gate(credential, "need a JSON body").await;
+        return asked
+            .after_gate(credential, json!({"error": "need a JSON body"}))
+            .await;
     };
     asked.outcome(line(verb, credential, client, &body)).await
 }

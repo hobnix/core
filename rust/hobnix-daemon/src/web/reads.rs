@@ -67,7 +67,9 @@ pub(crate) async fn serve<B>(
         .split('/')
         .filter(|word| !word.is_empty())
         .map(unquote)
-        .collect();
+        .collect::<Vec<String>>();
+    // the job reads are the public reads (ADR 0039 rule 2)
+    let is_public = words.first().is_some_and(|word| word == "jobs");
     let (pairs, fresh) = query::parse(request.uri().query().unwrap_or_default());
     let asked = ReadRequest {
         credential: Credential::Cookie { token, csrf: None },
@@ -81,6 +83,7 @@ pub(crate) async fn serve<B>(
         .await
         .and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
     match answer {
+        Ok(outcome) if is_public => reply::public(outcome_response(outcome, client)),
         Ok(outcome) => outcome_response(outcome, client),
         Err(error) => {
             journal.write(

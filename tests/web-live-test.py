@@ -1279,5 +1279,52 @@ class DbRead(DbBase):
             c.close()
 
 
+class ApiContract(Base):
+    """ADR 0039: X-HS-Api-Level on the public routes only and never before sign-in (rule 5), strict plan and start (rule 7), `after=` (rule 11)"""
+
+    def level(self, method, path, body=None, headers=None):
+        return self.req(method, path, body, headers)[2].getheader("X-HS-Api-Level")
+
+    def signed_in(self):
+        csrf = json.loads(self.req("GET", "/api/session", headers=self.ck)[1])["csrf"]
+        return dict(self.ck, **{"X-CSRF-Token": csrf})
+
+    def replayed(self, path, headers=None):
+        asked = []
+        self.app.events.read_events = lambda after, limit: asked.append(after) or []
+        self.cfg.events_ping = 0.1
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", path, headers=dict(self.ck, **(headers or {})))
+        r = c.getresponse()
+        r.fp.readline()                    # `retry:`
+        while r.fp.readline() != b"event: beat\n":
+            pass
+        level = r.getheader("X-HS-Api-Level")
+        c.close()
+        return asked, level
+
+    def test_a_public_route_names_the_level_after_sign_in_only(self):
+        with open(os.path.join(here, "..", "scripts", "lib", "api-level")) as f:
+            want = f.read().strip()
+        self.assertEqual(self.level("GET", "/api/sys/jobs/list", headers=self.ck), want)
+        self.assertEqual(self.level("POST", "/api/plan", {}, self.signed_in()), want)
+        self.assertIsNone(self.level("GET", "/api/sys/status", headers=self.ck))      # internal
+        for method, path in (("GET", "/api/hello"), ("GET", "/api/events"), ("GET", "/api/sys/jobs/list"), ("POST", "/api/plan")):
+            self.assertIsNone(self.level(method, path, {} if method == "POST" else None), path)
+
+    def test_an_unknown_field_is_refused(self):
+        headers = self.signed_in()
+        for path in ("/api/plan", "/api/start"):
+            s, d, _ = self.req("POST", path, {"area": "jobs", "args": ["stop", "hs-bulk-sync.service"], "extra": 1}, headers)
+            self.assertEqual((s, json.loads(d)["code"]), (400, "api.unknown-field"), path)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_after_resumes_and_the_header_wins(self):
+        asked, level = self.replayed("/api/events?after=7")
+        self.assertEqual(asked, [7])
+        self.assertIsNotNone(level)
+        self.assertEqual(self.replayed("/api/events?after=7", {"Last-Event-ID": "9"})[0], [9])
+
+
 if __name__ == "__main__":
     unittest.main()
