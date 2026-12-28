@@ -324,7 +324,9 @@ where
         csrf: csrf(headers),
     };
     let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
-        return asked.after_gate(credential, "need a JSON body").await;
+        return asked
+            .after_gate(credential, json!({"error": "need a JSON body"}))
+            .await;
     };
     let route = if verb == Verb::Unlock {
         RestRoute::Unlock {

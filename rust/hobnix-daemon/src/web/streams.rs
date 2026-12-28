@@ -129,9 +129,9 @@ pub(crate) async fn serve<B>(
         Ok(Ok((lines, StreamOpened::Open))) => {
             let (tx, rx) = mpsc::channel(BACKLOG);
             tokio::task::spawn_blocking(move || pump(kind, lines, &tx, journal, id));
-            reply::event_stream(rx, client.is_https)
+            tier(kind, reply::event_stream(rx, client.is_https))
         }
-        Ok(Ok((_, refused))) => refusal(refused, kind, client),
+        Ok(Ok((_, refused))) => tier(kind, refusal(refused, kind, client)),
         Ok(Err(error)) => failed(&error, journal, id, client),
         Err(joined) => failed(
             &DaemonError::Away(std::io::Error::other(joined)),
@@ -139,6 +139,14 @@ pub(crate) async fn serve<B>(
             id,
             client,
         ),
+    }
+}
+
+/// The job stream is the one public stream of this group (ADR 0039 rule 2).
+fn tier(kind: Kind, response: Response<Body>) -> Response<Body> {
+    match kind {
+        Kind::Job => reply::public(response),
+        Kind::Log | Kind::Netmap => response,
     }
 }
 

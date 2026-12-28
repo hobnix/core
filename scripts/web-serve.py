@@ -1932,6 +1932,21 @@ def _document_bytes(doc):
     return compose.encode("utf-8") + b"\0" + b"".join(pieces)
 
 
+CHANGE_FIELDS = frozenset(("area", "args", "confirm", "stdin", "selection", "document"))      # the envelope of plan and start
+
+
+def api_level():
+    """scripts/lib/api-level, the level X-HS-Api-Level names (ADR 0039 rule 5)"""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "api-level"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def public_route(target):
+    """the public tier (ADR 0039 rule 2): plan and start, the job reads and stream, the event stream"""
+    path = urllib.parse.urlsplit(target).path
+    return path in ("/api/plan", "/api/start", "/api/events") or path == "/api/sys/jobs" or path.startswith("/api/sys/jobs/")
+
+
 def validate_change(body):
     """-> (area, args, confirm, stdin) or None. A password or passphrase travels in `stdin` (one line), only for entries that take it, never in args.
     A docker app-save document travels as bytes on stdin, never together with a stdin line or a selection."""
@@ -3267,6 +3282,8 @@ def make_handler(app):
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
             for k, v in extra:
                 self.send_header(k, v)
+            if code != 401 and public_route(self.path) and self._session():      # nothing about the level before sign-in
+                self.send_header("X-HS-Api-Level", api_level())
             self.end_headers()
 
         def _json(self, code, obj, extra=()):
@@ -3853,7 +3870,7 @@ def make_handler(app):
                 if app.events.collector_up is False:
                     self.wfile.write(b"event: down\ndata: {}\n\n")
                 sent = 0                                                     # the newest log id this stream has sent (a live row up to it is a repeat)
-                last = (self.headers.get("Last-Event-ID") or "").strip()
+                last = (self.headers.get("Last-Event-ID") or "").strip() or (qs.get("after") or [""])[0]      # the header wins (ADR 0039 rule 11)
                 if last.isdigit():
                     rows = app.events.read_events(int(last), 500)
                     if rows is None or rows == ("resync",):
@@ -4084,6 +4101,8 @@ def make_handler(app):
                 return self._json(401, {"error": "not signed in"})
             if not self._csrf_ok(s):
                 return self._json(403, {"error": "csrf"})
+            if set(body) - CHANGE_FIELDS:      # a public request is strict (ADR 0039 rule 7)
+                return self._json(400, {"error": "The request has a field this server does not know.", "code": "api.unknown-field"})
             ch = validate_change(body)
             if ch is None:
                 why = share_name_refusal(body)

@@ -236,3 +236,41 @@ async fn a_daemon_that_is_away_is_a_503() {
     assert_eq!(status, 503);
     assert!(text.starts_with(r#"{"code": "daemon.away""#), "{text}");
 }
+
+/// ADR 0039 rules 5 and 7: an unknown field is refused after the gate, and a daemon answer names the level.
+#[tokio::test]
+async fn an_unknown_field_is_refused_and_an_answer_names_the_level() {
+    let refused = changes("unknown");
+    let _asked = daemon(
+        &refused.daemon_socket,
+        r#"{"status":404,"body":{"error": "no such session"}}"#,
+    );
+    let body = r#"{"area": "shares", "args": [], "extra": 1}"#;
+    let (status, text) = answered(&refused, post("/api/plan", body)).await;
+    assert_eq!(status, 400);
+    assert!(text.contains(r#""code": "api.unknown-field""#), "{text}");
+
+    let answering = changes("level");
+    let _level_asked = daemon(
+        &answering.daemon_socket,
+        r#"{"result":"answer","code":200,"body":{}}"#,
+    );
+    let client = Client {
+        address: "192.168.1.5".to_string(),
+        is_https: false,
+    };
+    let journal = Journal::new(Level::Error);
+    let response = serve(
+        Verb::Plan,
+        post("/api/plan", PLAN),
+        &client,
+        &answering,
+        journal,
+        1,
+    )
+    .await;
+    assert_eq!(
+        response.headers()["x-hs-api-level"],
+        hobnix_core::api::API_LEVEL.to_string()
+    );
+}

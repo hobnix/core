@@ -1,6 +1,7 @@
 //! The answers `hobnixd web` writes itself, with the headers of `_headers` and `_json` in scripts/web-serve.py: JSON, `no-store`,
 //! `nosniff`, `no-referrer`, the CSP, and HSTS over HTTPS only.
 
+use hobnix_core::api::API_LEVEL;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
@@ -97,6 +98,17 @@ pub(crate) fn event_stream(
             header::STRICT_TRANSPORT_SECURITY,
             HeaderValue::from_static("max-age=31536000"),
         );
+    }
+    response
+}
+
+/// Names `api-level` on an answer of a public route (ADR 0039 rule 5). Call it only for an answer the daemon gave: a 401 and everything
+/// before the sign-in check say nothing about the level.
+pub(crate) fn public(mut response: Response<Body>) -> Response<Body> {
+    if response.status() != StatusCode::UNAUTHORIZED {
+        response
+            .headers_mut()
+            .insert("x-hs-api-level", HeaderValue::from(API_LEVEL));
     }
     response
 }

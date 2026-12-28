@@ -1,0 +1,6 @@
+date  = "2026-12-28"
+type  = "change"
+title = "The public API names its level, refuses unknown fields and resumes with after="
+body  = """
+Answers of plan, start, the job reads, the job stream and the event stream carry the header X-HS-Api-Level once you are signed in. Plan and start refuse a field the server does not know (code api.unknown-field). The event stream also resumes with the query after=<id>. Not tested on hardware yet.
+"""
