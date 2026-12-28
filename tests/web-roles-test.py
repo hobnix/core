@@ -48,7 +48,7 @@ def oracle_rows():
     """[(words, role)] from docs/api/openapi.json: every sys row with its x-hs-role"""
     with open(os.path.join(root, "docs", "api", "openapi.json"), encoding="utf-8") as f:
         d = json.load(f)
-    return [(op["x-hs-sys"]["words"], op["x-hs-role"]) for v in d["paths"].values() for op in v.values()]
+    return [(op["x-hs-sys"]["words"], op["x-hs-role"]) for p, v in d["paths"].items() if "servers" not in v for op in v.values()]
 
 
 def oracle(rows, words):

@@ -1,0 +1,34 @@
+{"method": "get", "path": "/api/board", "tier": "internal", "summary": "the board page's data"}
+{"method": "get", "path": "/api/changes/seen", "tier": "internal", "summary": "which change notes this person has seen"}
+{"method": "get", "path": "/api/docs/{path}", "tier": "internal", "summary": "a guide of the built documentation"}
+{"method": "get", "path": "/api/events", "tier": "public", "summary": "the event stream, server-sent events", "since": 12}
+{"method": "get", "path": "/api/hello", "tier": "internal", "summary": "what the sign-in page needs, before sign-in"}
+{"method": "get", "path": "/api/logs/stream/{source}", "tier": "internal", "summary": "follow one log, server-sent events"}
+{"method": "get", "path": "/api/netmap/stream", "tier": "internal", "summary": "the network map samples, server-sent events"}
+{"method": "get", "path": "/api/pkg/asset/{path}", "tier": "internal", "summary": "a file of an installed package"}
+{"method": "get", "path": "/api/poster/{path}", "tier": "internal", "summary": "a poster image of the media pages"}
+{"method": "get", "path": "/api/proxy/status", "tier": "internal", "summary": "whether the request came through the gateway"}
+{"method": "get", "path": "/api/session", "tier": "internal", "summary": "who is signed in and what the server offers"}
+{"method": "get", "path": "/api/sessions", "tier": "internal", "summary": "the open sessions"}
+{"method": "get", "path": "/api/settings-layout", "tier": "internal", "summary": "the layout of the settings pages"}
+{"method": "get", "path": "/api/sys/jobs/stream/{unit}", "tier": "public", "summary": "follow one job, server-sent events", "since": 12}
+{"method": "get", "path": "/api/terminal/ws", "tier": "internal", "summary": "the browser terminal, a WebSocket"}
+{"method": "get", "path": "/api/vmconsole/ws", "tier": "internal", "summary": "the console of a VM, a WebSocket"}
+{"method": "get", "path": "/favicon.svg", "tier": "internal", "summary": "the icon in the theme's colour"}
+{"method": "get", "path": "/theme.css", "tier": "internal", "summary": "the colours of the theme"}
+{"method": "post", "path": "/api/changes/seen", "tier": "internal", "summary": "mark change notes as seen"}
+{"method": "post", "path": "/api/events/subscribe", "tier": "internal", "summary": "choose the live topics of an event stream"}
+{"method": "post", "path": "/api/live/refresh", "tier": "internal", "summary": "ask for a fresh live value"}
+{"method": "post", "path": "/api/live/sample", "tier": "internal", "summary": "ask for live samples while a page is open"}
+{"method": "post", "path": "/api/login", "tier": "internal", "summary": "sign in"}
+{"method": "post", "path": "/api/logout", "tier": "internal", "summary": "sign out"}
+{"method": "post", "path": "/api/plan", "tier": "public", "summary": "what a change would do; changes nothing", "since": 12}
+{"method": "post", "path": "/api/remote/claim", "tier": "internal", "summary": "another server types a pairing code of this one"}
+{"method": "post", "path": "/api/remote/push", "tier": "internal", "summary": "another server hands over its side of a pairing"}
+{"method": "post", "path": "/api/sessions/end", "tier": "internal", "summary": "end one session"}
+{"method": "post", "path": "/api/sessions/end-others", "tier": "internal", "summary": "end every other session"}
+{"method": "post", "path": "/api/setup", "tier": "internal", "summary": "the first-run setup"}
+{"method": "post", "path": "/api/start", "tier": "public", "summary": "run a change or start its job", "since": 12}
+{"method": "post", "path": "/api/terminal", "tier": "internal", "summary": "a ticket for the browser terminal"}
+{"method": "post", "path": "/api/unlock", "tier": "internal", "summary": "unlock the sensitive storage"}
+{"method": "post", "path": "/api/vmconsole", "tier": "internal", "summary": "a ticket for the console of a VM"}
