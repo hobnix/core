@@ -3,7 +3,8 @@
 Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 15 were confirmed after the first nine, the same day. Amended (2026-12-04): the owner's decision on
 the scope of the DCO check is in "Amendment" below; it narrows item 7. Amended (2026-12-27): what item 13 does not wait for is in "Amendment
 (owner decision of 2026-12-27)" below. Amended (2026-12-27): Hobnix Agents is built beside 0.15, in
-"Amendment (owner decision of 2026-12-27): Hobnix Agents is built beside 0.15".
+"Amendment (owner decision of 2026-12-27): Hobnix Agents is built beside 0.15". Amended (2026-12-28): what stays
+in `web-serve.py` past 0.15.0 is in "Amendment (owner decision of 2026-12-28)".
 Issue: hobnix/core#1189 (epic: Rust as the main language). Related: ADR 0001, 0032, 0033, 0034, docs/PLAN-core-daemon.md, docs/PLAN-rust.md,
 docs/PLAN-game-servers.md, docs/CODE-PRACTICES.md.
 
@@ -130,3 +131,12 @@ The owner decided: "lets work on 0.15.1 in 0.15 as well". Items 4 and 15 keep th
 - **Item 4 stays for everything else**: no other new product feature in 0.15 (game servers, the storage model, networking, peers).
 - **What does not change:** 0.15.1 work is no reason to hold back or widen 0.15.0; it goes into `develop` in small pull requests, with no
   long-lived feature branch; every other rule of this record stays.
+
+## Amendment (owner decision of 2026-12-28, after acceptance): what stays in `web-serve.py` past 0.15.0
+
+Items 2 and 3 keep their text; this amendment says where they do not apply.
+
+- **Requests with an API token** stay in `web-serve.py` (ADR 0037 rule 6). The handlers they use, with their `READS` and `CHANGES` entries and
+  their `hs sys` handling, may be removed in 0.16. The rest of those route groups stays under item 3.
+- **The VM console** (`/api/vmconsole`, `/api/vmconsole/ws`) moves to `hobnix-web` after 0.15, in #1966: ADR 0037 rule 6 keeps it in
+  `web-serve.py` until the viewer of ADR 0021 exists.
