@@ -298,13 +298,6 @@ jobs:
           shfmt --version
           read -ra files <<<"$FILES"
           shfmt -d -i 2 -ci "${files[@]}"
-      - name: shellcheck warnings in the pool scripts (informational, counts only)
-        if: needs.changes.outputs.shellcheck_files == 'all'
-        continue-on-error: true
-        run: |
-          shellcheck -x -S warning -f gcc scripts/manage-pool.sh tests/pool-*.sh > /tmp/pool-shellcheck.txt || true
-          echo "shellcheck warnings in manage-pool.sh and tests/pool-*.sh: $(wc -l < /tmp/pool-shellcheck.txt)"
-          cut -d: -f4- /tmp/pool-shellcheck.txt | sort | uniq -c | sort -rn | head -10
 
   # The tests that need no root (tests/run-all.sh lists them, root tests are skipped here), split over up to four runners: one runner took
   # about 9 minutes. A pull request runs the tests that mention its files (job `changes`), everything else all of them. A new test needs
