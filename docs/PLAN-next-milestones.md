@@ -8,7 +8,7 @@ decided. No ADR or milestone was changed. Nothing here was run on a server. Not 
 
 1. Make **0.15.0 the next small milestone**: the Rust paths ship with the old ones as the way back, after a hardware run. No new scope.
 2. Run the **volume backup** (#1408, built and closed) on the server, with a restore. It was never reproduced on a real Incus host.
-3. Until 0.15.0 is out, do only ports, fixes, exception removal, tests and design records (chosen by the owner). ADR 0035 item 4 forbids new
+3. Until 0.15.0 is out, do only ports, fixes, exception removal, tests and design records, and the work of 0.15.1 (chosen by the owner). ADR 0035 item 4 forbids new
    features, and no long-lived feature branch is kept beside the ports.
 4. Keep the milestone numbers. Order 0.16 so that finishing the Rust move comes before game servers.
 
@@ -94,7 +94,7 @@ that reading found nothing; it is not proof.
 | Storage design issues | #1729, #1730, #1731 are open; ADR 0049, 0050, 0051 are accepted | check done criteria, then close |
 | Live state | ADR 0026 (database, no Redis) and ADR 0033 (one actor holds current values). No record of replicating actors between nodes | treat replication as not decided |
 | Every node manager and worker | no record found | write it down before planning on it |
-| Features before 0.15.0 | 0.15.1, "Storage model" and 0.16 are feature work; `develop` is 0.15 | chosen 2026-12-25: design records only until 0.15.0 |
+| Features before 0.15.0 | 0.15.1, "Storage model" and 0.16 are feature work; `develop` is 0.15 | chosen 2026-12-25: design records only until 0.15.0; 2026-12-27: not for 0.15.1, which is built beside 0.15 |
 
 ## Hardware-only gates
 
@@ -139,7 +139,7 @@ In the order they unblock work.
 | # | Question | Recommended |
 | --- | --- | --- |
 | 1 | Accept the amendment of ADR 0035 above? | yes |
-| 2 | Features before 0.15.0: design only? | **chosen 2026-12-25: yes**, and no long-lived feature branch; 2026-12-27: the packaging trial #1374 may be built (hobnix/official) |
+| 2 | Features before 0.15.0: design only? | **chosen 2026-12-25: yes**, and no long-lived feature branch; **2026-12-27: 0.15.1 is built beside 0.15** (ADR 0035, amendment), the rest stays design only |
 | 3 | #1381: start the CLI as `hs`? | yes, as the working decision of 2026-12-12 |
 | 4 | #1383: Python extensions after P8 | decide in 0.16, before P8 |
 | 5 | Move #1125, #1126, #1219, #1269 to 0.16? | yes, except what 0.15.1 needs |
