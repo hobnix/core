@@ -12,6 +12,11 @@ const TEXT_LIMIT: usize = 200;
 /// One line of printable text: a character that is not printable (a newline, a tab, an escape) becomes a space, then the text is cut.
 /// What a package printed must never shape a line of a check.
 pub fn clean(text: &str) -> String {
+    clean_to(text, TEXT_LIMIT)
+}
+
+/// [`clean`] with a cut of its own.
+pub fn clean_to(text: &str, limit: usize) -> String {
     text.chars()
         .map(|character| {
             if character.is_control() {
@@ -20,7 +25,7 @@ pub fn clean(text: &str) -> String {
                 character
             }
         })
-        .take(TEXT_LIMIT)
+        .take(limit)
         .collect()
 }
 

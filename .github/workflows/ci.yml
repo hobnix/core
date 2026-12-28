@@ -233,6 +233,9 @@ jobs:
         run: |
           cargo build --locked -p hobnix-daemon
           HOBNIXD_BIN=$PWD/target/debug/hobnixd bash ../tests/live-ext-rust.sh
+      - name: hs sys live in live_state.py and in hobnix, on the same state database (tests/live-rows-rust.sh)
+        shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/live-rows-rust.sh
       - name: SDK examples, also built statically for musl (tests/ext-sdk-rust.sh runs its musl block when the target is installed)
         run: |
           rustup target add x86_64-unknown-linux-musl

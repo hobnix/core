@@ -266,6 +266,12 @@ impl Scripts for FakeScripts {
             .filter(|bytes| !bytes.is_empty() && bytes.len() <= limit)
     }
 
+    /// Recorded as `topic_bump <words>`.
+    fn topic_bump(&self, words: &[String]) {
+        self.changes
+            .record(format!("topic_bump {}", words.join(" ")));
+    }
+
     fn extension_list(&self) -> Option<String> {
         self.extension_list
             .lock()

@@ -1,0 +1,6 @@
+date  = "2026-12-28"
+type  = "change"
+title = "hs sys live is answered by hobnix"
+body  = """
+The commands hs sys live (refresh, status, inspect, raw, check) now run in the hobnix program. What they print is the same. Where the installed hobnix does not know them yet, the old script answers.
+"""

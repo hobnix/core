@@ -1,4 +1,5 @@
-//! `hs_ext.py collector-list` for the live collector: which live reads and snapshot folders the extension packages that are on have.
+//! The Python programs the live state asks: `hs_ext.py collector-list` (which live reads and snapshot folders the extension packages
+//! that are on have) and `state-db.py topic-bump`.
 
 use super::super::process::Streams;
 use super::BashScripts;
@@ -30,5 +31,25 @@ impl BashScripts {
             return None;
         }
         String::from_utf8(finished.stdout).ok()
+    }
+
+    /// See [`super::Scripts::topic_bump`].
+    pub(super) fn run_topic_bump(&self, words: &[String]) {
+        let script = self.in_folder("state-db.py");
+        let mut args = vec!["topic-bump"];
+        args.extend(words.iter().map(String::as_str));
+        // a collector that was not asked reads at its interval
+        drop(self.run_with(
+            self.python.as_ref(),
+            "python3",
+            Run {
+                action: "count live topics up with state-db.py",
+                script: script.as_deref(),
+                args: &args,
+                environment: &self.event_environment,
+                streams: Streams::KeptErrors,
+                time_limit: Some(Duration::from_secs(10)),
+            },
+        ));
     }
 }

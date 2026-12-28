@@ -36,6 +36,7 @@ mod history;
 mod iso;
 mod job;
 mod jobs;
+mod live;
 mod logs;
 mod notify;
 mod output;
@@ -99,6 +100,7 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("state") => state::run(rest, config),
         Some("forecast") => forecast::run(rest),
         Some("state-put") => state_put::run(rest),
+        Some("live") => live::run(config, rest),
         Some("help") => help::run(rest, config),
         Some("history") => history::run(rest, config),
         Some("job") => job::run(rest, config),

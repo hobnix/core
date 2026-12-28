@@ -371,6 +371,10 @@ impl Scripts for BashScripts {
         self.run_live_read(words)
     }
 
+    fn topic_bump(&self, words: &[String]) {
+        self.run_topic_bump(words);
+    }
+
     fn extension_list(&self) -> Option<String> {
         self.run_extension_list()
     }

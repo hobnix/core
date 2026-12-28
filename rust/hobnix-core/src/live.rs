@@ -6,3 +6,4 @@ pub mod extensions;
 pub mod rules;
 pub mod settings;
 pub mod topics;
+pub mod view;
