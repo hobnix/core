@@ -188,6 +188,10 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// answers more than can be kept: 127, no output and a text that says so.
     fn live_read(&self, words: &[String]) -> LiveRead;
 
+    /// Change. Counts one change up for each word with `state-db.py topic-bump` (`cli_refresh` of `live_state.py`), in 10 s at most.
+    /// Best effort: nothing tells whether it worked.
+    fn topic_bump(&self, words: &[String]);
+
     /// Read. What `hs_ext.py collector-list` prints: the live reads and snapshot folders of the packages that are on, in 30 s at most.
     /// None when it cannot run or does not succeed.
     fn extension_list(&self) -> Option<String>;

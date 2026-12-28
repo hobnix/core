@@ -43,7 +43,7 @@ fn python_repr(value: &Value) -> String {
 }
 
 /// `json.dumps(map)` of python with its defaults.
-pub(super) fn python_json(map: &Map<String, Value>) -> String {
+pub(crate) fn python_json(map: &Map<String, Value>) -> String {
     let mut out = String::new();
     write_object(&mut out, map);
     out

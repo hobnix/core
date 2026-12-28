@@ -9,6 +9,7 @@
 mod rules;
 mod spool;
 mod value;
+pub(crate) use value::python_json;
 
 use super::KindFiles;
 use crate::db::history_store::{EventStore, event_store};
@@ -195,7 +196,7 @@ fn send(
             .join(format!(".event-notify-payload-{}.json", std::process::id()))
     });
     if let Some(file) = &payload_file
-        && let Err(error) = std::fs::write(file, value::python_json(&row.payload))
+        && let Err(error) = std::fs::write(file, python_json(&row.payload))
     {
         warnings.push(format!("{} (id {}): {error}", row.kind, row.id));
         return false;
