@@ -18,7 +18,7 @@ hobnix/extensions (docs/PLAN-packages.md); the core fetches them with `hs pkg`.
   empty tab-separated field is written `-`.
 - **Generated files are never edited by hand:** config/defaults.nix, config/items.gen.json, scripts/lib/config-keys.sh, scripts/lib/capabilities.tsv,
   machine.toml.example. Edit config/schema.toml, then `python3 scripts/schema-gen.py write`. Also generated: docs/api/openapi.json (from registry.tsv and
-  docs/api/sys.toml: `python3 scripts/openapi-gen.py write` in the same commit as a new or changed `sys` row), and web/src/api/sys.gen.d.ts (TypeScript types from openapi.json:
+  docs/api/sys.toml: `cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` in the same commit as a new or changed `sys` row), and web/src/api/sys.gen.d.ts (TypeScript types from openapi.json:
   `python3 scripts/openapi-ts-gen.py write` in the same commit as an openapi.json change), and the kinds table in docs/events.md (from
   scripts/lib/event-kinds.tsv: `python3 scripts/events-doc-gen.py write`).
 - **A new script needs a row** in scripts/lib/registry.tsv (tests/commands.sh); a new `reads` command needs a probe in scripts/smoke.sh; a new

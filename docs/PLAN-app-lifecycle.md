@@ -286,8 +286,7 @@ until a recipe has been tried with two. Written down in the ADR of Q1; no code b
 ## Steps
 
 Sizes: S up to a day, M two to three days, L a week. Every step adds its tests, `bash -n` for touched scripts, `scripts/dev/t quick <names>`,
-`python3 scripts/pkg.py validate`, German help text, a changelog entry when users see it, and for every new `sys` row `python3
-scripts/openapi-gen.py write` and `python3 scripts/openapi-ts-gen.py write` in the same commit and a smoke probe for each read.
+`python3 scripts/pkg.py validate`, German help text, a changelog entry when users see it, and for every new `sys` row `cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` and `python3 scripts/openapi-ts-gen.py write` in the same commit and a smoke probe for each read.
 
 | # | Size | Step | Files | Needs | Done when |
 | --- | --- | --- | --- | --- | --- |

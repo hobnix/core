@@ -45,7 +45,7 @@ def label(title, used):
 
 
 def ts(s):
-    """OpenAPI schema (the subset openapi-gen.py writes) -> TypeScript type"""
+    """OpenAPI schema (the subset the generator writes) -> TypeScript type"""
     if "$ref" in s:
         t = s["$ref"].rsplit("/", 1)[-1]
         if "enum" in s:

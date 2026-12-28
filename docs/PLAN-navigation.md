@@ -146,7 +146,7 @@ follow docs/PLAN-web-design.md where it already decided something.
 
 Sizes: S up to a day, M two to three days, L a week. Every step adds its tests, runs `scripts/dev/t quick <names>`, `bash -n` for touched scripts and the checks below, and puts a
 "Hardware test" box list into its PR (what to open on a real server). A user-visible step adds `docs/changelog/<date>-<topic>.toml`. Strings are English; German texts only where a
-page already has them (docs/adr/0025). No new `sys` row is needed by any step; if one turns out to be, `python3 scripts/openapi-gen.py write` and `openapi-ts-gen.py write` go in the same commit.
+page already has them (docs/adr/0025). No new `sys` row is needed by any step; if one turns out to be, `cargo run --manifest-path rust/Cargo.toml -p hobnix-core --example openapi -- write` and `openapi-ts-gen.py write` go in the same commit.
 **Browser pass** means `npm run demo` in `web/` (the demo mode with fixtures, tests/web-demo.mjs) opened at 1920, 1280 and 390 px, with a keyboard walk of the new page, written into the PR in
 three lines (not a screenshot dump).
 
