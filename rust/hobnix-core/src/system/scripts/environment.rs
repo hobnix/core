@@ -76,6 +76,16 @@ const EVENTS_AND_LIVE: &[&str] = &[
     "HS_USAGE_EVERY",
 ];
 
+/// `hs_ext.py collector-list`, beside [`EVENTS_AND_LIVE`].
+const EXTENSIONS: &[&str] = &[
+    "HS_CAPABILITIES_FILE",
+    "HS_CAPABILITIES_TSV",
+    "HS_CAPABILITIES_TSV_OVERLAY",
+    "HS_PACKAGES_DIR",
+    "HS_WEB_PROXY_URL",
+    "HS_WEB_VPS_HOST",
+];
+
 /// lib/job.sh as far as it runs here (the job itself gets its environment from `systemd-run`), and the job record writer:
 /// job-record.py or `hobnix job-record`.
 const JOB: &[&str] = &[
@@ -313,6 +323,8 @@ pub(super) const REGISTRY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAU
 pub(super) const EVENT_SPOOLS: &[&[&str]] = &[TOOLS, UI, SHARES, EVENT_SPOOL];
 /// A program of a package operation (`lib/ext_proto.py`), which gets what a command of a package finds.
 pub(super) const PACKAGE_PROGRAM: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// `hs_ext.py collector-list`, the extension packages for the live collector.
+pub(super) const EXTENSION_LIST: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, EXTENSIONS];
 /// overview-status.sh, the facts of the Overview and the sign-in page.
 pub(super) const OVERVIEW_STATUS: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, OVERVIEW];
 
@@ -355,7 +367,7 @@ impl Environment {
 mod tests {
     use super::*;
 
-    const ALL: [&[&[&str]]; 11] = [
+    const ALL: [&[&[&str]]; 12] = [
         VAULT_USAGE,
         START_JOB,
         REMOTE_SCRIPT,
@@ -367,6 +379,7 @@ mod tests {
         EVENT_SPOOLS,
         OVERVIEW_STATUS,
         STORAGE_INCIDENT_ALERT,
+        EXTENSION_LIST,
     ];
 
     fn config(names: &[&'static str]) -> Config {

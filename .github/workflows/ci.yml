@@ -228,6 +228,11 @@ jobs:
         run: |
           HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/event-writer-rust.sh
           HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/event-writer-concurrent.sh
+      - name: The live reads and snapshots of extensions in hs-live and hobnixd, side by side (tests/live-ext-rust.sh)
+        shell: nix-shell ../scripts/dev/rust-shell.nix --run "bash -eo pipefail {0}"
+        run: |
+          cargo build --locked -p hobnix-daemon
+          HOBNIXD_BIN=$PWD/target/debug/hobnixd bash ../tests/live-ext-rust.sh
       - name: SDK examples, also built statically for musl (tests/ext-sdk-rust.sh runs its musl block when the target is installed)
         run: |
           rustup target add x86_64-unknown-linux-musl

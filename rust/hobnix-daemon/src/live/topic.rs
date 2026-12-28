@@ -54,7 +54,7 @@ async fn settle(shared: &Shared, topic: &Topic, shutdown: &mut watch::Receiver<b
 
 /// Reads `topic` until the shutdown.
 pub(super) async fn run(shared: Arc<Shared>, topic: Topic, mut shutdown: watch::Receiver<bool>) {
-    let Some(wake) = shared.wake_of(&topic.name).map(Arc::clone) else {
+    let Some(wake) = shared.wake_of(&topic.name) else {
         return;
     };
     loop {

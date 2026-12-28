@@ -73,11 +73,7 @@ async fn the_counters_wake_a_known_topic_after_the_baseline() {
 async fn a_lease_wakes_a_demand_topic_once_and_idle_topics_are_passed_by_a_group() {
     let bench = Bench::with_table("lease", chain_reads(), CHAIN);
     counters::lease_round(&bench.shared).await;
-    let wake = bench
-        .shared
-        .wake_of("demand")
-        .map(Arc::clone)
-        .expect("wake");
+    let wake = bench.shared.wake_of("demand").expect("wake");
     assert!(
         tokio::time::timeout(Duration::from_millis(100), wake.notified())
             .await

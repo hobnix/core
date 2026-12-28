@@ -48,6 +48,8 @@ struct Bench {
     dir: PathBuf,
     shared: Arc<Shared>,
     changes: Changes,
+    /// What the fake lists as extension packages.
+    fake: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 const TABLE: &str = "status\tmonitor status\t5\n\
@@ -79,6 +81,7 @@ impl Bench {
         let settings = settings_in(&dir);
         let store = LiveStore::open(&settings.database, None).expect("store");
         let changes = scripts.changes.clone();
+        let fake = Arc::clone(&scripts.extension_list);
         let host = Arc::new(
             Host::with(
                 Box::new(FakeSystemd::default()),
@@ -96,16 +99,12 @@ impl Bench {
             dir,
             shared,
             changes,
+            fake,
         }
     }
 
     fn topic(&self, name: &str) -> Topic {
-        self.shared
-            .topics()
-            .iter()
-            .find(|table| table.name == name)
-            .cloned()
-            .expect("topic")
+        self.shared.topic(name).expect("a topic of the table")
     }
 
     async fn collect(&self, name: &str) -> bool {
@@ -266,6 +265,7 @@ async fn until(mut done: impl FnMut() -> bool) {
 }
 
 mod load_file;
+mod packages;
 mod refresh_path;
 mod starting;
 mod watching;

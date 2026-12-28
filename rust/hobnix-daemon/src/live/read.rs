@@ -58,7 +58,7 @@ pub(super) async fn collect(shared: &Arc<Shared>, topic: &Topic) -> Result<bool>
         return Ok(false);
     }
     // one read of a topic at a time: its own task and a wave never read it together
-    let busy = shared.busy_of(&topic.name).map(Arc::clone);
+    let busy = shared.busy_of(&topic.name);
     let _one_at_a_time = match &busy {
         Some(lock) => Some(lock.lock().await),
         None => None,
@@ -185,6 +185,19 @@ fn fail_document(
     Ok(())
 }
 
+/// Keeps the numbers of one read, and says once when the topic is read far too often.
+fn count(shared: &Shared, books: &mut Books, topic: &Topic, took: Duration, now: i64) {
+    if account(books, topic, shared.settings().window, took, now) {
+        let line = format!(
+            "topic {} is read much more often than its interval (a loop?)",
+            topic.name
+        );
+        shared
+            .journal()
+            .write(Level::Warn, "live_topic_often", &[("problem", &line)]);
+    }
+}
+
 /// Writes what the read changed. The store lock is taken before the books, as everywhere.
 fn store(
     shared: &Shared,
@@ -194,17 +207,12 @@ fn store(
 ) -> Result<(bool, Vec<Event>)> {
     let now = now_whole_seconds();
     let mut store = shared.store();
-    let mut books = shared.books();
-    let often = account(&mut books, topic, shared.settings().window, took, now);
-    if often {
-        let line = format!(
-            "topic {} is read much more often than its interval (a loop?)",
-            topic.name
-        );
-        shared
-            .journal()
-            .write(Level::Warn, "live_topic_often", &[("problem", &line)]);
+    // a package that was switched off or changed during the read: the document is not written back
+    if shared.topic(&topic.name).as_ref() != Some(topic) {
+        return Ok((false, Vec::new()));
     }
+    let mut books = shared.books();
+    count(shared, &mut books, topic, took, now);
     let verdict = rules::verdict(
         books.docs.get(&topic.name),
         i64::from(read.code),

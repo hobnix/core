@@ -1,0 +1,6 @@
+date  = "2026-12-28"
+type  = "fix"
+title = "Live pages of extensions update with the daemon's collector"
+body  = """
+When hobnixd collects the live state (the default), it now reads the live pages of extensions and serves the data their services send, as the unit hs-live does. Before, these pages got no live updates. The extensions themselves run as before.
+"""

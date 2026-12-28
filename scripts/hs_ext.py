@@ -485,3 +485,23 @@ def ext_live_rows(log=None):
                 if spec.get("needs"):
                     info[spec["topic"]]["needs"] = tuple(spec["needs"])
     return rows, info
+
+
+def collector_list():
+    """What the live collector of hobnixd needs from the packages that are on, as one JSON object: `topics` (the live reads, as ext_live_rows has them),
+    `snapshots` (name to folder of the snapshot files of a service) and `problems` (the texts of ext_declarations). hobnixd runs this as the collector
+    of hs-live calls the two functions; the rules of a declaration stay in this file."""
+    problems = []
+    rows, info = ext_live_rows(problems.append)
+    topics = [{"name": t, "words": words, "interval": every, "locked": lock, "cap": info[t]["cap"], "idle": info[t]["idle"],
+               "needs": list(info[t].get("needs", ()))} for t, words, every, lock in rows]
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+    import ext_service
+    snapshots = {name: ext_service.snapshot_dir(name) for name, _ in ext_packages()}
+    return {"topics": topics, "snapshots": snapshots, "problems": problems}
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["collector-list"]:
+        sys.exit(2)
+    print(json.dumps(collector_list()))

@@ -44,13 +44,16 @@ pub(super) async fn wave(
 ) -> bool {
     let mut changed = roots.clone();
     let mut ran: Vec<&str> = Vec::new();
-    for name in shared.order() {
-        let Some(topic) = shared.topic(name) else {
+    let table = shared.table();
+    for name in &table.order {
+        let Some(topic) = table.topic(name) else {
             continue;
         };
-        if !shared
-            .needs_of(name)
-            .iter()
+        if !table
+            .needs
+            .get(name)
+            .into_iter()
+            .flatten()
             .any(|need| changed.contains(need))
             || shared.idle_now(topic)
         {

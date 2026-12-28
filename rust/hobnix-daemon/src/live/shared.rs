@@ -1,16 +1,17 @@
 //! What the tasks of the collector share: the table of topics, the store, and the books of what was read (`Collector` of
 //! `scripts/live-collect.py`). Two locks, always taken in this order: the store, then the books.
 
+use super::table::Table;
 use crate::journal::Journal;
 use hobnix_core::db::live_store::{Counts, Document, LiveStore};
 use hobnix_core::jobs::now_whole_seconds;
 use hobnix_core::live::rules::{self, Request, Standing, Woken};
 use hobnix_core::live::settings::Settings;
-use hobnix_core::live::topics::{self, Topic};
+use hobnix_core::live::topics::Topic;
 use hobnix_core::log::Level;
 use hobnix_core::system::Host;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, Semaphore};
 use tokio::time::Instant;
@@ -51,23 +52,35 @@ pub(super) struct Books {
     pub(super) pending: BTreeSet<String>,
 }
 
+impl Books {
+    /// Drops what is kept of a topic that went away.
+    pub(super) fn forget(&mut self, name: &str) {
+        self.docs.remove(name);
+        self.took_ms.remove(name);
+        self.last_read.remove(name);
+        self.failing.remove(name);
+        self.soft.remove(name);
+        self.reads_at.remove(name);
+        self.said.remove(name);
+        self.triggers.remove(name);
+        self.pending.remove(name);
+    }
+}
+
 /// The collector's shared state.
 #[derive(Debug)]
 pub struct Shared {
     settings: Settings,
-    topics: Vec<Topic>,
-    problems: Vec<String>,
-    order: Vec<String>,
-    needs: BTreeMap<String, Vec<String>>,
-    needed: BTreeSet<String>,
+    /// The topics of the core table: they stay while the collector runs.
+    core: Vec<Topic>,
+    table: RwLock<Arc<Table>>,
     wave_wake: Arc<Notify>,
+    rescan: Arc<Notify>,
     events: BTreeMap<String, Vec<String>>,
     host: Arc<Host>,
     journal: Journal,
     store: Mutex<LiveStore>,
     books: Mutex<Books>,
-    wakes: BTreeMap<String, Arc<Notify>>,
-    busy: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
     reads: Arc<Semaphore>,
     started: i64,
     cpu_at_start: f64,
@@ -87,29 +100,18 @@ impl Shared {
         journal: Journal,
     ) -> Shared {
         let cpu_at_start = host.kernel().process_cpu_seconds().unwrap_or(0.0);
-        let graph = topics::graph(&table);
         let docs = store.load().unwrap_or_else(|error| {
             journal.write(Level::Warn, "live_load", &[("error", &error.to_string())]);
             BTreeMap::new()
         });
-        let wakes = table
-            .iter()
-            .map(|topic| (topic.name.clone(), Arc::new(Notify::new())))
-            .collect();
-        let busy = table
-            .iter()
-            .map(|topic| (topic.name.clone(), Arc::default()))
-            .collect();
         Shared {
             reads: Arc::new(Semaphore::new(settings.parallel)),
             settings,
-            topics: table,
-            needed: graph.needs.values().flatten().cloned().collect(),
-            order: graph.order,
-            needs: graph.needs,
+            core: table.clone(),
+            table: RwLock::new(Arc::new(Table::new(table, None))),
             wave_wake: Arc::default(),
+            rescan: Arc::default(),
             events: BTreeMap::new(),
-            problems: graph.problems,
             host,
             journal,
             store: Mutex::new(store),
@@ -117,8 +119,6 @@ impl Shared {
                 docs,
                 ..Books::default()
             }),
-            wakes,
-            busy,
             started: now_whole_seconds(),
             cpu_at_start,
         }
@@ -131,12 +131,37 @@ impl Shared {
         self
     }
 
-    pub(super) fn topics(&self) -> &[Topic] {
-        &self.topics
+    /// The topics as they are now.
+    pub(super) fn table(&self) -> Arc<Table> {
+        Arc::clone(&self.table.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub(super) fn problems(&self) -> &[String] {
-        &self.problems
+    /// Sets the live reads of the extension packages beside the core topics. The names that went away or changed, and the topics that
+    /// are new or changed.
+    pub(super) fn set_extensions(&self, found: &[Topic]) -> (Vec<String>, Vec<Topic>) {
+        let before = self.table();
+        let mut list = self.core.clone();
+        list.extend(found.iter().cloned());
+        let after = Table::new(list, Some(&before));
+        let gone = before
+            .topics
+            .iter()
+            .filter(|topic| after.topic(&topic.name) != Some(topic))
+            .map(|topic| topic.name.clone())
+            .collect();
+        let new = after
+            .topics
+            .iter()
+            .filter(|topic| before.topic(&topic.name) != Some(topic))
+            .cloned()
+            .collect();
+        *self.table.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(after);
+        (gone, new)
+    }
+
+    /// The wake of the task that lists the extension packages: a counter of an unknown `ext-` topic asks for it.
+    pub(super) fn rescan(&self) -> &Arc<Notify> {
+        &self.rescan
     }
 
     pub(super) fn settings(&self) -> &Settings {
@@ -173,13 +198,13 @@ impl Shared {
     }
 
     /// The wake of a topic: a refresh sets it, the topic's task waits for it.
-    pub(super) fn wake_of(&self, name: &str) -> Option<&Arc<Notify>> {
-        self.wakes.get(name)
+    pub(super) fn wake_of(&self, name: &str) -> Option<Arc<Notify>> {
+        self.table().wakes.get(name).map(Arc::clone)
     }
 
     /// One read of a topic at a time: a wave and the topic's own task never read it together.
-    pub(super) fn busy_of(&self, name: &str) -> Option<&Arc<tokio::sync::Mutex<()>>> {
-        self.busy.get(name)
+    pub(super) fn busy_of(&self, name: &str) -> Option<Arc<tokio::sync::Mutex<()>>> {
+        self.table().busy.get(name).map(Arc::clone)
     }
 
     /// True while an open stream of the web server wants the topic (a lease that has not run out).
@@ -212,17 +237,8 @@ impl Shared {
         sum / window.as_secs_f64()
     }
 
-    /// The topics in dependency order, and what each needs.
-    pub(super) fn order(&self) -> &[String] {
-        &self.order
-    }
-
-    pub(super) fn needs_of(&self, name: &str) -> &[String] {
-        self.needs.get(name).map_or(&[], Vec::as_slice)
-    }
-
-    pub(super) fn topic(&self, name: &str) -> Option<&Topic> {
-        self.topics.iter().find(|topic| topic.name == name)
+    pub(super) fn topic(&self, name: &str) -> Option<Topic> {
+        self.table().topic(name).cloned()
     }
 
     pub(super) fn wave_wake(&self) -> &Arc<Notify> {
@@ -231,7 +247,7 @@ impl Shared {
 
     /// A topic got a new generation: queue it when another topic needs it (the wave task takes the whole set at once).
     pub(super) fn changed(&self, name: &str) {
-        if self.needed.contains(name) {
+        if self.table().needed.contains(name) {
             self.books().pending.insert(name.to_string());
             self.wave_wake.notify_one();
         }
@@ -274,8 +290,9 @@ impl Shared {
     /// Takes the leases of the web server; the demand topics that have one now and had none before. A lease is the reason to read such a
     /// topic at once: a page was opened.
     pub(super) fn replace_leases(&self, new: BTreeMap<String, i64>, now: i64) -> Vec<String> {
+        let table = self.table();
         let mut books = self.books();
-        let was: BTreeSet<&str> = self
+        let was: BTreeSet<&str> = table
             .topics
             .iter()
             .filter(|topic| Shared::leased(&books, &topic.name, now))
@@ -283,7 +300,7 @@ impl Shared {
             .collect();
         let was: BTreeSet<String> = was.into_iter().map(str::to_string).collect();
         books.leases = new;
-        let mut wake: Vec<String> = self
+        let mut wake: Vec<String> = table
             .topics
             .iter()
             .filter(|topic| topic.idle.is_some() && !was.contains(&topic.name))
@@ -297,7 +314,8 @@ impl Shared {
     /// Wakes the topics `request` names, as `refresh` of the Python collector does; one journal line says which. `since` is the time in
     /// milliseconds that the change was counted: the start of the delay measure (now when it is None).
     pub fn refresh(&self, request: &Request, since: Option<i64>) -> Vec<String> {
-        let (woken, skipped) = rules::wake(request, &self.topics, |topic| self.idle_now(topic));
+        let (woken, skipped) =
+            rules::wake(request, &self.table().topics, |topic| self.idle_now(topic));
         let trigger = since.unwrap_or_else(now_millis);
         let mut names = Vec::new();
         for Woken { name, hard } in woken {

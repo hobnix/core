@@ -161,6 +161,30 @@ impl LiveStore {
         Ok(generation)
     }
 
+    /// The snapshot of an extension service (`SnapshotWatch`): as [`LiveStore::put`], but no command made it, so `ms`, `src` and `ttl`
+    /// stay empty and the code is 0.
+    ///
+    /// # Errors
+    /// `Failed` with the `SQLite` message.
+    pub fn put_snapshot(&mut self, topic: &str, payload: &str, now: i64) -> Result<i64> {
+        let generation = self.put(
+            topic,
+            payload,
+            Run {
+                rc: 0,
+                millis: 0,
+                source: "",
+                ttl: 0,
+                now,
+            },
+        )?;
+        database_error(self.db.connection.execute(
+            "UPDATE live SET ms = NULL, src = NULL, ttl = NULL WHERE topic = ?1",
+            [topic],
+        ))?;
+        Ok(generation)
+    }
+
     /// A run with no output (`live_fail`): payload, `updated` and generation stay; rc, ms, err, `ts_err` (the time this failure started),
     /// src and ttl change. No counter.
     ///

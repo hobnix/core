@@ -37,6 +37,9 @@ pub(super) async fn look(shared: &Arc<Shared>) -> Vec<String> {
         if shared.topic(&name).is_some() {
             let since = seconds.saturating_mul(1000);
             woken.extend(shared.refresh(&Request::Topic(name), Some(since)));
+        } else if name.starts_with("ext-") {
+            // a package was switched on a moment ago: the web interface asks for its topic
+            shared.rescan().notify_one();
         }
     }
     woken

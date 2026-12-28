@@ -1,6 +1,6 @@
 //! The topic table `scripts/lib/live-topics.tsv` and the slow reads of `collected-reads.tsv`, as `topics`, `topic_info`, `topic_needs`,
 //! `graph` and `reads_intervals` of `scripts/live_state.py` and `scripts/live-collect.py` read them. The reads of extension packages
-//! (`ext_live`) are not here: they come with the extension host.
+//! are not in these files: see `live::extensions`.
 
 use crate::{Error, Result};
 use std::cmp::Reverse;
