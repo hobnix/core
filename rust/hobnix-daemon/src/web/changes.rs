@@ -11,17 +11,18 @@ use super::signin::body::{Parsed, json_body, read_body, same_origin};
 use super::signin::{csrf, session_cookie};
 use super::text::{header_text, is_bearer};
 use crate::journal::Journal;
+use hobnix_core::api::UNKNOWN_FIELD;
 use hobnix_core::api::socket::{
     ChangeOutcome, Credential, DAEMON_LINE_TOO_LONG, PlanRequest, Presented,
     Request as DaemonRequest, SigninRequest, StartRequest,
 };
 use hobnix_core::log::Level;
-use hyper::{Method, Request, Response};
+use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::reply::Body;
+use super::reply::{self, Body};
 
 /// The longest body of a plan or start: `FM_SELECTION_BYTES` and 8 KiB for the other fields.
 const MAX_BODY: usize = (4 << 20) + 8192;
@@ -70,6 +71,22 @@ struct Fields {
     stdin: Option<Presented>,
     selection: Option<Vec<String>>,
     document: Option<Value>,
+}
+
+/// The fields of the envelope of plan and start.
+const KNOWN_FIELDS: [&str; 6] = ["area", "args", "confirm", "stdin", "selection", "document"];
+
+/// [`Asked::after_gate`] for plan and start: the gate's answer names the level, the 503 of a daemon that is away does not.
+async fn after_gate_public(
+    asked: &Asked<'_>,
+    credential: Credential,
+    text: Value,
+) -> Response<Body> {
+    let response = asked.after_gate(credential, text).await;
+    if response.status() == StatusCode::SERVICE_UNAVAILABLE {
+        return response;
+    }
+    reply::public(response)
 }
 
 /// A field of the wrong type.
@@ -143,12 +160,17 @@ where
         client,
     };
     let Parsed::Object(body) = json_body(headers, raw.as_deref()) else {
-        return asked.after_gate(credential, "need a JSON body").await;
+        let text = json!({"error": "need a JSON body"});
+        return after_gate_public(&asked, credential, text).await;
     };
+    if body.keys().any(|key| !KNOWN_FIELDS.contains(&key.as_str())) {
+        // a public request is strict (ADR 0039 rule 7)
+        let text = json!({"error": "The request has a field this server does not know.", "code": UNKNOWN_FIELD});
+        return after_gate_public(&asked, credential, text).await;
+    }
     let Ok(fields) = fields(&body) else {
-        return asked
-            .after_gate(credential, "That change is not allowed.")
-            .await;
+        let text = json!({"error": "That change is not allowed."});
+        return after_gate_public(&asked, credential, text).await;
     };
     let request_id = (verb == Verb::Start && headers.contains_key("idempotency-key"))
         .then(|| header_text(headers, "idempotency-key"));
@@ -165,9 +187,9 @@ pub(super) struct Asked<'a> {
 impl Asked<'_> {
     /// A request whose body is wrong still gets the 401 or 403 of the gate first: the daemon is asked for a session operation that
     /// changes nothing (an end of no session); what it answers past the gate is `text` as a 400.
-    pub(super) async fn after_gate(&self, credential: Credential, text: &str) -> Response<Body> {
+    pub(super) async fn after_gate(&self, credential: Credential, body: Value) -> Response<Body> {
         let Credential::Cookie { token, csrf } = credential else {
-            return respond(400, &json!({ "error": text }), &[], self.client);
+            return respond(400, &body, &[], self.client);
         };
         let probe = SigninRequest::SessionsEnd {
             cookie: token,
@@ -179,7 +201,7 @@ impl Asked<'_> {
         match answer {
             Ok(value) => match gate_status(&value) {
                 Some(status @ (401 | 403)) => self.gate_answer(status, &value),
-                _ => respond(400, &json!({ "error": text }), &[], self.client),
+                _ => respond(400, &body, &[], self.client),
             },
             Err(error) => self.failed(&error),
         }
@@ -230,8 +252,12 @@ impl Asked<'_> {
             .await
             .and_then(|value| serde_json::from_value(value).map_err(DaemonError::Unreadable));
         match outcome {
-            Ok(ChangeOutcome::Answer { code, body }) => respond(code, &body, &[], self.client),
-            Ok(ChangeOutcome::Refused { refusal }) => refusal_response(refusal, self.client),
+            Ok(ChangeOutcome::Answer { code, body }) => {
+                reply::public(respond(code, &body, &[], self.client))
+            }
+            Ok(ChangeOutcome::Refused { refusal }) => {
+                reply::public(refusal_response(refusal, self.client))
+            }
             Err(error) => self.failed(&error),
         }
     }

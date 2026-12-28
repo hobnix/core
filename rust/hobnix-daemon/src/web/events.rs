@@ -73,7 +73,11 @@ pub(crate) async fn serve<B>(
         client: client.address.clone(),
         topics: first("topics"),
         sid: first("sid").unwrap_or_default(),
-        last_event_id: header_text(request.headers(), "last-event-id"),
+        // the header wins over the query (ADR 0039 rule 11)
+        last_event_id: Some(header_text(request.headers(), "last-event-id"))
+            .filter(|sent| !sent.trim().is_empty())
+            .or_else(|| first("after"))
+            .unwrap_or_default(),
     };
     let socket = events.daemon_socket.clone();
     let opened = tokio::task::spawn_blocking(move || open(&socket, asked)).await;
@@ -81,9 +85,9 @@ pub(crate) async fn serve<B>(
         Ok(Ok((lines, EventsOpened::Open))) => {
             let (tx, rx) = mpsc::channel(BACKLOG);
             tokio::task::spawn_blocking(move || pump(lines, &tx, journal, id));
-            reply::event_stream(rx, client.is_https)
+            reply::public(reply::event_stream(rx, client.is_https))
         }
-        Ok(Ok((_, refused))) => refusal(refused, client),
+        Ok(Ok((_, refused))) => reply::public(refusal(refused, client)),
         Ok(Err(error)) => failed(&error, journal, id, client),
         Err(joined) => failed(
             &DaemonError::Away(std::io::Error::other(joined)),

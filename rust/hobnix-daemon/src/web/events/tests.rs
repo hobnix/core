@@ -220,3 +220,25 @@ async fn a_session_that_is_gone_is_a_401() {
         (401, r#"{"error": "not signed in"}"#)
     );
 }
+
+/// ADR 0039 rules 5 and 11: `after=` resumes, the header wins, and only an answer past the sign-in names the level.
+#[tokio::test]
+async fn after_resumes_and_the_header_wins() {
+    for (name, header, wanted) in [("after", None, "7"), ("both", Some("9"), "9")] {
+        let resumed = events(name);
+        let asked = daemon(&resumed.daemon_socket, &[r#"{"result":"open"}"#]);
+        let mut request = get("/api/events?after=7", Some("hs_session=t"), None);
+        if let Some(value) = header {
+            let value = hyper::header::HeaderValue::from_static(value);
+            request.headers_mut().insert("last-event-id", value);
+        }
+        let (_status, headers, _body) = served(&resumed, &request).await;
+        assert!(headers.contains_key("x-hs-api-level"));
+        let line = asked.recv().unwrap();
+        let part = format!(r#""last_event_id":"{wanted}""#);
+        assert!(line.contains(&part), "{part} in {line}");
+    }
+    let signed_out = events("out");
+    let (_status, headers, _body) = served(&signed_out, &get("/api/events", None, None)).await;
+    assert!(!headers.contains_key("x-hs-api-level"));
+}
