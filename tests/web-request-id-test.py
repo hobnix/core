@@ -143,9 +143,8 @@ class RequestIdTest(unittest.TestCase):
         self.assertEqual(s, 200)
 
     def test_a_body_field_is_no_request_id(self):
-        self.start("mia", body=dict(START, request_id="click-0123456789ab"))
-        self.start("mia", body=dict(START, request_id="click-0123456789ab"))
-        self.assertEqual((len(self.calls), self.envs), (2, [None, None]))
+        status, answer = self.start("mia", body=dict(START, request_id="click-0123456789ab"))      # an unknown field (ADR 0039 rules 7, 13)
+        self.assertEqual((status, answer["code"], len(self.calls)), (400, "api.unknown-field", 0))
 
     def test_keys_are_per_token(self):
         k = ws.request_key
