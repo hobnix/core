@@ -47,14 +47,18 @@ done < <(grep -hoE "[\"'](${EMIT_PREFIX})\.[a-z][a-z0-9-]*[\"':]" "${SRC[@]}" | 
 if [ -z "$badpy" ]; then pass "all Python and Rust codes are listed"; else fail "codes in Python or Rust, not in scripts/lib/error-codes.tsv:$badpy"; fi
 
 echo "-- a code in a variable cannot be checked"
-# Baseline, may only shrink: scripts/pkg.sh relays the code that pkg_repo.py chose (HS_PKG_REFUSAL); the Python scan above covers those codes.
-VARCODE_OK=" scripts/pkg.sh "
 varcode=
 while IFS= read -r f; do
-  case "$VARCODE_OK" in *" ${f#"$ROOT"/} "*) continue ;; esac
   varcode="$varcode ${f#"$ROOT"/}"
 done < <(grep -rlE 'refuse_code "?\$' "$SCRIPTS" --include='*.sh')
 if [ -z "$varcode" ]; then pass "every refuse_code names its code literally"; else fail "refuse_code with a variable as code (write the code as a literal word):$varcode"; fi
+
+echo "-- hs pkg has an arm for every code its Python can refuse with"
+missing=
+while IFS= read -r c; do
+  grep -qF -- "$c) refuse_code $c " "$SCRIPTS/pkg.sh" || missing="$missing $c"
+done < <(grep -ohE '"(pkg|binary|plan)\.[a-z][a-z0-9-]*"' "$SCRIPTS/pkg.py" "$SCRIPTS/pkg_repo.py" "$SCRIPTS/lib/pkg_binary.py" | tr -d '"' | grep -vxE 'pkg\.(toml|py|json|sh)' | sort -u)
+if [ -z "$missing" ]; then pass "every code has its arm"; else fail "codes without an arm in pkg_refused of scripts/pkg.sh:$missing"; fi
 
 echo "-- every script code of the catalogue is emitted somewhere"
 unused=
