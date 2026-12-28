@@ -1,13 +1,13 @@
 # Hobnix 0.15.0-beta.3 release notes
 
 Third beta of "0.15 Core and Jobs", built from the entries of `docs/changelog/` that are new since `v0.14.1` and from the pull requests merged into
-`develop` up to 2026-12-27 (the last one is
-[#1954](https://github.com/hobnix/core/pull/1954)). Beta tag: `v0.15.0-beta.3`. This is not the release 0.15.0.
+`develop` up to 2026-12-28 (the last one is
+[#1958](https://github.com/hobnix/core/pull/1958)). Beta tag: `v0.15.0-beta.3`. This is not the release 0.15.0.
 
 ## Read this first
 
 **Nothing of 0.15 has been run on a real server**, in this beta or in the two before, as far as the tracker records: the issue
-[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 346 open boxes (65 for the test lab, 281 for a real server) and **none is
+[Hardware test: 0.15](https://github.com/hobnix/core/issues/1397) has 354 open boxes (65 for the test lab, 289 for a real server) and **none is
 ticked**. The tests ran in CI and on development machines. An unticked box is postponed, not a blocker: it moves on with the next release.
 
 **Since beta.2** the `hs` commands for health, expiry, UPS and notification channels use the Rust core too, with the script behind them. Several of
@@ -49,7 +49,8 @@ destructive steps on test objects only. None of these steps has been run: **Not 
    ([#1338](https://github.com/hobnix/core/issues/1338)), the health rows ([#1440](https://github.com/hobnix/core/issues/1440)), the package lists and
    `hs pkg updates` ([#1436](https://github.com/hobnix/core/issues/1436)), Docker and ISO ([#1435](https://github.com/hobnix/core/issues/1435)), apps
    and instances ([#1434](https://github.com/hobnix/core/issues/1434)), users ([#1437](https://github.com/hobnix/core/issues/1437)). Click through the
-   same pages of the web interface.
+   same pages of the web interface. Also `hs sys live status`, `inspect` and `check`, and the live page of an extension if you have one
+   ([#1267](https://github.com/hobnix/core/issues/1267)).
 5. **Backup** ([#1443](https://github.com/hobnix/core/issues/1443), [#1408](https://github.com/hobnix/core/issues/1408)): `hs backup status` and the
    Backup page; `hs backup now`; restore one file into the default target; `hs backup verify` and `hs backup drill 5`;
    `hs backup prune --dry-run`; back up a test volume attached to a test instance and restore it into a new volume (the volume backup was never
@@ -85,6 +86,11 @@ The opt-ins (`webRustRoutes`, `HS_FRONT=rust`, `historyStore`) come last, one at
 - **The capacity forecast** (days until a volume is full, SSD wear) runs in the program. The health check runs it as root, and an urgent forecast
   pauses the parity sync and the cache mover, so compare its lines before and after the update
   ([#1267](https://github.com/hobnix/core/issues/1267)).
+- **Live pages of extensions** get live updates with the default collector: `hobnixd` now reads them and serves what their services send, as the
+  old unit `hs-live` does. A read that is not confined runs as root, as it did there
+  ([#1267](https://github.com/hobnix/core/issues/1267)). `daemonLiveCollect = false` goes back to `hs-live`.
+- **`hs sys live`** (`refresh`, `status`, `inspect`, `raw`, `check`) is answered by the program and is meant to print the same. The old script
+  answers only where the installed `hobnix` does not know these commands; a failure of the program is not retried by the script.
 - **Restore of service state** (`hs backup config restore --with-state`) writes the files through the program, as root
   ([#1450](https://github.com/hobnix/core/issues/1450)). The installer restore may still use the Python script.
 - **Package secrets in the web interface:** a package's page can have a field that sets one of its secrets
@@ -218,8 +224,8 @@ Hardware test, not run on a server. #1125 belongs to milestone 0.15.1, so these 
 
 ## Hardware boxes, all unticked
 
-Source: `bash scripts/dev/hwtest.sh list` on 2026-12-27, tracker [#1397](https://github.com/hobnix/core/issues/1397). 346 open boxes in 38 issues;
-65 are for the test lab (`[lab]`), 281 for a real server.
+Source: `bash scripts/dev/hwtest.sh list` on 2026-12-28, tracker [#1397](https://github.com/hobnix/core/issues/1397). 354 open boxes in 38 issues;
+65 are for the test lab (`[lab]`), 289 for a real server.
 
 | Issue | Subject | Open boxes |
 | --- | --- | --- |
@@ -259,7 +265,7 @@ Source: `bash scripts/dev/hwtest.sh list` on 2026-12-27, tracker [#1397](https:/
 | [#1435](https://github.com/hobnix/core/issues/1435) | Docker, ISO library, registry logins and presets in the core | 14 |
 | [#1434](https://github.com/hobnix/core/issues/1434) | apps, containers and recipes reads in the core | 8 |
 | [#1126](https://github.com/hobnix/core/issues/1126) | package operations as background jobs | 3 |
-| [#1267](https://github.com/hobnix/core/issues/1267) | the capacity forecast in the Rust program | 2 |
+| [#1267](https://github.com/hobnix/core/issues/1267) | the capacity forecast, extension live pages and `hs sys live` in the Rust program | 10 |
 | [#1450](https://github.com/hobnix/core/issues/1450) | restore of service state through `hobnix state-put` | 3 |
 
 The boxes of package secrets are in [Hardware test: 0.15.1](https://github.com/hobnix/core/issues/1918).
