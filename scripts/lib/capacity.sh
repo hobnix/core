@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # Capacity and trend problems for health-check.sh: pools filling up (forecast from the readings in the state database),
 # SSD wear, an upload cache that is not drained, a backup disk that grows towards full.
-# Sourced, not run. The maths is scripts/forecast.py (tests/capacity.sh); the readings live in state.db and are
+# Sourced, not run. The maths is `hobnix forecast` (HOBNIX_BIN, else hobnix on PATH; tests/forecast-rust.sh); without it, or with an older
+# hobnix that does not know the command, the old scripts/forecast.py, which stays until the hardware box is ticked (ADR 0035 item 10).
+# The readings live in state.db and are
 # reached only through scripts/state.sh (usage-record / usage), never directly.
 #
 #   capacity_record      write one reading per volume (state.sh keeps at most one per hour and key)
@@ -22,7 +24,13 @@ _cap_here=$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)
 . "$_cap_here/lib/pools.sh"
 _cap_py=${HS_PYTHON:-python3}
 _cap_state() { bash "$_cap_here/state.sh" "$@"; }
-_cap_fc() { "$_cap_py" "$_cap_here/forecast.py" "$@"; }
+_cap_fc() {
+  local bin=${HOBNIX_BIN:-}
+  [ -n "$bin" ] || bin=$(command -v hobnix 2>/dev/null || true)
+  # the probe must not read the input of the call
+  if [ -n "$bin" ] && "$bin" forecast probe </dev/null >/dev/null 2>&1; then "$bin" forecast "$@"; return; fi
+  "$_cap_py" "$_cap_here/forecast.py" "$@"
+}
 _cap_now() { echo "${HS_NOW:-$(date +%s)}"; }
 
 # "volume<TAB>used<TAB>size" per volume that exists (bytes; the backup disk in percent and 100)

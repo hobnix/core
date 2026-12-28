@@ -77,7 +77,7 @@ check)
   fi
   ok "$ver is the next version${last:+ after $last}"
   git cat-file -e "$sha:$notes" 2>/dev/null || fail "$notes is not on $src: the release has no notes (write them in the release pull request, a beta: on $src)."
-  git show "$sha:$notes" | head -n 3 | grep -qF "$mm" || fail "The first lines of $notes do not name $mm: the notes belong to another release."
+  grep -qF "$mm" <<<"$(git show "$sha:$notes" | head -n 3)" || fail "The first lines of $notes do not name $mm: the notes belong to another release."
   ok "$notes names $mm"
   python3 -I "$core/scripts/lib/changelog.py" validate "$repo_dir" >/dev/null 2>&1 || fail "The changelog entries do not validate (python3 -I scripts/lib/changelog.py validate .)."
   ok "the changelog validates"

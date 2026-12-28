@@ -289,6 +289,12 @@ if unraid_data ul1 xfs luks; then
   out=$(pool bulk --role adopt --disks ata-TEST_ul1 --dry-run 2>&1 || true)
   check_out "LUKS with xfs inside opens with the passphrase and is adoptable" "encrypted: unlocked" echo "$out"
   check_out "the LUKS disk shows its folders" "Own-ul1" echo "$out"
+  # "not a free disk" for ul1 was seen once on CI, cause unknown: say what the listing could see (only on that failure; nothing is run again)
+  case "$out" in *"'ata-TEST_ul1' is not a free disk"*)
+    d=$(readlink -f /dev/disk/by-id/ata-TEST_ul1)
+    fail "ul1 state: $({ echo "dev $d links: $(find /dev/disk/by-id -lname "*/${d##*/}" -printf '%f ')"; lsblk -nr -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT "$d"
+      blkid -p "${d}p1"; ls "/sys/class/block/${d##*/}p1/holders"; } 2>&1 | tr '\n' ';')" ;;
+  esac
 else skip "Unraid LUKS disk: $UNRAID_WHY"; fi
 
 echo "-- Unraid: a parity disk has no file system"

@@ -1,12 +1,13 @@
 //! The questions of the capacity check, asked of the programs that know (ADR 0036 SA1, SA9): the readings in `state.db` through
-//! `state.sh usage`, the maths of `forecast.py`, `lsblk` and `smartctl` for the SSDs, `find` for the upload cache, and the one cache file of
-//! the SSD wear. The forecast is still Python while Python is on the server: its numbers are those of the script by construction.
+//! `state.sh usage`, the maths of the forecast, `lsblk` and `smartctl` for the SSDs, `find` for the upload cache, and the one cache file of
+//! the SSD wear.
 
 use super::config::Config;
 use super::error::{SystemError, SystemName};
 use super::process::{self, Call, Stderr, Stdin, Streams};
 use super::program::Program;
 use crate::Secret;
+use crate::forecast;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -66,7 +67,8 @@ pub trait CapacityProbe: fmt::Debug + Send + Sync {
     /// None today.
     fn usage_history(&self, volume: &str) -> Result<String, SystemError>;
 
-    /// Read. What `forecast.py <args>` prints for this input without its trailing newlines; None when it cannot run or ends badly.
+    /// Read. What the forecast says to these words and this input ([`crate::forecast::answer`]); None for an unknown word. It is asked
+    /// here so that a test can put its answer in.
     ///
     /// # Errors
     /// None today.
@@ -120,12 +122,10 @@ pub trait CapacityProbe: fmt::Debug + Send + Sync {
 pub(crate) struct CapacityTools {
     knobs: CapacityKnobs,
     bash: Option<Program>,
-    python: Option<Program>,
     lsblk: Option<Program>,
     smartctl: Option<Program>,
     find: Option<Program>,
     state_script: Option<PathBuf>,
-    forecast_script: Option<PathBuf>,
     wear_cache: PathBuf,
     search_path: OsString,
 }
@@ -162,12 +162,10 @@ impl CapacityTools {
                 is_smartctl_named,
             },
             bash: config.program("bash"),
-            python: config.program(config.filled("HS_PYTHON").unwrap_or("python3")),
             lsblk: config.program("lsblk"),
             smartctl: config.program(config.filled("HS_SMARTCTL").unwrap_or("smartctl")),
             find: config.program("find"),
             state_script: config.script_path("state.sh"),
-            forecast_script: config.script_path("forecast.py"),
             wear_cache: config.state_folder().join("wear-cache"),
             search_path: config.search_path().to_os_string(),
         }
@@ -222,18 +220,7 @@ impl CapacityProbe for CapacityTools {
     }
 
     fn forecast(&self, args: &[&str], input: &str) -> Result<Option<String>, SystemError> {
-        let (Some(python), Some(script)) = (
-            self.python.as_ref(),
-            self.forecast_script.as_ref().and_then(|path| path.to_str()),
-        ) else {
-            return Ok(None);
-        };
-        let mut all = vec![script];
-        all.extend_from_slice(args);
-        Ok(self
-            .run(python, &all, Some(input))
-            .filter(|(_, code)| *code == Some(0))
-            .map(|(text, _)| text.trim_end_matches('\n').to_string()))
+        Ok(forecast::answer(args, input))
     }
 
     fn ssd_names(&self) -> Result<Vec<String>, SystemError> {

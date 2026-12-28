@@ -342,4 +342,79 @@ echo "-- the sources of curl"
 cnt=$(grep -lE '^[^#]*curl' "$SCRIPTS"/notify/*.sh "$SCRIPTS"/lib/channels.sh "$SCRIPTS"/lib/notify-route.sh "$SCRIPTS"/notify.sh "$SCRIPTS"/notify-channel.sh 2>/dev/null | grep -v "scripts/notify/" || true)
 check_eq "no curl in the routing, the library or the commands" "" "$cnt"
 
+echo "-- list, show and providers read through the program, and through the script when it fails"
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+[ -z "${PROGRAM_FAILS:-}" ] || { echo "half a line"; exit 70; }
+case "$*" in
+  "notify --list") printf 'from-program\tntfy\tyes\tmin\trespect\toutside\tfile\tok\talarm\talarm\t-\t-\t-\n' ;;
+  "notify --show seen") printf 'name\tseen\nprovider\tfrom-program\n' ;;
+  "notify --providers") printf 'from-program\turl\tAddress\tsecret\trequired\t-\talarm\n' ;;
+  *) exit 64 ;;
+esac
+FAKE
+chmod +x "$WORK/hobnix"
+C add seen --provider rec --set room=hall
+export HOBNIX_BIN=$WORK/hobnix
+C list; check "list: the program answers" has "from-program"
+C show seen; check "show: the program answers" has "from-program"
+C providers; check "providers: the program answers" has "from-program"
+C --list; if has "from-program"; then fail "--list stays the script's own"; else pass "--list stays the script's own"; fi
+export PROGRAM_FAILS=1
+C list; check "list: a failing program, the script reads" has "seen"
+C show seen; check "show: a failing program, the script reads" has "hall"
+C providers; check "providers: a failing program, the script reads" has "Room"
+if has "half a line"; then fail "nothing of the failed program is shown"; else pass "nothing of the failed program is shown"; fi
+unset PROGRAM_FAILS
+export HOBNIX_BIN=$WORK/no-program
+echo "-- changes go to the program, the secret on its input only; the script writes itself when it fails"
+cat > "$WORK/hobnix" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$HS_STATE_DIR/asked"
+[ "$1 $2" = "notify start" ] || exit 70
+cat >> "$HS_STATE_DIR/stdin"
+[ -z "${PROGRAM_FAILS:-}" ] || exit 70
+[ -z "${PROGRAM_REFUSES:-}" ] || { printf 'status\trefused\nreason\tThe test message did not arrive: program said no\n'; exit 1; }
+printf 'status\tdone\n'
+FAKE
+chmod +x "$WORK/hobnix"
+asked() { cat "$HS_STATE_DIR/asked" 2>/dev/null; rm -f "$HS_STATE_DIR/asked"; }
+conf=$HS_STATE_DIR/notify-channels
+export HOBNIX_BIN=$WORK/hobnix
+asked >/dev/null; rm -f "$HS_STATE_DIR/stdin"
+CIN https://ntfy.test/canary-topic add byprog --provider ntfy --secret url
+check_eq "add is done" 0 "$rc"
+check_eq "the program got the words" "notify start add byprog --provider ntfy --secret url" "$(asked)"
+check_eq "and the secret on its input" "https://ntfy.test/canary-topic" "$(cat "$HS_STATE_DIR/stdin")"
+if [ -e "$conf/byprog.conf" ]; then fail "the script writes nothing of its own"; else pass "the script writes nothing of its own"; fi
+export PROGRAM_FAILS=1
+CIN https://ntfy.test/canary-topic add byprog --provider ntfy --secret url
+check_eq "add with a failing program" 0 "$rc"
+check "the script wrote the channel" grep -q "^url=https://ntfy.test/canary-topic$" "$conf/byprog.conf"
+asked >/dev/null
+C set byprog --quiet ignore
+check "set: the script writes when the program fails" grep -q "^quiet=ignore$" "$conf/byprog.conf"
+unset PROGRAM_FAILS
+asked >/dev/null
+C test byprog; check_eq "test is the program's" "notify start test byprog" "$(asked)"
+check_eq "and done" 0 "$rc"
+n=$(n_calls); export PROGRAM_REFUSES=1
+C test byprog
+check "a refused test fails with the program's reason" has "program said no"
+check_eq "and exits 1" 1 "$rc"
+check_eq "and nothing is sent a second time" "$n" "$(n_calls)"
+unset PROGRAM_REFUSES; asked >/dev/null
+C remove byprog --yes; check_eq "remove is the program's" "notify start remove byprog --confirm byprog" "$(asked)"
+export PROGRAM_FAILS=1
+C remove byprog --yes
+if [ -e "$conf/byprog.conf" ]; then fail "the script removed it when the program failed"; else pass "the script removed it when the program failed"; fi
+unset PROGRAM_FAILS
+asked >/dev/null
+echo "-- an older program runs this script itself: no hand back"
+mkdir -p "$WORK/parent"; cp "$(command -v bash)" "$WORK/parent/hobnix"
+printf 'https://ntfy.test/x\n' | "$WORK/parent/hobnix" -c "bash '$SCRIPTS/notify-channel.sh' add nested --provider ntfy --secret url >/dev/null 2>&1; true"
+if asked | grep -q "notify start"; then fail "the script under hobnix does not call hobnix"; else pass "the script under hobnix does not call hobnix"; fi
+check "it wrote the channel itself" test -f "$conf/nested.conf"
+C remove nested --yes; asked >/dev/null
+export HOBNIX_BIN=$WORK/no-program
 finish

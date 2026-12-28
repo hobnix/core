@@ -1,0 +1,4 @@
+date = "2026-12-27"
+type = "change"
+title = "hs expiry add and remove are done by the Rust core"
+body = "hs expiry add and remove check what was typed as before and let the hobnix program write the list. Without the program, or when it fails, the script writes it itself."

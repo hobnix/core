@@ -2,8 +2,9 @@
 
 Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 15 were confirmed after the first nine, the same day. Amended (2026-12-04): the owner's decision on
 the scope of the DCO check is in "Amendment" below; it narrows item 7. Amended (2026-12-27): what item 13 does not wait for is in "Amendment
-(owner decision of 2026-12-27)" below. Amended (2026-12-27): the old live collector stays until 0.16, in
-"Amendment (owner decision of 2026-12-27): the old live collector stays until 0.16".
+(owner decision of 2026-12-27)" below. Amended (2026-12-27): Hobnix Agents is built beside 0.15, in
+"Amendment (owner decision of 2026-12-27): Hobnix Agents is built beside 0.15". Amended (2026-12-27): the old live
+collector stays until 0.16, in "Amendment (owner decision of 2026-12-27): the old live collector stays until 0.16".
 Issue: hobnix/core#1189 (epic: Rust as the main language). Related: ADR 0001, 0032, 0033, 0034, docs/PLAN-core-daemon.md, docs/PLAN-rust.md,
 docs/PLAN-game-servers.md, docs/CODE-PRACTICES.md.
 
@@ -120,6 +121,16 @@ The owner made this decision on 2026-12-27 (#1450). Item 13 keeps its text; this
   `ext_watch.py`) may slip past 0.15.0 if the step that moves their callers slips (docs/PLAN-rust.md).
 - **The tolerated list of the pool names check** (`tests/pool-names-ratchet.tsv`) waits for hobnix/core#459.
 - **The collector's own database access** does not keep #1450 open.
+
+## Amendment (owner decision of 2026-12-27): Hobnix Agents is built beside 0.15
+
+The owner decided: "lets work on 0.15.1 in 0.15 as well". Items 4 and 15 keep their text; this amendment says where item 4 applies.
+
+- **The work of the milestone "0.15.1 — Hobnix Agents" may be built while 0.15 is open.** It is a package in hobnix/official (ADR 0052 to 0055,
+  [PLAN-agents](../PLAN-agents.md)), and what hobnix/core needs for it is part of the same milestone.
+- **Item 4 stays for everything else**: no other new product feature in 0.15 (game servers, the storage model, networking, peers).
+- **What does not change:** 0.15.1 work is no reason to hold back or widen 0.15.0; it goes into `develop` in small pull requests, with no
+  long-lived feature branch; every other rule of this record stays.
 
 ## Amendment (owner decision of 2026-12-27): the old live collector stays until 0.16
 
