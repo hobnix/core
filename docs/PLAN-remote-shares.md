@@ -3,6 +3,9 @@
 Status: plan; the pairing backend (#1152) is built in Rust (see "Decisions of the owner"), not run on hardware; the views and forms are not built. Issue hobnix/core#1149, milestone 0.13 "Package Registry". Child issues: Shares views #1151, pairing backend #1152,
 forms #1153, guide #1154, tests #1155; the share picker comes from #1148.
 
+Node authentication, dataset authorization and writing to a remote dataset are decided in
+ADR 0051 (docs/adr/0051-storage-federation-and-authorization.md) (accepted 2026-12-17; nothing of it is built). This plan covers the read-only shares.
+
 A remote share is a share of another homeserver that this server mounts read-only, or a share of this server that another homeserver may
 read. Today they live on the Network page and are set up by copying four values by hand. This plan moves them to **Shares** and replaces
 the copying with a short-lived code that one server makes and the other types.
