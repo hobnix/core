@@ -1,7 +1,7 @@
 # Plan: Hobnix Agents, milestone 0.15.1
 
-Contributor document, not a guide. Written 2026-12-25. Epic #1370. Nothing of the feature is built or run on a server. It replaces
-`PLAN-autopilot.md`.
+Contributor document, not a guide. Written 2026-12-25. Epic #1370. Parts are built ([Where it stands](#where-it-stands-2026-12-29)); nothing
+of it has run on a server. It replaces `PLAN-autopilot.md`.
 
 A person labels a GitHub issue; a Claude Code session implements it in its own VM, asks questions as issue comments, and opens a pull
 request, while another task goes on. **A person merges, releases and tests on hardware.**
@@ -15,6 +15,26 @@ The design is in five accepted records. This plan does not repeat them:
 | ADR 0054 (`docs/adr/`) | GitHub App, labels, questions and answers, pull requests, polling |
 | ADR 0055 (`docs/adr/`) | task VM, proxy, bundles, held paths, CI secrets |
 | ADR 0057 (`docs/adr/`) | package secrets (#1125), for the App key of ADR 0054 |
+
+## Where it stands (2026-12-29)
+Built and merged in hobnix/official, tested against stand-ins only. **It takes up no issue yet. Not tested on hardware.**
+
+| Part | State |
+| --- | --- |
+| Store, states, recovery, scheduling, budgets, limits, fix rounds (#1375, most of #1377) | built |
+| GitHub App adapter (#1543) | built, against a fake GitHub |
+| Task VMs: sessions, bundles (#1376) | built, against a stand-in for Incus |
+| Network, rules, proxy (ADR 0055 V6 to V8) | built; never run against Incus |
+| Commands `settings`, `set`, `setup`, `tick`; page with tasks and workers; a first guide (#1378) | built |
+
+Missing before the first watched task:
+
+| What | Needs |
+| --- | --- |
+| The task VM image and the sign-in VM | the owner's choice of what the image holds besides Claude Code and git; then the checks of ADR 0053 R3 on a server |
+| The App key as a package secret | core API 12 in the core that `index.yml` of hobnix/official pins (it also runs the signing job, so the owner reviews the pin) |
+| Memory and disk check before a task (ADR 0055 V3) | the size of the reserve |
+| The timer, page buttons and settings fields, events checked on a server | the above |
 
 ## Where the issues say something else
 The records are newer and count.
