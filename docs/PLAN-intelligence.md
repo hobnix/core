@@ -24,6 +24,34 @@ journal. A sector differs in what it watches, what it may read, what it may prop
 
 Each sector can be turned on alone. A node with every sector off works as today.
 
+## The workshop: how a person sees it
+
+Intelligence is the whole; Hobnix Agents is the engine of one department. It is shown as a workshop with departments, drawn like an idle
+game **for easier understanding, not as a game**: the person is the manager, with no points, levels, rewards or progression (the owner,
+2026-12-29).
+
+| Department | Sector | Workers |
+| --- | --- | --- |
+| Front desk | Desk | receptionist: the inbox, and who the person talks to |
+| Security | Guard | guards |
+| Operations | Caretaker | caretakers |
+| Engineering | Development | developers (Hobnix Agents) |
+| Quality | proof and test lab (new) | testers: run tests, check that a fix works |
+
+Three kinds of worker: **watchers** are always on and use no model; **specialists** use a model and are called when a case needs thought;
+**hands** make the change (a named operation, or a coding session).
+
+What the manager does:
+
+- **Decides** what waits in the inbox.
+- **Hires and lets go:** turns a role on or off, or adds a parallel worker. The real cost is shown (memory, processor, usage limit).
+- **Grants permissions**, one kind of action at a time, and takes them back.
+
+Each worker has a random name and look, which the person can change, and always shows its job title. With several servers, each is a building
+(Hobnix Cloud, later).
+
+A clickable mockup with sample data exists, private to the owner.
+
 ## The idea at the centre: cases that close
 
 Sectors alone give four tools side by side. What makes it one intelligence is that they work on the same **case** and follow it to the end:
@@ -42,7 +70,7 @@ Sectors alone give four tools side by side. What makes it one intelligence is th
 Two things grow out of closed cases:
 
 - **Memory.** A proven case is kept on the node as a playbook: this sign, this fix. The next time it is proposed at once, without a model.
-- **Trust, one kind of action at a time.** Every action starts at "ask". After it was approved and proven several times, the person may
+- **Permission, one kind of action at a time.** Every action starts at "ask". The person sees how often it was approved and proven, and may
   allow that one action on its own (for example: retry a failed backup once). Never for destructive actions, security changes or merges, and
   a failed proof puts it back to "ask". This needs the record of its own that I8 asks for.
 
@@ -153,5 +181,7 @@ Implementation issues for steps 2 to 7 are written after the records are accepte
 2. Is a Cloud built as microservices decided? If so, it needs a record under #1516.
 3. Are Guard and Caretaker two sectors (proposed: their results may go to different places), or one?
 4. Is step 2 wanted soon after 0.15.1?
-5. Which names are shown to people: Guard, Caretaker, Development, Desk are working names.
-6. Cases that close, playbooks and trust per action: is this the shape wanted?
+5. Which names are shown to people: Guard, Caretaker, Development, Desk, Quality are working names.
+6. Cases that close, playbooks and permission per action: is this the shape wanted?
+7. Is Quality a department of its own (proposed), and are "when this happens, do that" rules without a model (a watcher and a hand) wanted as
+   part of Operations?

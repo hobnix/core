@@ -83,13 +83,15 @@ In this order: what needs the person (questions, pull requests to merge, failure
 then counts of queued, waiting for the usage limit and finished. The tick runs every 2 minutes (A1), so the view says how old its data is.
 
 ### The workshop, a second view of the same data
-An idle game: orchestrators run a workshop, sessions are workers, subagents are helpers, the task slots of A7 are the work slots, a question
-is a raised hand, and a "while you were away" list sums up what happened.
+Drawn like an idle game, for easier understanding. **It is not a game** (the owner, 2026-12-29): the person is the manager, and there are no
+points, levels, rewards or progression. Orchestrators run a workshop, sessions are workers, subagents are helpers, the task slots of A7 are
+the work slots, a question is a raised hand, and a "while you were away" list sums up what happened. Departments and what a person can do
+there are in [PLAN-intelligence](PLAN-intelligence.md).
 
-- Every worker, step and reward comes from a record. No invented progress and no percentage that the runtime does not report.
-- Progress is earned by merged pull requests and by hardware tests somebody saw pass. Tokens, hours, opened pull requests and fast merges
-  earn nothing: they would reward spending the usage limit, busywork or a skipped review.
-- The plain list stays, with a switch between the two. The workshop has its own name and art.
+- Every worker and step comes from a record. No invented progress, no invented activity for an idle worker, and no percentage that the
+  runtime does not report.
+- A worker gets a random name and look when it is added, kept until the person changes it. The job title is always shown beside the name.
+- The plain list stays, with a switch between the two. The workshop has its own art.
 - A security alert looks plain and serious in both views, never like a game event.
 
 ### Guards, later
