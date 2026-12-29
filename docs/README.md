@@ -39,6 +39,8 @@ Docs page shows them under *Apps* and *Extensions*.
 | [PLAN-live-interface](PLAN-live-interface.md) | Milestone 0.10: the interface follows events, pending rows, delay measured, acknowledge |
 | [PLAN-navigation](PLAN-navigation.md) | Milestone 0.11: navigation and pages, decisions D1 to D12 |
 | [PLAN-package-pages](PLAN-package-pages.md) | Milestone 0.12 Package Pages: declarative web pages for packages (plan, nothing built) |
+| [PLAN-consolidation](PLAN-consolidation.md) | After 0.15.0: the order of the tracks and the capability moves |
+| [PLAN-issue-audit](PLAN-issue-audit.md) | Every open issue with a proposed action (2026-12-29) |
 | [PLAN-packages](PLAN-packages.md) | Recipes and extensions as packages, repositories, signed releases |
 | [PLAN-peer-network](PLAN-peer-network.md) | Peer network, trust and resource sharing between servers: connected is not trusted is not granted; tracks for milestone 0.19 (plan, nothing built) |
 | [PLAN-intelligence](PLAN-intelligence.md) | Agents that help operate a node: the sectors, findings, report as bug, order (proposed, nothing built) |
