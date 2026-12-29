@@ -4,7 +4,8 @@ Status: Accepted (2026-11-28) by the owner. All items are decided; items 10 to 1
 the scope of the DCO check is in "Amendment" below; it narrows item 7. Amended (2026-12-27): what item 13 does not wait for is in "Amendment
 (owner decision of 2026-12-27)" below. Amended (2026-12-27): Hobnix Agents is built beside 0.15, in
 "Amendment (owner decision of 2026-12-27): Hobnix Agents is built beside 0.15". Amended (2026-12-28): what stays
-in `web-serve.py` past 0.15.0 is in "Amendment (owner decision of 2026-12-28)".
+in `web-serve.py` past 0.15.0 is in "Amendment (owner decision of 2026-12-28)". Amended (2026-12-29): removing the old code and step P8 move to
+0.16, in "Amendment (owner decision of 2026-12-29)".
 Issue: hobnix/core#1189 (epic: Rust as the main language). Related: ADR 0001, 0032, 0033, 0034, docs/PLAN-core-daemon.md, docs/PLAN-rust.md,
 docs/PLAN-game-servers.md, docs/CODE-PRACTICES.md.
 
@@ -140,3 +141,21 @@ Items 2 and 3 keep their text; this amendment says where they do not apply.
   their `hs sys` handling, may be removed in 0.16. The rest of those route groups stays under item 3.
 - **The VM console** (`/api/vmconsole`, `/api/vmconsole/ws`) moves to `hobnix-web` after 0.15, in #1966: ADR 0037 rule 6 keeps it in
   `web-serve.py` until the viewer of ADR 0021 exists.
+
+## Amendment (owner decision of 2026-12-29, after acceptance): the old code is removed in 0.16
+
+The owner accepted the change that [PLAN-next-milestones](../PLAN-next-milestones.md) proposed. Items 2, 3, 10 and 15 keep their text; this
+amendment says what replaces them.
+
+- **Item 2 (scope):** 0.15 holds the parts of P0 to P7 that are in its milestone. What is left of P7, step P8 and the removal of ported old code
+  are 0.16.
+- **Item 3 (side by side):** old and new code ship together in the 0.15 beta and in 0.15.0, with the way back. The old code is removed in 0.16,
+  not before 0.15.0.
+- **Item 10 (the boxes):** the boxes of the 0.15 tracker that name a beta still guard the removal. A group's old code is removed only when its box
+  is ticked, and such a box does not move on to the next release. They no longer hold back 0.15.0.
+- **The hardware gate of 0.15.0:** it is released after the owner has run a beta on the server and the way back was seen to work for the groups
+  that are on by default. Item 9 applies: only a run that a person saw counts.
+- **Item 15:** 0.16 also holds the finished move: what is left of P7, P8 and the removals.
+- **What does not change:** items 4 to 9 and 11 to 14, with the earlier amendments. Item 12 (P8 is announced in the notes of the beta) stands.
+
+The cost is that two implementations live for one more release. Nothing here is built. Not tested on hardware yet.

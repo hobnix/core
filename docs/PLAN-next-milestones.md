@@ -24,6 +24,8 @@ Read on `develop` up to `7b4aa9b` and from the issues and pull requests of hobni
 
 ## The change this plan assumes
 
+**Accepted by the owner on 2026-12-29:** ADR 0035, "Amendment (owner decision of 2026-12-29)".
+
 It needs a written amendment of ADR 0035, accepted by the owner.
 
 | Item of ADR 0035 | Today | Proposed |

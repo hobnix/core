@@ -47,3 +47,7 @@ Issue: hobnix/server#213 (epic #207). Records decisions already made in docs/PLA
 The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
 
 - Do metrics, tailscale and vps leave the core? Are core capabilities fetched at first run? **Decided:** They stay for now. Yes, fetch them at first run.
+
+## Decision of 2026-12-29 (owner)
+This replaces the decision of 2026-12-27 on `metrics`, `tailscale` and `vps`: every capability moves to hobnix/official. The order, what stays in
+the core as framework, and `vps` (retired after the cutover, not moved) are in [PLAN-consolidation](../PLAN-consolidation.md). Nothing is built.
