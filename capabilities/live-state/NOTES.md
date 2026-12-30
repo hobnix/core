@@ -108,7 +108,7 @@ scripts/hs_ext.py (`ext_declarations` checks the WHOLE declaration of a package,
 words `a-z0-9-` only, topic at most 100 characters, no duplicate topic across packages (the second package is ignored, as for any wrong
 declaration), no `live` with `args`. `live_state.topics()` and `topic_info()` append these rows (only for the default file, so tests with their own path
 are unaffected). The collector rescans every 60 s, and at once when a refresh names an unknown `ext-` topic; a removed topic stops and its key is
-deleted. The web interface takes the capability from the read itself (the topic is not in `live-topics.tsv`), and a package that is switched off has no read at all in the web interface (it is gone within 3 s, the collector stops the topic within 60 s). A web change in the area `ext/<n>` wakes `@ext-<n>`. Output is stored in Redis as printed: a read must print no secret.
+deleted. The web interface takes the capability from the read itself (the topic is not in `live-topics.tsv`), and a package that is switched off has no read at all in the web interface (it is gone within 3 s, the collector stops the topic within 60 s). A web change in the area `ext/<n>` wakes `@ext-<n>`. Output is stored in the state database as printed: a read must print no secret.
 
 ## Docker watcher (2026-11-06, #155)
 
