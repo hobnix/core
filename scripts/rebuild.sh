@@ -46,8 +46,10 @@ if [ -n "${HS_UPDATE_NOTIFY:-}" ]; then
       event_emit update.finished "$(hostname)" "hs update is done"
       bash "$(dirname "$0")/notify.sh" --category ok "$(hostname): update finished" "$msg" low || true
     else
+      # HOBNIX_BIN=/dev/null (also in push): after a failed update the installed program is older than these scripts and may not know
+      # their subcommands, so notify.sh sends by itself
       event_emit update.failed "$(hostname)" "hs update stopped with an error" --payload "{\"exit\":$rc}"
-      bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): update failed" "\`hs update\` stopped with an error (exit $rc). Look at the console." high || true
+      HOBNIX_BIN=/dev/null bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): update failed" "\`hs update\` stopped with an error (exit $rc). Look at the console." high || true
     fi
   }
   trap update_done EXIT
@@ -154,7 +156,7 @@ write_stamp() {
 # --verbose (or any other option of nixos-rebuild): show everything it prints
 if [ $# -gt 0 ]; then
   [ "$1" != --verbose ] || shift
-  case " $* " in *" --dry-run "*|*" --help "*|*" -h "*) ;; *) incus_unblock_for_switch ;; esac   # those switch nothing
+  case " $* " in *" --dry-run "*|*" --help "*|*" -h "*) ;; *) sqlite_check; incus_unblock_for_switch ;; esac   # those switch nothing
   nixos-rebuild switch "$@"   # no exec: the EXIT trap above must still run
   move_bulk_disks
   write_stamp
@@ -165,7 +167,7 @@ fi
 cur_system=${HS_CURRENT_SYSTEM:-/run/current-system}
 rollback_enabled() { [ -n "${HS_UPDATE_NOTIFY:-}" ] && [ -z "${HS_NO_ROLLBACK:-}" ]; }
 asks_first() { [ -z "${HS_UPDATE_YES:-}" ] && { { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ]; } || [ -n "${HS_GUIDED_TTY:-}" ]; }; }
-push() { bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): $1" "$2" high || true; }
+push() { HOBNIX_BIN=/dev/null bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): $1" "$2" high || true; }
 failed_units() { { systemctl --failed --plain --no-legend 2>/dev/null || true; } | awk '{print $1}' | sort; }
 
 # post_check: the system still does what it must to be reachable (sshd running, Incus answering). Prints what is wrong
@@ -254,6 +256,22 @@ vendor_check() {
   fail "$(t 'Nothing was built: a part that is switched on is not in place.')"
 }
 
+# The core (pkgs/hobnix.nix) is built with the SQLite of this server's channel and does not write with the WAL-reset bug: its tests then fail
+# the build after many minutes, and `hs update` does not move the channel. Same rule as has_wal_reset_fix in rust/hobnix-core/src/db.rs.
+# A version that cannot be read is not judged: the build decides.
+sqlite_check() {
+  local version number
+  version=$(nix-instantiate --eval -E '(import <nixpkgs> {}).sqlite.version' 2>/dev/null) || return 0
+  version=${version//\"/}
+  [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
+  number=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]} ))
+  if (( number >= 3051003 || (number >= 3050007 && number <= 3050999) || (number >= 3044006 && number <= 3044999) )); then return 0; fi
+  warn "$(t 'The NixOS channel of this server is too old: it has SQLite %s, and Hobnix needs 3.51.3 or later.' "$version")"
+  note "$(t 'Update the channel (this updates all system packages):  sudo nix-channel --update')"
+  note "$(t 'Then build:  sudo hs rebuild')"
+  fail "$(t 'Nothing was built: the system runs as before.')"
+}
+
 # The rebuild failed after `hs pkg update` replaced a vendored package: offer (plan first, then the name) to put the previous copy and lock back
 # (docs/PLAN-capabilities-repo.md, Q6). Only when the lock.previous is newer than the last good rebuild, so an old one never comes up again.
 rollback_offer() {
@@ -286,6 +304,7 @@ fast_check
 gpu_check
 link_check
 vendor_check
+sqlite_check
 
 [ -z "${HS_JOB_ID:-}" ] || [ -n "${HS_STEP_TOTAL:-}" ] || steps 1   # a rebuild job without the update in front: step 1 of 1
 step "Rebuild"

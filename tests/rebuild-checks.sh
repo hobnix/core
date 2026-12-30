@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# The two checks of rebuild.sh before a build: bulkType in machine.toml must match the installed layout (/etc/hs/bulk-type), and the
-# pool fast must exist. The functions are cut out of rebuild.sh and run with fake zpool and knobs; nothing is built.
+# Three checks of rebuild.sh before a build: bulkType in machine.toml must match the installed layout (/etc/hs/bulk-type), the pool fast
+# must exist, and the SQLite of the channel must be new enough. The functions are cut out of rebuild.sh and run with fake zpool,
+# nix-instantiate and knobs; nothing is built.
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 export HS_PLAIN=1 HS_LANG=en
 . "$SCRIPTS/lib/ui.sh"
 . "$SCRIPTS/lib/machine.sh"
 . "$SCRIPTS/lib/capability.sh"
-for fn in bulk_type_check fast_check; do
+for fn in bulk_type_check fast_check sqlite_check; do
   eval "$(sed -n "/^$fn() {/,/^}/p" "$SCRIPTS/rebuild.sh")"
 done
 export HS_MACHINE_FILE=$WORK/machine.toml HS_BULK_TYPE_FILE=$WORK/bulk-type HS_CAPABILITIES_FILE=$WORK/capabilities HS_STATE_DIR=$WORK/state
@@ -63,4 +64,24 @@ grep -q "hs pool fast add" <<<"$out" && pass "the warning appears on the first r
 printf 'role = "minimal"
 ' > "$HS_MACHINE_FILE"
 run fast_check; [ -z "$out" ] && pass "role minimal: not checked" || fail "message: $out"
+
+echo "-- the SQLite of the channel"
+sqlite_is() { printf '#!/usr/bin/env bash
+echo %s
+' "'\"$1\"'" > "$WORK/bin/nix-instantiate"; /usr/bin/chmod +x "$WORK/bin/nix-instantiate"; }
+sqlite_is 3.51.2
+run sqlite_check; check_eq "3.51.2: refused" 1 "$rc"
+grep -q "SQLite 3.51.2" <<<"$out" && grep -q "nix-channel --update" <<<"$out" && grep -q "hs rebuild" <<<"$out" && pass "names the version and both commands" || fail "message: $out"
+for v in 3.51.3 3.53.3 3.50.7 3.44.6; do
+  sqlite_is "$v"
+  run sqlite_check; check_eq "$v: fine" 0 "$rc"
+done
+for v in 3.50.6 3.45.1; do
+  sqlite_is "$v"
+  run sqlite_check; check_eq "$v: refused" 1 "$rc"
+done
+printf '#!/usr/bin/env bash
+exit 1
+' > "$WORK/bin/nix-instantiate"
+run sqlite_check; check_eq "version not readable: the build decides" 0 "$rc"
 finish

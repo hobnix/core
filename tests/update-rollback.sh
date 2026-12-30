@@ -27,6 +27,10 @@ case "$FAKE_MODE" in
   *) echo gen-new > "$HS_CURRENT_SYSTEM"; [ -z "${FAKE_FAILED:-}" ] || echo "$FAKE_FAILED" > "$HS_CURRENT_SYSTEM.failed"; exit 0 ;;
 esac
 FAKE
+cat > "$BIN/nix-instantiate" <<'FAKE'
+#!/usr/bin/env bash
+echo "\"${FAKE_SQLITE:-3.53.3}\""
+FAKE
 cat > "$BIN/systemctl" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
@@ -90,6 +94,12 @@ check "the update fails" bash -c "! $R"
 check_eq "no rollback" 0 "$(rollbacks)"
 check_out "it says nothing was switched" "Nothing was switched" $R
 check "no stamp" test ! -e "$STATE/last-rebuild-rev"
+
+echo "-- a channel with a SQLite that is too old: nothing is built, and the failed update is still reported"
+reset; out=$(FAKE_SQLITE=3.51.2 $R 2>&1 || true)
+grep -q "nix-channel --update" <<<"$out" && pass "names the command" || fail "names the command: $out"
+check_eq "nixos-rebuild not started" 0 "$(wc -l < "$FAKE_LOG" | tr -d ' ')"
+grep -q "update failed" "$PUSH_LOG" && pass "push message: update failed" || fail "push message: update failed"
 
 echo "-- a switch that breaks half way is rolled back (no terminal)"
 reset; export FAKE_MODE=switch-fail
