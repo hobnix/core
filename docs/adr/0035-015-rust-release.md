@@ -159,3 +159,12 @@ amendment says what replaces them.
 - **What does not change:** items 4 to 9 and 11 to 14, with the earlier amendments. Item 12 (P8 is announced in the notes of the beta) stands.
 
 The cost is that two implementations live for one more release. Nothing here is built. Not tested on hardware yet.
+
+## Amendment (owner decision of 2026-12-30, after acceptance): 0.16 is built beside 0.15.0
+
+Items 4 and 15 keep their text; this amendment says where 0.16 work goes while 0.15 is tested.
+
+- **0.16 is built on the milestone branch `0.16`** (docs/RELEASE-PROCESS.md). Its pull requests target that branch; `develop` is merged into it
+  and holds only what 0.15.0 releases. This replaces "design records only until 0.15.0" of [PLAN-next-milestones](../PLAN-next-milestones.md).
+- **First the finished move:** the remaining ports, before game servers.
+- **What does not change:** old code is removed only under its ticked box (amendment of 2026-12-29), and every other rule of this record stays.
