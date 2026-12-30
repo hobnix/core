@@ -252,8 +252,16 @@ impl HealthState for HealthFiles {
         }
         let mut units = self.listed_units(&["hs-*.service"]);
         units.extend(self.listed_units(&["zfs-import-*.service", "zfs-scrub*.service"]));
-        units.push("bulk-mount.service".to_string());
-        units.push("samba-smbd.service".to_string());
+        units.extend(
+            [
+                "bulk-mount.service",
+                "samba-smbd.service",
+                "docker.service",
+                "incus.service",
+                "traefik.service",
+            ]
+            .map(String::from),
+        );
         Ok(units
             .into_iter()
             .filter(|unit| {

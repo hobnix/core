@@ -222,11 +222,11 @@ for f in "${HS_RECOVER_DIR:-${HS_STATE_DIR:-/var/lib/hs}/recovering}"/*; do
   fi
 done
 
-# ── Failed services: the scheduled jobs (hs-*) and what the shares depend on ──
+# ── Failed services: the scheduled jobs (hs-*) and what the shares, containers, apps and the gateway depend on ──
 if have systemctl; then
   mapfile -t units < <(systemctl list-units --all --plain --no-legend 'hs-*.service' 2>/dev/null | awk '{ print $1 }' || true)
   mapfile -t zunits < <(systemctl list-units --all --plain --no-legend 'zfs-import-*.service' 'zfs-scrub*.service' 2>/dev/null | awk '{ print $1 }' || true)
-  for u in "${units[@]}" "${zunits[@]}" bulk-mount.service samba-smbd.service; do
+  for u in "${units[@]}" "${zunits[@]}" bulk-mount.service samba-smbd.service docker.service incus.service traefik.service; do
     [ -n "$u" ] || continue
     if systemctl is-failed --quiet "$u" 2>/dev/null; then
       problem "unit:$u" "$u failed. Details: journalctl -u $u"

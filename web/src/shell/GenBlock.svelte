@@ -15,8 +15,9 @@
   import Spark from './Spark.svelte';
   import UsageBar from './UsageBar.svelte';
   import PageState from './PageState.svelte';
-  import Drawer from '../ui/Drawer.svelte';
-  import Split from '../ui/Split.svelte';
+  import QuickLook from '../ui/QuickLook.svelte';
+  import { selected, select, close } from '../selection.svelte.js';
+  import { route } from '../route.svelte.js';
   import Kv from '../ui/Kv.svelte';
   import Chip from '../ui/Chip.svelte';
   import StatusDot from '../ui/StatusDot.svelte';
@@ -56,10 +57,18 @@
   }
 
   // table + drawer
-  let sel = $state(null);                                        // key of the selected row
-  let dtab = $state('');
-  const selRow = $derived(sel === null ? null : items.find((r) => r[block.key] === sel) ?? null);
-  $effect(() => { if (sel !== null && main?.loaded && !selRow) sel = null; });
+  // the selected row of a page's table and the tab of its quick look are in the address (?sel=&tab=); a table inside a quick look keeps its own
+  let ownSel = $state('');
+  let ownTab = $state('');
+  const sel = $derived(row ? ownSel : selected());
+  const dtab = $derived((row ? ownTab : route.query.tab) || block.drawer?.tabs?.[0]?.id || '');
+  const selRow = $derived(sel === '' ? null : items.find((r) => String(r[block.key]) === sel) ?? null);
+  const shut = () => { if (row) ownSel = ''; else close(); };
+  function pick(r) {
+    const k = String(r[block.key]);
+    if (sel === k) shut(); else if (row) ownSel = k; else select(k);
+  }
+  const setTab = (t) => { if (row) ownTab = t; else if (sel && t !== dtab) select(sel, { tab: t }); };
   const drawer = $derived(block.drawer ?? null);
   const dstate = $derived(drawer?.state && selRow ? dotOf(colOf(drawer.state) ?? {}, selRow[drawer.state]) : null);
 
@@ -109,8 +118,8 @@
       {/if}
       <PageState loading={!main.loaded} error={main.error?.message ?? ''} hasData={main.data != null} empty={main.loaded && !items.length}
                  emptyIcon={block.emptyIcon ?? 'tray'} emptyTitle={block.emptyTitle ?? 'Nothing here yet'} emptyText={block.empty ?? ''}>
-        <Table id={block.id ?? 'gen-' + (block.read ?? '')} columns={tableCols} rows={items} key={block.key} selected={sel} empty={block.empty ?? 'Nothing to show.'}
-               onrow={block.onrow === 'drawer' && drawer ? (r) => { sel = sel === r[block.key] ? null : r[block.key]; } : null}>
+        <Table id={block.id ?? 'gen-' + (block.read ?? '')} columns={tableCols} rows={items} key={block.key} selected={selRow ? selRow[block.key] : null} empty={block.empty ?? 'Nothing to show.'}
+               onrow={block.onrow === 'drawer' && drawer ? pick : null}>
           {#snippet cell(r, col)}
             {@const c = colOf(col.key)}
             {#if col.key === '_act'}
@@ -136,19 +145,19 @@
   {/snippet}
   {#snippet side()}
     {#if selRow && drawer}
-      <Drawer title={tpl(drawer.title ?? '{' + block.key + '}', selRow)} chip={drawer.chip ? tpl(drawer.chip, selRow) : ''} state={dstate?.[0] ?? ''} stateLabel={dstate?.[1] ?? ''}
-              tabs={drawer.tabs ?? []} bind:tab={dtab} onclose={() => (sel = null)}>
+      <QuickLook rowKey={sel} title={tpl(drawer.title ?? '{' + block.key + '}', selRow)} chip={drawer.chip ? tpl(drawer.chip, selRow) : ''} state={dstate?.[0] ?? ''} stateLabel={dstate?.[1] ?? ''}
+              tabs={drawer.tabs ?? []} bind:tab={() => dtab, setTab} onclose={shut}>
         {#snippet children(active)}
           {#each (drawer.blocks ?? []).filter((b) => !b.tab || b.tab === active) as b}
             <div class="dpad"><GenBlock block={b} row={selRow} {forms} {data} /></div>
           {/each}
         {/snippet}
         {#snippet actions()}{#if drawer.actions?.length}{@render actionRow(drawer.actions, selRow)}{/if}{/snippet}
-      </Drawer>
+      </QuickLook>
     {/if}
   {/snippet}
   {#if drawer && block.onrow === 'drawer'}
-    <Split open={!!selRow} {list} {side} />
+    <div style="position:relative">{@render list()}{@render side()}</div>
   {:else}
     {@render list()}
   {/if}
