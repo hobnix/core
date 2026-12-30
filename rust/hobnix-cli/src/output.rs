@@ -28,8 +28,13 @@ pub(crate) fn line(line: impl Display) -> io::Result<()> {
 
 /// Writes the whole answer of a command to standard output.
 pub(crate) fn answer(text: &str) -> Result<()> {
+    answer_bytes(text.as_bytes())
+}
+
+/// Writes an answer that need not be text.
+pub(crate) fn answer_bytes(bytes: &[u8]) -> Result<()> {
     let mut out = io::stdout().lock();
-    out.write_all(text.as_bytes())
+    out.write_all(bytes)
         .and_then(|()| out.flush())
         .map_err(|error| Error::failed("cannot write the answer").because(error))
 }

@@ -50,7 +50,7 @@ pub(super) fn version_key(version: &str) -> Result<Vec<u64>> {
 }
 
 /// The level `requires_core` asks for (`>=N`): None when it does not look so. A number beyond a machine word is as high as can be.
-fn required_level(entry: &Value) -> Option<u128> {
+pub(super) fn required_level(entry: &Value) -> Option<u128> {
     let wanted = entry
         .get("requires_core")
         .and_then(Value::as_str)

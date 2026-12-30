@@ -1,5 +1,6 @@
 //! The reads of the package manager (`hs sys pkg ...`, scripts/pkg.sh and scripts/pkg.py).
 
+pub(crate) mod asset;
 pub(crate) mod available;
 pub(crate) mod capabilities;
 pub(crate) mod cards;
@@ -10,6 +11,7 @@ pub(crate) mod market;
 pub(crate) mod repos;
 pub(crate) mod states;
 pub(crate) mod updates;
+mod verified;
 
 use super::Operation;
 
@@ -17,6 +19,7 @@ use super::Operation;
 pub(super) fn reads() -> Vec<Operation> {
     vec![
         Operation::read::<list::PkgList>(),
+        Operation::read::<asset::PkgAsset>(),
         Operation::read::<updates::PkgUpdates>(),
         Operation::read::<available::PkgAvailable>(),
         Operation::read::<market::PkgMarket>(),
