@@ -144,8 +144,8 @@ rm -f "$HS_BACKUP_STATE"
 
 echo "-- failed services"
 unit() { printf '%b' "$1" > "$WORK/units"; }
-unit "hs-backup.service failed\nhs-health.service active\nhs-sync.service inactive\nzfs-import-tank.service failed\nzfs-scrub.service failed\nzfs-scrub-weekly.service active\nother.service failed\n"
-compare "failed jobs and ZFS services are reported, active and other ones not" 3
+unit "hs-backup.service failed\nhs-health.service active\nhs-sync.service inactive\nzfs-import-tank.service failed\nzfs-scrub.service failed\nzfs-scrub-weekly.service active\ndocker.service failed\nincus.service active\ntraefik.service failed\nother.service failed\n"
+compare "failed jobs, ZFS and container services are reported, active and other ones not" 5
 unit "bulk-mount.service failed\nsamba-smbd.service failed\n"
 compare "the two services the shares depend on are asked for even when not listed" 2
 unit "hs-x.service failed\nzfs-import-x.service failed\nbulk-mount.service failed\n"

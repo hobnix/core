@@ -1,0 +1,6 @@
+date  = "2026-12-30"
+type  = "change"
+title = "A failed Docker, Incus or gateway service is reported, and package pages keep the list still"
+body  = """
+Health now reports a failed Docker, Incus or gateway (Traefik) service, as it already did for Samba and the array mount. On pages of packages the details of a row open above the list instead of pushing it aside, and the selected row and tab are in the address, also for a group under People: a link opens the same view and Back closes it.
+"""

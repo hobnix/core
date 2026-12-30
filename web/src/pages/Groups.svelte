@@ -5,6 +5,7 @@
   import { poll, rows } from '../data.svelte.js';
   import { go } from '../route.svelte.js';
   import { selected, select, close } from '../selection.svelte.js';
+  import { route } from '../route.svelte.js';
   import { sharesPath } from '../pools.svelte.js';
   import { takeSelection, setSelection } from '../select.svelte.js';
   import { openPlan, openCreate } from '../ui.svelte.js';
@@ -26,7 +27,8 @@
 
   const list = poll('/api/sys/users/groups', 30000);
   const selName = $derived(selected());
-  let tab = $state('info');
+  const tab = $derived(route.query.tab === 'access' ? 'access' : 'info');   // the tab of the quick look is in the address
+  const setTab = (t) => { if (selName && t !== tab) select(selName, { tab: t }); };
   // a search result asks for a group with setSelection (select.svelte.js): it becomes ?sel= here
   $effect(() => { const n = takeSelection('groups'); if (n) select(n); });
 
@@ -66,7 +68,7 @@
   {#snippet emptyAction()}<Button need="admin" variant="primary" tooltip={'Create a group of users'} onclick={() => openCreate(NewGroup, { existing: [] })}><i class="ph ph-plus"></i>New group</Button>{/snippet}
   <div style="position:relative">
       <Card style="padding:0">
-        <Table id="groups" {columns} rows={groups} key="name" selected={sel?.name} onrow={(g) => { tab = 'info'; select(g.name); }}>
+        <Table id="groups" {columns} rows={groups} key="name" selected={sel?.name} onrow={(g) => select(g.name)}>
           {#snippet cell(g, col)}
             {#if col.key === 'name'}<b>{g.name}</b>{#if doing(g)} <Muted><i class="ph ph-circle-notch spin"></i> {doing(g)}…</Muted>{:else if failure(g)} <Chip tone="bad">failed</Chip>{/if}
             {:else if col.key === 'count'}{g.members.length}
@@ -76,7 +78,7 @@
         </Table>
       </Card>
       {#if sel}
-        <QuickLook title={sel.name} chip={builtin(sel.name) ? 'built in' : ''} rowKey={sel.name} bind:tab onclose={close} tabs={[{ id: 'info', label: 'Members' }, { id: 'access', label: 'Shares' }]}>
+        <QuickLook title={sel.name} chip={builtin(sel.name) ? 'built in' : ''} rowKey={sel.name} bind:tab={() => tab, setTab} onclose={close} tabs={[{ id: 'info', label: 'Members' }, { id: 'access', label: 'Shares' }]}>
           {#snippet children(t)}
             {#if failure(sel)}<ErrorNote error={failure(sel).error} ondismiss={() => rowstate.dismiss(failure(sel).id)} />{/if}
             {#if t === 'access'}

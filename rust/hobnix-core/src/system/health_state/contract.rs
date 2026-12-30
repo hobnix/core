@@ -169,8 +169,8 @@ pub trait HealthState: fmt::Debug + Send + Sync {
     /// None today.
     fn host_name(&self) -> Result<String, SystemError>;
 
-    /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and the two
-    /// the shares depend on (`bulk-mount.service`, `samba-smbd.service`), in that order, a name twice when two lists name it. Nothing without
+    /// Read. The services that have failed among the scheduled jobs of Hobnix (`hs-*.service`), the ZFS import and scrub services and those
+    /// the shares, containers, apps and the gateway depend on (`bulk-mount`, `samba-smbd`, `docker`, `incus`, `traefik`), in that order, a name twice when two lists name it. Nothing without
     /// `systemctl`.
     ///
     /// # Errors
