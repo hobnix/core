@@ -1,6 +1,7 @@
 # 0058: An app describes itself in `[app]`, the core keeps one description per instance, and integrations are listed per instance
 
-Status: Proposed. Waits for the owner (open decisions 1 to 6) and for the prototype (#1410), which has not run.
+Status: Accepted (2026-12-31) by the owner, with the recommended answer to each open decision (1 to 6). The values that need the prototype (#1410) are
+filled in after it has run.
 Issue: hobnix/core#1412. Related: ADR 0008 (packages), 0031 (binary extensions), 0033 (live state, P-d), 0036 (operations), 0056 (recipe
 runner), 0057 (package secrets); docs/PLAN-game-servers.md (5.5, 5.10; M1 to M4 and C16 are its IDs); docs/PLAN-app-lifecycle.md (Q4, Q7).
 Follows: #1417 (build), #918 (ports), #1517 (integration model), #1518 (data contract).
@@ -117,9 +118,9 @@ and the manager extension is off.
 
 ## Open points
 
-Open decisions for the owner, each with the recommended answer:
+Decided by the owner on 2026-12-31:
 
-| # | Question | Recommended | Other choice |
+| # | Question | Decided | Not chosen |
 | --- | --- | --- | --- |
 | 1 | Where the per-instance record lives (AD8) | a file per instance, written only by the core | a table in the state database |
 | 2 | Data sets and `[app.backup]` (AD4) | two things: instance disk and volumes | fold `[app.backup]` into data sets now |
