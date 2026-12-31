@@ -1,14 +1,14 @@
-//! `hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
+//! `hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
 //! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
 use crate::output;
 use hobnix_core::ops;
 use hobnix_core::system::{Config, Host};
-use hobnix_core::{EXIT_OK, Error, Result};
+use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--capabilities|--states|--state|\
+const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
      --updates [--waits]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
@@ -31,6 +31,24 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             }
             ("pkg history", Value::Object(input))
         }
+        // `--show <name> [--repo R]`
+        Some("--show") => return show(args.get(1..).unwrap_or_default(), config),
+        // `--asset <name> <file> [--repo R]`
+        Some("--asset") => {
+            let rest = args.get(1..).unwrap_or_default();
+            let (Some(name), Some(file)) = (rest.first(), rest.get(1)) else {
+                return Err(Error::refused(USAGE));
+            };
+            let mut input = Map::new();
+            input.insert("name".to_string(), Value::String(name.clone()));
+            input.insert("file".to_string(), Value::String(file.clone()));
+            let mut words = rest.iter();
+            if words.any(|word| word == "--repo") {
+                let repo = words.next().ok_or_else(|| Error::refused(USAGE))?;
+                input.insert("repo".to_string(), Value::String(repo.clone()));
+            }
+            ("pkg asset", Value::Object(input))
+        }
         Some("--cards") => ("pkg cards", Value::Object(Map::new())),
         Some("--capabilities") => ("pkg capabilities", Value::Object(Map::new())),
         // `--state` of pkg-refresh.sh
@@ -50,6 +68,37 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
         ops::find(name).ok_or_else(|| Error::failed(format!("there is no operation {name}")))?;
     let requester = requester(|variable| std::env::var(variable).ok());
     let answer = operation.call(&requester, &input, &Host::from_config(config))?;
-    output::answer(answer.sys_lines())?;
+    output::answer_bytes(answer.bytes())?;
     Ok(EXIT_OK)
+}
+
+/// `--show`: a refusal is an answer of the row (`status refused` and the reason on one line), with exit code 1.
+fn show(rest: &[String], config: &Config) -> Result<u8> {
+    let name = rest.first().ok_or_else(|| Error::refused(USAGE))?;
+    let mut input = Map::new();
+    input.insert("name".to_string(), Value::String(name.clone()));
+    let mut words = rest.iter();
+    if words.any(|word| word == "--repo") {
+        let repo = words.next().ok_or_else(|| Error::refused(USAGE))?;
+        input.insert("repo".to_string(), Value::String(repo.clone()));
+    }
+    let operation =
+        ops::find("pkg show").ok_or_else(|| Error::failed("there is no operation pkg show"))?;
+    let requester = requester(|variable| std::env::var(variable).ok());
+    match operation.call(
+        &requester,
+        &Value::Object(input),
+        &Host::from_config(config),
+    ) {
+        Ok(answer) => {
+            output::answer_bytes(answer.bytes())?;
+            Ok(EXIT_OK)
+        }
+        Err(error @ Error::Refused(_)) => {
+            let reason: Vec<&str> = error.message().split_whitespace().collect();
+            output::answer(&format!("status\trefused\nreason\t{}\n", reason.join(" ")))?;
+            Ok(EXIT_REFUSED)
+        }
+        Err(error) => Err(error),
+    }
 }

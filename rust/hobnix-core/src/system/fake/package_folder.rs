@@ -25,6 +25,10 @@ impl PackageFolders for FakePackageFolders {
         }))
     }
 
+    fn commit_of(&self, _repository: &str, _tag: &str) -> Result<Option<String>, SystemError> {
+        Ok(None)
+    }
+
     fn read_tagged(
         &self,
         repository: &str,

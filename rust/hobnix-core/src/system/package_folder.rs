@@ -73,6 +73,13 @@ pub trait PackageFolders: fmt::Debug + Send + Sync {
         file: &str,
         limit: Option<usize>,
     ) -> Result<Verdict<Vec<u8>>, SystemError>;
+
+    /// Read. The commit a release tag of a repository without an index stands for (`git rev-list -n 1 <tag>`); None when the clone has no
+    /// such tag.
+    ///
+    /// # Errors
+    /// `NotFound` when `git` is needed and missing, `TimedOut` or `Exited` when it does not finish.
+    fn commit_of(&self, repository: &str, tag: &str) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`PackageFolders`] of this machine.
@@ -299,6 +306,18 @@ impl PackageFolders for GitFolders {
                 },
             },
         )
+    }
+
+    fn commit_of(&self, repository: &str, tag: &str) -> Result<Option<String>, SystemError> {
+        let clone = self.clone_of(repository);
+        if !clone.is_dir() || tag.starts_with('-') {
+            return Ok(None);
+        }
+        let printed = self.git.run(&clone, &["rev-list", "-n", "1", tag], 128)?;
+        Ok(printed
+            .filter(|output| !output.is_cut)
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .map(|text| text.trim().to_string()))
     }
 
     fn read_tagged(

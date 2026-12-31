@@ -171,7 +171,7 @@ The same model in hobnix/core, hobnix/recipes and hobnix/extensions.
    side (every marker with its heading). A failed run becomes a bug issue linked from the box (it is in the milestone, so the bar drops for a
    real reason). A box that is not ticked is **postponed, not a blocker**: nothing in the release depends on it.
 8. One milestone is *released* at a time, and at most three issues are In Progress. The next milestone may be built on its own long-lived
-   branch (now `0.2`; `develop` is merged into it after every change). After the release tag, `main` is merged back into `develop` and the
+   branch (now `0.16`; `develop` is merged into it after every change). After the release tag, `main` is merged back into `develop` and the
    milestone branch is merged into `develop`, after its first beta if one is ready; the branch is kept for the later betas
    (docs/RELEASE-PROCESS.md). Since 2026-12-15 a beta is cut from the tip of `develop`; a milestone branch is only for when development must
    run ahead of a release, and betas come from it only while it exists.

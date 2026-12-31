@@ -14,12 +14,18 @@ use serde_json::Value;
 #[derive(Debug)]
 pub struct Answer {
     pub(super) sys_lines: String,
+    pub(super) raw: Option<Vec<u8>>,
 }
 
 impl Answer {
     /// The `hs sys` lines.
     pub fn sys_lines(&self) -> &str {
         &self.sys_lines
+    }
+
+    /// What a front end writes: the bytes of an output that is no text, else the lines.
+    pub fn bytes(&self) -> &[u8] {
+        self.raw.as_deref().unwrap_or(self.sys_lines.as_bytes())
     }
 }
 
@@ -110,6 +116,7 @@ pub(super) fn run_read<R: Read>(
     let output = R::read(&input, host)?;
     Ok(Answer {
         sys_lines: output.sys_lines(),
+        raw: output.raw_bytes().map(<[u8]>::to_vec),
     })
 }
 

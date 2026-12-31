@@ -115,6 +115,13 @@ pub trait Parts: fmt::Debug + Send + Sync {
     /// None today.
     fn has_setting_file(&self, key: &str) -> Result<bool, SystemError>;
 
+    /// Read. The value of a variable of the environment that hs-web is started with, which Nix fills from an old machine.toml
+    /// (`HS_WEB_VPS_HOST`, `HS_WEB_PROXY_URL`); None when it is not set.
+    ///
+    /// # Errors
+    /// None today.
+    fn web_variable(&self, name: &str) -> Result<Option<String>, SystemError>;
+
     /// Change. Writes the setting (`setting_set`): the line and its end into a temporary file beside the file, readable by all, moved over
     /// it. An empty value removes the file instead.
     ///
@@ -138,6 +145,7 @@ pub(crate) struct PartFiles {
     settings_folder: PathBuf,
     etc_folder: PathBuf,
     tables: Vec<PathBuf>,
+    web_variables: Vec<(&'static str, String)>,
 }
 
 impl PartFiles {
@@ -149,6 +157,10 @@ impl PartFiles {
             settings_folder: config.settings_folder(),
             etc_folder: config.etc_folder(),
             tables: config.capability_tables(),
+            web_variables: ["HS_WEB_VPS_HOST", "HS_WEB_PROXY_URL"]
+                .into_iter()
+                .filter_map(|name| Some((name, config.text(name)?.to_string())))
+                .collect(),
         }
     }
 }
@@ -274,6 +286,14 @@ impl Parts for PartFiles {
 
     fn setting_path(&self, key: &str) -> Result<Option<PathBuf>, SystemError> {
         Ok(self.setting_file(key))
+    }
+
+    fn web_variable(&self, name: &str) -> Result<Option<String>, SystemError> {
+        Ok(self
+            .web_variables
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, value)| value.clone()))
     }
 
     fn has_setting_file(&self, key: &str) -> Result<bool, SystemError> {

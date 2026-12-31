@@ -93,6 +93,11 @@ pub(crate) trait Read {
 pub trait SysLines {
     /// The lines, each ended by a newline; empty when there is nothing to say.
     fn sys_lines(&self) -> String;
+
+    /// The bytes of an output that is no text (a picture): a front end writes them as they are, and no lines.
+    fn raw_bytes(&self) -> Option<&[u8]> {
+        None
+    }
 }
 
 /// How the plan of a change is made, with its facts as JSON.

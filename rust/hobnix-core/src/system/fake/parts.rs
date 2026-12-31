@@ -72,6 +72,10 @@ impl Parts for FakeParts {
             .then(|| PathBuf::from("/var/lib/hs/settings").join(key)))
     }
 
+    fn web_variable(&self, _name: &str) -> Result<Option<String>, SystemError> {
+        Ok(None)
+    }
+
     fn has_setting_file(&self, key: &str) -> Result<bool, SystemError> {
         let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(match written.get(key) {
