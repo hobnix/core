@@ -1,7 +1,7 @@
 //! A fake of the profiles and snapshots of Incus: what a test puts in is what it gets.
 
 use crate::system::error::{SystemError, SystemErrorKind, SystemName};
-use crate::system::{IncusReads, Profile, Snapshot};
+use crate::system::{Graphics, IncusReads, Profile, Snapshot};
 use std::collections::BTreeMap;
 
 /// The fake [`IncusReads`].
@@ -11,11 +11,39 @@ pub struct FakeIncusReads {
     pub profiles: Vec<Profile>,
     /// The snapshots of each instance; an instance that is not here does not exist.
     pub snapshots: BTreeMap<String, Vec<Snapshot>>,
+    /// The pool of the root disk of the default profile.
+    pub root_pool: Option<String>,
+    /// The graphics cards.
+    pub graphics: Option<Graphics>,
     /// When set, every read fails this way.
     pub failure: Option<SystemErrorKind>,
 }
 
 impl IncusReads for FakeIncusReads {
+    fn default_root_pool(&self) -> Result<Option<String>, SystemError> {
+        match self.failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Incus,
+                "query",
+                "/1.0/profiles/default",
+                kind,
+            )),
+            None => Ok(self.root_pool.clone()),
+        }
+    }
+
+    fn graphics(&self) -> Result<Option<Graphics>, SystemError> {
+        match self.failure {
+            Some(kind) => Err(SystemError::new(
+                SystemName::Incus,
+                "query",
+                "/1.0/resources",
+                kind,
+            )),
+            None => Ok(self.graphics),
+        }
+    }
+
     fn profiles(&self) -> Result<Vec<Profile>, SystemError> {
         match self.failure {
             Some(kind) => Err(SystemError::new(

@@ -27,6 +27,17 @@ pub struct Profile {
     pub nic: Option<ProfileNic>,
 }
 
+/// What graphics card the server has, as the resources of Incus tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Graphics {
+    /// At least one card with the NVIDIA driver (the one the recipe helper passes into a container).
+    Nvidia,
+    /// Cards, none of them NVIDIA.
+    Other,
+    /// No card.
+    None,
+}
+
 /// One snapshot of an instance.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Snapshot {
@@ -50,6 +61,18 @@ pub trait IncusReads: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`IncusReads::profiles`]; `Exited` also when the instance does not exist.
     fn snapshots(&self, name: &str) -> Result<Vec<Snapshot>, SystemError>;
+
+    /// Read. The pool of the root disk of the default profile (where the disk of a new instance goes); None when it names none.
+    ///
+    /// # Errors
+    /// `NotFound`, `TimedOut`, `Exited` or `Unparsable` as the client gives them.
+    fn default_root_pool(&self) -> Result<Option<String>, SystemError>;
+
+    /// Read. The graphics cards of the server; None when the answer does not say.
+    ///
+    /// # Errors
+    /// The errors of [`default_root_pool`](Self::default_root_pool).
+    fn graphics(&self) -> Result<Option<Graphics>, SystemError>;
 }
 
 /// The [`IncusReads`] of this machine: the client program.
@@ -63,6 +86,19 @@ impl IncusReadTool {
         IncusReadTool {
             client: IncusQuery::new(config),
         }
+    }
+
+    /// The object the path answers.
+    fn object(&self, path: &str) -> Result<Value, SystemError> {
+        let bytes = self.client.run(path)?;
+        serde_json::from_slice::<Value>(&bytes).map_err(|_unreadable| {
+            SystemError::new(
+                SystemName::Incus,
+                "query",
+                path,
+                SystemErrorKind::Unparsable,
+            )
+        })
     }
 
     /// The list the path answers.
@@ -96,7 +132,38 @@ fn first_nic(entry: &Value) -> Option<ProfileNic> {
         })
 }
 
+/// The cards of `/1.0/resources`.
+fn graphics_of(resources: &Value) -> Option<Graphics> {
+    let gpu = resources.get("gpu")?.as_object()?;
+    let cards = gpu.get("cards").and_then(Value::as_array);
+    let is_nvidia = |card: &Value| card.get("driver").and_then(Value::as_str) == Some("nvidia");
+    Some(match cards {
+        Some(cards) if cards.iter().any(is_nvidia) => Graphics::Nvidia,
+        Some(cards) if !cards.is_empty() => Graphics::Other,
+        _ => Graphics::None,
+    })
+}
+
 impl IncusReads for IncusReadTool {
+    fn default_root_pool(&self) -> Result<Option<String>, SystemError> {
+        let profile = self.object("/1.0/profiles/default")?;
+        Ok(profile
+            .get("devices")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(_, device)| device)
+            .filter(|device| {
+                device.get("type").and_then(Value::as_str) == Some("disk")
+                    && device.get("path").and_then(Value::as_str) == Some("/")
+            })
+            .find_map(|device| text(device.get("pool"))))
+    }
+
+    fn graphics(&self) -> Result<Option<Graphics>, SystemError> {
+        Ok(graphics_of(&self.object("/1.0/resources")?))
+    }
+
     fn profiles(&self) -> Result<Vec<Profile>, SystemError> {
         Ok(self
             .list("/1.0/profiles?recursion=1")?

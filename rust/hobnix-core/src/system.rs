@@ -115,7 +115,7 @@ pub use handoff::hand_off;
 pub use health_state::{HealthState, MarkerFile, MitigationMarks};
 pub use helper::{HELPER_OUTPUT_LIMIT, HelperOutput, run_with_stdin};
 pub use incus::{Incus, Instance, InstanceType};
-pub use incus_reads::{IncusReads, Profile, ProfileNic, Snapshot};
+pub use incus_reads::{Graphics, IncusReads, Profile, ProfileNic, Snapshot};
 pub use iso::{Iso, IsoImage, SourceFile};
 pub use journal::Journal;
 pub(crate) use kernel::os_random;

@@ -76,7 +76,7 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 **P7 (#1436), what of `sys pkg` stays bash or Python in 0.15 and why.** The reads `list`, `index`, `available`, `market`, `cards`, `history`, `states`, `repos` and `capabilities` are in Rust, each with its script as the way back. The rest stays:
 
 - `show` and `asset`: they need one port of `verified_package`, and `asset` also a bytes path in the operations (#1847).
-- 0.16 (#1847): `asset`, `show` and the port of `verified_package` they start from are built (`hobnix pkg --asset|--show`, tests/pkg-asset-rust.sh, tests/pkg-show-rust.sh); the `hs sys` rows still run the script. Not tested on hardware yet.
+- 0.16 (#1847): `asset`, `show`, `fit` and the port of `verified_package` are built (`hobnix pkg --asset|--show|--fit`, tests/pkg-asset-rust.sh, tests/pkg-show-rust.sh, tests/pkg-fit-rust.sh); the `hs sys` rows still run the script. Not tested on hardware yet.
 - `plan` and `bundle plan`: every fact of a plan comes from the same `verified_package` (#1847).
 - `fit`: parked in #1847; it reads `market` and `cards` through `pkg-fit.sh` next to memory, disk and graphics of the machine.
 - `integrations`: it reports the state of each key file (`secret_state`: ok, locked, missing), a credential path; it needs the owner's word before it moves.

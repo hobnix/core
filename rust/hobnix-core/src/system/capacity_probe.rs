@@ -61,6 +61,13 @@ pub trait CapacityProbe: fmt::Debug + Send + Sync {
     /// None today.
     fn knobs(&self) -> Result<CapacityKnobs, SystemError>;
 
+    /// Read. All memory of the server and what is available now, in bytes (`MemTotal` and `MemAvailable` of `meminfo`); None when the file
+    /// does not say both.
+    ///
+    /// # Errors
+    /// None today.
+    fn memory(&self) -> Result<Option<(u64, u64)>, SystemError>;
+
     /// Read. What `state.sh usage <volume> 30` prints (time, used and size per line); empty when it prints nothing.
     ///
     /// # Errors
@@ -127,6 +134,7 @@ pub(crate) struct CapacityTools {
     find: Option<Program>,
     state_script: Option<PathBuf>,
     wear_cache: PathBuf,
+    meminfo: PathBuf,
     search_path: OsString,
 }
 
@@ -144,6 +152,7 @@ impl CapacityTools {
     pub(crate) fn new(config: &Config) -> CapacityTools {
         let is_smartctl_named = config.filled("HS_SMARTCTL").is_some();
         CapacityTools {
+            meminfo: PathBuf::from(config.filled("HS_PROC").unwrap_or("/proc")).join("meminfo"),
             knobs: CapacityKnobs {
                 warn_days: number(config, "HS_CAP_WARN_DAYS", 30),
                 min_fill: number(config, "HS_CAP_MIN_FILL", 60),
@@ -201,9 +210,32 @@ impl CapacityTools {
     }
 }
 
+/// `MemTotal` and `MemAvailable`, which are given in KiB.
+fn memory_of(meminfo: &str) -> Option<(u64, u64)> {
+    let bytes = |key: &str| {
+        meminfo
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                (words.next() == Some(key)).then(|| words.next())?
+            })
+            .next_back()?
+            .parse::<u64>()
+            .ok()?
+            .checked_mul(1024)
+    };
+    Some((bytes("MemTotal:")?, bytes("MemAvailable:")?))
+}
+
 impl CapacityProbe for CapacityTools {
     fn knobs(&self) -> Result<CapacityKnobs, SystemError> {
         Ok(self.knobs.clone())
+    }
+
+    fn memory(&self) -> Result<Option<(u64, u64)>, SystemError> {
+        Ok(fs::read_to_string(&self.meminfo)
+            .ok()
+            .and_then(|text| memory_of(&text)))
     }
 
     fn usage_history(&self, volume: &str) -> Result<String, SystemError> {
