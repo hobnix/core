@@ -33,6 +33,8 @@ Repositories (docs/PLAN-packages.md, "Repositories" and "Trust"); the git work i
   pkg.py available                                         packages in the repositories (cache): repo, name, kind, version, installed
   pkg.py market                                            everything installable as data: name, kind, repo, version, installed, state (new|current|update|orphan), core, audience, title
   pkg.py capabilities                                      the capability packages of the repositories: name, repo, version, installed, state, requires, type, title
+  pkg.py stage-check <name> <folder> --repo <repo> --tag <tag> [--accept <list>]
+                                                           the checks of install for a folder the core staged; writes nothing
   pkg.py install <name> [--repo <repo>]                    fetch the package at the verified tag into <state>/packages/current/<name>
   pkg.py update <name> [--yes] [--accept-permissions]     show the diff and the permissions, ask, install the new tag; NEW permissions need the typed name (or the flag)
   pkg.py remove <name>                                     forget an installed repository package (a recipe's container is never touched)
@@ -991,7 +993,7 @@ def main(argv):
                 typ = m.get("type") if m.get("type") in ("feature", "provider") else "-"
                 title = (e.get("title") or m.get("title") or "-").replace("\t", " ")
                 print("\t".join([pname, r_name, ver, inst, state, ",".join(req) or "-", typ, title]))
-    elif cmd in ("repo", "fetch", "available", "market", "cards", "market-cards", "history", "blueprint", "show", "asset", "install", "update", "remove", "rollback", "rollback-candidates"):
+    elif cmd in ("repo", "fetch", "available", "market", "cards", "market-cards", "history", "blueprint", "show", "asset", "stage-check", "install", "update", "remove", "rollback", "rollback-candidates"):
         spec = importlib.util.spec_from_file_location("pkg_repo", os.path.join(HERE, "pkg_repo.py"))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)

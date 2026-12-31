@@ -268,6 +268,20 @@ $PKG fetch shown >/dev/null
 check_out "show keeps a needed name with a line break on its step line" "^step${tab}needs${tab}Meet what it needs: a[?]forged needs\$" $PKG show demo
 check_out "and the name a slot waits for" "^slot_off${tab}page${tab}b[?]forged slot\$" $PKG show demo
 check "no line comes from the manifest" bash -c "! $PKG show demo | grep -q '^forged'"
+
+echo "-- stage-check: the checks of install for a folder somebody else staged"
+cd "$R" || exit 1
+release v6.2.0 6.2.0 "$WORK/good" ">=1" recipes/demo
+cd "$ROOT" || exit 1
+$PKG fetch shown >/dev/null
+staged=$WORK/staged; rm -rf "$staged"; cp -R "$R/recipes/demo" "$staged"
+check "a good copy passes and nothing is written" bash -c "$PKG stage-check demo '$staged' --repo shown --tag v6.2.0 && [ ! -e '$HS_STATE_DIR/packages/current/demo' ]"
+check_out "another release than the staged one is plan.changed" "plan[.]changed" bash -c "$PKG stage-check demo '$staged' --repo shown --tag v6.1.0 2>&1; true"
+check_out "a manifest of another version is refused" "does not match the index" bash -c "sed -i 's/^version = .*/version = \"9.9.9\"/' '$staged/package.toml'; $PKG stage-check demo '$staged' --repo shown --tag v6.2.0 2>&1; true"
+cp "$R/recipes/demo/package.toml" "$staged/package.toml"
+printf '[app]\nroutes = "all"\n' >> "$staged/package.toml"
+check "the folder is checked, not the clone: a bad route in it refuses" bash -c "! $PKG stage-check demo '$staged' --repo shown --tag v6.2.0 >/dev/null 2>&1"
+check "a refusal leaves the folder to its owner" test -f "$staged/package.toml"
 $PKG repo remove shown
 
 finish

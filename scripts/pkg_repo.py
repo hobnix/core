@@ -875,80 +875,11 @@ class Repos:
         if indexed:
             self.ensure_commit(r, commit)
         self.extract(r, ref, entry["path"], tmp, entry["tree"] if indexed else None)
-        with open(os.path.join(tmp, "package.toml"), "rb") as fh:
-            m = tomllib.load(fh)
-        if m.get("kind") == "blueprint" or entry.get("kind") == "blueprint":
-            # the checked package.toml decides, not the kind a repository index says; a disagreement is refused too
+        try:
+            m, vendored = self.check_staged(name, tmp, entry, r_name, accepted)
+        except Exception:
             self.rm_quiet(tmp)
-            if m.get("kind") != "blueprint":
-                raise Refused("%s: the index says kind blueprint but package.toml says %s" % (name, m.get("kind")))
-            raise Refused("%s is a blueprint: hs blueprint apply %s" % (name, name), "pkg.blueprint")
-        if m.get("name") != name or m.get("version") != entry["version"]:
-            self.rm_quiet(tmp)
-            raise Refused("%s: package.toml (name %s, version %s) does not match the index (%s)" % (name, m.get("name"), m.get("version"), entry["version"]))
-        miss = self.pkg.core_misfit(name, m)       # package.toml decides too, not only the index
-        if miss:
-            self.rm_quiet(tmp)
-            raise Refused("%s (package.toml)" % miss[1], miss[0])
-        for src, v in (("index.toml", entry.get("requires_nix_api")), ("package.toml", m.get("requires_nix_api"))):
-            if v is None:
-                continue
-            if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-                self.rm_quiet(tmp)
-                raise Refused("%s: requires_nix_api in %s must be a whole number from 1" % (name, src))
-            if v > self.pkg.nix_api_level():
-                self.rm_quiet(tmp)
-                raise Refused("%s: %s says requires_nix_api %d, this core has Nix API level %d: hs update first" % (name, src, v, self.pkg.nix_api_level()))
-        ev = self.pkg.pkg_events.manifest_problems(name, m.get("events", []))
-        if ev:
-            self.rm_quiet(tmp)
-            raise Refused("%s: package.toml [[events]]: %s" % (name, ev[0]))
-        pm = self.pkg.pkg_perms.manifest_problems(name, m, self.pkg.capability_toml(tmp))
-        if pm:
-            self.rm_quiet(tmp)
-            raise Refused("%s: package.toml permissions: %s" % (name, pm[0]))
-        sp = self.pkg.pkg_perms.secret_problems(m)
-        if sp:
-            self.rm_quiet(tmp)
-            raise Refused("%s: package.toml: %s" % (name, sp[0]))
-        if accepted is not None:
-            # the bytes that get installed, not what a plan read earlier
-            extra = [p for p in self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m) if p not in accepted]
-            if extra:
-                self.rm_quiet(tmp)
-                raise Refused("%s: it asks for permissions that were not accepted: %s; read the plan again" % (name, ", ".join(extra)), "plan.changed")
-        sl = self.pkg.pkg_slots.manifest_problems(name, self.pkg.pkg_slots.doc_of(self.pkg.capability_toml(tmp), m))
-        if sl:
-            self.rm_quiet(tmp)
-            raise Refused("%s: slots: %s" % (name, sl[0]))
-        ops = self.pkg.pkg_operations.manifest_problems(m, tmp)
-        if ops:
-            self.rm_quiet(tmp)
-            raise Refused("%s: package.toml operations: %s" % (name, ops[0]))
-        vendored = m.get("kind") == "capability" and bool(m.get("module"))
-        if vendored:
-            # Nix code from outside the checkout: default repositories only, never a name of the core, only files of its own folder (docs/PLAN-capabilities-repo.md, Q2/Q3)
-            problem = None
-            if not r.get("default"):
-                problem = "has a Nix module, which only the default repositories may ship (%s is an added repository)" % r_name
-            elif os.path.isdir(os.path.join(self.pkg.root(), "capabilities", name)):
-                problem = "has the name of a capability of the core, which a package does not replace"
-            else:
-                try:
-                    self.pkg_vendor.nix_hashes(tmp)
-                except self.pkg_vendor.Refused as e:
-                    problem = str(e)
-            if problem:
-                self.rm_quiet(tmp)
-                raise Refused("%s: %s" % (name, problem))
-        bp = self.pkg.pkg_binary.install_problems(m, tmp)     # the staged copy, before it replaces the old one (hobnix/core#1138)
-        if bp:
-            self.rm_quiet(tmp)
-            raise Refused("%s: %s" % (name, bp[0][1]), bp[0][0])
-        why = self.stage_problems(name, tmp, r_name, m)
-        if why:
-            self.rm_quiet(tmp)
-            raise Refused("%s: %s" % (name, why), "pkg.rows")
+            raise
         old = self.pkg.installed().get(name, {})
         if os.path.isdir(cur):
             prev = os.path.join(self.state, "previous")
@@ -977,6 +908,80 @@ class Repos:
         self.last_permissions = self.pkg.pkg_perms.of(m)
         self.last_secrets = [n for n, _, _ in self.pkg.pkg_perms.secrets_of(m)]
         return entry["version"], r_name, tag
+
+    def check_staged(self, name, tmp, entry, r_name, accepted=None):
+        """Every check of a staged copy before it replaces anything -> (manifest, vendored), or Refused. The one place of these rules: install
+        runs it on the copy it extracted, `stage-check` on the copy the core staged (`hobnix pkg`). accepted: see install."""
+        r = self.all()[r_name]
+        with open(os.path.join(tmp, "package.toml"), "rb") as fh:
+            m = tomllib.load(fh)
+        if m.get("kind") == "blueprint" or entry.get("kind") == "blueprint":
+            # the checked package.toml decides, not the kind a repository index says; a disagreement is refused too
+            if m.get("kind") != "blueprint":
+                raise Refused("%s: the index says kind blueprint but package.toml says %s" % (name, m.get("kind")))
+            raise Refused("%s is a blueprint: hs blueprint apply %s" % (name, name), "pkg.blueprint")
+        if m.get("name") != name or m.get("version") != entry["version"]:
+            raise Refused("%s: package.toml (name %s, version %s) does not match the index (%s)" % (name, m.get("name"), m.get("version"), entry["version"]))
+        miss = self.pkg.core_misfit(name, m)       # package.toml decides too, not only the index
+        if miss:
+            raise Refused("%s (package.toml)" % miss[1], miss[0])
+        for src, v in (("index.toml", entry.get("requires_nix_api")), ("package.toml", m.get("requires_nix_api"))):
+            if v is None:
+                continue
+            if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                raise Refused("%s: requires_nix_api in %s must be a whole number from 1" % (name, src))
+            if v > self.pkg.nix_api_level():
+                raise Refused("%s: %s says requires_nix_api %d, this core has Nix API level %d: hs update first" % (name, src, v, self.pkg.nix_api_level()))
+        ev = self.pkg.pkg_events.manifest_problems(name, m.get("events", []))
+        if ev:
+            raise Refused("%s: package.toml [[events]]: %s" % (name, ev[0]))
+        pm = self.pkg.pkg_perms.manifest_problems(name, m, self.pkg.capability_toml(tmp))
+        if pm:
+            raise Refused("%s: package.toml permissions: %s" % (name, pm[0]))
+        sp = self.pkg.pkg_perms.secret_problems(m)
+        if sp:
+            raise Refused("%s: package.toml: %s" % (name, sp[0]))
+        if accepted is not None:
+            # the bytes that get installed, not what a plan read earlier
+            extra = [p for p in self.pkg.pkg_perms.upgrade(self.installed_manifest(name), m) if p not in accepted]
+            if extra:
+                raise Refused("%s: it asks for permissions that were not accepted: %s; read the plan again" % (name, ", ".join(extra)), "plan.changed")
+        sl = self.pkg.pkg_slots.manifest_problems(name, self.pkg.pkg_slots.doc_of(self.pkg.capability_toml(tmp), m))
+        if sl:
+            raise Refused("%s: slots: %s" % (name, sl[0]))
+        ops = self.pkg.pkg_operations.manifest_problems(m, tmp)
+        if ops:
+            raise Refused("%s: package.toml operations: %s" % (name, ops[0]))
+        vendored = m.get("kind") == "capability" and bool(m.get("module"))
+        if vendored:
+            # Nix code from outside the checkout: default repositories only, never a name of the core, only files of its own folder (docs/PLAN-capabilities-repo.md, Q2/Q3)
+            problem = None
+            if not r.get("default"):
+                problem = "has a Nix module, which only the default repositories may ship (%s is an added repository)" % r_name
+            elif os.path.isdir(os.path.join(self.pkg.root(), "capabilities", name)):
+                problem = "has the name of a capability of the core, which a package does not replace"
+            else:
+                try:
+                    self.pkg_vendor.nix_hashes(tmp)
+                except self.pkg_vendor.Refused as e:
+                    problem = str(e)
+            if problem:
+                raise Refused("%s: %s" % (name, problem))
+        bp = self.pkg.pkg_binary.install_problems(m, tmp)     # the staged copy, before it replaces the old one (hobnix/core#1138)
+        if bp:
+            raise Refused("%s: %s" % (name, bp[0][1]), bp[0][0])
+        why = self.stage_problems(name, tmp, r_name, m)
+        if why:
+            raise Refused("%s: %s" % (name, why), "pkg.rows")
+        return m, vendored
+
+    def stage_check(self, name, folder, repo, tag, accepted=None):
+        """The checks of install for a folder somebody else staged from the release `tag` of `repo`: nothing is written."""
+        r_name, entry, newest, _ = self.choose(name, repo)
+        if newest != tag:
+            raise Refused("%s: the release changed from %s to %s: read the plan again" % (name, tag, newest), "plan.changed")
+        self.check_entry(name, entry, r_name)
+        self.check_staged(name, folder, entry, r_name, accepted)
 
     def stage_problems(self, name, tmp, r_name, m):
         """The staged copy before it replaces anything (#1072): manifest findings (an app route to an admin page ...) and the rows the loader
@@ -1610,6 +1615,12 @@ def run(pkg, cmd, rest, repos=None):
                     if e.code:
                         print("code" + chr(9) + e.code, file=sys.stderr)
             return 1 if bad else 0
+        elif cmd == "stage-check":
+            # stage-check <name> <staged folder> --repo R --tag T [--accept p,q]: exit 0 = the install of this copy may go on. --accept (an
+            # update, also with an empty list) names the new permissions that were accepted
+            accept = flag_value(rest, "--accept")
+            accepted = None if accept is None else {p for p in accept.split(",") if p}
+            R.stage_check(rest[0], rest[1], flag_value(rest, "--repo"), flag_value(rest, "--tag"), accepted)
         elif cmd == "install":
             repo = rest[rest.index("--repo") + 1] if "--repo" in rest else None
             want = flag_value(rest, "--tag")
