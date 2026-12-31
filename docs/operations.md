@@ -332,6 +332,20 @@ sudo nixos-rebuild switch --rollback
 
 `hs update` and `hs rebuild` refuse while encrypted storage is locked.
 
+If `hs update` or `hs rebuild` says that the NixOS channel is too old, nothing was built. Update the channel, which updates all system packages:
+
+```bash
+sudo nix-channel --update
+```
+
+Then build and switch:
+
+```bash
+sudo hs rebuild
+```
+
+Not tested on hardware yet.
+
 ## Update channels
 
 By default `hs update` follows the newest signed release (`stable`). Two other channels exist for a second server or a test machine. Set one
