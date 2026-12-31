@@ -1313,7 +1313,7 @@ class Repos:
         for a in m.get("ask") or []:
             out.append("\t".join(["ask"] + [f(a.get(k)) for k in ("key", "label", "type", "choices", "default", "pattern", "when")]))
         for n, t in self.steps(m):
-            out.append("\t".join(["step", n, t]))
+            out.append(tsv_row("step", n, t))
         out += self.slot_lines(r_name, entry, commit, m)
         return out
 
@@ -1327,7 +1327,7 @@ class Repos:
                 cap = None
             hs_ext = self.pkg.pkg_slots._hs_ext()
             on = set(hs_ext.capabilities()) | hs_ext.applied_recipes()
-            return ["\t".join(["slot_off", s, r]) for s, r in self.pkg.pkg_slots.requires_off(self.pkg.pkg_slots.doc_of(cap, m), on)]
+            return [tsv_row("slot_off", s, r) for s, r in self.pkg.pkg_slots.requires_off(self.pkg.pkg_slots.doc_of(cap, m), on)]
         except Exception:
             return []
 
