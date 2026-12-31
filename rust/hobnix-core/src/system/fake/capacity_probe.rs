@@ -14,6 +14,8 @@ pub struct FakeCapacityProbe {
     pub history: BTreeMap<String, String>,
     /// What the forecast says to a call, by its first word (`days-to-full`, `growth-pct-per-day`, `wear`, `cache-age-hours`).
     pub forecasts: BTreeMap<String, String>,
+    /// All memory and what is available, in bytes.
+    pub memory: Option<(u64, u64)>,
     /// The names of the SSDs.
     pub ssds: Vec<String>,
     /// What `smartctl -A` prints by device; None is a failure.
@@ -33,6 +35,7 @@ pub struct FakeCapacityProbe {
 impl Default for FakeCapacityProbe {
     fn default() -> FakeCapacityProbe {
         FakeCapacityProbe {
+            memory: None,
             knobs: CapacityKnobs {
                 warn_days: 30,
                 min_fill: 60,
@@ -62,6 +65,10 @@ impl Default for FakeCapacityProbe {
 impl CapacityProbe for FakeCapacityProbe {
     fn knobs(&self) -> Result<CapacityKnobs, SystemError> {
         Ok(self.knobs.clone())
+    }
+
+    fn memory(&self) -> Result<Option<(u64, u64)>, SystemError> {
+        Ok(self.memory)
     }
 
     fn usage_history(&self, volume: &str) -> Result<String, SystemError> {

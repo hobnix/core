@@ -1,4 +1,4 @@
-//! `hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
+//! `hobnix pkg --list|--repos|--available|--market|--cards|--fit|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
 //! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
@@ -8,7 +8,7 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
-const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
+const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
      --updates [--waits]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
@@ -49,6 +49,8 @@ pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
             }
             ("pkg asset", Value::Object(input))
         }
+        // the flag of pkg-fit.sh, which takes none
+        Some("--fit") => ("pkg fit", Value::Object(Map::new())),
         Some("--cards") => ("pkg cards", Value::Object(Map::new())),
         Some("--capabilities") => ("pkg capabilities", Value::Object(Map::new())),
         // `--state` of pkg-refresh.sh
