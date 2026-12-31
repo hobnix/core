@@ -10,9 +10,9 @@ const MAX_EXTRA: usize = 20;
 const MAX_EXTRA_LENGTH: usize = 200;
 const STATE_ROOT: &str = "/var/lib/hs";
 
-/// Folders below `/var/lib/hs` that the core uses: no package offers a key from one of these names (`RESERVED` of the script; a test
-/// compares the two lists).
-pub(super) const RESERVED: &[&str] = &[
+/// Folders below `/var/lib/hs` that the core uses: no package offers a key from one of these names (`RESERVED` of the script;
+/// tests/pkg-integrations-rust.sh compares the two lists).
+const RESERVED: &[&str] = &[
     "adopting",
     "apps",
     "capabilities",
@@ -47,7 +47,7 @@ pub(super) const RESERVED: &[&str] = &[
 ];
 
 /// A prefix covers a family (`RESERVED_PREFIXES` of the script).
-pub(super) const RESERVED_PREFIXES: &[&str] = &[
+const RESERVED_PREFIXES: &[&str] = &[
     "apps-",
     "backup",
     "remote",

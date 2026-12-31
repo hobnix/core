@@ -1,34 +1,8 @@
 use super::address::instance_address;
-use super::offer::{RESERVED, RESERVED_PREFIXES};
 use super::*;
 use crate::system::Host;
 use crate::system::fake::{FakeKernel, FakeScripts, FakeSystemd};
 use serde_json::json;
-
-const SCRIPT: &str = include_str!("../../../../../../scripts/lib/pkg_integrations.py");
-
-/// The words between `start` and `end` of the script.
-fn script_words(start: &str, end: &str) -> Vec<String> {
-    let from = SCRIPT.split_once(start).map_or("", |(_, rest)| rest);
-    let block = from.split_once(end).map_or("", |(block, _)| block);
-    block
-        .split(|letter: char| letter.is_whitespace() || letter == ',' || letter == '"')
-        .filter(|word| !word.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
-#[test]
-fn the_reserved_folders_are_those_of_the_script() {
-    assert_eq!(
-        script_words("RESERVED = frozenset(\"\"\"", "\"\"\""),
-        RESERVED
-    );
-    assert_eq!(
-        script_words("RESERVED_PREFIXES = (", ")\n"),
-        RESERVED_PREFIXES
-    );
-}
 
 fn instance(devices: &serde_json::Value, addresses: &serde_json::Value) -> serde_json::Value {
     json!({

@@ -65,6 +65,18 @@ row() {   # row <what> <pattern>: the Rust output has a line that matches
 }
 tab=$'\t'
 
+# the folders no package may offer a key from are written twice, in the script and in the operation
+check "both know the same reserved folders" python3 -I - "$root/scripts/lib" "$root/rust/hobnix-core/src/ops/pkg/integrations/offer.rs" <<'PY'
+import re, sys
+sys.path.insert(0, sys.argv[1])
+import pkg_integrations as script
+source = open(sys.argv[2], encoding="utf-8").read()
+def words(name):
+    return re.findall(r'"([^"]*)"', re.search(r"const %s: &\[&str\] = &\[(.*?)\];" % name, source, re.S).group(1))
+assert set(words("RESERVED")) == script.RESERVED, "RESERVED differs"
+assert words("RESERVED_PREFIXES") == list(script.RESERVED_PREFIXES), "RESERVED_PREFIXES differs"
+PY
+
 same "no package offers anything"
 
 recipe radarr radarr '[integrations.media]\napi_url = "http://{host}:{port}/api"\nkey_file = "/var/lib/hs/radarr/api-key"\nkey_header = "X-Key"\nzeta = "z z"\nalpha = ""\n[integrations.calendar]\napi_url = "https://x.example:8443"\n'
