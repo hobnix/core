@@ -1,5 +1,5 @@
 //! `slot_off TAB <slot> TAB <name>` for every slot of the release whose `requires` is off on this server, so the install dialog can say that it
-//! adds a card once <name> is on (`slot_lines` of `scripts/pkg_repo.py`, `requires_off` of `scripts/lib/pkg_slots.py`). Best effort, as there:
+//! adds a card once `<name>` is on (`slot_lines` of `scripts/pkg_repo.py`, `requires_off` of `scripts/lib/pkg_slots.py`). Best effort, as there:
 //! a package without slots, or one that cannot be read, adds no line.
 
 use crate::Result;
