@@ -77,3 +77,4 @@ Issue: hobnix/server#<n>
 | [0055](0055-agents-task-vm.md) | Task VM: one Incus VM per task, outbound only through an allow-listing proxy, bundles in and out, no GitHub credential | Accepted (2026-12-25) |
 | [0056](0056-unprivileged-recipe-runner.md) | A recipe program runs without root and asks the job runner for typed operations: identity by the connection, rights declared and approved, nothing existing is deleted | Accepted (2026-12-25) |
 | [0057](0057-package-secrets.md) | Package secrets: declared in the manifest, stored by the core, handed to package code as a file in the credentials folder | Accepted (2026-12-25) |
+| [0058](0058-app-description-and-instance-integrations.md) | An app describes services, data sets and logs in `[app]`; the core keeps one description per instance; integrations are listed per instance | Proposed |
