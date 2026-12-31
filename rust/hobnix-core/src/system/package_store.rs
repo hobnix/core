@@ -41,6 +41,9 @@ pub trait PackageStore: fmt::Debug + Send + Sync {
     /// Read. Where a new copy of `name` is staged; nothing is made or removed.
     fn staging_folder(&self, name: &str) -> PathBuf;
 
+    /// Read. The folder of the installed copies, `current/`.
+    fn current_folder(&self) -> PathBuf;
+
     /// Change. Removes a staged copy and makes `current/`, ready for a new one.
     ///
     /// # Errors
@@ -48,11 +51,12 @@ pub trait PackageStore: fmt::Debug + Send + Sync {
     fn clear_staging(&self, name: &str) -> Result<(), SystemError>;
 
     /// Change. Puts the staged copy in the place of the installed one, which is kept in `previous/` with its record, and writes the
-    /// new record to `installed.toml` (what was applied stays).
+    /// new record to `installed.toml` (what was applied stays). True when the record or the manifest differ from the installed
+    /// ones, so that a running service must start again (`pkg_stamp` of pkg.sh).
     ///
     /// # Errors
     /// When a folder cannot be moved or a file cannot be written.
-    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<(), SystemError>;
+    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<bool, SystemError>;
 
     /// Change. Writes the events file of the package; None removes it.
     ///
@@ -116,21 +120,26 @@ impl PackageStoreFiles {
         fs::write(previous.join(format!("{name}.entry.json")), entry)
     }
 
-    fn swap(&self, name: &str, new: &PackageRecord) -> std::io::Result<()> {
+    fn swap(&self, name: &str, new: &PackageRecord) -> std::io::Result<bool> {
         let mut records = self.records();
         let old = match records.get(name) {
             Some(Value::Table(table)) => table.clone(),
             _ => Table::new(),
         };
+        let new_record = record::of(new, &old);
+        let manifest = |folder: PathBuf| fs::read(folder.join("package.toml")).ok();
+        let is_changed = new_record != old
+            || manifest(self.current(name)) != manifest(self.staging_folder(name));
         if self.current(name).is_dir() {
             self.keep_previous(name, &old)?;
         }
         fs::rename(self.staging_folder(name), self.current(name))?;
-        records.insert(name.to_string(), Value::Table(record::of(new, &old)));
+        records.insert(name.to_string(), Value::Table(new_record));
         replace(
             &self.packages.join("installed.toml"),
             &record::text(&records),
-        )
+        )?;
+        Ok(is_changed)
     }
 
     fn events_file(&self, name: &str, text: Option<&str>) -> std::io::Result<()> {
@@ -190,6 +199,10 @@ impl PackageStore for PackageStoreFiles {
         self.packages.join("current").join(format!(".new-{name}"))
     }
 
+    fn current_folder(&self) -> PathBuf {
+        self.packages.join("current")
+    }
+
     fn clear_staging(&self, name: &str) -> Result<(), SystemError> {
         let staged = self.staging_folder(name);
         if fs::symlink_metadata(&staged).is_ok() {
@@ -199,7 +212,7 @@ impl PackageStore for PackageStoreFiles {
             .map_err(|error| failure("make the folder of", &staged, error))
     }
 
-    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<(), SystemError> {
+    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<bool, SystemError> {
         self.swap(name, record)
             .map_err(|error| failure("install", &self.current(name), error))
     }

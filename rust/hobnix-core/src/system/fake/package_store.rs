@@ -23,17 +23,21 @@ impl PackageStore for FakePackageStore {
         PathBuf::from("/fake/current").join(format!(".new-{name}"))
     }
 
+    fn current_folder(&self) -> PathBuf {
+        PathBuf::from("/fake/current")
+    }
+
     fn clear_staging(&self, name: &str) -> Result<(), SystemError> {
         self.changes.record(format!("clear_staging {name}"));
         Ok(())
     }
 
-    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<(), SystemError> {
+    fn put_in_place(&self, name: &str, record: &PackageRecord) -> Result<bool, SystemError> {
         self.changes.record(format!(
             "put_in_place {name} {} {} {} {}",
             record.version, record.repository, record.commit, record.tag
         ));
-        Ok(())
+        Ok(true)
     }
 
     fn write_events(&self, name: &str, text: Option<&str>) -> Result<(), SystemError> {

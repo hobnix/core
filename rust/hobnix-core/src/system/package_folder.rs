@@ -83,7 +83,7 @@ pub trait PackageFolders: fmt::Debug + Send + Sync {
     fn commit_of(&self, repository: &str, tag: &str) -> Result<Option<String>, SystemError>;
 
     /// Change. Writes the files of the verified folder into `into`, which must not be there yet: files 0444 or 0555, folders 0755, so
-    /// that nothing a user can write is ever run as root (`extract` of pkg_repo.py). Refused as [`PackageFolders::read`] refuses;
+    /// that nothing a user can write is ever run as root (`extract` of `pkg_repo.py`). Refused as [`PackageFolders::read`] refuses;
     /// nothing is left behind then.
     ///
     /// # Errors

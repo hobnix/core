@@ -27,20 +27,23 @@ pub(super) fn of(new: &PackageRecord, old: &Table) -> Table {
 pub(super) fn text(records: &Table) -> String {
     let mut names: Vec<&String> = records.keys().collect();
     names.sort();
-    let mut text = String::new();
-    for name in names {
-        text.push_str(&format!("[package.{name}]\n"));
-        let record = records.get(name).and_then(Value::as_table);
-        for key in KEYS {
-            // hobnix writes texts only; a value of another kind was put there by hand and is left out
-            let value = record.and_then(|record| record.get(key));
-            if let Some(value) = value.and_then(Value::as_str) {
-                text.push_str(&format!("{key} = {}\n", quoted(value.to_string())));
-            }
-        }
-        text.push('\n');
-    }
-    text
+    names
+        .into_iter()
+        .map(|name| table(name, records.get(name).and_then(Value::as_table)))
+        .collect()
+}
+
+/// One `[package.<name>]` table and the empty line after it. hobnix writes texts only; a value of another kind was put there by
+/// hand and is left out.
+fn table(name: &str, record: Option<&Table>) -> String {
+    let lines: String = KEYS
+        .iter()
+        .filter_map(|key| {
+            let value = record?.get(*key)?.as_str()?;
+            Some(format!("{key} = {}\n", quoted(value.to_string())))
+        })
+        .collect();
+    format!("[package.{name}]\n{lines}\n")
 }
 
 /// A text as `json.dumps(text, ensure_ascii=False)` writes it, which TOML reads back.

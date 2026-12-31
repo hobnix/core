@@ -1,5 +1,6 @@
 //! The transient unit of a core job (ADR 0038 JR2, JR3): its name and what `systemd-run` is asked to run.
 
+use crate::locks::InstanceName;
 use crate::{Error, Result, Secret, jobs};
 use std::fmt;
 
@@ -25,6 +26,11 @@ impl UnitName {
             return Err(Error::refused("not a job id: no unit is named after it"));
         }
         Ok(UnitName(name))
+    }
+
+    /// The service of an extension package, `hs-ext-svc@<name>.service`. An instance name keeps the same rules as a package name.
+    pub fn for_package_service(name: &InstanceName) -> UnitName {
+        UnitName(format!("hs-ext-svc@{name}.service"))
     }
 
     /// The name as systemd knows it.

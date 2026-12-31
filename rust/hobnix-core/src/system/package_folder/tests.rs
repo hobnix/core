@@ -262,7 +262,7 @@ fn a_kept_folder_with_a_wrong_marker_or_without_its_files_is_built_again() {
         fs::read_to_string(cached.join("tree")).expect("marker"),
         format!("{tree}\n")
     );
-    cache::remove_all(&cached.join("pkg"));
+    remove_all(&cached.join("pkg"));
     assert_eq!(read(), "name = \"x\"\n");
     assert!(cached.join("pkg/package.toml").is_file());
     let _gone = fs::remove_dir_all(&fixture.root);
