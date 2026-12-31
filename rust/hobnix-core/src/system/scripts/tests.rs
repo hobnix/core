@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::db::tests::TempDir;
+use crate::system::Config;
 use std::error::Error as _;
 use std::fs;
 use std::time::Instant;

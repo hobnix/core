@@ -1,0 +1,6 @@
+date  = "2026-12-31"
+type  = "feature"
+title = "The core can install a package"
+body  = """
+A first version of the package install in the core: `hobnix pkg plan install <name>` and `hobnix pkg start install <name>`, for packages of a repository with a signed index. It runs as a job and runs the same checks as `hs pkg install`, which stays the normal way. Not tested on hardware yet.
+"""

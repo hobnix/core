@@ -44,7 +44,7 @@ impl SysLines for ShowRows {
 }
 
 /// The release tag and the commit the install job must use.
-fn release(host: &Host, package: &Verified) -> Result<(String, String)> {
+pub(super) fn release_of(host: &Host, package: &Verified) -> Result<(String, String)> {
     let listed = &package.listed;
     let entry = &listed.offer.entry;
     let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or_default();
@@ -217,7 +217,7 @@ impl Read for PkgShow {
     fn read(input: &ShowInput, host: &Host) -> Result<ShowRows> {
         let repo = input.repo.as_deref().filter(|repo| !repo.is_empty());
         let package = verified_package(host, &input.name, repo)?;
-        let (tag, commit) = release(host, &package)?;
+        let (tag, commit) = release_of(host, &package)?;
         let mut rows = facts(&input.name, &package, &tag, &commit)?;
         rows.extend(lists(&package.manifest)?);
         rows.extend(steps::steps(&package.manifest)?);

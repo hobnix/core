@@ -2,6 +2,7 @@
 //! release is staged, checked by `pkg.py stage-check` (the one place of those rules), put in the place of the installed copy and
 //! recorded. What it cannot do yet (a capability, a blueprint, a repository without an index) is refused with the command to use.
 
+use super::show::release_of;
 use super::verified::{Verified, verified_package};
 use crate::locks::InstanceName;
 use crate::ops::{
@@ -98,13 +99,18 @@ fn release(input: &InstallInput, host: &Host) -> Result<Release> {
     let Some(pin) = verified.pin()? else {
         return Err(by_the_script());
     };
-    let offer = &verified.listed.offer;
-    let version = offer.entry.get("version").and_then(Value::as_str);
+    let (tag, commit) = release_of(host, &verified)?;
+    let version = verified
+        .listed
+        .offer
+        .entry
+        .get("version")
+        .and_then(Value::as_str);
     let facts = ReleaseFacts {
         repository: verified.listed.repository.clone(),
         version: version.unwrap_or_default().to_string(),
-        commit: pin.commit.clone(),
-        tag: offer.tag.clone().unwrap_or_default(),
+        commit,
+        tag,
     };
     refuse_other_repository(name, &facts.repository, host)?;
     Ok(Release {

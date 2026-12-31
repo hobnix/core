@@ -80,6 +80,7 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - `plan` and `bundle plan`: every fact of a plan comes from the same `verified_package` (#1847).
 - `fit`: parked in #1847; it reads `market` and `cards` through `pkg-fit.sh` next to memory, disk and graphics of the machine.
 - `integrations`: it reports the state of each key file (`secret_state`: ok, locked, missing), a credential path, so it waited for the owner's word. 0.16: built (`hobnix pkg --integrations`, tests/pkg-integrations-rust.sh); a key file is looked at, never opened; the `hs sys` row still runs the script, and so do the grants that hand a key to a service. Not tested on hardware yet.
+- `install`, the first write: 0.16 builds a new install of a package of a signed index as a core job (`hobnix pkg plan|start install`, tests/pkg-install-rust.sh). The checks of the staged copy stay in Python (`pkg.py stage-check`, the owner's choice). Capabilities, blueprints and repositories without an index are refused and go through `hs pkg install`; `hs pkg install` and the `hs sys` rows still run the script. Not tested on hardware yet.
 - `start` and `bundle start`: writes (install, update, remove, repositories, a rebuild). They move after `verified_package`, and #1847 does not list them.
 
 **P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
@@ -382,6 +383,7 @@ and an input for #1339.
 | `/run/hs-backup.lock` (`.backup.lock` when `/run` is not writable) | a backup run and other writes to the repository | core, with backup (P7) |
 | `apps-autoupdate.lock` | one automatic update run | core, with apps (P7) |
 | `packages/index/<name>/.lock` | everything that writes a repository index or runs git for it | core package manager (P7) |
+| `/run/hs/lock/packages` | one install by the core (`hobnix pkg start install`); `hs pkg` takes no lock, so it does not exclude it yet | core package manager (P7), then every write of the packages |
 | `testlab/lock` | one test lab run | stays with the test lab |
 | `jobs/<id>.lock` (`job-record.py`, `hobnix job-record`) | one write of one job record | goes when the records are in SQLite (P2) |
 | `api-tokens.json.lock` | one write of the token store | `hobnixd` (P6) |

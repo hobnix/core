@@ -34,7 +34,7 @@ fn host(manifest: &str, scripts: FakeScripts, store: FakePackageStore) -> Host {
     let mut catalog = FakePackageCatalog::default();
     let entry = json!({
         "kind": "recipe", "version": "1.0.0", "requires_core": ">=1", "path": "recipes/files",
-        "commit": "a".repeat(40), "tree": "sha256:00",
+        "commit": "a".repeat(40), "tree": "sha256:0123456789",
     });
     catalog.offers.insert(
         "official".to_string(),
@@ -42,7 +42,7 @@ fn host(manifest: &str, scripts: FakeScripts, store: FakePackageStore) -> Host {
             package: "files".to_string(),
             entry,
             unavailable: None,
-            tag: Some("v1.0.0".to_string()),
+            tag: None,
         }]),
     );
     let mut folders = FakePackageFolders::default();
@@ -98,7 +98,7 @@ fn the_release_is_checked_put_in_place_and_its_events_written() {
         [
             "clear_staging files".to_string(),
             format!(
-                "put_in_place files 1.0.0 official {} v1.0.0",
+                "put_in_place files 1.0.0 official {} v1.0.0-aaaaaaaa01234567",
                 "a".repeat(40)
             ),
             "write_events files 3".to_string(),

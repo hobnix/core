@@ -173,6 +173,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/state-put-rust.sh && HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-state-restore.sh
       - name: Capacity forecast, Python and Rust side by side (tests/forecast-rust.sh, tests/capacity.sh against the binary)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/forecast-rust.sh && HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/capacity.sh
+      - name: Package install, Python and Rust side by side (tests/pkg-install-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-install-rust.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)
