@@ -3,6 +3,7 @@
 //! scripts/pkg.py read. Read only.
 
 use super::config::Config;
+use super::docker_state::TokenFile;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use std::fmt;
 use std::fs;
@@ -106,6 +107,12 @@ pub trait Packages: fmt::Debug + Send + Sync {
     /// # Errors
     /// None today.
     fn copies(&self) -> Result<Vec<InstalledCopy>, SystemError>;
+
+    /// Read. Whether the key file at `path` can be reached. It is looked at, never opened.
+    fn key_file(&self, path: &str) -> TokenFile;
+
+    /// Read. The text of the service record `services.d/<package>.toml`; None when there is none or it cannot be read.
+    fn service_record(&self, package: &str) -> Option<String>;
 }
 
 /// The [`Packages`] of this machine.
@@ -117,6 +124,7 @@ pub(crate) struct PackageFiles {
     index_state: PathBuf,
     defaults: PathBuf,
     added: PathBuf,
+    services: PathBuf,
     core_level_file: Option<PathBuf>,
     nix_level_files: Vec<PathBuf>,
 }
@@ -142,6 +150,9 @@ impl PackageFiles {
             index_state: state.join(INDEX_STATE_FILE),
             defaults: root.join(DEFAULTS_FILE),
             added: state.join(ADDED_FILE),
+            services: config
+                .filled("HS_SERVICES_DIR")
+                .map_or_else(|| state.join("services.d"), PathBuf::from),
             core_level_file: scripts.map(|folder| folder.join("lib/api-level")),
             nix_level_files: [Some(root.clone()), scripts_tree]
                 .into_iter()
@@ -212,6 +223,21 @@ impl Packages for PackageFiles {
             }
         }
         Ok(found)
+    }
+
+    fn key_file(&self, path: &str) -> TokenFile {
+        let path = Path::new(path);
+        if path.exists() {
+            TokenFile::Present
+        } else if fs::symlink_metadata(path).is_ok_and(|found| found.is_symlink()) {
+            TokenFile::Dangling
+        } else {
+            TokenFile::Absent
+        }
+    }
+
+    fn service_record(&self, package: &str) -> Option<String> {
+        fs::read_to_string(self.services.join([package, ".toml"].concat())).ok()
     }
 
     fn installed(&self) -> Result<Option<String>, SystemError> {

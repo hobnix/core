@@ -1,7 +1,9 @@
 //! A fake of the package manifests: what a test puts in is what it gets.
 
+use crate::system::docker_state::TokenFile;
 use crate::system::error::SystemError;
 use crate::system::packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFiles};
+use std::collections::BTreeMap;
 
 /// The fake [`Packages`].
 #[derive(Debug, Clone, Default)]
@@ -18,11 +20,26 @@ pub struct FakePackages {
     pub levels: Option<ApiLevels>,
     /// What is in `current/`, in name order.
     pub copies: Vec<InstalledCopy>,
+    /// The key files that are there, by path; any other path is absent.
+    pub key_files: BTreeMap<String, TokenFile>,
+    /// The service records, by package.
+    pub service_records: BTreeMap<String, String>,
 }
 
 impl Packages for FakePackages {
     fn manifests(&self) -> Result<Vec<PackageFile>, SystemError> {
         Ok(self.manifests.clone())
+    }
+
+    fn key_file(&self, path: &str) -> TokenFile {
+        self.key_files
+            .get(path)
+            .copied()
+            .unwrap_or(TokenFile::Absent)
+    }
+
+    fn service_record(&self, package: &str) -> Option<String> {
+        self.service_records.get(package).cloned()
     }
 
     fn installed(&self) -> Result<Option<String>, SystemError> {

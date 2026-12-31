@@ -111,6 +111,18 @@ fn unreadable(action: &'static str, object: &str) -> SystemError {
     )
 }
 
+/// The same answer as records, for a reader of what [`Instance`] does not keep.
+pub(super) fn records(answer: &[u8]) -> Result<Vec<Value>, SystemError> {
+    serde_json::from_slice(answer).map_err(|_not_a_list| {
+        SystemError::new(
+            SystemName::Incus,
+            "list",
+            "instances",
+            SystemErrorKind::Unparsable,
+        )
+    })
+}
+
 /// Every instance of the answer, in its order.
 pub(super) fn parse(answer: &[u8]) -> Result<Vec<Instance>, SystemError> {
     let value: Value = serde_json::from_slice(answer)
