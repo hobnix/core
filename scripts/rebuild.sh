@@ -8,7 +8,7 @@
 # After that the health check (health-check.sh --keys) is watched for up to 5 minutes: a problem that was not there before the switch
 # (config:* ignored) rolls back the same way; it ends early as soon as nothing new is left. --no-rollback skips both checks.
 # Test knobs: HS_REPO, HS_STATE_DIR, HS_CURRENT_SYSTEM, HS_POST_WAIT, HS_POST_TRIES, HS_UPDATE_YES, HS_NO_ROLLBACK,
-# HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
+# HS_SQLITE_CHECK=0, HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
@@ -46,8 +46,10 @@ if [ -n "${HS_UPDATE_NOTIFY:-}" ]; then
       event_emit update.finished "$(hostname)" "hs update is done"
       bash "$(dirname "$0")/notify.sh" --category ok "$(hostname): update finished" "$msg" low || true
     else
+      # HOBNIX_BIN=/dev/null (also in push): after a failed update the installed program is older than these scripts and may not know
+      # their subcommands, so notify.sh sends by itself
       event_emit update.failed "$(hostname)" "hs update stopped with an error" --payload "{\"exit\":$rc}"
-      bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): update failed" "\`hs update\` stopped with an error (exit $rc). Look at the console." high || true
+      HOBNIX_BIN=/dev/null bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): update failed" "\`hs update\` stopped with an error (exit $rc). Look at the console." high || true
     fi
   }
   trap update_done EXIT
@@ -151,10 +153,27 @@ write_stamp() {
     && mv "$dir/last-rebuild-rev.tmp" "$dir/last-rebuild-rev"; } 2>/dev/null || true
 }
 
+# The core (pkgs/hobnix.nix) is built with the SQLite of this server's channel and does not write with the WAL-reset bug: its tests then fail
+# the build after many minutes, and `hs update` does not move the channel. Same rule as has_wal_reset_fix in rust/hobnix-core/src/db.rs.
+# A version that cannot be read is not judged: the build decides.
+sqlite_check() {
+  local version number
+  [ "${HS_SQLITE_CHECK:-1}" = 1 ] || return 0
+  version=$(nix-instantiate --eval -E '(import <nixpkgs> {}).sqlite.version' 2>/dev/null) || return 0
+  version=${version//\"/}
+  [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
+  number=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]} ))
+  if (( number >= 3051003 || (number >= 3050007 && number <= 3050999) || (number >= 3044006 && number <= 3044999) )); then return 0; fi
+  warn "$(t 'The NixOS channel of this server is too old: it has SQLite %s, and Hobnix needs 3.51.3 or later.' "$version")"
+  note "$(t 'Update the channel (this updates all system packages):  sudo nix-channel --update')"
+  note "$(t 'Then build:  sudo hs rebuild')"
+  fail "$(t 'Nothing was built: the system runs as before.')"
+}
+
 # --verbose (or any other option of nixos-rebuild): show everything it prints
 if [ $# -gt 0 ]; then
   [ "$1" != --verbose ] || shift
-  case " $* " in *" --dry-run "*|*" --help "*|*" -h "*) ;; *) incus_unblock_for_switch ;; esac   # those switch nothing
+  case " $* " in *" --dry-run "*|*" --help "*|*" -h "*) ;; *) sqlite_check; incus_unblock_for_switch ;; esac   # those switch nothing
   nixos-rebuild switch "$@"   # no exec: the EXIT trap above must still run
   move_bulk_disks
   write_stamp
@@ -165,7 +184,7 @@ fi
 cur_system=${HS_CURRENT_SYSTEM:-/run/current-system}
 rollback_enabled() { [ -n "${HS_UPDATE_NOTIFY:-}" ] && [ -z "${HS_NO_ROLLBACK:-}" ]; }
 asks_first() { [ -z "${HS_UPDATE_YES:-}" ] && { { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ]; } || [ -n "${HS_GUIDED_TTY:-}" ]; }; }
-push() { bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): $1" "$2" high || true; }
+push() { HOBNIX_BIN=/dev/null bash "$(dirname "$0")/notify.sh" --category problem "$(hostname): $1" "$2" high || true; }
 failed_units() { { systemctl --failed --plain --no-legend 2>/dev/null || true; } | awk '{print $1}' | sort; }
 
 # post_check: the system still does what it must to be reachable (sshd running, Incus answering). Prints what is wrong
@@ -286,6 +305,7 @@ fast_check
 gpu_check
 link_check
 vendor_check
+sqlite_check
 
 [ -z "${HS_JOB_ID:-}" ] || [ -n "${HS_STEP_TOTAL:-}" ] || steps 1   # a rebuild job without the update in front: step 1 of 1
 step "Rebuild"
