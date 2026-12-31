@@ -66,6 +66,7 @@ printf 'role = "minimal"
 run fast_check; [ -z "$out" ] && pass "role minimal: not checked" || fail "message: $out"
 
 echo "-- the SQLite of the channel"
+export HS_SQLITE_CHECK=1
 sqlite_is() { printf '#!/usr/bin/env bash
 echo %s
 ' "'\"$1\"'" > "$WORK/bin/nix-instantiate"; /usr/bin/chmod +x "$WORK/bin/nix-instantiate"; }

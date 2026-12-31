@@ -19,6 +19,8 @@ export HS_DISKS_ROOT=${HS_DISKS_ROOT:-/mnt/bulk} HS_DETACHED_ROOT=${HS_DETACHED_
 export HS_ILOCK_DIR=${HS_ILOCK_DIR:-$WORK/run/lock}
 # the job records of a test never are the ones of the machine under /var/lib/hs/jobs; a job starts only with its record (ADR 0038 JR20)
 export HS_JOBS_DIR=${HS_JOBS_DIR:-$WORK/jobs}
+# rebuild.sh asks the nix of the machine for its SQLite: a test never depends on that; the two tests of the check switch it on
+export HS_SQLITE_CHECK=${HS_SQLITE_CHECK:-0}
 
 pass() { T_PASS=$((T_PASS + 1)); echo "  ok    $*"; }
 fail() { T_FAIL=$((T_FAIL + 1)); echo "  FAIL  $*"; }

@@ -96,6 +96,10 @@ check_out "it says nothing was switched" "Nothing was switched" $R
 check "no stamp" test ! -e "$STATE/last-rebuild-rev"
 
 echo "-- a channel with a SQLite that is too old: nothing is built, and the failed update is still reported"
+export HS_SQLITE_CHECK=1
+reset; out=$(FAKE_SQLITE=3.51.2 $R --verbose 2>&1 || true)
+grep -q "nix-channel --update" <<<"$out" && pass "--verbose: refused too" || fail "--verbose: refused too: $out"
+check_eq "--verbose: nixos-rebuild not started" 0 "$(wc -l < "$FAKE_LOG" | tr -d ' ')"
 reset; out=$(FAKE_SQLITE=3.51.2 $R 2>&1 || true)
 grep -q "nix-channel --update" <<<"$out" && pass "names the command" || fail "names the command: $out"
 check_eq "nixos-rebuild not started" 0 "$(wc -l < "$FAKE_LOG" | tr -d ' ')"

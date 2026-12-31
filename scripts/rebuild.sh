@@ -8,7 +8,7 @@
 # After that the health check (health-check.sh --keys) is watched for up to 5 minutes: a problem that was not there before the switch
 # (config:* ignored) rolls back the same way; it ends early as soon as nothing new is left. --no-rollback skips both checks.
 # Test knobs: HS_REPO, HS_STATE_DIR, HS_CURRENT_SYSTEM, HS_POST_WAIT, HS_POST_TRIES, HS_UPDATE_YES, HS_NO_ROLLBACK,
-# HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
+# HS_SQLITE_CHECK=0, HS_HEALTH_CHECK (script), HS_HEALTH_WINDOW (seconds, default 300), HS_HEALTH_INTERVAL (default 30).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 . "$(dirname "$0")/lib/ui.sh"
@@ -153,6 +153,23 @@ write_stamp() {
     && mv "$dir/last-rebuild-rev.tmp" "$dir/last-rebuild-rev"; } 2>/dev/null || true
 }
 
+# The core (pkgs/hobnix.nix) is built with the SQLite of this server's channel and does not write with the WAL-reset bug: its tests then fail
+# the build after many minutes, and `hs update` does not move the channel. Same rule as has_wal_reset_fix in rust/hobnix-core/src/db.rs.
+# A version that cannot be read is not judged: the build decides.
+sqlite_check() {
+  local version number
+  [ "${HS_SQLITE_CHECK:-1}" = 1 ] || return 0
+  version=$(nix-instantiate --eval -E '(import <nixpkgs> {}).sqlite.version' 2>/dev/null) || return 0
+  version=${version//\"/}
+  [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
+  number=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]} ))
+  if (( number >= 3051003 || (number >= 3050007 && number <= 3050999) || (number >= 3044006 && number <= 3044999) )); then return 0; fi
+  warn "$(t 'The NixOS channel of this server is too old: it has SQLite %s, and Hobnix needs 3.51.3 or later.' "$version")"
+  note "$(t 'Update the channel (this updates all system packages):  sudo nix-channel --update')"
+  note "$(t 'Then build:  sudo hs rebuild')"
+  fail "$(t 'Nothing was built: the system runs as before.')"
+}
+
 # --verbose (or any other option of nixos-rebuild): show everything it prints
 if [ $# -gt 0 ]; then
   [ "$1" != --verbose ] || shift
@@ -254,22 +271,6 @@ vendor_check() {
   done <<< "$out"
   [ "$rc" -eq 0 ] && return 0
   fail "$(t 'Nothing was built: a part that is switched on is not in place.')"
-}
-
-# The core (pkgs/hobnix.nix) is built with the SQLite of this server's channel and does not write with the WAL-reset bug: its tests then fail
-# the build after many minutes, and `hs update` does not move the channel. Same rule as has_wal_reset_fix in rust/hobnix-core/src/db.rs.
-# A version that cannot be read is not judged: the build decides.
-sqlite_check() {
-  local version number
-  version=$(nix-instantiate --eval -E '(import <nixpkgs> {}).sqlite.version' 2>/dev/null) || return 0
-  version=${version//\"/}
-  [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
-  number=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]} ))
-  if (( number >= 3051003 || (number >= 3050007 && number <= 3050999) || (number >= 3044006 && number <= 3044999) )); then return 0; fi
-  warn "$(t 'The NixOS channel of this server is too old: it has SQLite %s, and Hobnix needs 3.51.3 or later.' "$version")"
-  note "$(t 'Update the channel (this updates all system packages):  sudo nix-channel --update')"
-  note "$(t 'Then build:  sudo hs rebuild')"
-  fail "$(t 'Nothing was built: the system runs as before.')"
 }
 
 # The rebuild failed after `hs pkg update` replaced a vendored package: offer (plan first, then the name) to put the previous copy and lock back
