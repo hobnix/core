@@ -258,6 +258,16 @@ $PKG repo add bad "$R" --key "$WORK/evil.signers"
 $PKG fetch bad >/dev/null 2>&1 || true
 check_out "a release that does not verify is refused with the reason" "^reason${tab}.*valid signature" bash -c "$PKG show demo --repo bad; true"
 $PKG repo remove bad
+# a name in the manifest is text of the package: it never adds a line of its own to the lines the web interface reads
+cd "$R" || exit 1
+release v6.1.0 6.1.0 "$WORK/good" ">=1" recipes/demo 'requires = ["a\\nforged\\tneeds"]
+[web.page]
+requires = "b\\nforged\\tslot"'
+cd "$ROOT" || exit 1
+$PKG fetch shown >/dev/null
+check_out "show keeps a needed name with a line break on its step line" "^step${tab}needs${tab}Meet what it needs: a[?]forged needs\$" $PKG show demo
+check_out "and the name a slot waits for" "^slot_off${tab}page${tab}b[?]forged slot\$" $PKG show demo
+check "no line comes from the manifest" bash -c "! $PKG show demo | grep -q '^forged'"
 $PKG repo remove shown
 
 finish

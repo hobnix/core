@@ -1,0 +1,6 @@
+date  = "2026-12-31"
+type  = "fix"
+title = "A package description can no longer add lines to the install dialog"
+body  = """
+A name in a package's `needs` or `requires` that holds a line break added a line of its own to what `hs sys pkg show` prints, and the install dialog of the web interface reads those lines. The line break is now shown as a question mark.
+"""
