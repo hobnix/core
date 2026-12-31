@@ -42,6 +42,7 @@ printf '[web.page]\nrequires = "games"\ntabs = [{id = "a", requires = "backup"},
 pkgdir slots '[[health]]\nrequires = "plain"\n'
 pkgdir broken ''; printf 'name = \n' > "$R/recipes/broken/package.toml"
 pkgdir odd 'title = 1\nneeds = []\n'
+pkgdir breaks 'requires = ["a\\nforged\\tneeds"]\n[web.page]\nrequires = "b\\nforged\\tslot"\n'
 git -C "$R" add -A && git -C "$R" commit -q -m one
 commit=$(git -C "$R" rev-parse HEAD)
 entry() {   # entry <name> [yanked extra]
@@ -66,9 +67,9 @@ same() { check_eq "$1" "$(answer bash "${@:2}")" "$(answer rust "${@:2}")"; }
 
 echo "-- nothing fetched yet"
 same "no index: refused" plain
-publish "$(entry plain)" "$(entry full)" "$(entry cap)" "$(entry ext)" "$(entry slots)" "$(entry broken)" "$(entry odd)"
+publish "$(entry plain)" "$(entry full)" "$(entry cap)" "$(entry ext)" "$(entry slots)" "$(entry broken)" "$(entry odd)" "$(entry breaks)"
 echo "-- the packages"
-for n in plain full cap ext slots odd; do same "$n" "$n"; check_eq "$n is shown" "status	ok" "$(answer rust "$n" | head -n 1)"; done
+for n in plain full cap ext slots odd breaks; do same "$n" "$n"; check_eq "$n is shown" "status	ok" "$(answer rust "$n" | head -n 1)"; done
 check_eq "a manifest that does not parse: refused in both (the parser words differ)" "$(answer bash broken | grep -v ^reason)" "$(answer rust broken | grep -v ^reason)"
 check_eq "its status line" "status	refused" "$(answer rust broken 2>/dev/null | head -n 1)" 
 same "no such package" nothing
