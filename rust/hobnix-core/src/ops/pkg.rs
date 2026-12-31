@@ -9,6 +9,7 @@ pub(crate) mod index;
 pub(crate) mod list;
 pub(crate) mod market;
 pub(crate) mod repos;
+pub(crate) mod show;
 pub(crate) mod states;
 pub(crate) mod updates;
 mod verified;
@@ -20,6 +21,7 @@ pub(super) fn reads() -> Vec<Operation> {
     vec![
         Operation::read::<list::PkgList>(),
         Operation::read::<asset::PkgAsset>(),
+        Operation::read::<show::PkgShow>(),
         Operation::read::<updates::PkgUpdates>(),
         Operation::read::<available::PkgAvailable>(),
         Operation::read::<market::PkgMarket>(),
