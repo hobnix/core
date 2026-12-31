@@ -10,6 +10,7 @@ mod incident;
 mod job;
 mod live_read;
 mod notify;
+mod package;
 mod program;
 mod refresh;
 mod registry;
@@ -20,7 +21,10 @@ mod sys_follow;
 mod sys_read;
 mod unlock;
 
-pub use self::contract::{JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, SysChange};
+pub use self::contract::{
+    JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, StageAnswer, StageCheck,
+    SysChange,
+};
 use self::environment::{Caller, Environment};
 use self::finished::{succeeded, whole_text};
 use self::run::Run;
@@ -76,6 +80,7 @@ pub(crate) struct BashScripts {
     spool_environment: Environment,
     overview_environment: Environment,
     program_environment: Environment,
+    package_environment: Environment,
     incident_environment: Environment,
     /// `HS_STORAGE_INCIDENT`: the script the health check asks for the alert line, else storage-incident.sh of the folder.
     incident_script: Option<String>,
@@ -108,6 +113,7 @@ impl BashScripts {
             spool_environment: environment(environment::EVENT_SPOOLS, Caller::AsGiven),
             overview_environment: environment(environment::OVERVIEW_STATUS, Caller::AsGiven),
             program_environment: environment(environment::PACKAGE_PROGRAM, Caller::AsGiven),
+            package_environment: environment(environment::PACKAGE_STAGE, Caller::AsGiven),
             incident_environment: environment(environment::STORAGE_INCIDENT_ALERT, Caller::AsGiven),
             incident_script: config.filled("HS_STORAGE_INCIDENT").map(str::to_string),
             sys: sys_read::SysRead::of(config),
@@ -126,6 +132,18 @@ impl BashScripts {
 impl Scripts for BashScripts {
     fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer> {
         self.run_package_program(call)
+    }
+
+    fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError> {
+        self.run_stage_check(check)
+    }
+
+    fn package_services(
+        &self,
+        current: &str,
+        name: &str,
+    ) -> std::result::Result<Vec<String>, SystemError> {
+        self.run_package_services(current, name)
     }
 
     fn vault_usage(&self) -> String {

@@ -4,9 +4,9 @@ use super::Host;
 use crate::system::{
     Accounts, CapacityProbe, Changelog, DiskReads, DiskTree, Expiry, FirstRun, FolderSizes, Git,
     HealthState, Incus, Journal, Lookups, Machine, NetCards, NotifyChannels, NotifyProviders,
-    NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts, PoolLayout, ResticPrune,
-    ResticRead, ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads, StorageProbe,
-    Ups, Zfs,
+    NotifyRoute, PackageCatalog, PackageFolders, PackageStore, Packages, Parts, PoolLayout,
+    ResticPrune, ResticRead, ResticRestorer, Sensors, ShareAcls, Shells, StateDb, StatusReads,
+    StorageProbe, Ups, Zfs,
 };
 use std::path::PathBuf;
 
@@ -301,6 +301,16 @@ impl Host {
     pub fn with_package_folders(self, package_folders: Box<dyn PackageFolders>) -> Host {
         Host {
             package_folders,
+            ..self
+        }
+    }
+
+    /// The same bundle with another [`PackageStore`].
+    #[cfg(any(test, feature = "fake"))]
+    #[must_use]
+    pub fn with_package_store(self, package_store: Box<dyn PackageStore>) -> Host {
+        Host {
+            package_store,
             ..self
         }
     }

@@ -101,6 +101,7 @@ impl fmt::Display for Busy {
             (LockKey::Config(file), _) => {
                 write!(f, "{} is being changed by {holder}", file.name())
             }
+            (LockKey::Packages, _) => write!(f, "the packages are being changed by {holder}"),
         }?;
         f.write_str("; try again when it is done.")
     }

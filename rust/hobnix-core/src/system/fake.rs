@@ -27,6 +27,7 @@ mod notify_providers;
 mod notify_route;
 mod package_catalog;
 mod package_folder;
+mod package_store;
 mod packages;
 mod parts;
 mod pool_layout;
@@ -73,6 +74,7 @@ pub use notify_providers::FakeNotifyProviders;
 pub use notify_route::FakeNotifyRoute;
 pub use package_catalog::FakePackageCatalog;
 pub use package_folder::FakePackageFolders;
+pub use package_store::FakePackageStore;
 pub use packages::FakePackages;
 pub use parts::FakeParts;
 pub use pool_layout::FakePoolLayout;
@@ -210,6 +212,12 @@ impl Systemd for FakeSystemd {
             .map_or(Ok(StartReport::default()), |kind| {
                 Err(SystemError::new(SystemName::Systemd, "start", name, kind))
             })
+    }
+
+    fn restart_unit(&self, unit: &UnitName) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("restart_unit {}", unit.as_str()));
+        Ok(())
     }
 
     fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError> {

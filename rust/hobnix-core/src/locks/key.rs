@@ -97,7 +97,7 @@ impl ConfigFile {
     }
 }
 
-/// One lock, in the order of JR10 (`Ord` derives that order: `Storage < AllInstances < Instance < Config`, names sorted by bytes). A lock
+/// One lock, in the order of JR10 (`Ord` derives that order: `Storage < AllInstances < Instance < Config < Packages`, names sorted by bytes). A lock
 /// of a settings file is last: it is held for a moment and nothing else is taken while it is held.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LockKey {
@@ -109,6 +109,8 @@ pub enum LockKey {
     Instance(InstanceName),
     /// The lock of one file of settings, exclusive.
     Config(ConfigFile),
+    /// The lock over the installed packages (`<lock dir>/packages`), exclusive. The shell and Python commands of `hs pkg` take none.
+    Packages,
 }
 
 impl LockKey {
@@ -119,6 +121,7 @@ impl LockKey {
             LockKey::AllInstances(_) => paths.dir.join("instance-all"),
             LockKey::Instance(name) => paths.dir.join("instance").join(name.as_str()),
             LockKey::Config(file) => paths.dir.join(file.name()),
+            LockKey::Packages => paths.dir.join("packages"),
         }
     }
 

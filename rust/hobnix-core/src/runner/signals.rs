@@ -6,7 +6,8 @@ use crate::ops::{Access, Resource, Target};
 pub fn refresh_resources(targets: &[Target]) -> Vec<Resource> {
     let mut resources = Vec::new();
     for target in targets {
-        let is_live = !matches!(target.resource, Resource::Config(_));
+        // the change of packages counts its topic up itself (`event:pkg.changed`), there is no resource of the live state for it
+        let is_live = !matches!(target.resource, Resource::Config(_) | Resource::Packages);
         if target.access == Access::Changes && is_live && !resources.contains(&target.resource) {
             resources.push(target.resource.clone());
         }

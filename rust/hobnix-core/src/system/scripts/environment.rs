@@ -205,6 +205,26 @@ const SHARES: &[&str] = &[
     "HS_ZFS",
 ];
 
+/// `pkg.py stage-check`, lib/pkg-stage-check.sh and `lib/pkg_restart.py`, beside [`EXTENSIONS`].
+const PACKAGES: &[&str] = &[
+    "HS_BASH",
+    "HS_BIN",
+    "HS_BLUEPRINTS_FILE",
+    "HS_CONFIG_DIR",
+    "HS_INCUS",
+    "HS_INCUS_TIMEOUT",
+    "HS_INTEGRATIONS_STRICT",
+    "HS_NIXOS_DIR",
+    "HS_PACKAGES_ROOT",
+    "HS_PKG_GIT_TIMEOUT",
+    "HS_PKG_LOCK_WAIT",
+    "HS_SETTINGS_DIR",
+    "HS_STATE_DIR",
+    "HS_TESTING",
+    "HS_UNAME_M",
+    "HS_VAULT_DIR",
+];
+
 /// manage-ct.sh with lib/instance.sh, lib/sharepath.sh (and lib/pools.sh), lib/ilock.sh (and lib/bulklock.sh, lib/incus-targets.sh).
 const MANAGE_CT: &[&str] = &[
     "HS_BULK",
@@ -323,6 +343,8 @@ pub(super) const REGISTRY_SCRIPT: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, VAU
 pub(super) const EVENT_SPOOLS: &[&[&str]] = &[TOOLS, UI, SHARES, EVENT_SPOOL];
 /// A program of a package operation (`lib/ext_proto.py`), which gets what a command of a package finds.
 pub(super) const PACKAGE_PROGRAM: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE];
+/// The checks of a staged package and the services of an installed one.
+pub(super) const PACKAGE_STAGE: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, EXTENSIONS, PACKAGES];
 /// `hs_ext.py collector-list`, the extension packages for the live collector.
 pub(super) const EXTENSION_LIST: &[&[&str]] = &[TOOLS, UI, EVENTS_AND_LIVE, EXTENSIONS];
 /// overview-status.sh, the facts of the Overview and the sign-in page.

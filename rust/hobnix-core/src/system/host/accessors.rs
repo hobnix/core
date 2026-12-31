@@ -5,9 +5,9 @@ use crate::system::{
     Accounts, Admin, CapacityProbe, Changelog, Dc, DiskReads, DiskTree, DockerState, Expiry,
     FirstRun, FolderSizes, Git, HealthState, Incus, IncusReads, Iso, Journal, Kernel, Lookups,
     Machine, NetCards, NotifyChannels, NotifyProviders, NotifyRoute, PackageCatalog,
-    PackageFolders, Packages, Parts, PoolLayout, Presets, Probe, Recipes, ResticPrune, ResticRead,
-    ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb, StatusReads, StoragePools,
-    StorageProbe, Systemd, Tokens, Ups, Zfs,
+    PackageFolders, PackageStore, Packages, Parts, PoolLayout, Presets, Probe, Recipes,
+    ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb,
+    StatusReads, StoragePools, StorageProbe, Systemd, Tokens, Ups, Zfs,
 };
 
 impl Host {
@@ -225,6 +225,11 @@ impl Host {
     #[must_use]
     pub fn package_folders(&self) -> &dyn PackageFolders {
         self.package_folders.as_ref()
+    }
+
+    /// The writes of a package install.
+    pub fn package_store(&self) -> &dyn PackageStore {
+        self.package_store.as_ref()
     }
 
     /// The manifests of the packages and what was applied.
