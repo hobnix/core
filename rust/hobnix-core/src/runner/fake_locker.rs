@@ -28,6 +28,7 @@ fn word(key: &LockKey) -> String {
         LockKey::AllInstances(Mode::Exclusive) => "instance-all".to_string(),
         LockKey::Instance(name) => format!("instance/{name}"),
         LockKey::Config(file) => format!("config/{}", file.name()),
+        LockKey::Packages => "packages".to_string(),
     }
 }
 

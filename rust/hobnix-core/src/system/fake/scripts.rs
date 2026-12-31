@@ -6,6 +6,7 @@ use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::fake::FakeFollower;
 use crate::system::{JobSpec, LineFollower, LiveRead, Push, Scripts, SysChange};
 use crate::system::{ProgramAnswer, ProgramCall};
+use crate::system::{StageAnswer, StageCheck};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -21,6 +22,10 @@ pub struct FakeScripts {
     pub overview_status: Option<(i32, &'static str)>,
     /// What `storage-incident.sh --alert-line` prints.
     pub incident_alert_line: &'static str,
+    /// What the checks of a staged package say; None: they pass.
+    pub stage_refusal: Option<(&'static str, Option<&'static str>)>,
+    /// The services of an installed package.
+    pub package_services: Vec<&'static str>,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
     pub sys_reads: Vec<(&'static str, i32, &'static str)>,
     /// What `hs sys <words>` follows: the words joined by a space and the lines it prints before it ends.
@@ -58,6 +63,29 @@ impl FakeScripts {
 }
 
 impl Scripts for FakeScripts {
+    fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError> {
+        self.outcome("pkg.py")?;
+        Ok(match self.stage_refusal {
+            None => StageAnswer::Passed,
+            Some((reason, code)) => StageAnswer::Refused {
+                reason: format!("{}: {reason}", check.name),
+                code: code.map(str::to_string),
+            },
+        })
+    }
+
+    fn package_services(
+        &self,
+        _current: &str,
+        _name: &str,
+    ) -> std::result::Result<Vec<String>, SystemError> {
+        Ok(self
+            .package_services
+            .iter()
+            .map(ToString::to_string)
+            .collect())
+    }
+
     fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer> {
         self.changes.record(format!(
             "program {} {} {} confine={} limit={}",

@@ -22,6 +22,20 @@ pub(super) struct Verified {
 }
 
 impl Verified {
+    /// The name the manifest says, which `verified_package` compared with the one asked for.
+    pub(super) fn name(&self) -> String {
+        let said = self.manifest.get("name").and_then(Toml::as_str);
+        said.unwrap_or_default().to_string()
+    }
+
+    /// What the signed index names of the folder; None for a repository without an index.
+    pub(super) fn pin(&self) -> Result<Option<PackagePin>> {
+        if !self.listed.index {
+            return Ok(None);
+        }
+        pin_of(&self.listed).map(Some)
+    }
+
     /// The bytes of `file` of the package folder; a file larger than `limit` is refused before it is read.
     pub(super) fn file(&self, host: &Host, file: &str, limit: Option<usize>) -> Result<Vec<u8>> {
         read_file(host, &self.listed, file, limit)
@@ -48,23 +62,28 @@ fn folder_of(listed: &Listed) -> Result<String> {
     )))
 }
 
+fn pin_of(listed: &Listed) -> Result<PackagePin> {
+    let repository = &listed.repository;
+    let entry = &listed.offer.entry;
+    let text = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
+    let (Some(commit), Some(tree)) = (text("commit"), text("tree")) else {
+        return Err(Error::refused(format!(
+            "{repository}: the index names no commit and tree hash"
+        )));
+    };
+    Ok(PackagePin {
+        repository: repository.clone(),
+        commit,
+        path: folder_of(listed)?,
+        tree,
+    })
+}
+
 fn read_file(host: &Host, listed: &Listed, file: &str, limit: Option<usize>) -> Result<Vec<u8>> {
     let repository = &listed.repository;
     let path = folder_of(listed)?;
     let read = if listed.index {
-        let entry = &listed.offer.entry;
-        let text = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
-        let (Some(commit), Some(tree)) = (text("commit"), text("tree")) else {
-            return Err(Error::refused(format!(
-                "{repository}: the index names no commit and tree hash"
-            )));
-        };
-        let pin = PackagePin {
-            repository: repository.clone(),
-            commit,
-            path,
-            tree,
-        };
+        let pin = pin_of(listed)?;
         host.package_folders().read(&pin, file, limit)?
     } else {
         let Some(tag) = &listed.offer.tag else {

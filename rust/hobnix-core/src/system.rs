@@ -66,6 +66,7 @@ mod notify_route;
 mod open_flags;
 mod package_catalog;
 mod package_folder;
+mod package_store;
 mod packages;
 mod parts;
 mod pool_layout;
@@ -135,6 +136,7 @@ pub use package_catalog::{
     CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict, first_published, older_versions,
 };
 pub use package_folder::{PackageFolders, PackagePin};
+pub use package_store::{PackageRecord, PackageStore};
 pub use packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;
@@ -144,7 +146,10 @@ pub use recipes::{RecipeFolder, Recipes};
 pub use restic_prune::{ResticPrune, Retention};
 pub use restic_read::ResticRead;
 pub use restic_restore::{ResticRestorer, RestoreCall};
-pub use scripts::{JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, SysChange};
+pub use scripts::{
+    JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, StageAnswer, StageCheck,
+    SysChange,
+};
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use share_acls::ShareAcls;
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};

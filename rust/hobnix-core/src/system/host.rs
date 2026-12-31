@@ -6,9 +6,9 @@ use super::fake;
 use super::{
     Accounts, CapacityProbe, Changelog, Config, DiskReads, DiskTree, Expiry, FirstRun, FolderSizes,
     Git, HealthState, Incus, Journal, Kernel, Lookups, Machine, NetCards, NotifyChannels,
-    NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders, Packages, Parts, PoolLayout,
-    ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells, StateDb,
-    StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
+    NotifyProviders, NotifyRoute, PackageCatalog, PackageFolders, PackageStore, Packages, Parts,
+    PoolLayout, ResticPrune, ResticRead, ResticRestorer, Scripts, Sensors, ShareAcls, Shells,
+    StateDb, StatusReads, StorageProbe, Systemd, Ups, Zfs, socket,
 };
 use super::{
     accounts, capacity_probe, changelog, disk_reads, disk_tree, expiry, first_run, folder_sizes,
@@ -16,8 +16,8 @@ use super::{
 };
 use super::{
     net_cards, notify_channels, notify_providers, notify_route, package_catalog, package_folder,
-    packages, parts, pool_layout, restic_prune, restic_read, restic_restore, scripts, sensors,
-    share_acls, state_db, status_reads, storage_probe, systemd, ups, zfs,
+    package_store, packages, parts, pool_layout, restic_prune, restic_read, restic_restore,
+    scripts, sensors, share_acls, state_db, status_reads, storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -44,6 +44,7 @@ pub struct Host {
     packages: Box<dyn Packages>,
     package_catalog: Box<dyn PackageCatalog>,
     package_folders: Box<dyn PackageFolders>,
+    package_store: Box<dyn PackageStore>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -98,6 +99,7 @@ impl Host {
             packages: Box::new(packages::PackageFiles::new(config)),
             package_catalog: Box::new(package_catalog::CatalogFiles::new(config)),
             package_folders: Box::new(package_folder::GitFolders::new(config)),
+            package_store: Box::new(package_store::PackageStoreFiles::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -165,6 +167,7 @@ impl Host {
             packages: Box::new(fake::FakePackages::default()),
             package_catalog: Box::new(fake::FakePackageCatalog::default()),
             package_folders: Box::new(fake::FakePackageFolders::default()),
+            package_store: Box::new(fake::FakePackageStore::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),

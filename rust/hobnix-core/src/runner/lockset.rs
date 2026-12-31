@@ -14,6 +14,7 @@ pub fn lock_set(targets: &[Target]) -> LockSet {
                 Resource::Instances => LockKey::AllInstances(Mode::Exclusive),
                 Resource::Instance(name) => LockKey::Instance(name.clone()),
                 Resource::Config(file) => LockKey::Config(*file),
+                Resource::Packages => LockKey::Packages,
             }),
     )
 }

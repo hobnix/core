@@ -88,6 +88,8 @@ pub enum Resource {
     Instance(InstanceName),
     /// One file of settings: `config:machine.toml`.
     Config(ConfigFile),
+    /// The installed packages: `packages`.
+    Packages,
 }
 
 impl fmt::Display for Resource {
@@ -96,6 +98,7 @@ impl fmt::Display for Resource {
             Resource::Instances => f.write_str("instance:*"),
             Resource::Instance(name) => write!(f, "instance:{name}"),
             Resource::Config(file) => write!(f, "config:{}", file.name()),
+            Resource::Packages => f.write_str("packages"),
         }
     }
 }

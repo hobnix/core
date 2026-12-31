@@ -104,6 +104,12 @@ pub trait Systemd: fmt::Debug + Send + Sync {
     /// As [`Systemd::start_job_unit`]; a unit that is not loaded is not an error.
     fn stop_unit(&self, unit: &UnitName) -> Result<(), SystemError>;
 
+    /// Change. Asks systemd to restart the unit and does not wait for it (`systemctl restart --no-block`).
+    ///
+    /// # Errors
+    /// As [`Systemd::start_job_unit`].
+    fn restart_unit(&self, unit: &UnitName) -> Result<(), SystemError>;
+
     /// Read. Follows the changed properties of every unit: `busctl --system monitor --json=short`, one line of JSON per signal of an
     /// object under `/org/freedesktop/systemd1/unit` (ADR 0036 SA7). No time limit; dropping the handle stops `busctl`.
     ///
@@ -339,6 +345,17 @@ impl Systemd for SystemctlTool {
             STOP_TIME_LIMIT,
         )?;
         ended(&finished, &[0, NOT_LOADED], named)
+    }
+
+    fn restart_unit(&self, unit: &UnitName) -> Result<(), SystemError> {
+        let named = ("restart", unit.as_str());
+        let finished = self.run_change(
+            self.command.as_ref(),
+            &["restart", "--no-block", "--", unit.as_str()],
+            named,
+            self.start_time_limit,
+        )?;
+        ended(&finished, &[0], named)
     }
 
     fn follow_units(&self) -> Result<Box<dyn LineFollower>, SystemError> {

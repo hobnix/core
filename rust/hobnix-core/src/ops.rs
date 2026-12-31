@@ -60,6 +60,7 @@ pub use notify::plan::{
 };
 pub use notify::send::{SendWords, deliver::send as notify_send, dry_run as notify_dry_run};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
+pub use pkg::install::InstallRefusal;
 pub use preset::PresetRefusal;
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;
@@ -312,6 +313,7 @@ pub fn all() -> Vec<Operation> {
     let mut operations = first_half();
     operations.extend(second_half());
     operations.extend(pkg::reads());
+    operations.extend(pkg::changes());
     operations.extend(docker::operations());
     operations.extend(instance::operations());
     operations.extend(apps::operations());

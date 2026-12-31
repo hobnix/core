@@ -4,15 +4,25 @@ use crate::system::error::SystemError;
 use crate::system::package_catalog::Verdict;
 use crate::system::package_folder::{PackageFolders, PackagePin};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// The fake [`PackageFolders`].
 #[derive(Debug, Clone, Default)]
 pub struct FakePackageFolders {
     /// What a read of each file gives, by repository, package path and file name; a file that is not here is not in the package.
     pub files: BTreeMap<(String, String, String), Verdict<Vec<u8>>>,
+    /// The reason a staging is refused; None: the folder is made.
+    pub stage_refusal: Option<String>,
 }
 
 impl PackageFolders for FakePackageFolders {
+    fn stage(&self, _pin: &PackagePin, _into: &Path) -> Result<Verdict<()>, SystemError> {
+        Ok(match &self.stage_refusal {
+            Some(reason) => Verdict::Refused(reason.clone()),
+            None => Verdict::Accepted(()),
+        })
+    }
+
     fn read(
         &self,
         pin: &PackagePin,

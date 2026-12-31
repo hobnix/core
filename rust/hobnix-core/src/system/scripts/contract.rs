@@ -147,6 +147,22 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// When the script cannot run, does not end in time, does not succeed or answers more than can be read.
     fn instance_users(&self, name: &InstanceName) -> std::result::Result<Vec<String>, SystemError>;
 
+    /// Read. The checks of an install for a staged copy (`pkg.py stage-check`); nothing is written.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or ends in another way than passed or refused.
+    fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError>;
+
+    /// Read. The services that restart after the package `name` in `current` changed (`lib/pkg_restart.py --providers`).
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn package_services(
+        &self,
+        current: &str,
+        name: &str,
+    ) -> std::result::Result<Vec<String>, SystemError>;
+
     /// Read. What overview-status.sh (`hs sys status`) prints, tab separated facts, and its exit code (-1 after a signal), whatever
     /// that code is. None when it cannot run, does not end within 15 s or answers more than can be read.
     fn overview_status(&self) -> Option<(i32, String)>;
@@ -267,6 +283,33 @@ pub struct ProgramAnswer {
     pub message: String,
     /// `result.data` of an `ok` one.
     pub data: serde_json::Value,
+}
+
+/// One staged copy of a package to check.
+#[derive(Debug, Clone, Copy)]
+pub struct StageCheck<'a> {
+    /// The package.
+    pub name: &'a str,
+    /// The folder the copy is in.
+    pub folder: &'a str,
+    /// The repository it comes from.
+    pub repository: &'a str,
+    /// The tag of the release.
+    pub tag: &'a str,
+}
+
+/// What the checks said of a staged copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StageAnswer {
+    /// It may be installed.
+    Passed,
+    /// It may not.
+    Refused {
+        /// Why, in the words of the check.
+        reason: String,
+        /// The stable code (scripts/lib/error-codes.tsv), when the refusal has one.
+        code: Option<String>,
+    },
 }
 
 /// One push message of the event notifier.

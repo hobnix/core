@@ -1,4 +1,4 @@
-//! The reads of the package manager (`hs sys pkg ...`, scripts/pkg.sh and scripts/pkg.py).
+//! The package manager (`hs sys pkg ...`, scripts/pkg.sh and scripts/pkg.py): its reads, and the install of a package.
 
 pub(crate) mod asset;
 pub(crate) mod available;
@@ -7,6 +7,7 @@ pub(crate) mod cards;
 pub(crate) mod fit;
 pub(crate) mod history;
 pub(crate) mod index;
+pub(crate) mod install;
 pub(crate) mod integrations;
 pub(crate) mod list;
 pub(crate) mod market;
@@ -17,6 +18,11 @@ pub(crate) mod updates;
 mod verified;
 
 use super::Operation;
+
+/// The operations of `hs pkg` that change something.
+pub(super) fn changes() -> Vec<Operation> {
+    vec![Operation::of_change::<install::PkgInstall>()]
+}
 
 /// The operations of `hs pkg` that only read.
 pub(super) fn reads() -> Vec<Operation> {

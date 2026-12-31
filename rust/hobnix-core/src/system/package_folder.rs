@@ -4,7 +4,7 @@
 //! unverified folder is ever returned. A read never fetches: a commit that is not in the clone is refused, `hs pkg fetch` gets it.
 
 use super::config::Config;
-use super::error::SystemError;
+use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::package_catalog::Verdict;
 use super::program::Program;
 use std::ffi::OsString;
@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod cache;
+pub(super) use cache::remove_all;
 mod git;
 mod hash;
 mod listing;
@@ -80,6 +81,14 @@ pub trait PackageFolders: fmt::Debug + Send + Sync {
     /// # Errors
     /// `NotFound` when `git` is needed and missing, `TimedOut` or `Exited` when it does not finish.
     fn commit_of(&self, repository: &str, tag: &str) -> Result<Option<String>, SystemError>;
+
+    /// Change. Writes the files of the verified folder into `into`, which must not be there yet: files 0444 or 0555, folders 0755, so
+    /// that nothing a user can write is ever run as root (`extract` of `pkg_repo.py`). Refused as [`PackageFolders::read`] refuses;
+    /// nothing is left behind then.
+    ///
+    /// # Errors
+    /// As [`PackageFolders::read`]; `Failed` when the folder cannot be written.
+    fn stage(&self, pin: &PackagePin, into: &Path) -> Result<Verdict<()>, SystemError>;
 }
 
 /// The [`PackageFolders`] of this machine.
@@ -260,6 +269,34 @@ fn read_kept(name: &str, base: &Path, file: &str, limit: Option<usize>) -> Verdi
 }
 
 impl PackageFolders for GitFolders {
+    fn stage(&self, pin: &PackagePin, into: &Path) -> Result<Verdict<()>, SystemError> {
+        if !path_allowed(&pin.path) {
+            return Ok(Verdict::Refused(format!(
+                "{}: the path '{}' in index.toml is not allowed",
+                pin.repository, pin.path
+            )));
+        }
+        let files = match self.extracted(pin)? {
+            Verdict::Accepted(files) => files,
+            Verdict::Refused(reason) => return Ok(Verdict::Refused(reason)),
+        };
+        let kept: Vec<(&listing::Entry, &[u8])> = files
+            .iter()
+            .map(|(entry, content)| (entry, content.as_slice()))
+            .collect();
+        if let Err(error) = cache::write_files(into, &kept) {
+            remove_all(into);
+            return Err(SystemError::new(
+                SystemName::Packages,
+                "stage the package",
+                into.display().to_string(),
+                SystemErrorKind::Refused,
+            )
+            .because(error));
+        }
+        Ok(Verdict::Accepted(()))
+    }
+
     fn read(
         &self,
         pin: &PackagePin,

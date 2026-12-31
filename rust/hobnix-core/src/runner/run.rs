@@ -233,7 +233,7 @@ fn push_done(outcome: &Outcome, task: &Task<'_>, signals: &dyn Signals) -> Resul
         .filter(|target| target.access == Access::Changes)
         .filter_map(|target| match &target.resource {
             Resource::Instance(name) => Some(name.as_str()),
-            Resource::Instances | Resource::Config(_) => None,
+            Resource::Instances | Resource::Config(_) | Resource::Packages => None,
         })
         .collect();
     names.sort_unstable();

@@ -1,5 +1,6 @@
 //! `hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
-//! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). The other words of `pkg.sh` are not ported yet.
+//! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). `hobnix pkg plan|start install` is
+//! in install.rs. The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
 use crate::output;
@@ -8,10 +9,20 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
+mod install;
+
 const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
-     --updates [--waits]";
+     --updates [--waits]|plan|start install <name> [--repo R]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
+    match args.first().map(String::as_str) {
+        Some("plan" | "start") => install::run(args, config),
+        _ => read(args, config),
+    }
+}
+
+/// The reads, one flag each.
+fn read(args: &[String], config: &Config) -> Result<u8> {
     // the script ignores what follows the flag, except `--waits` of `--updates`
     let (name, input) = match args.first().map(String::as_str) {
         Some("--list") => ("pkg list", Value::Object(Map::new())),

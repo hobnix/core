@@ -53,7 +53,7 @@ fn scratch(cached: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Removes a folder whose files are read only.
-pub(super) fn remove_all(folder: &Path) {
+pub(in crate::system) fn remove_all(folder: &Path) {
     fn open_up(path: &Path) {
         if let Ok(listing) = fs::read_dir(path) {
             for entry in listing.filter_map(Result::ok) {
@@ -81,9 +81,14 @@ pub(super) fn store(cached: &Path, tree: &str, files: &[(&Entry, &[u8])]) -> std
 }
 
 fn build(scratch: &Path, tree: &str, files: &[(&Entry, &[u8])]) -> std::io::Result<()> {
-    let root = scratch.join("pkg");
-    fs::DirBuilder::new().mode(0o755).create(&root)?;
-    let mut folders = vec![root.clone()];
+    write_files(&scratch.join("pkg"), files)?;
+    fs::write(scratch.join("tree"), format!("{tree}\n"))
+}
+
+/// Writes the files below `root`, which is made here: files 0444 or 0555, folders 0755.
+pub(super) fn write_files(root: &Path, files: &[(&Entry, &[u8])]) -> std::io::Result<()> {
+    fs::DirBuilder::new().mode(0o755).create(root)?;
+    let mut folders = vec![root.to_path_buf()];
     for (entry, content) in files {
         let target = root.join(&entry.path);
         if let Some(parent) = target.parent() {
@@ -108,7 +113,7 @@ fn build(scratch: &Path, tree: &str, files: &[(&Entry, &[u8])]) -> std::io::Resu
     for path in folders.iter().rev() {
         fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
     }
-    fs::write(scratch.join("tree"), format!("{tree}\n"))
+    Ok(())
 }
 
 fn install(scratch: &Path, cached: &Path, tree: &str) -> std::io::Result<()> {
