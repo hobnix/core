@@ -1,39 +1,64 @@
-//! `hobnix pkg plan|start install <name> [--repo R]`: the operation `pkg install`. `plan` says what would be installed, `start` runs
-//! it as a core job. The rows of `hs sys pkg plan|start` stay with scripts/pkg-change.sh.
+//! `hobnix pkg plan|start install <name> [--repo R]` and `pkg plan|start update <name> [--yes | --confirm <name>]`: the operations
+//! `pkg install` and `pkg update`. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
+//! or, when it asks for new permissions, with the typed name. The rows of `hs sys pkg plan|start` stay with scripts/pkg-change.sh.
 
 use crate::ct::power::asker;
 use crate::ct::requester;
 use crate::{jobs, output};
 use hobnix_core::jobs::RequestId;
-use hobnix_core::ops::{self, InstallRefusal};
+use hobnix_core::ops::{self, InstallRefusal, Plan};
 use hobnix_core::runner::{KernelLocker, Origin, Started, StoreBook};
 use hobnix_core::system::{Config, Host, UnitName};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 use std::error::Error as _;
 
-const USAGE: &str = "usage: hobnix pkg plan|start install <name> [--repo <repository>]";
+const USAGE: &str = "usage: hobnix pkg plan|start install <name> [--repo <repository>]\n\
+                     hobnix pkg plan|start update <name> [--yes | --confirm <name>]";
 
 /// What the words ask for.
 #[derive(Debug, PartialEq, Eq)]
 struct Request<'a> {
     is_start: bool,
+    action: Action<'a>,
     name: &'a str,
-    repository: Option<&'a str>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action<'a> {
+    Install {
+        repository: Option<&'a str>,
+    },
+    Update {
+        is_yes: bool,
+        confirm: Option<&'a str>,
+    },
 }
 
 /// `args` = everything after `pkg`.
 fn parse(args: &[String]) -> Result<Request<'_>> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (verb, name, repository) = match words.as_slice() {
-        [verb, "install", name] => (*verb, *name, None),
-        [verb, "install", name, "--repo", repository] => (*verb, *name, Some(*repository)),
+    let (verb, name, action) = match words.as_slice() {
+        [verb, "install", name] => (*verb, *name, Action::Install { repository: None }),
+        [verb, "install", name, "--repo", repository] => {
+            let repository = Some(*repository);
+            (*verb, *name, Action::Install { repository })
+        }
+        [verb, "update", name, rest @ ..] => {
+            let (is_yes, confirm) = match rest {
+                [] => (false, None),
+                ["--yes"] => (true, None),
+                ["--confirm", typed] => (false, Some(*typed)),
+                _ => return Err(Error::refused(USAGE)),
+            };
+            (*verb, *name, Action::Update { is_yes, confirm })
+        }
         _ => return Err(Error::refused(USAGE)),
     };
     Ok(Request {
         is_start: verb == "start",
+        action,
         name,
-        repository,
     })
 }
 
@@ -48,24 +73,37 @@ pub(super) fn run(args: &[String], config: &Config) -> Result<u8> {
 }
 
 fn answer(request: &Request<'_>, config: &Config) -> Result<String> {
-    let operation = ops::find("pkg install")
-        .ok_or_else(|| Error::failed("there is no operation pkg install"))?;
+    let called = match request.action {
+        Action::Install { .. } => "pkg install",
+        Action::Update { .. } => "pkg update",
+    };
+    let operation = ops::find(called)
+        .ok_or_else(|| Error::failed(format!("there is no operation {called}")))?;
     let mut input = Map::new();
-    input.insert("name".to_string(), Value::String(request.name.to_string()));
-    if let Some(repository) = request.repository {
-        input.insert("repo".to_string(), Value::String(repository.to_string()));
+    let mut put = |key: &str, value: &str| {
+        input.insert(key.to_string(), Value::String(value.to_string()));
+    };
+    put("name", request.name);
+    match request.action {
+        Action::Install {
+            repository: Some(repository),
+        } => put("repo", repository),
+        Action::Update {
+            confirm: Some(typed),
+            ..
+        } => put("confirm", typed),
+        Action::Install { .. } | Action::Update { .. } => {}
     }
     let input = Value::Object(input);
     let requester = requester(|name| std::env::var(name).ok());
     let host = Host::from_config(config);
     if !request.is_start {
         let plan = operation.plan(&requester, &input, &host)?;
-        let mut lines = vec!["status\tok".to_string()];
-        lines.extend(plan.steps.iter().map(|step| format!("step\t{step}")));
-        lines.extend(plan.notes.iter().map(|note| format!("note\t{note}")));
-        lines.push(format!("command\ths pkg install {}", request.name));
-        lines.push("long\tyes".to_string());
-        return Ok(lines.into_iter().map(|line| line + "\n").collect());
+        return Ok(plan_lines(request, &plan));
+    }
+    if let Action::Update { is_yes, confirm } = request.action {
+        let plan = operation.plan(&requester, &input, &host)?;
+        check_consent(request.name, &plan, is_yes, confirm)?;
     }
     let from = asker(|name| std::env::var(name).ok());
     let origin = Origin {
@@ -87,6 +125,58 @@ fn answer(request: &Request<'_>, config: &Config) -> Result<String> {
     };
     let unit = UnitName::for_job(&job)?;
     Ok(format!("status\tstarted\nunit\t{}\n", unit.as_str()))
+}
+
+/// An update changes code that runs as root: it needs `--yes`, and the typed name when it asks for new permissions.
+fn check_consent(
+    name: &str,
+    plan: &Plan<Value>,
+    is_yes: bool,
+    confirm: Option<&str>,
+) -> Result<()> {
+    if plan.confirm.is_some() && confirm.is_none() {
+        return Err(Error::refused(format!(
+            "{name} asks for new permissions: read them with hobnix pkg plan update {name}, then add --confirm {name}"
+        )));
+    }
+    if plan.confirm.is_none() && !is_yes && confirm.is_none() {
+        return Err(Error::refused(format!(
+            "read the changes with hobnix pkg plan update {name}, then add --yes"
+        )));
+    }
+    Ok(())
+}
+
+fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
+    let name = request.name;
+    let mut lines = vec!["status\tok".to_string()];
+    lines.extend(plan.steps.iter().map(|step| format!("step\t{step}")));
+    // the notes of an update are text of the package: no control character may start a forged line
+    let clean =
+        |text: &str| text.replace(|found: char| found.is_control() || found == '\u{2028}', " ");
+    let kind = match request.action {
+        Action::Install { .. } => "note",
+        Action::Update { .. } => "diff",
+    };
+    lines.extend(
+        plan.notes
+            .iter()
+            .map(|note| format!("{kind}\t{}", clean(note))),
+    );
+    let permissions = plan.facts.get("permissions").and_then(Value::as_array);
+    for permission in permissions.into_iter().flatten().filter_map(Value::as_str) {
+        lines.push(format!("danger\tnew permission: {}", clean(permission)));
+    }
+    if let Some(confirm) = &plan.confirm {
+        lines.push(format!("confirm_name\t{confirm}"));
+    }
+    let command = match request.action {
+        Action::Install { .. } => "install",
+        Action::Update { .. } => "update",
+    };
+    lines.push(format!("command\ths pkg {command} {name}"));
+    lines.push("long\tyes".to_string());
+    lines.into_iter().map(|line| line + "\n").collect()
 }
 
 /// `status refused`, one `reason` line per line of the text, and the code when the refusal has one.
@@ -120,10 +210,21 @@ mod tests {
             parse(&given).expect("words"),
             Request {
                 is_start: true,
+                action: Action::Install {
+                    repository: Some("mine"),
+                },
                 name: "files",
-                repository: Some("mine"),
+            }
+        );
+        let updating = words(&["start", "update", "files", "--confirm", "files"]);
+        assert_eq!(
+            parse(&updating).expect("words").action,
+            Action::Update {
+                is_yes: false,
+                confirm: Some("files"),
             }
         );
         assert!(parse(&words(&["plan", "install"])).is_err());
+        assert!(parse(&words(&["start", "update", "files", "--force"])).is_err());
     }
 }

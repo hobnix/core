@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 mod install;
 
 const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
-     --updates [--waits]|plan|start install <name> [--repo R]";
+     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args.first().map(String::as_str) {

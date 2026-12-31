@@ -24,7 +24,7 @@ mod unlock;
 
 pub use self::contract::{
     JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, StageAnswer, StageCheck,
-    SysChange,
+    SysChange, UpdateFacts,
 };
 use self::environment::Environment;
 use self::finished::{succeeded, whole_text};
@@ -90,15 +90,6 @@ pub(crate) struct BashScripts {
     start_job_time_limit: Duration,
 }
 
-impl BashScripts {
-    /// A file under the folder of the scripts.
-    fn in_folder(&self, file: &str) -> Option<String> {
-        self.folder
-            .as_ref()
-            .map(|folder| format!("{folder}/{file}"))
-    }
-}
-
 impl Scripts for BashScripts {
     fn package_program(&self, call: &ProgramCall<'_>) -> Result<ProgramAnswer> {
         self.run_package_program(call)
@@ -106,6 +97,19 @@ impl Scripts for BashScripts {
 
     fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError> {
         self.run_stage_check(check)
+    }
+
+    fn update_facts(&self, name: &str) -> std::result::Result<UpdateFacts, SystemError> {
+        self.run_update_facts(name)
+    }
+
+    fn update_changes(
+        &self,
+        name: &str,
+        tag: &str,
+        seen: &str,
+    ) -> std::result::Result<String, SystemError> {
+        self.run_update_changes(name, tag, seen)
     }
 
     fn package_services(

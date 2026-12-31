@@ -8,12 +8,12 @@ use crate::system::fake::{
 use crate::system::{Offer, RepositoryFiles};
 use serde_json::json;
 
-const MANIFEST: &str = "name = \"files\"\nversion = \"1.0.0\"\nkind = \"recipe\"\n\n[[events]]\nkind = \"done\"\nlevel = \"info\"\n\
+pub(super) const MANIFEST: &str = "name = \"files\"\nversion = \"1.0.0\"\nkind = \"recipe\"\n\n[[events]]\nkind = \"done\"\nlevel = \"info\"\n\
                         payload = [\"a\", \"b\"]\nlabel = \"Done\"\nmeaning = \"It is done\"\n";
 
 /// Records the steps of the job.
 #[derive(Default)]
-struct Steps(Vec<String>);
+pub(super) struct Steps(Vec<String>);
 
 impl JobContext for Steps {
     fn step(&mut self, text: &str, _cancel: Option<CancelClass>) -> Result<()> {
@@ -30,7 +30,7 @@ impl JobContext for Steps {
     }
 }
 
-fn host(manifest: &str, scripts: FakeScripts, store: FakePackageStore) -> Host {
+pub(super) fn host(manifest: &str, scripts: FakeScripts, store: FakePackageStore) -> Host {
     let mut catalog = FakePackageCatalog::default();
     let entry = json!({
         "kind": "recipe", "version": "1.0.0", "requires_core": ">=1", "path": "recipes/files",
@@ -80,7 +80,7 @@ fn input() -> InstallInput {
     }
 }
 
-fn code_of(error: &Error) -> Option<String> {
+pub(super) fn code_of(error: &Error) -> Option<String> {
     std::error::Error::source(error)
         .and_then(|cause| cause.downcast_ref::<InstallRefusal>())
         .and_then(InstallRefusal::code)

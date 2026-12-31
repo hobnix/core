@@ -21,7 +21,10 @@ use super::Operation;
 
 /// The operations of `hs pkg` that change something.
 pub(super) fn changes() -> Vec<Operation> {
-    vec![Operation::of_change::<install::PkgInstall>()]
+    vec![
+        Operation::of_change::<install::PkgInstall>(),
+        Operation::of_change::<install::update::PkgUpdate>(),
+    ]
 }
 
 /// The operations of `hs pkg` that only read.

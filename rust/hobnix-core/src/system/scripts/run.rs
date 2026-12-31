@@ -21,6 +21,13 @@ pub(super) struct Run<'a> {
 }
 
 impl BashScripts {
+    /// A file under the folder of the scripts.
+    pub(super) fn in_folder(&self, file: &str) -> Option<String> {
+        self.folder
+            .as_ref()
+            .map(|folder| format!("{folder}/{file}"))
+    }
+
     pub(super) fn run(&self, run: Run<'_>) -> Result<Finished, SystemError> {
         self.run_with(self.bash.as_ref(), "bash", run)
     }

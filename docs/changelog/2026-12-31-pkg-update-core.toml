@@ -1,0 +1,6 @@
+date  = "2026-12-31"
+type  = "feature"
+title = "The core can update a package"
+body  = """
+A first version of the package update in the core: `hobnix pkg plan update <name>` shows the file changes and the new permissions, `hobnix pkg start update <name> --yes` runs the update as a job, and a release that asks for new permissions needs `--confirm <name>` instead. `hs pkg update` stays the normal way. Not tested on hardware yet.
+"""
