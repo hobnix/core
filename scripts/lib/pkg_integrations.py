@@ -22,7 +22,7 @@ NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 ENVELOPE = ("api_url", "key_file", "key_header")
 URL = re.compile(r"^https?://[A-Za-z0-9._{}-]+(:([0-9]{1,5}|\{port\}))?(/[^\s]*)?$")
 HEADER = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,39}$")
-PLAIN = re.compile(r"^[^\x00-\x1f\x7f,]{0,200}$")
+PLAIN = re.compile(r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029,]{0,200}$")
 MAX_EXTRA = 20
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 KNOWN = ("host", "port")
@@ -82,7 +82,7 @@ def key_file_problem(path, provider, caller=None, root=STATE_ROOT, resolve=False
     <root>/<provider>, and the file must be a regular file, not a link: the one exception is a link to the vault file that secret.sh designates for this very path (`designated`: how it keeps
     secrets, HS_VAULT_DIR, default /var/lib/hs-vault), never to another file of the vault; a dangling link is "locked" and left to the caller. A missing
     file is no problem here either (the caller says "missing"). The check is for early refusal; the bytes are read by `read_key`."""
-    if not isinstance(path, str) or not isinstance(provider, str) or not NAME.match(provider):
+    if not isinstance(path, str) or not isinstance(provider, str) or not NAME.fullmatch(provider):
         return "the key file or the provider is not valid"
     if is_reserved(provider):
         return "%s is a folder the core uses: a package of that name cannot offer a key" % provider
@@ -157,13 +157,13 @@ def manifest_problems(m):
     out = []
     for n, b in ig.items():
         p = f"integrations.{n}"
-        if not NAME.match(str(n)):
+        if not NAME.fullmatch(str(n)):
             out.append(f"{p}: the name is not a lowercase id")
         if not isinstance(b, dict):
             out.append(f"{p} must be a table")
             continue
         u = b.get("api_url")
-        if u is not None and (not isinstance(u, str) or not URL.match(u)):
+        if u is not None and (not isinstance(u, str) or not URL.fullmatch(u)):
             out.append(f"{p}.api_url must be an http(s) URL without spaces ({{host}} stands for the instance, {{port}} for its port)")
         elif u is not None:
             bad = sorted({w for w in PLACEHOLDER.findall(u) if w not in KNOWN})
@@ -175,15 +175,15 @@ def manifest_problems(m):
         elif f is not None and m.get("name") and key_file_problem(f, str(m["name"])):
             out.append(f"{p}.key_file: " + key_file_problem(f, str(m["name"])))
         h = b.get("key_header")
-        if h is not None and (not isinstance(h, str) or not HEADER.match(h)):
+        if h is not None and (not isinstance(h, str) or not HEADER.fullmatch(h)):
             out.append(f"{p}.key_header must be a header name")
         extra = [k for k in b if k not in ENVELOPE]
         if len(extra) > MAX_EXTRA:
             out.append(f"{p} has more than {MAX_EXTRA} extra keys")
         for k in extra:
-            if not re.match(r"^[a-z][a-z0-9_]{0,39}$", str(k)):
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", str(k)):
                 out.append(f"{p}.{k}: the key is not a lowercase word")
-            elif not isinstance(b[k], str) or not PLAIN.match(b[k]):
+            elif not isinstance(b[k], str) or not PLAIN.fullmatch(b[k]):
                 out.append(f"{p}.{k} must be plain text (at most 200 characters, no comma, no control character)")
     return out
 
@@ -318,7 +318,8 @@ def rows(manifests, on, only=None, services_dir=None, unresolved=None, query=inc
                 u = _fill(u, service_record(services_dir, m["name"]) if services_dir else {}, instances)
                 if u is None and unresolved is not None:
                     unresolved.append(f"{m['name']}/{n}")
-            out.append([m["name"], n, m.get("kind", "-"), _dash(u), _dash(b.get("key_file")), _dash(ex), _dash(b.get("key_header"))])
+            kind = m.get("kind")
+            out.append([m["name"], n, kind if kind in ("recipe", "extension", "capability") else "-", _dash(u), _dash(b.get("key_file")), _dash(ex), _dash(b.get("key_header"))])
     return sorted(out)
 
 

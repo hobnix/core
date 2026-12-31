@@ -63,6 +63,19 @@ impl Read for RecipesList {
     }
 }
 
+/// The names of the recipes that are installed (the `installed` rows of the list).
+pub(crate) fn installed_names(host: &Host) -> Result<BTreeSet<String>> {
+    let rows = RecipesList::read(&NoInput, host)?.0;
+    Ok(rows
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let name = fields.next()?;
+            (fields.nth(2) == Some("installed")).then(|| name.to_string())
+        })
+        .collect())
+}
+
 /// The `# recipe:` line, without the name the recipe puts first, with a capital; a fixed text when there is none.
 fn description_of(recipe: &RecipeFolder) -> String {
     let name = &recipe.name;

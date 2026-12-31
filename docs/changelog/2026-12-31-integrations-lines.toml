@@ -1,0 +1,6 @@
+date  = "2026-12-31"
+type  = "fix"
+title = "A line break at the end of an integration entry is refused"
+body  = """
+A `[integrations.<name>]` block of a package that ended a name, address or value with a line break passed the check and broke the list of integrations into extra lines. Such a block is now refused, and a package kind that is none of the three is shown as `-`.
+"""

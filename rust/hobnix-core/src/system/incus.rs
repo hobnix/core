@@ -5,11 +5,13 @@
 //! methods in use are written: today the list of instances, and the start and stop of one.
 
 mod events;
+mod instance;
 mod list;
 #[cfg(test)]
 mod tests;
 
 use self::events::{LIFECYCLE_ARGUMENTS, docker_arguments};
+pub use self::instance::{Instance, InstanceType};
 use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::follow::{Follower, LineFollower, Watch};
@@ -49,6 +51,12 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// `NotFound` when the client cannot be started, `TimedOut`, `Exited` with what the client said when it ends without success,
     /// `Unparsable` when its answer is not what Incus documents.
     fn instances(&self) -> Result<Vec<Instance>, SystemError>;
+
+    /// Read. The same list as Incus gives it, one record per instance, for a reader of the network state that [`Instance`] does not keep.
+    ///
+    /// # Errors
+    /// As [`Incus::instances`].
+    fn instance_records(&self) -> Result<Vec<serde_json::Value>, SystemError>;
 
     /// Read. Runs a fixed command inside the instance `name` (`incus exec <name> -- <command>`, nothing on its input) and gives what it
     /// printed. Only for commands the core itself builds: the caller never passes a word that a person typed (ADR 0036 SA12).
@@ -125,55 +133,6 @@ pub trait Incus: fmt::Debug + Send + Sync {
     /// # Errors
     /// As [`Incus::follow_lifecycle`].
     fn follow_docker(&self) -> Result<Box<dyn LineFollower>, SystemError>;
-}
-
-/// What kind of machine an instance is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InstanceType {
-    /// The type `virtual-machine`.
-    VirtualMachine,
-    /// Every other type.
-    Container,
-}
-
-/// One instance, as `incus list` reports it. A text is None when Incus gives no value (a missing key, `null` or `false`); an empty
-/// text stays an empty text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Instance {
-    /// The name.
-    pub name: String,
-    /// Virtual machine or container.
-    pub instance_type: InstanceType,
-    /// Such as `Running` or `Stopped`.
-    pub status: Option<String>,
-    /// The first IPv4 address of `eth0`, or of `enp5s0` when there is no `eth0`.
-    pub ipv4: Option<String>,
-    /// `limits.memory`.
-    pub memory_limit: Option<String>,
-    /// `limits.cpu`.
-    pub cpu_limit: Option<String>,
-    /// True when `boot.autostart` is `true`.
-    pub is_autostart: bool,
-    /// True when the device `eth0` has a MAC address of its own.
-    pub has_pinned_mac: bool,
-    /// `security.nesting`.
-    pub nesting: Option<String>,
-    /// The size of the device `root`.
-    pub root_size: Option<String>,
-    /// How many snapshots there are.
-    pub snapshot_count: usize,
-    /// When the last snapshot of the list was made.
-    pub last_snapshot_created_at: Option<String>,
-    /// Memory in use, in bytes.
-    pub memory_usage: i64,
-    /// CPU time used, in nanoseconds.
-    pub cpu_usage: i64,
-    /// How many disk devices are mounted somewhere else than `/`.
-    pub bindings: usize,
-    /// When the instance last started.
-    pub last_used_at: Option<String>,
-    /// `user.hs.managed_by`: what manages this instance.
-    pub managed_by: Option<String>,
 }
 
 /// The [`Incus`] of this machine: its client program.
@@ -302,6 +261,16 @@ impl Incus for IncusTool {
             self.time_limit,
         )?;
         list::parse(&answer)
+    }
+
+    fn instance_records(&self) -> Result<Vec<serde_json::Value>, SystemError> {
+        let answer = self.read(
+            "list",
+            "instances",
+            &["list", "-f", "json"],
+            self.time_limit,
+        )?;
+        list::records(&answer)
     }
 
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {

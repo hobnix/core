@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default)]
 pub struct FakeIncus {
     pub(super) instances: Vec<Instance>,
+    /// What [`Incus::instance_records`] gives.
+    pub records: Vec<serde_json::Value>,
     /// When set, every call fails this way: a time-out, say.
     pub(super) failure: Option<SystemErrorKind>,
     /// When set, only the change calls fail this way; they are still recorded.
@@ -85,6 +87,11 @@ impl FakeIncus {
 }
 
 impl Incus for FakeIncus {
+    fn instance_records(&self) -> Result<Vec<serde_json::Value>, SystemError> {
+        self.instances()?;
+        Ok(self.records.clone())
+    }
+
     fn exec(&self, name: &InstanceName, command: &[&str]) -> Result<String, SystemError> {
         self.read_inside(name, command)
     }

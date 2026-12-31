@@ -79,7 +79,7 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - 0.16 (#1847): `asset`, `show`, `fit` and the port of `verified_package` are built (`hobnix pkg --asset|--show|--fit`, tests/pkg-asset-rust.sh, tests/pkg-show-rust.sh, tests/pkg-fit-rust.sh); the `hs sys` rows still run the script. Not tested on hardware yet.
 - `plan` and `bundle plan`: every fact of a plan comes from the same `verified_package` (#1847).
 - `fit`: parked in #1847; it reads `market` and `cards` through `pkg-fit.sh` next to memory, disk and graphics of the machine.
-- `integrations`: it reports the state of each key file (`secret_state`: ok, locked, missing), a credential path; it needs the owner's word before it moves.
+- `integrations`: it reports the state of each key file (`secret_state`: ok, locked, missing), a credential path, so it waited for the owner's word. 0.16: built (`hobnix pkg --integrations`, tests/pkg-integrations-rust.sh); a key file is looked at, never opened; the `hs sys` row still runs the script, and so do the grants that hand a key to a service. Not tested on hardware yet.
 - `start` and `bundle start`: writes (install, update, remove, repositories, a rebuild). They move after `verified_package`, and #1847 does not list them.
 
 **P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
