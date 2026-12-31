@@ -153,6 +153,24 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// When the script cannot run, does not end in time or ends in another way than passed or refused.
     fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError>;
 
+    /// Read. What an update of the installed package `name` would bring (`pkg.py update --facts`).
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or ends in another way than with facts or a refusal.
+    fn update_facts(&self, name: &str) -> std::result::Result<UpdateFacts, SystemError>;
+
+    /// Read. The file changes and permissions of the update that `facts` of `name` described, as `pkg.py update` prints them before
+    /// it asks. Nothing is installed: it is not told to go on.
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or prints nothing.
+    fn update_changes(
+        &self,
+        name: &str,
+        tag: &str,
+        seen: &str,
+    ) -> std::result::Result<String, SystemError>;
+
     /// Read. The services that restart after the package `name` in `current` changed (`lib/pkg_restart.py --providers`).
     ///
     /// # Errors
@@ -296,6 +314,31 @@ pub struct StageCheck<'a> {
     pub repository: &'a str,
     /// The tag of the release.
     pub tag: &'a str,
+    /// For an update, the new permissions that were accepted, comma separated; the copy may add no other. None for an install.
+    pub accepted: Option<&'a str>,
+}
+
+/// What an update of an installed package would bring.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateFacts {
+    /// The installed copy is the newest one.
+    Current,
+    /// A newer release.
+    Newer {
+        /// Its tag.
+        tag: String,
+        /// One word for the release, the installed copy and the new permissions.
+        seen: String,
+        /// The permissions the installed copy does not have.
+        permissions: Vec<String>,
+    },
+    /// The update is not offered.
+    Refused {
+        /// Why, in the words of the script.
+        reason: String,
+        /// The stable code, when the refusal has one.
+        code: Option<String>,
+    },
 }
 
 /// What the checks said of a staged copy.

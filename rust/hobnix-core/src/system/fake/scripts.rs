@@ -6,7 +6,7 @@ use crate::system::error::{SystemError, SystemErrorKind, SystemName};
 use crate::system::fake::FakeFollower;
 use crate::system::{JobSpec, LineFollower, LiveRead, Push, Scripts, SysChange};
 use crate::system::{ProgramAnswer, ProgramCall};
-use crate::system::{StageAnswer, StageCheck};
+use crate::system::{StageAnswer, StageCheck, UpdateFacts};
 use crate::{Error, Result, Secret};
 
 /// Scripts that answer as told.
@@ -24,6 +24,8 @@ pub struct FakeScripts {
     pub incident_alert_line: &'static str,
     /// What the checks of a staged package say; None: they pass.
     pub stage_refusal: Option<(&'static str, Option<&'static str>)>,
+    /// What an update would bring; None: the installed copy is the newest one.
+    pub update: Option<UpdateFacts>,
     /// The services of an installed package.
     pub package_services: Vec<&'static str>,
     /// What `hs sys <words>` answers: the words joined by a space, the exit code and the output.
@@ -72,6 +74,21 @@ impl Scripts for FakeScripts {
                 code: code.map(str::to_string),
             },
         })
+    }
+
+    fn update_facts(&self, _name: &str) -> std::result::Result<UpdateFacts, SystemError> {
+        self.outcome("pkg.py")?;
+        Ok(self.update.clone().unwrap_or(UpdateFacts::Current))
+    }
+
+    fn update_changes(
+        &self,
+        name: &str,
+        tag: &str,
+        _seen: &str,
+    ) -> std::result::Result<String, SystemError> {
+        self.outcome("pkg.py")?;
+        Ok(format!("changes of {name} to {tag}\n"))
     }
 
     fn package_services(

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# hs pkg install <name> of an index package: the Rust operation (`hobnix pkg start install`, hobnix_core::ops "pkg install") and `pkg.py install`
-# (python) on the same signed index, each in its own state folder. What is left on disk must be the same: current/, previous/, installed.toml and the
+# hs pkg install and update <name> of an index package: the Rust operations (`hobnix pkg start install|update`, hobnix_core::ops "pkg install" and
+# "pkg update") and `pkg.py install|update` (python) on the same signed index, each in its own state folder. What is left on disk must be the same: current/, previous/, installed.toml and the
 # events file. Also compared: the lines of a refusal's code. The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix; else skipped (77).
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${HOBNIX_BIN:-}
@@ -34,6 +34,9 @@ tree_one=$(tree_of)
 printf 'name = "files"\nversion = "1.1.0"\nkind = "recipe"\nrequires_core = ">=1"\n' > "$R/recipes/files/package.toml"; echo more > "$R/recipes/files/extra"
 git -C "$R" add -A && git -C "$R" commit -q -m two; two=$(git -C "$R" rev-parse HEAD)
 tree_two=$(tree_of)
+printf 'name = "files"\nversion = "1.2.0"\nkind = "recipe"\nrequires_core = ">=1"\npermissions = ["devices:gpu"]\n' > "$R/recipes/files/package.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m three; three=$(git -C "$R" rev-parse HEAD)
+tree_three=$(tree_of)
 
 publish() {   # publish <side> <serial> <version> <commit> <tree>
   local live=$WORK/$1/packages/index/official/live; mkdir -p "$live"
@@ -91,9 +94,27 @@ rs_install
 check_eq "the job did not install" "" "$([ -e "$WORK/rs/packages/current/.new-files" ] && echo left)"
 same "nothing changed"
 
+echo "-- pkg update with a new permission"
+for side in sh rs; do publish "$side" 4 1.2.0 "$three" "$tree_three"; done
+HS_STATE_DIR=$WORK/rs "$bin" pkg plan update files >"$WORK/rs.out" 2>"$WORK/rs.err"
+check_eq "the plan asks for the name" "confirm_name	files" "$(grep '^confirm_name' "$WORK/rs.out")"
+check_eq "and names the permission" "danger	new permission: devices:gpu" "$(grep '^danger' "$WORK/rs.out")"
+check_eq "and shows the changed file" "yes" "$(grep -q '^diff.*recipes/files/package.toml' "$WORK/rs.out" && echo yes)"
+before=$(left rs)
+HS_STATE_DIR=$WORK/rs "$bin" pkg start update files --yes </dev/null >"$WORK/rs.out" 2>/dev/null
+check_eq "--yes is not enough" "status	refused" "$(head -n 1 "$WORK/rs.out")"
+check_eq "nothing was installed" "$before" "$(left rs)"
+HS_STATE_DIR=$WORK/sh HS_PKG_EVENTS_DIR=$WORK/sh/pkg-events timeout 120 python3 -I "$root/scripts/pkg.py" update files --yes --accept-permissions </dev/null >"$WORK/sh.out" 2>&1 || fail "the script updates: $(cat "$WORK/sh.out")"
+HS_STATE_DIR=$WORK/rs HS_PKG_EVENTS_DIR=$WORK/rs/pkg-events timeout 120 "$bin" pkg start update files --confirm files </dev/null >"$WORK/rs.out" 2>&1
+check_eq "with the name it starts" "status	started" "$(head -n 1 "$WORK/rs.out")"
+check_eq "version 1.2.0 is there" "version = \"1.2.0\"" "$(grep ^version "$WORK/rs/packages/current/files/package.toml")"
+same "the same files, record and events after the update"
+HS_STATE_DIR=$WORK/rs "$bin" pkg plan update files >"$WORK/rs.out" 2>/dev/null
+check_eq "then it is up to date" "code	pkg.up-to-date" "$(grep '^code' "$WORK/rs.out")"
+
 echo "-- another repository"
 sed -i 's/^repo = "official"$/repo = "mine"/' "$WORK/sh/packages/installed.toml" "$WORK/rs/packages/installed.toml"
-for side in sh rs; do publish "$side" 4 1.1.0 "$two" "$tree_two"; done
+for side in sh rs; do publish "$side" 5 1.2.0 "$three" "$tree_three"; done
 HS_STATE_DIR=$WORK/rs "$bin" pkg plan install files >"$WORK/rs.out" 2>/dev/null
 check_eq "refused with its code" "code	pkg.other-repo" "$(grep '^code' "$WORK/rs.out")"
 finish

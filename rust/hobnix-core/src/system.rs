@@ -148,7 +148,7 @@ pub use restic_read::ResticRead;
 pub use restic_restore::{ResticRestorer, RestoreCall};
 pub use scripts::{
     JobSpec, LiveRead, ProgramAnswer, ProgramCall, Push, Scripts, StageAnswer, StageCheck,
-    SysChange,
+    SysChange, UpdateFacts,
 };
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
 pub use share_acls::ShareAcls;

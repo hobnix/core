@@ -7,6 +7,7 @@ use super::{
 use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
 use crate::ops::pkg::install::PkgInstall;
+use crate::ops::pkg::install::update::PkgUpdate;
 use crate::ops::users::{
     UsersFlush, UsersGroupAdd, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword,
     UsersUnlock, UsersUserAdd, UsersUserEdit,
@@ -42,6 +43,7 @@ const CHANGES: &[Entry] = &[
     entry::<InstanceStart>(),
     entry::<InstanceStop>(),
     entry::<PkgInstall>(),
+    entry::<PkgUpdate>(),
     entry::<UsersLock>(),
     entry::<UsersUnlock>(),
     entry::<UsersFlush>(),

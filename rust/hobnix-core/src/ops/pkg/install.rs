@@ -17,6 +17,7 @@ use std::fmt;
 use toml::Value as Toml;
 
 mod events;
+pub(crate) mod update;
 
 #[cfg(test)]
 mod tests;
@@ -82,9 +83,8 @@ struct Release {
 }
 
 /// The newest verified release, when this operation can install it.
-fn release(input: &InstallInput, host: &Host) -> Result<Release> {
-    let name = input.name.as_str();
-    let verified = verified_package(host, name, input.repo.as_deref())?;
+fn release(name: &str, repo: Option<&str>, verb: &str, host: &Host) -> Result<Release> {
+    let verified = verified_package(host, name, repo)?;
     let kind = verified.manifest.get("kind").and_then(Toml::as_str);
     if kind == Some("blueprint") {
         return Err(refused(
@@ -92,7 +92,7 @@ fn release(input: &InstallInput, host: &Host) -> Result<Release> {
             format!("{name} is a blueprint: hs blueprint apply {name}"),
         ));
     }
-    let by_the_script = || refused(None, format!("{name}: use hs pkg install {name}"));
+    let by_the_script = || refused(None, format!("{name}: use hs pkg {verb} {name}"));
     if kind == Some("capability") {
         return Err(by_the_script());
     }
@@ -135,7 +135,12 @@ fn refuse_other_repository(name: &str, repository: &str, host: &Host) -> Result<
 }
 
 /// Writes the copy where it is staged and lets the checks of an install read it.
-fn stage_and_check(name: &str, release: &Release, host: &Host) -> Result<()> {
+fn stage_and_check(
+    name: &str,
+    release: &Release,
+    accepted: Option<&str>,
+    host: &Host,
+) -> Result<()> {
     let store = host.package_store();
     store.clear_staging(name)?;
     let folder = store.staging_folder(name);
@@ -148,6 +153,7 @@ fn stage_and_check(name: &str, release: &Release, host: &Host) -> Result<()> {
         folder: &folder.display().to_string(),
         repository: &release.facts.repository,
         tag: &release.facts.tag,
+        accepted,
     })?;
     match answer {
         StageAnswer::Passed => Ok(()),
@@ -243,7 +249,7 @@ impl Change for PkgInstall {
     }
 
     fn plan(input: &InstallInput, host: &Host) -> Result<Plan<ReleaseFacts>> {
-        let release = release(input, host)?;
+        let release = release(&input.name, input.repo.as_deref(), "install", host)?;
         let facts = release.facts;
         let step = format!(
             "install {} {} from {} ({})",
@@ -260,8 +266,8 @@ impl Change for PkgInstall {
     fn apply(input: &InstallInput, job: &mut dyn JobContext, host: &Host) -> Result<()> {
         let name = input.name.as_str();
         job.step("check and stage the release", None)?;
-        let release = release(input, host)?;
-        if let Err(error) = stage_and_check(name, &release, host) {
+        let release = release(&input.name, input.repo.as_deref(), "install", host)?;
+        if let Err(error) = stage_and_check(name, &release, None, host) {
             // the refusal is the answer; a copy that cannot be removed is removed by the next install
             let _left = host.package_store().clear_staging(name);
             return Err(error);
