@@ -1,0 +1,6 @@
+date  = "2026-12-31"
+type  = "fix"
+title = "The server keeps its address when a container or VM joins the main network"
+body  = """
+The bridge of your network took the hardware address of whatever joined it, if that one was lower than the address of the network card. Your router then saw a new device, and the server could move to another address. The bridge now always carries the address of the network card.
+"""
