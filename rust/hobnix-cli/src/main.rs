@@ -38,6 +38,7 @@ mod job;
 mod jobs;
 mod live;
 mod logs;
+mod net;
 mod notify;
 mod output;
 mod overview;
@@ -108,6 +109,9 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("job-records") => jobs::records(rest),
         Some("logs") => logs::run(rest, config),
         Some("notify") => notify::run(rest, config),
+        Some("net-nics") => net::run("net-nics", rest, config),
+        Some("net-check") => net::run("net-check", rest, config),
+        Some("netmap-counters") => net::run("netmap-counters", rest, config),
         Some("secrets") => secrets::run(rest, config),
         Some("setup") => setup::run(rest, config),
         Some("ssh-key") => ssh_key::run(rest, config),

@@ -22,6 +22,8 @@ for s in "$SCRIPTS"/*.sh; do
     missing="$missing $b"
 done
 check_eq "every script has a row" "" "$missing"
+# with six columns the flags land in the place of the German help, and the fallback of the row is not seen
+check_eq "every rust: row has seven columns" "" "$(awk -F'\t' '!/^#/ && $3 ~ /^rust:/ && NF != 7 { print $2 }' "$REG" | paste -sd, -)"
 # a missing TAB once glued an argument to the help text ("listthe common ..."): every row has 6 or 7 columns
 check_eq "every registry row has 6 or 7 columns" "" "$(awk -F'	' '!/^#/ && NF != 6 && NF != 7 { print NR ":" $2 }' "$REG" | paste -sd, -)"
 bad=""

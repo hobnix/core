@@ -6,7 +6,7 @@ if ! have jq; then skip "jq is not installed"; finish; exit 0; fi
 export HS_LANG=en HS_PLAIN=1
 
 echo "-- registry row"
-check "sys netmap counters row" grep -q "^sys.sys netmap counters.netmap-counters.sh.-." "$SCRIPTS/lib/registry.tsv"
+check "sys netmap counters row" grep -q "^sys.sys netmap counters.rust:netmap-counters.-.*fallback:netmap-counters.sh$" "$SCRIPTS/lib/registry.tsv"
 
 net=$WORK/net
 mkdir -p "$net/eno1/statistics" "$net/eno1/device" "$net/br0/brif" "$net/br0/statistics" "$net/br-iot/statistics"
