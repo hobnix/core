@@ -12,6 +12,7 @@ pub(crate) mod install;
 pub(crate) mod integrations;
 pub(crate) mod list;
 pub(crate) mod market;
+pub(crate) mod repo;
 pub(crate) mod repos;
 pub(crate) mod show;
 pub(crate) mod states;
@@ -24,6 +25,8 @@ use super::Operation;
 pub(super) fn changes() -> Vec<Operation> {
     vec![
         Operation::of_change::<fetch::PkgFetch>(),
+        Operation::of_change::<repo::add::PkgRepoAdd>(),
+        Operation::of_change::<repo::remove::PkgRepoRemove>(),
         Operation::of_change::<install::PkgInstall>(),
         Operation::of_change::<install::update::PkgUpdate>(),
     ]

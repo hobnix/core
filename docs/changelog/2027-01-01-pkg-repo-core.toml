@@ -1,0 +1,4 @@
+date = "2027-01-01"
+type = "feature"
+title = "Adding and removing package repositories in the core"
+body = "`hobnix pkg plan|start repo-add <name> <url>` and `repo-remove <name>` add a signed package repository and take it out again as jobs of the core; both ask for the name of the repository."

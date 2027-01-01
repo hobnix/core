@@ -83,7 +83,8 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - `install`, the first write: 0.16 builds a new install of a package of a signed index as a core job (`hobnix pkg plan|start install`, tests/pkg-install-rust.sh). The checks of the staged copy stay in Python (`pkg.py stage-check`, the owner's choice). Capabilities, blueprints and repositories without an index are refused and go through `hs pkg install`; `hs pkg install` and the `hs sys` rows still run the script. Not tested on hardware yet.
 - `update`: the same for a newer release (`hobnix pkg plan|start update`). What the update brings, its new permissions and the file changes come from `pkg.py update` (`--facts` and the run without `--yes`); a start needs `--yes`, or the typed name for new permissions. Not tested on hardware yet.
 - `fetch`: done (`hobnix pkg plan|start fetch [<repo>]`, operation `pkg fetch`): the signed index or the release tags, the serial floor, the fetch lock and the clone are read and written by the core, on the same files as `pkg_repo.py`; only moving packages of a replaced repository stays `pkg.py repo migrate`.
-- the rest of `start` and `bundle start`: writes (remove, repositories, secret-set, a rebuild).
+- `repo-add` and `repo-remove`: done (`hobnix pkg plan|start repo-add|repo-remove`, operations `pkg repo add` and `pkg repo remove`), on the same `repos.toml` and key files as `pkg_repo.py`. They run as jobs; the script's `repo-add` answers inline, so the web row stays with the script until the Marketplace can follow the job.
+- the rest of `start` and `bundle start`: writes (remove, secret-set, a rebuild).
 
 **P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
 

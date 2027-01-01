@@ -20,6 +20,7 @@ fn install(store: &PackageStoreFiles, name: &str, new: &PackageRecord) {
 fn a_second_install_keeps_the_first_copy_and_what_was_applied() {
     let folder = unique_dir("package-store");
     let store = PackageStoreFiles {
+        allows_local: false,
         packages: folder.join("packages"),
         events: folder.join("events"),
     };
@@ -53,6 +54,7 @@ fn a_second_install_keeps_the_first_copy_and_what_was_applied() {
 fn no_events_removes_the_file() {
     let folder = unique_dir("package-events");
     let store = PackageStoreFiles {
+        allows_local: false,
         packages: folder.join("packages"),
         events: folder.join("events"),
     };
