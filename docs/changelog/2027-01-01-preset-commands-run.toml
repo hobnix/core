@@ -1,0 +1,6 @@
+date  = "2027-01-01"
+type  = "fix"
+title = "hs preset runs again"
+body  = """hs preset list, show and apply no longer stop with "Next: hs ext enable blueprint" (there is no such extension), so hs smoke passes its two preset checks.
+
+Not tested on hardware yet."""

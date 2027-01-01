@@ -111,7 +111,6 @@ done
 for r in "sys blueprint list${tab}blueprint.sh" "sys blueprint plan <action>${tab}blueprint-change.sh" "sys blueprint start <action>${tab}blueprint-change.sh"; do
   check "sys row: $r" grep -qF "sys${tab}$r" "$SCRIPTS/lib/registry.tsv"
 done
-check "the preset rows are legacy" grep -qE "^user${tab}preset apply.*legacy:blueprint apply" "$SCRIPTS/lib/registry.tsv"
 check "CHANGES allows blueprint apply" grep -qF '"blueprint": [{"fixed"' "$SCRIPTS/web-serve.py"
 check "READS has blueprint/list" grep -qF '("blueprint", "list")' "$SCRIPTS/web-serve.py"
 

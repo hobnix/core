@@ -15,6 +15,15 @@ for f in "$ROOT"/presets/*.toml; do
 done
 check_out "list names both" "minimal.*\n*.*example-server|example-server" $P list
 
+echo "-- hs preset runs through the dispatcher, and passes hs smoke (no package called blueprint is on)"
+: > "$WORK/capabilities"; : > "$WORK/machine.toml"
+printf 'hs preset list\tpreset list\t0\nhs preset show minimal\tpreset show minimal\t0\n' > "$WORK/probes"
+smoke=$(HS_CAPABILITIES_FILE=$WORK/capabilities HS_SMOKE_PROBES=$WORK/probes HS_SMOKE_TOOLS="" bash "$SCRIPTS/smoke.sh" --list 2>&1 || true)
+check_out "smoke: preset list is ok" "probe	hs preset list	ok" echo "$smoke"
+check_out "smoke: preset show is ok" "probe	hs preset show minimal	ok" echo "$smoke"
+out=$(HS_CAPABILITIES_FILE=$WORK/capabilities bash "$SCRIPTS/lib/hs.sh" preset apply minimal --dry-run 2>&1 || true)
+check_out "preset apply runs too" "Preset: minimal" echo "$out"
+
 echo "-- apply fills gaps only"
 cat > "$WORK/machine.toml" <<'T'
 timeZone = "UTC"
