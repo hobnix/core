@@ -122,6 +122,23 @@ impl BashScripts {
             .collect())
     }
 
+    pub(super) fn run_migrate_repositories(&self) -> Result<(), SystemError> {
+        const MIGRATE: &str = "migrate";
+        let script = self.in_folder("pkg.py");
+        let args = ["repo", "migrate"];
+        let finished =
+            self.run_package_python(MIGRATE, script.as_deref(), &args, CHECK_TIME_LIMIT)?;
+        if finished.code != Some(0) {
+            return Err(SystemError::new(
+                SystemName::Scripts,
+                MIGRATE,
+                "the installed packages",
+                SystemErrorKind::Exited(finished.code),
+            ));
+        }
+        Ok(())
+    }
+
     fn run_package_python(
         &self,
         action: &'static str,

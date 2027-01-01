@@ -11,18 +11,38 @@ use serde_json::Value;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use history::{first_published, older_versions};
+pub use sync::{RemoteRepository, Synced};
 
 mod history;
+mod sync;
 mod tags;
 mod validate;
 mod verify;
 
 #[cfg(test)]
 mod tests;
+
+/// What a fetch hands to `git` and `curl` from the caller's environment.
+const NETWORK_ENVIRONMENT: [&str; 14] = [
+    "HOME",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "CURL_CA_BUNDLE",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "GIT_SSH",
+    "GIT_SSH_COMMAND",
+];
 
 /// The default time limit of one `git` call (`GIT_TIMEOUT` of `pkg_repo.py`).
 const GIT_LIMIT: Duration = Duration::from_mins(3);
@@ -75,6 +95,13 @@ pub trait PackageCatalog: fmt::Debug + Send + Sync {
     /// `NotFound` when `ssh-keygen` or `git` is needed and missing, `TimedOut` or `Exited` when one of them does not finish.
     fn listed(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError>;
 
+    /// Change. Fetches the repository: its signed index, or its release tags. A repository that cannot be verified keeps what it had
+    /// and is `Refused`.
+    ///
+    /// # Errors
+    /// `NotFound` when `curl`, `ssh-keygen` or `git` is needed and missing, `Refused` when a file cannot be written.
+    fn sync(&self, repository: &RemoteRepository) -> Result<Verdict<Synced>, SystemError>;
+
     /// Read. What the repository offers: [`listed`](Self::listed) without the packages that cannot be had.
     ///
     /// # Errors
@@ -102,6 +129,11 @@ pub(crate) struct CatalogFiles {
     pub(super) search_path: OsString,
     pub(super) home: Option<OsString>,
     pub(super) git_limit: Duration,
+    curl: Option<Program>,
+    /// Proxies, certificates, the home and the settings of `git` that a fetch gets.
+    network_environment: Vec<(&'static str, OsString)>,
+    /// `HS_PKG_LOCK_WAIT`: how long a fetch waits for another one.
+    lock_wait: Option<Duration>,
     pub(super) beta_allowed: bool,
 }
 
@@ -114,7 +146,17 @@ impl CatalogFiles {
             .and_then(|text| text.trim().parse::<f64>().ok())
             .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
             .map_or(GIT_LIMIT, Duration::from_secs_f64);
+        let lock_wait = config
+            .text("HS_PKG_LOCK_WAIT")
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok());
         CatalogFiles {
+            curl: config.program(config.filled("HS_CURL").unwrap_or("curl")),
+            network_environment: config
+                .named(NETWORK_ENVIRONMENT)
+                .map(|(name, value)| (name, value.to_os_string()))
+                .collect(),
+            lock_wait,
             root: tree_root(config),
             state: config.state_folder().join("packages"),
             ssh_keygen: config.program("ssh-keygen"),
@@ -153,6 +195,37 @@ impl CatalogFiles {
         }
     }
 
+    /// The document of the index at `path` after its signature, its schema and the name of its repository.
+    fn checked_document(
+        &self,
+        repository: &CatalogRepository,
+        path: &Path,
+    ) -> Result<Verdict<Value>, SystemError> {
+        let name = &repository.name;
+        let refused = |why: &str| Ok(Verdict::Refused(format!("{name}: {why}")));
+        let Some(signers) = self.signers(repository).filter(|file| file.is_file()) else {
+            return refused("no trusted key; the index cannot be verified");
+        };
+        let Ok(text) = fs::read_to_string(path) else {
+            return refused("the index cannot be read");
+        };
+        if let Verdict::Refused(reason) = verify::signature(self, path, &text, &signers)? {
+            return refused(&format!("the index is refused: {reason}"));
+        }
+        let Ok(document) = serde_json::from_str::<Value>(&text) else {
+            return refused("the index is refused: it is no JSON");
+        };
+        let bad = validate::problems(&document);
+        if !bad.is_empty() {
+            let first: Vec<&str> = bad.iter().take(3).map(String::as_str).collect();
+            return refused(&format!("the index is refused: {}", first.join("; ")));
+        }
+        if document.get("repo").and_then(Value::as_str) != Some(name) {
+            return refused("the index is refused: it is the index of another repository");
+        }
+        Ok(Verdict::Accepted(document))
+    }
+
     fn index_offers(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
         let name = &repository.name;
         let path = self.live_folder(name).join("index.json");
@@ -161,39 +234,10 @@ impl CatalogFiles {
                 "{name}: no index yet (hs pkg fetch)"
             )));
         }
-        let Some(signers) = self.signers(repository).filter(|file| file.is_file()) else {
-            return Ok(Verdict::Refused(format!(
-                "{name}: no trusted key; the index cannot be verified"
-            )));
+        let document = match self.checked_document(repository, &path)? {
+            Verdict::Accepted(document) => document,
+            Verdict::Refused(reason) => return Ok(Verdict::Refused(reason)),
         };
-        let Ok(text) = fs::read_to_string(&path) else {
-            return Ok(Verdict::Refused(format!(
-                "{name}: the index cannot be read"
-            )));
-        };
-        if let Verdict::Refused(reason) = verify::signature(self, &path, &text, &signers)? {
-            return Ok(Verdict::Refused(format!(
-                "{name}: the index is refused: {reason}"
-            )));
-        }
-        let Ok(document) = serde_json::from_str::<Value>(&text) else {
-            return Ok(Verdict::Refused(format!(
-                "{name}: the index is refused: it is no JSON"
-            )));
-        };
-        let bad = validate::problems(&document);
-        if !bad.is_empty() {
-            let first: Vec<&str> = bad.iter().take(3).map(String::as_str).collect();
-            return Ok(Verdict::Refused(format!(
-                "{name}: the index is refused: {}",
-                first.join("; ")
-            )));
-        }
-        if document.get("repo").and_then(Value::as_str) != Some(name) {
-            return Ok(Verdict::Refused(format!(
-                "{name}: the index is refused: it is the index of another repository"
-            )));
-        }
         let unfetchable = self.unfetchable(name);
         let packages = document.get("packages").and_then(Value::as_object);
         let offers = packages
@@ -272,6 +316,10 @@ pub(super) fn failure(kind: SystemErrorKind, object: &str) -> SystemError {
 }
 
 impl PackageCatalog for CatalogFiles {
+    fn sync(&self, repository: &RemoteRepository) -> Result<Verdict<Synced>, SystemError> {
+        sync::sync(self, repository)
+    }
+
     fn listed(&self, repository: &CatalogRepository) -> Result<Catalogued, SystemError> {
         if repository.index {
             self.index_offers(repository)

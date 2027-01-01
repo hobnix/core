@@ -1,5 +1,5 @@
 //! `hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
-//! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). `hobnix pkg plan|start install` is
+//! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). `hobnix pkg plan|start install|update|fetch` is
 //! in install.rs. The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 mod install;
 
 const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
-     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]";
+     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]|plan|start fetch [<repo>]";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args.first().map(String::as_str) {

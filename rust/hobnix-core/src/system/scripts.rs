@@ -99,6 +99,10 @@ impl Scripts for BashScripts {
         self.run_stage_check(check)
     }
 
+    fn migrate_repositories(&self) -> std::result::Result<(), SystemError> {
+        self.run_migrate_repositories()
+    }
+
     fn update_facts(&self, name: &str) -> std::result::Result<UpdateFacts, SystemError> {
         self.run_update_facts(name)
     }

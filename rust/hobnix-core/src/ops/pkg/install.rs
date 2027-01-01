@@ -20,7 +20,7 @@ mod events;
 pub(crate) mod update;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// The topic of the live state that a changed package counts up.
 const CHANGED_TOPIC: &str = "event:pkg.changed";
@@ -68,7 +68,7 @@ impl fmt::Display for InstallRefusal {
 
 impl std::error::Error for InstallRefusal {}
 
-fn refused(code: Option<&str>, reason: String) -> Error {
+pub(super) fn refused(code: Option<&str>, reason: String) -> Error {
     Error::refused(reason.clone()).because(InstallRefusal {
         code: code.map(str::to_string),
         reason,

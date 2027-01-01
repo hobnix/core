@@ -1,5 +1,5 @@
-//! `hobnix pkg plan|start install <name> [--repo R]` and `pkg plan|start update <name> [--yes | --confirm <name>]`: the operations
-//! `pkg install` and `pkg update`. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
+//! `hobnix pkg plan|start install <name> [--repo R]`, `pkg plan|start update <name> [--yes | --confirm <name>]` and
+//! `pkg plan|start fetch [<repository>]`: the operations `pkg install`, `pkg update` and `pkg fetch`. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
 //! or, when it asks for new permissions, with the typed name. The rows of `hs sys pkg plan|start` stay with scripts/pkg-change.sh.
 
 use crate::ct::power::asker;
@@ -14,13 +14,15 @@ use serde_json::{Map, Value};
 use std::error::Error as _;
 
 const USAGE: &str = "usage: hobnix pkg plan|start install <name> [--repo <repository>]\n\
-                     hobnix pkg plan|start update <name> [--yes | --confirm <name>]";
+                     hobnix pkg plan|start update <name> [--yes | --confirm <name>]\n\
+                     hobnix pkg plan|start fetch [<repository>]";
 
 /// What the words ask for.
 #[derive(Debug, PartialEq, Eq)]
 struct Request<'a> {
     is_start: bool,
     action: Action<'a>,
+    /// The package; empty for a fetch.
     name: &'a str,
 }
 
@@ -33,12 +35,20 @@ enum Action<'a> {
         is_yes: bool,
         confirm: Option<&'a str>,
     },
+    Fetch {
+        repository: Option<&'a str>,
+    },
 }
 
 /// `args` = everything after `pkg`.
 fn parse(args: &[String]) -> Result<Request<'_>> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (verb, name, action) = match words.as_slice() {
+        [verb, "fetch"] => (*verb, "", Action::Fetch { repository: None }),
+        [verb, "fetch", repository] => {
+            let repository = Some(*repository);
+            (*verb, "", Action::Fetch { repository })
+        }
         [verb, "install", name] => (*verb, *name, Action::Install { repository: None }),
         [verb, "install", name, "--repo", repository] => {
             let repository = Some(*repository);
@@ -76,6 +86,7 @@ fn answer(request: &Request<'_>, config: &Config) -> Result<String> {
     let called = match request.action {
         Action::Install { .. } => "pkg install",
         Action::Update { .. } => "pkg update",
+        Action::Fetch { .. } => "pkg fetch",
     };
     let operation = ops::find(called)
         .ok_or_else(|| Error::failed(format!("there is no operation {called}")))?;
@@ -83,16 +94,21 @@ fn answer(request: &Request<'_>, config: &Config) -> Result<String> {
     let mut put = |key: &str, value: &str| {
         input.insert(key.to_string(), Value::String(value.to_string()));
     };
-    put("name", request.name);
+    if !request.name.is_empty() {
+        put("name", request.name);
+    }
     match request.action {
         Action::Install {
+            repository: Some(repository),
+        }
+        | Action::Fetch {
             repository: Some(repository),
         } => put("repo", repository),
         Action::Update {
             confirm: Some(typed),
             ..
         } => put("confirm", typed),
-        Action::Install { .. } | Action::Update { .. } => {}
+        Action::Install { .. } | Action::Update { .. } | Action::Fetch { .. } => {}
     }
     let input = Value::Object(input);
     let requester = requester(|name| std::env::var(name).ok());
@@ -155,7 +171,7 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
     let clean =
         |text: &str| text.replace(|found: char| found.is_control() || found == '\u{2028}', " ");
     let kind = match request.action {
-        Action::Install { .. } => "note",
+        Action::Install { .. } | Action::Fetch { .. } => "note",
         Action::Update { .. } => "diff",
     };
     lines.extend(
@@ -171,10 +187,14 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
         lines.push(format!("confirm_name\t{confirm}"));
     }
     let command = match request.action {
-        Action::Install { .. } => "install",
-        Action::Update { .. } => "update",
+        Action::Install { .. } => format!("install {name}"),
+        Action::Update { .. } => format!("update {name}"),
+        Action::Fetch { repository: None } => "fetch".to_string(),
+        Action::Fetch {
+            repository: Some(repository),
+        } => format!("fetch {repository}"),
     };
-    lines.push(format!("command\ths pkg {command} {name}"));
+    lines.push(format!("command\ths pkg {command}"));
     lines.push("long\tyes".to_string());
     lines.into_iter().map(|line| line + "\n").collect()
 }
@@ -223,6 +243,10 @@ mod tests {
                 is_yes: false,
                 confirm: Some("files"),
             }
+        );
+        assert_eq!(
+            parse(&words(&["plan", "fetch"])).expect("words").action,
+            Action::Fetch { repository: None }
         );
         assert!(parse(&words(&["plan", "install"])).is_err());
         assert!(parse(&words(&["start", "update", "files", "--force"])).is_err());

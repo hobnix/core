@@ -1,0 +1,4 @@
+date = "2027-01-01"
+type = "feature"
+title = "Reading the package repositories in the core"
+body = "`hobnix pkg plan|start fetch [<repository>]` reads the repositories again and checks their signatures as a job of the core. Also fixed in `hs pkg fetch`: a package whose commit could not be fetched once is offered again after a fetch that got it."

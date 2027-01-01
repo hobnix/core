@@ -4,6 +4,7 @@ pub(crate) mod asset;
 pub(crate) mod available;
 pub(crate) mod capabilities;
 pub(crate) mod cards;
+pub(crate) mod fetch;
 pub(crate) mod fit;
 pub(crate) mod history;
 pub(crate) mod index;
@@ -22,6 +23,7 @@ use super::Operation;
 /// The operations of `hs pkg` that change something.
 pub(super) fn changes() -> Vec<Operation> {
     vec![
+        Operation::of_change::<fetch::PkgFetch>(),
         Operation::of_change::<install::PkgInstall>(),
         Operation::of_change::<install::update::PkgUpdate>(),
     ]

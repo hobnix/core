@@ -76,6 +76,10 @@ impl Scripts for FakeScripts {
         })
     }
 
+    fn migrate_repositories(&self) -> std::result::Result<(), SystemError> {
+        self.outcome("pkg.py")
+    }
+
     fn update_facts(&self, _name: &str) -> std::result::Result<UpdateFacts, SystemError> {
         self.outcome("pkg.py")?;
         Ok(self.update.clone().unwrap_or(UpdateFacts::Current))
