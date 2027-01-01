@@ -87,6 +87,20 @@ out=$($C d5 --pool nosuch 2>&1 || true)
 check_out "--pool nosuch is refused and lists the pools" "Pools for shares: ssd, tank" echo "$out"
 check_eq "nothing was created" "0" "$(grep -c 'zfs create' "$CALLS" || true)"
 unset HS_MACHINE_FILE HS_POOLS_ROOT
+
+echo "-- an open Shares page: a new share sends event:share.changed, a refused run sends nothing"
+# sync-shares.sh is a stub here, so every line in the log comes from create-share.sh itself
+export HS_LIVE_LOG=$WORK/live
+: > "$HS_LIVE_LOG"
+check_eq "exit 0" 0 "$($C live1 >/dev/null 2>&1; echo $?)"
+check_eq "the event is sent once" "event:share.changed" "$(cat "$HS_LIVE_LOG")"
+: > "$HS_LIVE_LOG"
+check_eq "invalid name is refused" 1 "$($C 'bad name' >/dev/null 2>&1; echo $?)"
+check_eq "existing name is refused" 1 "$($C media >/dev/null 2>&1; echo $?)"
+check_eq "unknown pool is refused" 1 "$($C live2 --pool nosuch >/dev/null 2>&1; echo $?)"
+check_eq "nothing is sent" "" "$(cat "$HS_LIVE_LOG")"
+unset HS_LIVE_LOG
+
 echo "-- SnapRAID, no space for a folder: the message says why (minfreespace)"
 echo snapraid > "$WORK/bulk-type"
 mkdir -p "$WORK/bin2"
