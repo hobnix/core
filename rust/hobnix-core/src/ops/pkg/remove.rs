@@ -2,7 +2,7 @@
 //! `scripts/pkg_repo.py`). It stays when the server refers to it by name, when it is switched on, when another package that is on needs
 //! it or when the closed vault holds its secrets. Containers and data it made stay.
 
-mod dependents;
+pub(super) mod dependents;
 #[cfg(test)]
 mod tests;
 

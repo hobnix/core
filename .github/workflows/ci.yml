@@ -181,6 +181,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-repo-rust.sh
       - name: Package removal, Python and Rust side by side (tests/pkg-remove-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-remove-rust.sh
+      - name: Package secrets, the script and the core side by side (tests/pkg-secret-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-secret-rust.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)

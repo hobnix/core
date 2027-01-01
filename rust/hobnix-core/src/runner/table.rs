@@ -12,6 +12,7 @@ use crate::ops::pkg::install::update::PkgUpdate;
 use crate::ops::pkg::remove::PkgRemove;
 use crate::ops::pkg::repo::add::PkgRepoAdd;
 use crate::ops::pkg::repo::remove::PkgRepoRemove;
+use crate::ops::pkg::secret::PkgSecretSet;
 use crate::ops::users::{
     UsersFlush, UsersGroupAdd, UsersGroupEdit, UsersLock, UsersMembership, UsersPassword,
     UsersUnlock, UsersUserAdd, UsersUserEdit,
@@ -48,6 +49,7 @@ const CHANGES: &[Entry] = &[
     entry::<InstanceStop>(),
     entry::<PkgFetch>(),
     entry::<PkgRemove>(),
+    entry::<PkgSecretSet>(),
     entry::<PkgRepoAdd>(),
     entry::<PkgRepoRemove>(),
     entry::<PkgInstall>(),

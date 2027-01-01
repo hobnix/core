@@ -10,12 +10,16 @@ use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
 mod install;
+mod secret;
 
 const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
-     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]|plan|start fetch [<repo>]|plan|start remove <name>|plan|start repo-add <name> <url>|repo-remove <name>";
+     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]|plan|start fetch [<repo>]|plan|start remove <name>|plan|start secret-set <package> <secret>|plan|start repo-add <name> <url>|repo-remove <name>";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args.first().map(String::as_str) {
+        Some("plan" | "start") if args.get(1).is_some_and(|word| word == "secret-set") => {
+            secret::run(args, config)
+        }
         Some("plan" | "start") => install::run(args, config),
         _ => read(args, config),
     }

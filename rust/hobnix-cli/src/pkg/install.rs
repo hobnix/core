@@ -1,7 +1,7 @@
 //! `hobnix pkg plan|start install <name> [--repo R]`, `pkg plan|start update <name> [--yes | --confirm <name>]` and
 //! `pkg plan|start fetch [<repository>]` and `pkg plan|start remove <name>`,
 //! `pkg plan|start repo-add <name> <url>|repo-remove <name>`: the operations of the same
-//! names. The signing key of `start repo-add` is one line on standard input. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
+//! names. The signing key of `start repo-add` is one line on standard input. `secret-set` is in secret.rs. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
 //! or, when it asks for new permissions, with the typed name. The rows of `hs sys pkg plan|start` stay with scripts/pkg-change.sh.
 
 use crate::ct::power::asker;
@@ -268,7 +268,7 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
 }
 
 /// `status refused`, one `reason` line per line of the text, and the code when the refusal has one.
-fn refused_lines(error: &Error) -> String {
+pub(super) fn refused_lines(error: &Error) -> String {
     let mut lines = vec!["status\trefused".to_string()];
     let reasons = error
         .message()

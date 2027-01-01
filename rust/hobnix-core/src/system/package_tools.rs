@@ -5,6 +5,7 @@ use super::config::Config;
 use super::error::{SystemError, SystemErrorKind, SystemName};
 use super::process::{self, Call, Finished, Streams};
 use super::program::Program;
+use crate::Secret;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::PathBuf;
@@ -40,7 +41,18 @@ pub struct KeptSecret {
     pub is_locked: bool,
 }
 
-/// The scripts a removal uses.
+/// What there is of a declared secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretFacts {
+    /// `line` for one line, else text.
+    pub kind: String,
+    /// Whether a value is kept already.
+    pub is_set: bool,
+    /// The vault: `none`, `open` or `closed`.
+    pub vault: String,
+}
+
+/// The scripts of the packages that are the one place of their rules.
 pub trait PackageTools: fmt::Debug + Send + Sync {
     /// Read. The names of the secrets kept for the package (`pkg-secret.sh names` and `locked`).
     ///
@@ -72,6 +84,25 @@ pub trait PackageTools: fmt::Debug + Send + Sync {
     /// # Errors
     /// When the script cannot run or fails for another reason.
     fn refresh_options(&self) -> Result<Vec<String>, SystemError>;
+
+    /// Read. What the script says of a secret the package declares (`pkg-secret.sh check`); None when it declares none of that name.
+    ///
+    /// # Errors
+    /// When the script cannot run.
+    fn secret_facts(&self, package: &str, secret: &str)
+    -> Result<Option<SecretFacts>, SystemError>;
+
+    /// Change. Sets the value of a secret (`pkg-secret.sh set`), which gets it on standard input. What the script says when it
+    /// refuses the value comes back, with the value taken out of it.
+    ///
+    /// # Errors
+    /// When the script cannot run or does not end in time.
+    fn set_secret(
+        &self,
+        package: &str,
+        secret: &str,
+        value: &Secret,
+    ) -> Result<Option<String>, SystemError>;
 }
 
 /// The [`PackageTools`] of this machine.
@@ -113,6 +144,17 @@ impl ScriptTools {
         file: &str,
         args: &[&str],
     ) -> Result<Finished, SystemError> {
+        self.run_with(program, before, file, args, Streams::KeptErrors)
+    }
+
+    fn run_with(
+        &self,
+        program: Option<&Program>,
+        before: &[&str],
+        file: &str,
+        args: &[&str],
+        streams: Streams<'_>,
+    ) -> Result<Finished, SystemError> {
         let missing = |object: &str| failure(object, SystemErrorKind::NotFound);
         let folder = self.scripts.as_ref().ok_or_else(|| missing("HS_SCRIPTS"))?;
         let program = program.ok_or_else(|| missing(file))?;
@@ -132,7 +174,7 @@ impl ScriptTools {
                 args: &all,
                 search_path: &self.search_path,
                 env: &environment,
-                streams: Streams::KeptErrors,
+                streams,
                 time_limit: Some(TIME_LIMIT),
                 output_limit: OUTPUT_LIMIT,
                 run_as: None,
@@ -173,6 +215,50 @@ fn succeeded(finished: &Finished, object: &str) -> Result<(), SystemError> {
 }
 
 impl PackageTools for ScriptTools {
+    fn secret_facts(
+        &self,
+        package: &str,
+        secret: &str,
+    ) -> Result<Option<SecretFacts>, SystemError> {
+        let args = ["check", package, secret];
+        let finished = self.run(self.bash.as_ref(), &[], "lib/pkg-secret.sh", &args)?;
+        let said = String::from_utf8_lossy(&finished.stdout);
+        let mut fields = said.trim_end().split('\t');
+        let facts = (|| {
+            Some(SecretFacts {
+                kind: fields.next().filter(|kind| !kind.is_empty())?.to_string(),
+                is_set: fields.next()? == "ok",
+                vault: fields.next()?.to_string(),
+            })
+        })();
+        Ok(facts.filter(|_| finished.code == Some(0)))
+    }
+
+    fn set_secret(
+        &self,
+        package: &str,
+        secret: &str,
+        value: &Secret,
+    ) -> Result<Option<String>, SystemError> {
+        let masks = [Secret::new(value.expose())];
+        let streams = Streams::SecretScrubbed {
+            stdin: value,
+            masks: &masks,
+        };
+        let args = ["set", package, secret];
+        let finished =
+            self.run_with(self.bash.as_ref(), &[], "lib/pkg-secret.sh", &args, streams)?;
+        if finished.code == Some(0) {
+            return Ok(None);
+        }
+        let said = String::from_utf8_lossy(&finished.stderr).trim().to_string();
+        Ok(Some(if said.is_empty() {
+            "the value was not stored".to_string()
+        } else {
+            said
+        }))
+    }
+
     fn secrets(&self, package: &str) -> Result<Vec<KeptSecret>, SystemError> {
         let names = self.secret_lines("names", package)?;
         let locked = self.secret_lines("locked", package)?;

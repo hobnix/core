@@ -15,6 +15,7 @@ pub(crate) mod market;
 pub(crate) mod remove;
 pub(crate) mod repo;
 pub(crate) mod repos;
+pub(crate) mod secret;
 pub(crate) mod show;
 pub(crate) mod states;
 pub(crate) mod updates;
@@ -27,6 +28,7 @@ pub(super) fn changes() -> Vec<Operation> {
     vec![
         Operation::of_change::<fetch::PkgFetch>(),
         Operation::of_change::<remove::PkgRemove>(),
+        Operation::of_change::<secret::PkgSecretSet>(),
         Operation::of_change::<repo::add::PkgRepoAdd>(),
         Operation::of_change::<repo::remove::PkgRepoRemove>(),
         Operation::of_change::<install::PkgInstall>(),

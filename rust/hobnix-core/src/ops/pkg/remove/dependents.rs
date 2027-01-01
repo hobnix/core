@@ -7,7 +7,7 @@ use crate::system::{Host, PartFolder};
 use std::collections::BTreeMap;
 
 /// A name as the folders of packages have it: `^[a-z][a-z0-9-]{0,40}$`.
-pub(super) fn is_package_name(name: &str) -> bool {
+pub(in crate::ops::pkg) fn is_package_name(name: &str) -> bool {
     name.len() <= 41
         && name.starts_with(|first: char| first.is_ascii_lowercase())
         && name
