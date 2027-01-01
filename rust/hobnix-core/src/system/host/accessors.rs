@@ -232,6 +232,11 @@ impl Host {
         self.package_store.as_ref()
     }
 
+    /// The scripts a bundle of packages uses.
+    pub fn bundle_tools(&self) -> &dyn crate::system::BundleTools {
+        self.bundle_tools.as_ref()
+    }
+
     /// The scripts a removal of a package uses.
     pub fn package_tools(&self) -> &dyn crate::system::PackageTools {
         self.package_tools.as_ref()

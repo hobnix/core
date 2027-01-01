@@ -1,6 +1,7 @@
 //! What a program reads and where its error output goes (ADR 0036 SA6).
 
 use crate::Secret;
+use std::fs::File;
 use std::process::Stdio;
 
 /// What a program reads. A secret reaches a program this way only.
@@ -12,6 +13,8 @@ pub(crate) enum Stdin<'a> {
     Terminal,
     /// This text, then the end of the input.
     Secret(&'a Secret),
+    /// An open file of this process, such as a held lock the program shall keep.
+    Handed(&'a File),
 }
 
 /// Where error output goes that the runner does not keep, so that no error can show it.
@@ -52,6 +55,11 @@ impl Streams<'_> {
                 stdin: Stdin::Terminal,
                 ..
             } => Stdio::inherit(),
+            // a descriptor that cannot be copied gives the program nothing: it then finds the lock taken and refuses
+            Streams::Unkept {
+                stdin: Stdin::Handed(file),
+                ..
+            } => file.try_clone().map_or_else(|_| Stdio::null(), Stdio::from),
             Streams::SecretScrubbed { .. }
             | Streams::Unkept {
                 stdin: Stdin::Secret(_),

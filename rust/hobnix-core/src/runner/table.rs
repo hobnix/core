@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jobs::Details;
 use crate::ops::instance::{InstanceStart, InstanceStop};
+use crate::ops::pkg::bundle::PkgBundle;
 use crate::ops::pkg::fetch::PkgFetch;
 use crate::ops::pkg::install::PkgInstall;
 use crate::ops::pkg::install::update::PkgUpdate;
@@ -48,6 +49,7 @@ const CHANGES: &[Entry] = &[
     entry::<InstanceStart>(),
     entry::<InstanceStop>(),
     entry::<PkgFetch>(),
+    entry::<PkgBundle>(),
     entry::<PkgRemove>(),
     entry::<PkgSecretSet>(),
     entry::<PkgRepoAdd>(),

@@ -54,6 +54,16 @@ impl fmt::Debug for Held {
     }
 }
 
+impl Held {
+    /// A second descriptor of the held exclusive lock over all instances, for a program that keeps it while this process does.
+    pub fn all_instances(&self) -> Option<File> {
+        let all = self.locks.iter().find(|lock| {
+            lock.is_exclusive && lock.path.file_name() == Some("instance-all".as_ref())
+        })?;
+        all.file.try_clone().ok()
+    }
+}
+
 impl Drop for Held {
     fn drop(&mut self) {
         while let Some(lock) = self.locks.pop() {

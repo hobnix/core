@@ -6,6 +6,7 @@ use crate::Result;
 use crate::locks::{self, Held, Label, LockPaths, LockSet, Wait};
 use crate::system::Host;
 use std::fmt;
+use std::fs::File;
 use std::time::Duration;
 
 /// How long a timer job waits for a lock that is taken, as `bulk_lock_job` does.
@@ -30,7 +31,11 @@ pub struct KernelLocker<'a> {
     pub host: &'a Host,
 }
 
-impl Release for Held {}
+impl Release for Held {
+    fn instances_lock(&self) -> Option<File> {
+        self.all_instances()
+    }
+}
 
 impl Locker for KernelLocker<'_> {
     fn take(&self, set: &LockSet, label: &Label, wait: Wait) -> Result<Box<dyn Release>> {

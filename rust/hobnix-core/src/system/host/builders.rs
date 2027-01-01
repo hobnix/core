@@ -305,6 +305,15 @@ impl Host {
         }
     }
 
+    /// The same host with these scripts of a bundle.
+    #[must_use]
+    pub fn with_bundle_tools(self, bundle_tools: Box<dyn crate::system::BundleTools>) -> Host {
+        Host {
+            bundle_tools,
+            ..self
+        }
+    }
+
     /// The same host with these scripts of a removal.
     #[must_use]
     pub fn with_package_tools(self, package_tools: Box<dyn crate::system::PackageTools>) -> Host {

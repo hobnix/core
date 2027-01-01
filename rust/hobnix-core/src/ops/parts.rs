@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use toml::{Table, Value};
 
 pub(crate) mod list;
-mod switch;
+pub(crate) mod switch;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

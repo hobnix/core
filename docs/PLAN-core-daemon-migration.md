@@ -86,7 +86,7 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - `repo-add` and `repo-remove`: done (`hobnix pkg plan|start repo-add|repo-remove`, operations `pkg repo add` and `pkg repo remove`), on the same `repos.toml` and key files as `pkg_repo.py`. They run as jobs; the script's `repo-add` answers inline, so the web row stays with the script until the Marketplace can follow the job.
 - `remove`: done (`hobnix pkg plan|start remove <name>`, operation `pkg remove`): the rules of what stays and the files are in the core; secrets, option keys and the vendored Nix module stay with their scripts (`pkg-secret.sh`, `schema-gen.py`, `pkg.py unvendor`). It asks for the typed name.
 - `secret-set`: done (`hobnix pkg plan|start secret-set <package> <secret>`, operation `pkg secret set`): the value reaches the job as a password of its unit and `pkg-secret.sh set`, the one way to the secrets, on standard input. `check-draft` stays with the script.
-- `bundle start`: a write with a rebuild.
+- `bundle`: done (`hobnix pkg plan|start bundle <names>`, operation `pkg bundle`): the order, the refusals, the installs (capability packages too, in a bundle only) and the switches are in the core; the rebuild stays `rebuild.sh`, which gets the job's lock over all instances, and the module copy stays `pkg.py vendor`. `pkg-bundle.sh` stays for the web rows, and `bundle-resolve.sh` for `blueprint-change.sh`.
 
 **P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
 

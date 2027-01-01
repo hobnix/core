@@ -184,6 +184,11 @@ pub trait JobContext {
     /// `Refused` for a name the change did not declare in [`Change::CREDENTIALS`]; `Failed` when the job has no such password, such
     /// as after a restart of the server (JR17).
     fn credential(&mut self, name: CredentialName) -> Result<Secret>;
+
+    /// The held lock over all instances, for a script that shall not take it itself; None when the job does not hold it.
+    fn instances_lock(&self) -> Option<&std::fs::File> {
+        None
+    }
 }
 
 /// An operation that changes something: always a job (OP1).

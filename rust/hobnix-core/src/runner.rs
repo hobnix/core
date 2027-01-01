@@ -105,7 +105,13 @@ pub trait Locker {
 }
 
 /// Locks a job holds; dropping them gives them back.
-pub trait Release: fmt::Debug {}
+pub trait Release: fmt::Debug {
+    /// A second descriptor of the lock over all instances, when it is held exclusive: for a script the job runs, which then
+    /// does not take it itself.
+    fn instances_lock(&self) -> Option<std::fs::File> {
+        None
+    }
+}
 
 /// The job store as the runner sees it (JR1): today's record files now, the database later (#1340).
 pub trait JobBook {

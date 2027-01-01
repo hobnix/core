@@ -183,10 +183,8 @@ fn roots(config: &Config) -> Vec<PathBuf> {
             roots.push(server);
         }
     }
-    let installed = config.state_folder().join(INSTALLED);
-    if installed.is_dir() {
-        roots.push(installed);
-    }
+    // also when it is not there yet: a job that installs the first package reads it afterwards
+    roots.push(config.state_folder().join(INSTALLED));
     roots
 }
 

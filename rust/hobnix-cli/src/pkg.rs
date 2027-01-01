@@ -1,6 +1,6 @@
 //! `hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|--updates`: calls the operation of the same name and writes its `hs sys pkg ...` lines
 //! (the same flags of scripts/pkg.sh, which the rows keep as their fallback). `hobnix pkg plan|start install|update|remove|fetch|repo-add|repo-remove` is
-//! in install.rs. The other words of `pkg.sh` are not ported yet.
+//! in install.rs, `secret-set` in secret.rs and `bundle` in bundle.rs. The other words of `pkg.sh` are not ported yet.
 
 use crate::ct::requester;
 use crate::output;
@@ -9,16 +9,20 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
+mod bundle;
 mod install;
 mod secret;
 
 const USAGE: &str = "usage: hobnix pkg --list|--repos|--available|--market|--cards|--fit|--integrations [<name>]|--history <name> [--repo R]|--show <name> [--repo R]|--asset <name> <file> [--repo R]|--capabilities|--states|--state|\
-     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]|plan|start fetch [<repo>]|plan|start remove <name>|plan|start secret-set <package> <secret>|plan|start repo-add <name> <url>|repo-remove <name>";
+     --updates [--waits]|plan|start install <name> [--repo R]|plan|start update <name> [--yes|--confirm <name>]|plan|start fetch [<repo>]|plan|start remove <name>|plan|start secret-set <package> <secret>|plan|start bundle <name>[,<name>...]|plan|start repo-add <name> <url>|repo-remove <name>";
 
 pub(crate) fn run(args: &[String], config: &Config) -> Result<u8> {
     match args.first().map(String::as_str) {
         Some("plan" | "start") if args.get(1).is_some_and(|word| word == "secret-set") => {
             secret::run(args, config)
+        }
+        Some("plan" | "start") if args.get(1).is_some_and(|word| word == "bundle") => {
+            bundle::run(args, config)
         }
         Some("plan" | "start") => install::run(args, config),
         _ => read(args, config),
