@@ -113,6 +113,12 @@ impl Host {
         Host { net_cards, ..self }
     }
 
+    /// The same bundle with these network reads.
+    #[must_use]
+    pub fn with_net_reads(self, net_reads: Box<dyn super::super::NetReads>) -> Host {
+        Host { net_reads, ..self }
+    }
+
     /// The same bundle with this state of the first setup.
     #[must_use]
     pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {

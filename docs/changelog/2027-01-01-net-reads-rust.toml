@@ -1,0 +1,4 @@
+date = "2027-01-01"
+type = "feature"
+title = "The first network reads are answered by the core"
+body = "`hs sys net nics`, `hs sys net check` and `hs sys netmap counters` (network wizard and network map) now run the `hobnix` program, with the script as the way back when it is missing. The lines are the same. Nothing on the network changes. Not tested on hardware yet."

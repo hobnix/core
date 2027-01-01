@@ -220,7 +220,7 @@ impl Config {
         self.command_line("HS_SYSTEMD_RUN", "systemd-run")
     }
 
-    fn command_line(&self, setting: &str, standard: &str) -> Option<CommandLine> {
+    pub(crate) fn command_line(&self, setting: &str, standard: &str) -> Option<CommandLine> {
         let mut words = shlex_split(self.filled(setting).unwrap_or(standard))?.into_iter();
         let program = self.program(&words.next()?)?;
         Some(CommandLine {

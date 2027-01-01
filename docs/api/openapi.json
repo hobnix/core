@@ -12662,7 +12662,7 @@
       "net",
       "check"
      ],
-     "script": "net-check.sh",
+     "script": "rust:net-check",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -12738,7 +12738,7 @@
       "net",
       "nics"
      ],
-     "script": "net-nics.sh",
+     "script": "rust:net-nics",
      "args": "--list",
      "class": "read",
      "rest": false
@@ -13000,7 +13000,7 @@
       "netmap",
       "counters"
      ],
-     "script": "netmap-counters.sh",
+     "script": "rust:netmap-counters",
      "args": "-",
      "class": "read",
      "rest": false

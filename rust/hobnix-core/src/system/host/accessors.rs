@@ -106,6 +106,11 @@ impl Host {
         self.net_cards.as_ref()
     }
 
+    /// What the reads of the network ask.
+    pub fn net_reads(&self) -> &dyn super::super::NetReads {
+        self.net_reads.as_ref()
+    }
+
     /// The state of the first setup.
     pub fn first_run(&self) -> &dyn FirstRun {
         self.first_run.as_ref()

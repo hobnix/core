@@ -185,6 +185,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-secret-rust.sh
       - name: Package bundle, shell and Rust side by side (tests/pkg-bundle-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-bundle-rust.sh
+      - name: Network cards, network check and map counters, shell and Rust side by side (tests/net-reads-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/net-reads-rust.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)

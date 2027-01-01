@@ -18,6 +18,7 @@
 //! - [`Parts`]: the folders of the optional parts and the file of the capabilities the system was built with.
 //! - [`FirstRun`]: `first-run.json`, the state of the first setup and the wizard after it.
 //! - [`NetCards`]: `/sys/class/net` and `ip`, which say which network cards there are and which address `br0` has.
+//! - [`NetReads`]: the cards, routes, addresses, one name lookup and the byte counters that the network reads report.
 //! - [`Accounts`]: `pdbedit` and `getent` for the users and groups of a server without a domain.
 //! - [`Machine`]: `machine.toml`, `ssh-keygen` and `journalctl` for the SSH keys and the login of this session.
 //! - [`Scripts`]: the bash scripts the core still calls, which answer with lines of text.
@@ -61,6 +62,7 @@ mod kernel;
 mod lookups;
 mod machine;
 mod net_cards;
+mod net_reads;
 mod notify_channels;
 mod notify_providers;
 mod notify_route;
@@ -128,6 +130,7 @@ pub use lookups::Lookups;
 pub use machine::Machine;
 pub(crate) use machine::edit::{EditError, emit, float_of};
 pub use net_cards::NetCards;
+pub use net_reads::NetReads;
 pub use notify_channels::SettingsCheck;
 pub use notify_channels::{
     Channel, ChannelSource, Delivery, NotifyChannels, ProviderAnswer, SendAnswer,

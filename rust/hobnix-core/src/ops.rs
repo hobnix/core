@@ -1,7 +1,6 @@
-//! The operations of the core (ADR 0036 OP1 to OP6). Each is declared once, in plain Rust, and front ends reach it only through
-//! [`all`] or [`find`]. A read implements `Read`, a change implements [`Change`] (OP7 to OP12); a change joins [`all`] with the job
-//! start (#1339). The operation types are private to the crate and are named only in [`all`], so one that is missing there is dead
-//! code and fails the build.
+//! The operations of the core (ADR 0036 OP1 to OP6). Each is declared once, in plain Rust, and front ends reach it only through [`all`] or [`find`].
+//! A read implements `Read`, a change implements [`Change`] (OP7 to OP12); a change joins [`all`] with the job start (#1339). The operation types are
+//! private to the crate and are named only in [`all`], so one that is missing there is dead code and fails the build.
 
 mod admin;
 pub(crate) mod apps;
@@ -21,6 +20,7 @@ pub(crate) mod instance;
 pub(crate) mod iso;
 pub mod listed;
 pub(crate) mod logs;
+pub(crate) mod net;
 pub(crate) mod notify;
 pub(crate) mod overview;
 pub mod packaged;
@@ -318,6 +318,7 @@ pub fn all() -> Vec<Operation> {
     operations.extend(docker::operations());
     operations.extend(instance::operations());
     operations.extend(apps::operations());
+    operations.extend(net::operations());
     operations
 }
 
