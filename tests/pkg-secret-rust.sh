@@ -15,7 +15,7 @@ have python3 || { skip "needs python3"; finish; exit 0; }
 unset HOBNIX_LOG HS_CALLER HS_UNIT HS_REQUEST_ID
 export HS_LANG=en HS_PLAIN=1 LC_ALL=C
 export HS_PACKAGES_ROOT=$WORK/tree HS_SCRIPTS=$root/scripts HS_SETTINGS_DIR=$WORK/settings HS_PKG_SECRET_LOG=$WORK/secret.log
-export HS_JOBS_DIR=$WORK/jobs HS_ILOCK_DIR=$WORK/locks HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin HS_RUN_DIR=$WORK/run
+export HS_CREDENTIAL_DIR=$WORK/staged HS_JOBS_DIR=$WORK/jobs HS_ILOCK_DIR=$WORK/locks HS_LOCK=$WORK/bulk.lock HS_LOCK_ADMIN=$WORK/bulk.admin HS_RUN_DIR=$WORK/run
 mkdir -p "$HS_PACKAGES_ROOT/config" "$HS_SETTINGS_DIR" "$WORK/bin" "$HS_JOBS_DIR" "$HS_ILOCK_DIR" "$HS_RUN_DIR"
 printf '[[repo]]\nname = "official"\nurl = "u"\nindex = "i"\ncore = ["kernel-part"]\n' > "$HS_PACKAGES_ROOT/config/package-repos.toml"
 
