@@ -63,6 +63,45 @@ pub trait PackageStore: fmt::Debug + Send + Sync {
     /// # Errors
     /// When the file cannot be written or removed.
     fn write_events(&self, name: &str, text: Option<&str>) -> Result<(), SystemError>;
+
+    /// Read. Whether a repository may be added from a local path (`HS_PKG_ALLOW_LOCAL=1`, for tests).
+    fn allows_local_repositories(&self) -> bool;
+
+    /// Read. The manifest of the installed copy of `name`, empty when it cannot be read; None when there is no copy.
+    ///
+    /// # Errors
+    /// None today.
+    fn installed_manifest(&self, name: &str) -> Result<Option<String>, SystemError>;
+
+    /// Change. Removes the installed copy, its events file and its record in `installed.toml`.
+    ///
+    /// # Errors
+    /// When a folder or a file cannot be removed or written.
+    fn remove_package(&self, name: &str) -> Result<(), SystemError>;
+
+    /// Change. Takes the name out of `capabilities-on` and `capabilities-off`.
+    ///
+    /// # Errors
+    /// When a list cannot be written.
+    fn forget_marks(&self, name: &str) -> Result<(), SystemError>;
+
+    /// Change. Writes `repos.toml`, the list of the added repositories.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    fn write_repositories(&self, text: &str) -> Result<(), SystemError>;
+
+    /// Change. Writes the allowed signers of an added repository.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    fn write_signers(&self, name: &str, text: &str) -> Result<(), SystemError>;
+
+    /// Change. Removes what is kept of an added repository: its clone, its index, its cache and its key.
+    ///
+    /// # Errors
+    /// When the key cannot be removed.
+    fn forget_repository(&self, name: &str) -> Result<(), SystemError>;
 }
 
 /// The [`PackageStore`] of this machine.
@@ -71,6 +110,7 @@ pub(crate) struct PackageStoreFiles {
     /// `<state>/packages`.
     packages: PathBuf,
     events: PathBuf,
+    allows_local: bool,
 }
 
 impl PackageStoreFiles {
@@ -81,6 +121,7 @@ impl PackageStoreFiles {
         PackageStoreFiles {
             packages: config.state_folder().join("packages"),
             events,
+            allows_local: config.filled("HS_PKG_ALLOW_LOCAL") == Some("1"),
         }
     }
 
@@ -220,5 +261,81 @@ impl PackageStore for PackageStoreFiles {
     fn write_events(&self, name: &str, text: Option<&str>) -> Result<(), SystemError> {
         self.events_file(name, text)
             .map_err(|error| failure("write the events of", &self.events.join(name), error))
+    }
+
+    fn allows_local_repositories(&self) -> bool {
+        self.allows_local
+    }
+
+    fn installed_manifest(&self, name: &str) -> Result<Option<String>, SystemError> {
+        let copy = self.current(name);
+        Ok(copy
+            .is_dir()
+            .then(|| fs::read_to_string(copy.join("package.toml")).unwrap_or_default()))
+    }
+
+    fn remove_package(&self, name: &str) -> Result<(), SystemError> {
+        let copy = self.current(name);
+        remove_all(&copy);
+        if copy.exists() {
+            return Err(failure("remove", &copy, std::io::ErrorKind::Other.into()));
+        }
+        self.write_events(name, None)?;
+        let mut records = self.records();
+        records.remove(name);
+        let file = self.packages.join("installed.toml");
+        replace(&file, &record::text(&records)).map_err(|error| failure("write", &file, error))
+    }
+
+    fn forget_marks(&self, name: &str) -> Result<(), SystemError> {
+        let Some(state) = self.packages.parent() else {
+            return Ok(());
+        };
+        for list in ["capabilities-on", "capabilities-off"] {
+            let file = state.join(list);
+            let Ok(text) = fs::read_to_string(&file) else {
+                continue;
+            };
+            let mut left = text
+                .lines()
+                .filter(|line| *line != name)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !left.is_empty() {
+                left.push('\n');
+            }
+            if left != text {
+                replace(&file, &left).map_err(|error| failure("write", &file, error))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write_repositories(&self, text: &str) -> Result<(), SystemError> {
+        let file = self.packages.join("repos.toml");
+        fs::create_dir_all(&self.packages)
+            .and_then(|()| replace(&file, text))
+            .map_err(|error| failure("write", &file, error))
+    }
+
+    fn write_signers(&self, name: &str, text: &str) -> Result<(), SystemError> {
+        let keys = self.packages.join("keys");
+        let file = keys.join(format!("{name}.signers"));
+        fs::create_dir_all(&keys)
+            .and_then(|()| replace(&file, text))
+            .map_err(|error| failure("write", &file, error))
+    }
+
+    fn forget_repository(&self, name: &str) -> Result<(), SystemError> {
+        for folder in ["repos", "index", "index-cache"] {
+            remove_all(&self.packages.join(folder).join(name));
+        }
+        let key = self.packages.join("keys").join(format!("{name}.signers"));
+        match fs::remove_file(&key) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(failure("remove", &key, error))
+            }
+            _ => Ok(()),
+        }
     }
 }

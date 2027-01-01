@@ -1,0 +1,4 @@
+date = "2027-01-01"
+type = "feature"
+title = "Removing a package in the core"
+body = "`hobnix pkg plan|start remove <name>` removes an installed package as a job of the core, with the same rules as `hs pkg remove`. It asks for the name of the package. Not tested on hardware yet."

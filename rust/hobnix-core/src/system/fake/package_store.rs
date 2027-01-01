@@ -12,6 +12,10 @@ pub struct FakePackageStore {
     pub installed_from: Option<String>,
     /// The calls that change something.
     pub changes: Changes,
+    /// Whether a repository may be added from a local path.
+    pub allows_local: bool,
+    /// The manifest of the installed copy.
+    pub manifest: Option<String>,
 }
 
 impl PackageStore for FakePackageStore {
@@ -45,6 +49,41 @@ impl PackageStore for FakePackageStore {
             "write_events {name} {}",
             text.map_or("none".to_string(), |text| text.lines().count().to_string())
         ));
+        Ok(())
+    }
+
+    fn allows_local_repositories(&self) -> bool {
+        self.allows_local
+    }
+
+    fn installed_manifest(&self, _name: &str) -> Result<Option<String>, SystemError> {
+        Ok(self.manifest.clone())
+    }
+
+    fn remove_package(&self, name: &str) -> Result<(), SystemError> {
+        self.changes.record(format!("remove_package {name}"));
+        Ok(())
+    }
+
+    fn forget_marks(&self, name: &str) -> Result<(), SystemError> {
+        self.changes.record(format!("forget_marks {name}"));
+        Ok(())
+    }
+
+    fn write_repositories(&self, text: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_repositories {}", text.replace('\n', " | ")));
+        Ok(())
+    }
+
+    fn write_signers(&self, name: &str, text: &str) -> Result<(), SystemError> {
+        self.changes
+            .record(format!("write_signers {name} {}", text.trim_end()));
+        Ok(())
+    }
+
+    fn forget_repository(&self, name: &str) -> Result<(), SystemError> {
+        self.changes.record(format!("forget_repository {name}"));
         Ok(())
     }
 }

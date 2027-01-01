@@ -7,7 +7,7 @@ use crate::system::{Host, PartFolder};
 use std::collections::BTreeSet;
 use toml::{Table, Value};
 
-mod list;
+pub(crate) mod list;
 mod switch;
 #[cfg(test)]
 mod tests;

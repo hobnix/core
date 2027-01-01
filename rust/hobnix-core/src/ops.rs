@@ -61,6 +61,7 @@ pub use notify::plan::{
 pub use notify::send::{SendWords, deliver::send as notify_send, dry_run as notify_dry_run};
 pub use parts::{SwitchAction, SwitchRefusal, is_part_name};
 pub use pkg::install::InstallRefusal;
+pub use pkg::secret::PACKAGE_SECRET;
 pub use preset::PresetRefusal;
 pub use requester::{FrontEnd, Requester, Trigger};
 pub use ssh_key::KeyRefusal;

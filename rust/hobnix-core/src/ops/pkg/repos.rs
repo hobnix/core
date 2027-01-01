@@ -134,6 +134,67 @@ impl Read for PkgRepos {
     }
 }
 
+/// The added repositories, for a write: a list that does not parse is an error, so that it is never written over.
+pub(super) fn added(host: &Host) -> Result<Vec<Repository>> {
+    rows(
+        host.packages().repositories()?.added.as_deref(),
+        false,
+        true,
+    )
+}
+
+/// The text of `repos.toml` (`save_added` of `pkg_repo.py`).
+pub(super) fn added_text(rows: &[Repository]) -> String {
+    let quoted = |text: &str| serde_json::Value::from(text).to_string();
+    rows.iter()
+        .map(|row| {
+            let unsigned = if row.unsigned {
+                "unsigned = true\n"
+            } else {
+                ""
+            };
+            let index = row
+                .index_address
+                .as_ref()
+                .map_or_else(String::new, |index| format!("index = {}\n", quoted(index)));
+            let table = format!(
+                "[[repo]]\nname = {}\nurl = {}\n{unsigned}{index}",
+                quoted(&row.name),
+                quoted(&row.address)
+            );
+            table + "\n"
+        })
+        .collect()
+}
+
+/// The names the default repositories took over: no added repository may use one of them.
+pub(super) fn replaced_by(host: &Host, name: &str) -> Result<Option<String>> {
+    let Some(file) = host.packages().repositories()?.defaults else {
+        return Ok(None);
+    };
+    let table: Table = file.parse().map_err(|error| {
+        Error::failed(format!("the list of repositories does not parse: {error}"))
+    })?;
+    let rows = table.get("repo").and_then(Value::as_array);
+    Ok(rows.into_iter().flatten().find_map(|row| {
+        let replaces = row.get("replaces")?.as_array()?;
+        let is_replaced = replaces.iter().any(|old| old.as_str() == Some(name));
+        is_replaced.then(|| row.get("name")?.as_str().map(str::to_string))?
+    }))
+}
+
+/// A row for a repository that is being added: signed, read from its release tags.
+pub(super) fn new_row(name: &str, address: &str) -> Repository {
+    Repository {
+        name: name.to_string(),
+        address: address.to_string(),
+        unsigned: false,
+        default: false,
+        index: false,
+        index_address: None,
+    }
+}
+
 /// Every repository, defaults first: `all()` of `pkg_repo.py`. A name keeps the place of its first row and the content of its last.
 pub(super) fn all(host: &Host) -> Result<Vec<Repository>> {
     let files = host.packages().repositories()?;

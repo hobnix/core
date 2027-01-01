@@ -232,6 +232,11 @@ impl Host {
         self.package_store.as_ref()
     }
 
+    /// The scripts a removal of a package uses.
+    pub fn package_tools(&self) -> &dyn crate::system::PackageTools {
+        self.package_tools.as_ref()
+    }
+
     /// The manifests of the packages and what was applied.
     pub fn packages(&self) -> &dyn Packages {
         self.packages.as_ref()
