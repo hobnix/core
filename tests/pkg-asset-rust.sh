@@ -34,11 +34,13 @@ pkgdir() {   # pkgdir <name> <icon> [screenshots toml list] [version]
   printf 'name = "%s"\nversion = "%s"\nkind = "recipe"\nicon = "%s"\nscreenshots = %s\n' "$1" "${4:-1.0.0}" "$2" "${3:-[]}" > "$R/recipes/$1/package.toml"
 }
 svg() { printf '<svg xmlns="http://www.w3.org/2000/svg">%s</svg>' "$2" > "$R/recipes/$1/icon.svg"; }
-pkgdir good icon.svg '["shots/a.png", "shots/b.webp", "shots/big.png", "notes.txt", "gone.png"]'
+pkgdir good icon.svg '["shots/a.png", "shots/b.webp", "shots/big.png", "notes.txt", "gone.png", "shots/at.png", "shots/past.png"]'
 svg good '<path fill="url(#g)" d="M0 0"/><a href="#x"/>'
 printf '\211PNG\r\n\032\n\000\377' > "$R/recipes/good/shots/a.png"
 printf 'RIFF\000\000\000\000WEBP' > "$R/recipes/good/shots/b.webp"
 head -c 400000 /dev/zero > "$R/recipes/good/shots/big.png"
+# the limits, exactly: a picture of 300 KiB is served, one byte more is not
+head -c 307200 /dev/zero > "$R/recipes/good/shots/at.png"; head -c 307201 /dev/zero > "$R/recipes/good/shots/past.png"
 printf 'x' > "$R/recipes/good/notes.txt"; printf 'secret' > "$R/recipes/good/other.png"
 # one package per way an icon is refused, and two that only look alike
 bad=('<script>x</script>' '<g onload="x"/>' '<set attributeName="a"/>' '<a href="javascript:x"/>' '<foreignObject/>' '<image href="https://x/a.png"/>'
@@ -46,6 +48,9 @@ bad=('<script>x</script>' '<g onload="x"/>' '<set attributeName="a"/>' '<a href=
      '<desc>https://www.w3.org/1999/xlink</desc>' '<g data-on="1" tone = "2"/>')
 for i in "${!bad[@]}"; do pkgdir "s$i" icon.svg; svg "s$i" "${bad[$i]}"; done
 pkgdir large icon.svg; svg large "$(head -c 21000 /dev/zero | tr '\0' a)"
+# an icon of exactly 20 KiB, and one a byte larger
+svg_of() { pkgdir "$1" icon.svg; local bare; svg "$1" ''; bare=$(wc -c < "$R/recipes/$1/icon.svg"); svg "$1" "$(head -c $(($2 - bare)) /dev/zero | tr '\0' a)"; }
+svg_of iconat 20480; svg_of iconpast 20481
 pkgdir named logo.png '[]'; printf 'x' > "$R/recipes/named/logo.png"
 pkgdir ph ph:cube; pkgdir other icon.svg '[]' 2.0.0; svg other ok
 git -C "$R" add -A && git -C "$R" commit -q -m one
@@ -72,7 +77,7 @@ same() { check_eq "$1" "$(answer bash "${@:2}")" "$(answer rust "${@:2}")"; }
 
 echo "-- nothing fetched yet"
 same "no index: refused" good icon.svg
-entries=("$(entry good)" "$(entry large)" "$(entry named)" "$(entry ph)" "$(entry other)")
+entries=("$(entry good)" "$(entry large)" "$(entry named)" "$(entry ph)" "$(entry other)" "$(entry iconat)" "$(entry iconpast)")
 for i in "${!bad[@]}"; do entries+=("$(entry "s$i")"); done
 publish "${entries[@]}"
 echo "-- the files"
@@ -86,6 +91,15 @@ same "another repository" good icon.svg --repo team
 same "no such package" nothing icon.svg
 for i in "${!bad[@]}"; do same "icon: ${bad[$i]}" "s$i" icon.svg; done
 same "an icon over 20 KiB" large icon.svg
+echo "-- the limits"
+at_limit() {   # at_limit <what> <served: yes|no> <name> <file>: the same answer from both, and the one expected
+  same "$1" "$3" "$4"
+  check_eq "$1: served" "$2" "$(case "$(answer rust "$3" "$4")" in *" rc=0") echo yes ;; *) echo no ;; esac)"
+}
+at_limit "an icon of 20480 bytes" yes iconat icon.svg
+at_limit "an icon of 20481 bytes" no iconpast icon.svg
+at_limit "a picture of 307200 bytes" yes good shots/at.png
+at_limit "a picture of 307201 bytes" no good shots/past.png
 same "an icon that is no svg" named logo.png
 same "a Phosphor name is no file" ph ph:cube
 same "a manifest that does not match the index" other icon.svg

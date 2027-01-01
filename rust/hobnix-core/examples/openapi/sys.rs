@@ -24,6 +24,7 @@ fn mime(kind: &str) -> &'static str {
     match kind {
         "tsv" => "text/tab-separated-values",
         "json" => "application/json",
+        "bytes" => "application/octet-stream",
         _ => "text/plain",
     }
 }
@@ -86,6 +87,8 @@ fn add_responses(op: &mut Map<String, Value>, class: &str, shape: &Table, read: 
     }
     let schema = if described(shape) {
         shape_schema(shape)
+    } else if kind == Some("bytes") {
+        json!({"type": "string", "format": "binary"})
     } else {
         json!({"type": "string"})
     };

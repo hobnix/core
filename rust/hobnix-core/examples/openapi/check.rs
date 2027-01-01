@@ -93,9 +93,9 @@ pub(crate) fn validate(
         if kind.is_none() && !described(shape) {
             continue; // a role-only entry
         }
-        let kind = kind.filter(|kind| ["tsv", "json", "text"].contains(kind));
-        let kind =
-            kind.ok_or_else(|| format!("{file}: '{key}' has unknown kind (tsv, json, text)"))?;
+        let kind = kind.filter(|kind| ["tsv", "json", "text", "bytes"].contains(kind));
+        let kind = kind
+            .ok_or_else(|| format!("{file}: '{key}' has unknown kind (tsv, json, text, bytes)"))?;
         if shape.contains_key("columns") && shape.contains_key("records") {
             return Err(format!("{file}: '{key}' sets both columns and records"));
         }
