@@ -239,6 +239,22 @@ in
          lib.nameValuePair (bridgeOf name) { useDHCP = false; }
        ) vlans);
 
+  # br0 always carries the MAC address of the network card. A bridge without a set address takes the lowest one of its ports, so an instance
+  # that joins br0 could change it: dhcpcd then saw a conflict and the server moved to another address (#1982). A unit of its own, not a
+  # setting of br0: changing br0-netdev would make a switch delete the bridge under the running instances.
+  systemd.services.br0-mac = lib.mkIf isHome {
+    description = "br0 carries the MAC address of the network card";
+    wantedBy = [ "multi-user.target" "br0-netdev.service" ];
+    after = [ "br0-netdev.service" ];
+    partOf = [ "br0-netdev.service" ];
+    before = [ "network-addresses-br0.service" "dhcpcd.service" ];
+    unitConfig.DefaultDependencies = false;   # like the network units it stands between
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      ${pkgs.iproute2}/bin/ip link set dev br0 address "$(cat /sys/class/net/${nic}/address)"
+    '';
+  };
+
   # No ARP probe before the lease address is used: it cost about 4 s at every boot (SSH and the unlock only work once the address
   # exists) and the address is a reservation in the router, so nobody else can hold it.
   networking.dhcpcd.extraConfig = lib.mkIf isHome "noarp";
