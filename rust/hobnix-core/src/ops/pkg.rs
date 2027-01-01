@@ -2,6 +2,7 @@
 
 pub(crate) mod asset;
 pub(crate) mod available;
+pub(crate) mod bundle;
 pub(crate) mod capabilities;
 pub(crate) mod cards;
 pub(crate) mod fetch;
@@ -27,6 +28,7 @@ use super::Operation;
 pub(super) fn changes() -> Vec<Operation> {
     vec![
         Operation::of_change::<fetch::PkgFetch>(),
+        Operation::of_change::<bundle::PkgBundle>(),
         Operation::of_change::<remove::PkgRemove>(),
         Operation::of_change::<secret::PkgSecretSet>(),
         Operation::of_change::<repo::add::PkgRepoAdd>(),

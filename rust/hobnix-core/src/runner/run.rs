@@ -12,6 +12,7 @@ use crate::system::{Host, UnitName};
 use crate::{Error, Result};
 use std::error::Error as _;
 use std::fmt;
+use std::fs::File;
 
 /// What a run is given besides its job: the passwords of its unit and how it takes its locks.
 #[derive(Debug, Clone, Copy)]
@@ -54,8 +55,8 @@ pub fn run_change<C: Change>(
         targets: C::targets(input),
         is_push_on_success: C::CHANGE.push_on_success,
     };
-    drive(job, &task, book, tell, &with.locking, || {
-        let parts = (book, with.credentials);
+    drive(job, &task, book, tell, &with.locking, |lock| {
+        let parts = (book, with.credentials, lock);
         outcome_of::<C>(job, input, stored, host, parts)
     })
 }
@@ -84,7 +85,7 @@ pub(crate) fn drive(
     book: &dyn JobBook,
     tell: Tell<'_>,
     locking: &Locking<'_>,
-    work: impl FnOnce() -> (Outcome, Vec<Error>),
+    work: impl FnOnce(Option<File>) -> (Outcome, Vec<Error>),
 ) -> Result<Ended> {
     book.begin(job)?;
     let key = task.key.as_deref();
@@ -100,7 +101,7 @@ pub(crate) fn drive(
         .take(&lock_set(targets), &label, locking.wait)
     {
         Ok(held) => {
-            let (outcome, applied) = work();
+            let (outcome, applied) = work(held.instances_lock());
             problems.extend(applied);
             (Some(held), outcome)
         }
@@ -172,13 +173,16 @@ fn not_locked(error: Error, wait: Wait) -> Outcome {
     Outcome::Failed(error)
 }
 
+/// What `apply` gets of its job: the book, the passwords and the held lock over all instances.
+type JobParts<'a> = (&'a dyn JobBook, &'a Credentials, Option<File>);
+
 /// Plans again and applies when the facts still hold.
 fn outcome_of<C: Change>(
     job: &str,
     input: &C::Input,
     stored: &Plan<C::Facts>,
     host: &Host,
-    job_parts: (&dyn JobBook, &Credentials),
+    job_parts: JobParts<'_>,
 ) -> (Outcome, Vec<Error>) {
     let fresh = match C::plan(input, host) {
         Ok(fresh) => fresh,
@@ -201,9 +205,10 @@ fn apply<C: Change>(
     input: &C::Input,
     steps: usize,
     host: &Host,
-    (book, credentials): (&dyn JobBook, &Credentials),
+    (book, credentials, lock): JobParts<'_>,
 ) -> (Outcome, Vec<Error>) {
     let mut context = Context::new(job, book, credentials, C::CHANGE.cancel, steps);
+    context.hold(lock);
     let outcome = match C::apply(input, &mut context, host) {
         Ok(()) => Outcome::Done,
         Err(_) if context.was_cancelled() => Outcome::Cancelled,

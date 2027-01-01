@@ -118,7 +118,7 @@ fn refuse(reason: SwitchRefusal, text: String) -> Error {
     Error::refused(text).because(reason)
 }
 
-fn capabilities_of(host: &Host) -> Result<Vec<String>> {
+pub(crate) fn capabilities_of(host: &Host) -> Result<Vec<String>> {
     Ok(capability_lines(host.machine().current_text()?.as_deref()))
 }
 

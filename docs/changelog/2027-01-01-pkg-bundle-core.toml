@@ -1,0 +1,4 @@
+date = "2027-01-01"
+type = "feature"
+title = "Installing a set of parts in the core"
+body = "`hobnix pkg plan|start bundle <name>[,<name>...]` installs capability packages with what they require, switches them on and rebuilds, as one job of the core with the same rules as `hs sys pkg bundle`. Not tested on hardware yet."

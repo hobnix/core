@@ -3,6 +3,7 @@
 use super::{Credentials, JobBook};
 use crate::ops::{CancelClass, CredentialName, JobContext};
 use crate::{Error, Result, Secret};
+use std::fs::File;
 
 /// The job context of one run.
 pub(crate) struct Context<'a> {
@@ -18,6 +19,8 @@ pub(crate) struct Context<'a> {
     problems: Vec<Error>,
     step_failed: bool,
     cancel_read_failed: bool,
+    /// The held lock over all instances, when the job has it.
+    lock: Option<File>,
 }
 
 impl<'a> Context<'a> {
@@ -41,7 +44,13 @@ impl<'a> Context<'a> {
             problems: Vec::new(),
             step_failed: false,
             cancel_read_failed: false,
+            lock: None,
         }
+    }
+
+    /// Keeps the held lock over all instances for `apply`.
+    pub(crate) fn hold(&mut self, lock: Option<File>) {
+        self.lock = lock;
     }
 
     /// Whether a cancel request ended the job.
@@ -114,5 +123,9 @@ impl JobContext for Context<'_> {
 
     fn credential(&mut self, name: CredentialName) -> Result<Secret> {
         self.credentials.get(name)
+    }
+
+    fn instances_lock(&self) -> Option<&File> {
+        self.lock.as_ref()
     }
 }

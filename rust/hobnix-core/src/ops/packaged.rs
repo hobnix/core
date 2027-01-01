@@ -329,7 +329,7 @@ pub(crate) fn run(
         is_push_on_success: packaged.declared.push_on_success == Some(true),
     };
     let credentials = Credentials::from_directory(None, &[]);
-    drive(job, &task, book, tell, locking, || match targets {
+    drive(job, &task, book, tell, locking, |_lock| match targets {
         Ok(_) => packaged.work(job, details, host, book, &credentials),
         Err(error) => (Outcome::Failed(error), Vec::new()),
     })

@@ -3,6 +3,7 @@
 
 mod accounts;
 mod admin;
+mod bundle_tools;
 mod capacity_probe;
 mod changelog;
 mod dc;
@@ -52,6 +53,7 @@ mod zfs;
 
 pub use accounts::FakeAccounts;
 pub use admin::FakeAdmin;
+pub use bundle_tools::FakeBundleTools;
 pub use capacity_probe::FakeCapacityProbe;
 pub use changelog::FakeChangelog;
 pub use dc::FakeDc;

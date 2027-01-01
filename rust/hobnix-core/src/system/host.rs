@@ -15,10 +15,10 @@ use super::{
     git, health_state, incus, iso, journal, kernel, lookups, machine,
 };
 use super::{
-    net_cards, notify_channels, notify_providers, notify_route, package_catalog, package_folder,
-    package_store, package_tools, packages, parts, pool_layout, restic_prune, restic_read,
-    restic_restore, scripts, sensors, share_acls, state_db, status_reads, storage_probe, systemd,
-    ups, zfs,
+    bundle_tools, net_cards, notify_channels, notify_providers, notify_route, package_catalog,
+    package_folder, package_store, package_tools, packages, parts, pool_layout, restic_prune,
+    restic_read, restic_restore, scripts, sensors, share_acls, state_db, status_reads,
+    storage_probe, systemd, ups, zfs,
 };
 use std::path::PathBuf;
 
@@ -47,6 +47,7 @@ pub struct Host {
     package_folders: Box<dyn PackageFolders>,
     package_store: Box<dyn PackageStore>,
     package_tools: Box<dyn super::PackageTools>,
+    bundle_tools: Box<dyn super::BundleTools>,
     git: Box<dyn Git>,
     changelog: Box<dyn Changelog>,
     shells: Box<dyn Shells>,
@@ -103,6 +104,7 @@ impl Host {
             package_folders: Box::new(package_folder::GitFolders::new(config)),
             package_store: Box::new(package_store::PackageStoreFiles::new(config)),
             package_tools: Box::new(package_tools::ScriptTools::new(config)),
+            bundle_tools: Box::new(bundle_tools::ScriptBundleTools::new(config)),
             git: Box::new(git::GitTool::new(config)),
             changelog: Box::new(changelog::ChangelogFiles::new(config)),
             shells: Box::new(ShellTool::new(config)),
@@ -172,6 +174,7 @@ impl Host {
             package_folders: Box::new(fake::FakePackageFolders::default()),
             package_store: Box::new(fake::FakePackageStore::default()),
             package_tools: Box::new(fake::FakePackageTools::default()),
+            bundle_tools: Box::new(fake::FakeBundleTools::default()),
             git: Box::new(fake::FakeGit::default()),
             changelog: Box::new(fake::FakeChangelog::default()),
             shells: Box::new(fake::FakeShells::default()),

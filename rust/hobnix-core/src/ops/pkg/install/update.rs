@@ -55,7 +55,7 @@ fn newer(name: &str, host: &Host) -> Result<(Release, UpdatePlanFacts)> {
         UpdateFacts::Refused { reason, code } => return Err(refused(code.as_deref(), reason)),
     };
     let home = host.package_store().installed_from(name)?;
-    let release = release(name, home.as_deref(), "update", host)?;
+    let release = release(name, home.as_deref(), "update", false, host)?;
     if release.facts.tag != tag {
         return Err(refused(
             Some("plan.changed"),

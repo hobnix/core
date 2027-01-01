@@ -9,6 +9,7 @@ use crate::ops::{
     Access, AfterInterrupt, Caller, CancelClass, Change, ChangeDeclaration, Danger, Declaration,
     Field, FieldKind, JobContext, Plan, Resource, Role, RunMode, Target, TimeRule,
 };
+use crate::system::VendorSource;
 use crate::system::{Host, PackagePin, PackageRecord, StageAnswer, StageCheck, UnitName, Verdict};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -83,7 +84,13 @@ struct Release {
 }
 
 /// The newest verified release, when this operation can install it.
-fn release(name: &str, repo: Option<&str>, verb: &str, host: &Host) -> Result<Release> {
+fn release(
+    name: &str,
+    repo: Option<&str>,
+    verb: &str,
+    takes_capability: bool,
+    host: &Host,
+) -> Result<Release> {
     let verified = verified_package(host, name, repo)?;
     let kind = verified.manifest.get("kind").and_then(Toml::as_str);
     if kind == Some("blueprint") {
@@ -93,7 +100,7 @@ fn release(name: &str, repo: Option<&str>, verb: &str, host: &Host) -> Result<Re
         ));
     }
     let by_the_script = || refused(None, format!("{name}: use hs pkg {verb} {name}"));
-    if kind == Some("capability") {
+    if kind == Some("capability") && !takes_capability {
         return Err(by_the_script());
     }
     let Some(pin) = verified.pin()? else {
@@ -249,7 +256,7 @@ impl Change for PkgInstall {
     }
 
     fn plan(input: &InstallInput, host: &Host) -> Result<Plan<ReleaseFacts>> {
-        let release = release(&input.name, input.repo.as_deref(), "install", host)?;
+        let release = release(&input.name, input.repo.as_deref(), "install", false, host)?;
         let facts = release.facts;
         let step = format!(
             "install {} {} from {} ({})",
@@ -264,23 +271,71 @@ impl Change for PkgInstall {
     }
 
     fn apply(input: &InstallInput, job: &mut dyn JobContext, host: &Host) -> Result<()> {
-        let name = input.name.as_str();
-        job.step("check and stage the release", None)?;
-        let release = release(&input.name, input.repo.as_deref(), "install", host)?;
-        if let Err(error) = stage_and_check(name, &release, None, host) {
-            // the refusal is the answer; a copy that cannot be removed is removed by the next install
-            let _left = host.package_store().clear_staging(name);
-            return Err(error);
-        }
-        job.step("install it", None)?;
-        let facts = &release.facts;
-        let record = PackageRecord {
-            version: facts.version.clone(),
-            repository: facts.repository.clone(),
-            commit: facts.commit.clone(),
-            tag: facts.tag.clone(),
-        };
-        let is_changed = host.package_store().put_in_place(name, &record)?;
-        follow_up(&release, is_changed, job, host)
+        install(&input.name, input.repo.as_deref(), false, job, host)
+    }
+}
+
+/// Fetches the newest verified release into `current/`; a bundle takes capability packages too, whose Nix module is then copied
+/// into the checkout.
+pub(super) fn install(
+    name: &str,
+    repo: Option<&str>,
+    takes_capability: bool,
+    job: &mut dyn JobContext,
+    host: &Host,
+) -> Result<()> {
+    job.step("check and stage the release", None)?;
+    let release = release(name, repo, "install", takes_capability, host)?;
+    if let Err(error) = stage_and_check(name, &release, None, host) {
+        // the refusal is the answer; a copy that cannot be removed is removed by the next install
+        let _left = host.package_store().clear_staging(name);
+        return Err(error);
+    }
+    job.step("install it", None)?;
+    let facts = &release.facts;
+    let record = PackageRecord {
+        version: facts.version.clone(),
+        repository: facts.repository.clone(),
+        commit: facts.commit.clone(),
+        tag: facts.tag.clone(),
+    };
+    let is_changed = host.package_store().put_in_place(name, &record)?;
+    copy_module(&release, host)?;
+    follow_up(&release, is_changed, job, host)
+}
+
+/// A capability keeps its Nix module in the checkout, where the rebuild reads it; one without a module keeps none.
+fn copy_module(release: &Release, host: &Host) -> Result<()> {
+    let manifest = &release.verified.manifest;
+    if manifest.get("kind").and_then(Toml::as_str) != Some("capability") {
+        return Ok(());
+    }
+    let name = release.verified.name();
+    if manifest
+        .get("module")
+        .and_then(Toml::as_str)
+        .is_none_or(str::is_empty)
+    {
+        host.package_tools().unvendor(&name)?;
+        return Ok(());
+    }
+    let folder = host.package_store().current_folder().join(&name);
+    let entry = &release.verified.listed.offer.entry;
+    let source = VendorSource {
+        repository: release.facts.repository.clone(),
+        tag: release.facts.tag.clone(),
+        commit: release.facts.commit.clone(),
+        path: entry
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    };
+    match host
+        .bundle_tools()
+        .vendor(&folder.display().to_string(), &source)?
+    {
+        None => Ok(()),
+        Some(reason) => Err(refused(None, reason)),
     }
 }
