@@ -9,6 +9,7 @@ use crate::ops::instance::{InstanceStart, InstanceStop};
 use crate::ops::pkg::fetch::PkgFetch;
 use crate::ops::pkg::install::PkgInstall;
 use crate::ops::pkg::install::update::PkgUpdate;
+use crate::ops::pkg::remove::PkgRemove;
 use crate::ops::pkg::repo::add::PkgRepoAdd;
 use crate::ops::pkg::repo::remove::PkgRepoRemove;
 use crate::ops::users::{
@@ -46,6 +47,7 @@ const CHANGES: &[Entry] = &[
     entry::<InstanceStart>(),
     entry::<InstanceStop>(),
     entry::<PkgFetch>(),
+    entry::<PkgRemove>(),
     entry::<PkgRepoAdd>(),
     entry::<PkgRepoRemove>(),
     entry::<PkgInstall>(),

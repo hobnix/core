@@ -1,5 +1,6 @@
 //! `hobnix pkg plan|start install <name> [--repo R]`, `pkg plan|start update <name> [--yes | --confirm <name>]` and
-//! `pkg plan|start fetch [<repository>]` and `pkg plan|start repo-add <name> <url>|repo-remove <name>`: the operations of the same
+//! `pkg plan|start fetch [<repository>]` and `pkg plan|start remove <name>`,
+//! `pkg plan|start repo-add <name> <url>|repo-remove <name>`: the operations of the same
 //! names. The signing key of `start repo-add` is one line on standard input. `plan` says what would happen, `start` runs it as a core job; an update starts only with `--yes`
 //! or, when it asks for new permissions, with the typed name. The rows of `hs sys pkg plan|start` stay with scripts/pkg-change.sh.
 
@@ -21,6 +22,7 @@ const KEY_LIMIT: u64 = 16 * 1024;
 const USAGE: &str = "usage: hobnix pkg plan|start install <name> [--repo <repository>]\n\
                      hobnix pkg plan|start update <name> [--yes | --confirm <name>]\n\
                      hobnix pkg plan|start fetch [<repository>]\n\
+                     hobnix pkg plan|start remove <name> [--confirm <name>]\n\
                      hobnix pkg plan|start repo-add <name> <url> [--confirm <name>]\n\
                      hobnix pkg plan|start repo-remove <name> [--confirm <name>]";
 
@@ -44,6 +46,9 @@ enum Action<'a> {
     },
     Fetch {
         repository: Option<&'a str>,
+    },
+    Remove {
+        confirm: Option<&'a str>,
     },
     RepositoryAdd {
         url: &'a str,
@@ -97,6 +102,10 @@ fn parse(args: &[String]) -> Result<Request<'_>> {
             };
             (*verb, *name, Action::Update { is_yes, confirm })
         }
+        [verb, "remove", name, rest @ ..] => {
+            let confirm = confirmed(rest)?;
+            (*verb, *name, Action::Remove { confirm })
+        }
         [verb, "repo-add", name, url, rest @ ..] => {
             let confirm = confirmed(rest)?;
             (*verb, *name, Action::RepositoryAdd { url, confirm })
@@ -135,7 +144,9 @@ fn input_of(request: &Request<'_>) -> Result<Value> {
     put("name", Some(request.name).filter(|name| !name.is_empty()));
     match request.action {
         Action::Install { repository } | Action::Fetch { repository } => put("repo", repository),
-        Action::Update { confirm, .. } | Action::RepositoryRemove { confirm } => {
+        Action::Update { confirm, .. }
+        | Action::Remove { confirm }
+        | Action::RepositoryRemove { confirm } => {
             put("confirm", confirm);
         }
         Action::RepositoryAdd { url, confirm } => {
@@ -154,6 +165,7 @@ fn answer(request: &Request<'_>, config: &Config) -> Result<String> {
         Action::Install { .. } => "pkg install",
         Action::Update { .. } => "pkg update",
         Action::Fetch { .. } => "pkg fetch",
+        Action::Remove { .. } => "pkg remove",
         Action::RepositoryAdd { .. } => "pkg repo add",
         Action::RepositoryRemove { .. } => "pkg repo remove",
     };
@@ -222,7 +234,9 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
     let kind = match request.action {
         Action::Install { .. } | Action::Fetch { .. } => "note",
         Action::Update { .. } => "diff",
-        Action::RepositoryAdd { .. } | Action::RepositoryRemove { .. } => "danger",
+        Action::Remove { .. } | Action::RepositoryAdd { .. } | Action::RepositoryRemove { .. } => {
+            "danger"
+        }
     };
     lines.extend(
         plan.notes
@@ -244,7 +258,9 @@ fn plan_lines(request: &Request<'_>, plan: &Plan<Value>) -> String {
             repository: Some(repository),
         } => Some(format!("fetch {repository}")),
         // these need the key or a typed name, which a command line to copy does not carry
-        Action::RepositoryAdd { .. } | Action::RepositoryRemove { .. } => None,
+        Action::Remove { .. } | Action::RepositoryAdd { .. } | Action::RepositoryRemove { .. } => {
+            None
+        }
     };
     lines.extend(command.map(|command| format!("command\ths pkg {command}")));
     lines.push("long\tyes".to_string());

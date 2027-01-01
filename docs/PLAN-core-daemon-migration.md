@@ -84,7 +84,8 @@ Grouped by area. Each row covers the `sys` groups (row count in brackets) and th
 - `update`: the same for a newer release (`hobnix pkg plan|start update`). What the update brings, its new permissions and the file changes come from `pkg.py update` (`--facts` and the run without `--yes`); a start needs `--yes`, or the typed name for new permissions. Not tested on hardware yet.
 - `fetch`: done (`hobnix pkg plan|start fetch [<repo>]`, operation `pkg fetch`): the signed index or the release tags, the serial floor, the fetch lock and the clone are read and written by the core, on the same files as `pkg_repo.py`; only moving packages of a replaced repository stays `pkg.py repo migrate`.
 - `repo-add` and `repo-remove`: done (`hobnix pkg plan|start repo-add|repo-remove`, operations `pkg repo add` and `pkg repo remove`), on the same `repos.toml` and key files as `pkg_repo.py`. They run as jobs; the script's `repo-add` answers inline, so the web row stays with the script until the Marketplace can follow the job.
-- the rest of `start` and `bundle start`: writes (remove, secret-set, a rebuild).
+- `remove`: done (`hobnix pkg plan|start remove <name>`, operation `pkg remove`): the rules of what stays and the files are in the core; secrets, option keys and the vendored Nix module stay with their scripts (`pkg-secret.sh`, `schema-gen.py`, `pkg.py unvendor`). It asks for the typed name.
+- the rest of `start` and `bundle start`: writes (secret-set, a rebuild).
 
 **P7 (#1441), what of `sys config`, `setup`, `release`, `system`, `power` and `logs` stays bash in 0.15 and why.** `sys config list`, `parts`, `rebuild pending`, `changes list`, `logs units`, `logs show`, `system updates`, `release show` and the allowed answer of `release plan` are in Rust. The rest stays:
 

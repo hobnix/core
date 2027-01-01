@@ -305,6 +305,15 @@ impl Host {
         }
     }
 
+    /// The same host with these scripts of a removal.
+    #[must_use]
+    pub fn with_package_tools(self, package_tools: Box<dyn crate::system::PackageTools>) -> Host {
+        Host {
+            package_tools,
+            ..self
+        }
+    }
+
     /// The same bundle with another [`PackageStore`].
     #[cfg(any(test, feature = "fake"))]
     #[must_use]

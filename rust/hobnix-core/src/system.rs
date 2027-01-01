@@ -67,6 +67,7 @@ mod open_flags;
 mod package_catalog;
 mod package_folder;
 mod package_store;
+mod package_tools;
 mod packages;
 mod parts;
 mod pool_layout;
@@ -138,6 +139,7 @@ pub use package_catalog::{
 };
 pub use package_folder::{PackageFolders, PackagePin};
 pub use package_store::{PackageRecord, PackageStore};
+pub use package_tools::{KeptSecret, PackageTools};
 pub use packages::{ApiLevels, InstalledCopy, PackageFile, Packages, RepositoryFiles};
 pub use parts::{Overlay, PartFolder, Parts, Switch};
 pub use pool_layout::PoolLayout;

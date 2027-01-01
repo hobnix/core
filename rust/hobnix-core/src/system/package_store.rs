@@ -67,6 +67,24 @@ pub trait PackageStore: fmt::Debug + Send + Sync {
     /// Read. Whether a repository may be added from a local path (`HS_PKG_ALLOW_LOCAL=1`, for tests).
     fn allows_local_repositories(&self) -> bool;
 
+    /// Read. The manifest of the installed copy of `name`, empty when it cannot be read; None when there is no copy.
+    ///
+    /// # Errors
+    /// None today.
+    fn installed_manifest(&self, name: &str) -> Result<Option<String>, SystemError>;
+
+    /// Change. Removes the installed copy, its events file and its record in `installed.toml`.
+    ///
+    /// # Errors
+    /// When a folder or a file cannot be removed or written.
+    fn remove_package(&self, name: &str) -> Result<(), SystemError>;
+
+    /// Change. Takes the name out of `capabilities-on` and `capabilities-off`.
+    ///
+    /// # Errors
+    /// When a list cannot be written.
+    fn forget_marks(&self, name: &str) -> Result<(), SystemError>;
+
     /// Change. Writes `repos.toml`, the list of the added repositories.
     ///
     /// # Errors
@@ -247,6 +265,50 @@ impl PackageStore for PackageStoreFiles {
 
     fn allows_local_repositories(&self) -> bool {
         self.allows_local
+    }
+
+    fn installed_manifest(&self, name: &str) -> Result<Option<String>, SystemError> {
+        let copy = self.current(name);
+        Ok(copy
+            .is_dir()
+            .then(|| fs::read_to_string(copy.join("package.toml")).unwrap_or_default()))
+    }
+
+    fn remove_package(&self, name: &str) -> Result<(), SystemError> {
+        let copy = self.current(name);
+        remove_all(&copy);
+        if copy.exists() {
+            return Err(failure("remove", &copy, std::io::ErrorKind::Other.into()));
+        }
+        self.write_events(name, None)?;
+        let mut records = self.records();
+        records.remove(name);
+        let file = self.packages.join("installed.toml");
+        replace(&file, &record::text(&records)).map_err(|error| failure("write", &file, error))
+    }
+
+    fn forget_marks(&self, name: &str) -> Result<(), SystemError> {
+        let Some(state) = self.packages.parent() else {
+            return Ok(());
+        };
+        for list in ["capabilities-on", "capabilities-off"] {
+            let file = state.join(list);
+            let Ok(text) = fs::read_to_string(&file) else {
+                continue;
+            };
+            let mut left = text
+                .lines()
+                .filter(|line| *line != name)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !left.is_empty() {
+                left.push('\n');
+            }
+            if left != text {
+                replace(&file, &left).map_err(|error| failure("write", &file, error))?;
+            }
+        }
+        Ok(())
     }
 
     fn write_repositories(&self, text: &str) -> Result<(), SystemError> {
