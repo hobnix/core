@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # hs sys net nics, net check and netmap counters in the Rust program (ops/net) against the scripts they replace: the same lines and exit
 # codes from a fake /sys/class/net, ip, getent and incus. The program starts tools with an empty environment, so the fakes hold their paths. No root. Needs HOBNIX_BIN or a built rust/target.
-# shellcheck source=tests/lib.sh
-. "$(dirname "$0")/lib.sh"
-export HS_LANG=en HS_PLAIN=1 HS_CALLER=test
+# The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one or off Linux the test is skipped (77);
+# CI runs it in the job rust.
+root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${HOBNIX_BIN:-}
-[ -n "$bin" ] || bin=$(command -v hobnix 2>/dev/null || true)
-[ -x "$bin" ] || { skip "no hobnix program (set HOBNIX_BIN)"; finish; }
+if [ -z "$bin" ]; then
+  [ "$(uname -s)" = Linux ] || { echo "  skip  needs Linux (WSL) or HOBNIX_BIN"; exit 77; }
+  for c in "$root/rust/target/debug/hobnix" "$root/rust/target/release/hobnix"; do [ -x "$c" ] && { bin=$c; break; }; done
+fi
+[ -n "$bin" ] && [ -x "$bin" ] || { echo "  skip  no hobnix binary (cargo build in rust/, or HOBNIX_BIN)"; exit 77; }
+# shellcheck source=tests/lib.sh
+. "$root/tests/lib.sh"
+unset HOBNIX_BIN HOBNIX_LOG HS_UNIT
+export HS_LANG=en HS_PLAIN=1 HS_CALLER=test LC_ALL=C
 
 B=$WORK/bin; F=$WORK/fake; NET=$WORK/net; mkdir -p "$B" "$F"
 cat > "$B/ip" <<X
