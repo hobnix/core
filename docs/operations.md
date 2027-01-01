@@ -364,7 +364,8 @@ sudo hs update
 
 Switching to a newer channel (stable to beta, beta to edge) asks you to type the channel name. `hs update` and `hs update --preview` print the
 line `channel: <name> (<tag or branch>)`. Beta and edge never update by themselves: without a terminal and without `--yes` (a timer, for
-example) `hs update` stops with a note. A tag is checked against the release key in `config/trusted-keys/server.allowed_signers` and refused
+example) `hs update` stops with a note. A tag is checked against the release key in `/etc/hs/trusted-keys/server.allowed_signers` (a root-owned
+copy that `hs rebuild` renews; a change of the file in `/etc/nixos` alone is not trusted; Not tested on hardware yet.) and refused
 when the signature is missing or wrong; `hs update` never moves to a tag that is older than the installed version. Until the first release tag
 exists, every channel but edge follows the current branch as before.
 

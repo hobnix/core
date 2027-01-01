@@ -26,8 +26,25 @@ Make a release: `git tag -s v1.2.0 -m "recipes 1.2.0"` with `gpg.format = ssh` a
 ## The core: `server.allowed_signers`
 
 `hs update` on the `stable` and `beta` channels checks the signature of the release tag of the core itself (`git tag -v`) against
-`server.allowed_signers` in this folder, in the same format as the other files. The file holds the release key (one line). A server whose checkout lacks the file or its key
-refuses to move onto any tag, so servers need an `hs update` that brings the file before the first tag. Servers without a release tag, and the `edge` channel, do not use it.
+`server.allowed_signers` in this folder, in the same format as the other files. The file holds the release key (and the `release-ci` key, below).
+A server does not check a tag against the file in its checkout but against a root-owned copy of it, `/etc/hs/trusted-keys/server.allowed_signers`
+(ADR 0047). A server whose copy is missing or holds no key refuses to move onto any tag. Servers without a release tag, and the `edge` channel, do not use it.
+
+### The copy on the server
+
+- **Created and renewed** by every rebuild (`hs rebuild`, and the rebuild at the end of `hs update`), from the file in `/etc/nixos`
+  (`trusted-keys.nix`, part of `configuration.nix` and `install.nix`). A new install has it from its first boot. Nothing else writes it.
+- **The first time.** The update that brings this change is still checked the old way, and its rebuild creates the copy.
+- **At a key rotation** follow "Replacing a key" above: add the new line, release with the old key, let the servers update, only then sign with
+  the new key. If an update stops before its rebuild (`--stop-on-new`, a package that does not suit, a failed build), the old copy stays: run
+  `hs rebuild`.
+- **What it does not cover.** A rebuild trusts the keys that are in the checkout then, also after a local edit or on the `edge` channel. A
+  NixOS rollback brings back the copy of that generation, also a key that was removed since (`hs rebuild` from the current checkout renews it).
+  Whoever can write `/etc/nixos` can change what root builds at the next rebuild: the copy protects the tag check, not the server against
+  the owner of the checkout.
+- **Only SSH signatures count.** The check does not let the configuration of the checkout choose the program that judges a signature.
+
+Not tested on hardware yet.
 
 The release workflow (`.github/workflows/release.yml`, docs/RELEASE-PROCESS.md "Release from GitHub") signs with a second key, principal `release-ci`, kept as a secret in the GitHub environment `release`. Its line is here, next to `release`; it is checked by the same `uc_verify`.
 

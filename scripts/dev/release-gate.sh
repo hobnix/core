@@ -105,7 +105,8 @@ sign)
   ssh-keygen -y -f "$tmp/key" > "$tmp/key.pub" 2>/dev/null || fail "RELEASE_SIGNING_KEY is not an unencrypted OpenSSH private key."
   git -c gpg.format=ssh -c user.signingkey="$tmp/key" -c user.name="${GIT_COMMITTER_NAME:-Hobnix release}" -c user.email="${GIT_COMMITTER_EMAIL:-release@users.noreply.github.com}" \
     tag -s "$ver" "$sha" -m "Hobnix ${ver#v}" >/dev/null 2>&1 || fail "Signing failed."
-  if ! uc_verify "$repo_dir" "$ver"; then
+  # no server copy here: the keys of the commit that is released
+  if ! uc_verify "$repo_dir" "$ver" "$repo_dir/config/trusted-keys/server.allowed_signers"; then
     git tag -d "$ver" >/dev/null 2>&1
     fail "The tag does not verify against config/trusted-keys/server.allowed_signers (${UC_VERIFY_OUT:-no reason given}): it was removed, nothing is pushed."
   fi

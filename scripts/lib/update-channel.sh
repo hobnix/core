@@ -4,11 +4,12 @@
 #   uc_channel                 the setting updateChannel; anything unknown is stable
 #   uc_target <repo> <channel> one line "<kind><TAB><ref><TAB><label>"; kind is tag, branch or none
 #                              (none: no matching tag yet, callers keep the old "follow the current branch" behaviour; ref is -)
-#   uc_verify <repo> <tag>     0 when the tag is signed with a key in config/trusted-keys/server.allowed_signers
+#   uc_verify <repo> <tag> [signers]   0 when the tag is signed with an SSH key of the signers file, by default the root-owned copy
+#                              /etc/hs/trusted-keys/server.allowed_signers (trusted-keys.nix, ADR 0047), never the checkout's file
 #   uc_rank <channel>          0 stable, 1 beta, 2 edge (a higher number is a newer channel)
 #   uc_last / uc_remember <c>  the channel the last update used (state file update-channel)
 #
-# Git runs as UC_OWNER (sudo -H -u) when that is set, like update.sh does. Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR.
+# Git runs as UC_OWNER (sudo -H -u) when that is set, like update.sh does. Test knobs: HS_STATE_DIR, HS_SETTINGS_DIR, HS_ETC_DIR.
 . "$(dirname "${BASH_SOURCE[0]}")/setting.sh"
 
 _uc_git() {   # _uc_git <repo> <git args...>
@@ -60,12 +61,15 @@ uc_target() {
 
 uc_verify() {
   local repo=$1 tag=$2 signers out name
-  signers=$repo/config/trusted-keys/server.allowed_signers
+  signers=${3:-${HS_ETC_DIR:-/etc/hs}/trusted-keys/server.allowed_signers}
   if ! grep -qvE '^[[:space:]]*(#|$)' "$signers" 2>/dev/null; then
     fail_fix "$(t 'No release key is trusted for the core: %s is missing or empty, so no tag can be verified.' "$signers")" \
-      "add the release key, see $repo/config/trusted-keys/README.md"
+      "hs rebuild (if that does not help, see $repo/config/trusted-keys/README.md)"
   fi
-  if ! out=$(_uc_git "$repo" -c gpg.format=ssh -c "gpg.ssh.allowedSignersFile=$signers" tag -v "$tag" 2>&1); then
+  # The configuration of the checkout must not choose the program that judges a signature. Git picks the format from the tag itself,
+  # so the programs for the other formats are switched off: only an SSH signature can pass.
+  if ! out=$(_uc_git "$repo" -c gpg.format=ssh -c "gpg.ssh.allowedSignersFile=$signers" -c gpg.ssh.program=ssh-keygen \
+      -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false tag -v "$tag" 2>&1); then
     UC_VERIFY_OUT=$out
     return 1
   fi

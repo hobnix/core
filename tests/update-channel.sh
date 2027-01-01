@@ -9,7 +9,8 @@ export HS_LANG=en HS_PLAIN=1 HS_CALLER=test
 flock_standin
 G="git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false"
 export HS_STATE_DIR=$WORK/state HS_SETTINGS_DIR=$WORK/settings HS_ETC_DIR=$WORK/etc
-mkdir -p "$HS_STATE_DIR" "$HS_SETTINGS_DIR"
+mkdir -p "$HS_STATE_DIR" "$HS_SETTINGS_DIR" "$HS_ETC_DIR/trusted-keys"
+COPY=$HS_ETC_DIR/trusted-keys/server.allowed_signers   # the root-owned copy of the keys
 
 mk() {   # mk <dir> <tag>...: a repository with one commit per tag (lightweight tags)
   local d=$1; shift
@@ -58,10 +59,13 @@ if ! have ssh-keygen; then skip "ssh-keygen is missing: the signature tests"; fi
 R=$WORK/signed
 mk "$R"
 mkdir -p "$R/config/trusted-keys"
-check_out "no signers file: refused with a hint" "release key" bash -c ". '$SCRIPTS/lib/ui.sh'; . '$SCRIPTS/lib/update-channel.sh'; uc_verify '$R' v1.0.0"
+V=". '$SCRIPTS/lib/ui.sh'; . '$SCRIPTS/lib/update-channel.sh'; uc_verify '$R' v1.0.0"
+check_out "no copy of the keys: refused with a hint" "No release key is trusted for the core" bash -c "$V"
+printf '# no key\n' > "$COPY"
+check_out "a copy without a key: refused with the same sentence" "No release key is trusted for the core" bash -c "$V"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/key" -C t >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/other" -C o >/dev/null
-printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$R/config/trusted-keys/server.allowed_signers"
+printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$COPY"
 SIGN="-c gpg.format=ssh -c user.signingkey=$WORK/key.pub -c user.name=t -c user.email=t@t"
 ( cd "$R" && git $SIGN tag -s v1.0.0 -m rel 2>/dev/null )   # ssh-agent-less signing needs the private key file
 if [ -z "$(git -C "$R" cat-file -p v1.0.0 2>/dev/null | grep -c 'BEGIN SSH SIGNATURE' | grep -v '^0$')" ]; then
@@ -77,6 +81,24 @@ fi
 
 git -C "$R" update-ref refs/tags/v1.0.9 "$(git -C "$R" rev-parse v1.0.0)"   # the same signed object under a newer name
 if uc_verify "$R" v1.0.9; then fail "a signed tag under another name was accepted"; else pass "the name inside the signed tag must equal the ref"; fi
+
+echo "-- a changed checkout does not choose whom to trust"
+printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/other.pub")" > "$R/config/trusted-keys/server.allowed_signers"
+if uc_verify "$R" v1.0.1; then fail "a key from the signers file of the checkout was trusted"; else pass "the signers file of the checkout is not trusted"; fi
+if uc_verify "$R" v1.0.0; then pass "...and the keys of the copy still count"; else fail "the copy was not used"; fi
+# programs named by the configuration of the checkout say yes to everything
+printf '#!/bin/sh\ncase "$*" in *find-principals*) echo rel ;; *) echo '\''Good "git" signature for rel with ED25519 key SHA256:x'\'' ;; esac\n' > "$WORK/yes-ssh"
+printf '#!/bin/sh\necho "[GNUPG:] GOODSIG 0 rel"\necho "[GNUPG:] TRUST_ULTIMATE"\n' > "$WORK/yes-gpg"
+chmod +x "$WORK/yes-ssh" "$WORK/yes-gpg"
+git -C "$R" config gpg.ssh.program "$WORK/yes-ssh"
+git -C "$R" config gpg.program "$WORK/yes-gpg"
+git -C "$R" config gpg.openpgp.program "$WORK/yes-gpg"
+if uc_verify "$R" v1.0.1; then fail "gpg.ssh.program of the checkout was used"; else pass "gpg.ssh.program of the checkout is not used"; fi
+forged=$(printf 'object %s\ntype commit\ntag v1.0.3\ntagger t <t@t> 0 +0000\n\nx\n-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----\n' "$(git -C "$R" rev-parse HEAD)" |
+  git -C "$R" hash-object -t tag -w --stdin)
+git -C "$R" update-ref refs/tags/v1.0.3 "$forged"
+if uc_verify "$R" v1.0.3; then fail "a tag with a PGP signature block was accepted"; else pass "only an SSH signature counts"; fi
+for k in gpg.ssh.program gpg.program gpg.openpgp.program; do git -C "$R" config --unset "$k"; done
 
 echo "-- hs update on edge"
 UP=$WORK/up.git; CL=$WORK/clone; PU=$WORK/pusher; BIN=$WORK/bin; mkdir -p "$BIN"
@@ -118,7 +140,7 @@ if grep -q "^command.*--yes" <<<"$out"; then fail "a timer got --yes"; else pass
 echo "-- local commits and a tag"
 UP2=$WORK/up2.git; PU2=$WORK/pusher2; CL2=$WORK/clone2
 git init -q --bare "$UP2"; git clone -q "$UP2" "$PU2" 2>/dev/null
-mkdir -p "$PU2/config/trusted-keys"; cp "$R/config/trusted-keys/server.allowed_signers" "$PU2/config/trusted-keys/"
+mkdir -p "$PU2/config/trusted-keys"; cp "$COPY" "$PU2/config/trusted-keys/"
 ( cd "$PU2" && git checkout -q -b main && echo a > f && $G add -A && $G commit -q -m one && git $SIGN tag -s v1.0.0 -m rel 2>/dev/null   && git push -q origin main v1.0.0 2>/dev/null )
 git -C "$UP2" symbolic-ref HEAD refs/heads/main
 git clone -q "$UP2" "$CL2" 2>/dev/null

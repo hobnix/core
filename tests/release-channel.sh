@@ -65,6 +65,7 @@ rm -rf "$R"; git init -q "$R"; echo 0 > "$R/f"; ( cd "$R" && $G add f && $G comm
 mkdir -p "$R/config/trusted-keys"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/key" -C t >/dev/null
 printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$R/config/trusted-keys/server.allowed_signers"
+mkdir -p "$HS_ETC_DIR/trusted-keys"; cp "$R/config/trusted-keys/server.allowed_signers" "$HS_ETC_DIR/trusted-keys/"   # the copy that counts
 SIGN="-c gpg.format=ssh -c user.signingkey=$WORK/key.pub -c user.name=t -c user.email=t@t"
 ( cd "$R" && git $SIGN tag -s v1.0.0 -m rel 2>/dev/null )
 if [ -z "$(git -C "$R" cat-file -p v1.0.0 2>/dev/null | grep -c 'BEGIN SSH SIGNATURE' | grep -v '^0$')" ]; then

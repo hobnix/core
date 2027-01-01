@@ -110,16 +110,32 @@ pub trait Git: fmt::Debug + Send + Sync {
         head: &Revision,
     ) -> Result<Option<Vec<String>>, SystemError>;
 
-    /// Read. Whether the tag is signed with a key of `config/trusted-keys/server.allowed_signers` of the checkout (the file has to hold a
-    /// key) and the signed object carries the very name that was asked for: an old signed tag cannot be passed off under a newer name.
+    /// Read. Whether the tag is signed with an SSH key of the root-owned copy of the release keys (`trusted-keys/server.allowed_signers`
+    /// in the etc folder, which has to hold a key; never the file of the checkout) and the signed object carries the very name that was
+    /// asked for: an old signed tag cannot be passed off under a newer name.
     ///
     /// # Errors
     /// As [`Git::upstream`].
     fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError>;
 }
 
-/// The file of the keys that sign the releases, below the checkout.
-const SIGNERS_FILE: &str = "config/trusted-keys/server.allowed_signers";
+/// The root-owned copy of the keys that sign the releases (trusted-keys.nix), below the etc folder.
+const SIGNERS_FILE: &str = "trusted-keys/server.allowed_signers";
+
+/// The configuration of the checkout must not choose the program that judges a signature. Git picks the format from the tag itself, so the
+/// programs for the other formats are switched off: only an SSH signature can pass.
+const SIGNATURE_PROGRAMS: [&str; 10] = [
+    "-c",
+    "gpg.format=ssh",
+    "-c",
+    "gpg.ssh.program=ssh-keygen",
+    "-c",
+    "gpg.program=false",
+    "-c",
+    "gpg.openpgp.program=false",
+    "-c",
+    "gpg.x509.program=false",
+];
 
 /// The [`Git`] of this machine.
 #[derive(Debug)]
@@ -129,6 +145,7 @@ pub(crate) struct GitTool {
     search_path: OsString,
     proc_root: PathBuf,
     passwd_file: PathBuf,
+    signers_file: PathBuf,
 }
 
 impl GitTool {
@@ -139,6 +156,7 @@ impl GitTool {
             search_path: config.search_path().to_os_string(),
             proc_root: config.proc_root(),
             passwd_file: config.passwd_file(),
+            signers_file: config.etc_folder().join(SIGNERS_FILE),
         }
     }
 
@@ -299,24 +317,20 @@ impl Git for GitTool {
     }
 
     fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {
-        let signers = self.folder.join(SIGNERS_FILE);
-        let holds_a_key = fs::read_to_string(&signers).is_ok_and(|text| {
+        let holds_a_key = fs::read_to_string(&self.signers_file).is_ok_and(|text| {
             text.split('\n')
                 .any(|line| !line.trim_start().is_empty() && !line.trim_start().starts_with('#'))
         });
         if !holds_a_key {
             return Ok(false);
         }
-        let option = format!("gpg.ssh.allowedSignersFile={}", signers.display());
-        let verified = self.printed(&[
-            "-c",
-            "gpg.format=ssh",
-            "-c",
-            &option,
-            "tag",
-            "-v",
-            tag.as_str(),
-        ])?;
+        let option = format!(
+            "gpg.ssh.allowedSignersFile={}",
+            self.signers_file.display()
+        );
+        let mut arguments = SIGNATURE_PROGRAMS.to_vec();
+        arguments.extend(["-c", &option, "tag", "-v", tag.as_str()]);
+        let verified = self.printed(&arguments)?;
         if verified.is_none() {
             return Ok(false);
         }

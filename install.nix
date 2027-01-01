@@ -38,6 +38,7 @@ in
 {
   imports = [
     ./hardware-configuration.nix
+    ./trusted-keys.nix
     (import ./web-units.nix {
       inherit lib pkgs hobnix hsWeb webUi webPort;
       scripts = ./scripts;

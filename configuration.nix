@@ -149,7 +149,7 @@ let
 
 in
 {
-  imports = [ ./hardware-configuration.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; } ++ [
+  imports = [ ./hardware-configuration.nix ./trusted-keys.nix ] ++ import ./capabilities { inherit lib; inherit (hs) enabled; } ++ [
     (import ./web-units.nix {
       inherit lib pkgs hobnix hsWeb webUi webPort;
       scripts = ./scripts;
