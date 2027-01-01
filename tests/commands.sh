@@ -38,6 +38,9 @@ while IFS=$'\t' read -r kind path script _ hen _; do
 done < <(grep -v '^#' "$REG")
 check_eq "user commands have a help text" "" "$nohelp"
 
+# legacy:<new words> means "moved into an extension": the dispatcher reads the word after `ext` as the package that must be on
+check_eq "every legacy: flag points into an extension" "" "$(awk -F'	' '!/^#/ && $7 ~ /(^|,)legacy:/ && $7 !~ /(^|,)legacy:ext / { print $2 }' "$REG" | paste -sd, -)"
+
 echo "-- rust: rows (docs/adr/0001-rust-strangler.md)"
 bad=""
 while IFS=$'\t' read -r kind path script args hen _ flags; do
