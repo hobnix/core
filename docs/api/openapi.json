@@ -14286,7 +14286,7 @@
       "<name>",
       "<file>"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--asset {1} {2} {rest}",
      "class": "read",
      "rest": true
@@ -15042,7 +15042,7 @@
       "pkg",
       "integrations"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--integrations {rest}",
      "class": "read",
      "rest": true
@@ -15309,7 +15309,7 @@
       "show",
       "<name>"
      ],
-     "script": "pkg.sh",
+     "script": "rust:pkg",
      "args": "--show {1} {rest}",
      "class": "read",
      "rest": true
