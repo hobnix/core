@@ -133,7 +133,8 @@ pub use notify_providers::{NotifyProviders, ProviderInfo};
 pub use notify_route::NotifyRoute;
 pub(crate) use open_flags::OPEN_FLAGS;
 pub use package_catalog::{
-    CatalogRepository, Catalogued, Offer, PackageCatalog, Verdict, first_published, older_versions,
+    CatalogRepository, Catalogued, Offer, PackageCatalog, RemoteRepository, Synced, Verdict,
+    first_published, older_versions,
 };
 pub use package_folder::{PackageFolders, PackagePin};
 pub use package_store::{PackageRecord, PackageStore};

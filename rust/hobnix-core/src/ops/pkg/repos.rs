@@ -25,10 +25,12 @@ impl SysLines for RepositoryRows {
 /// One repository of the two lists.
 pub(super) struct Repository {
     pub(super) name: String,
-    address: String,
+    pub(super) address: String,
     pub(super) unsigned: bool,
     pub(super) default: bool,
     pub(super) index: bool,
+    /// The address of the signed index; None when the row has no text there.
+    pub(super) index_address: Option<String>,
 }
 
 /// Python's truth of a value: what `if r.get("unsigned")` takes as set.
@@ -82,6 +84,11 @@ fn rows(file: Option<&str>, default: bool, strict: bool) -> Result<Vec<Repositor
                 address: text(row, "url")?,
                 unsigned: is_truthy(row.get("unsigned")),
                 index: is_truthy(row.get("index")),
+                index_address: row
+                    .get("index")
+                    .and_then(Value::as_str)
+                    .filter(|address| !address.is_empty())
+                    .map(str::to_string),
                 default,
             })
         })

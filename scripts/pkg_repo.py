@@ -433,7 +433,8 @@ class Repos:
         f = self.unfetchable_file(name)
         try:
             if not missing:
-                self.rm_quiet(f)
+                if os.path.lexists(f):
+                    os.remove(f)        # a file: rm_quiet removes folders
                 return
             with open(f + ".new", "w", encoding="utf-8") as o:
                 json.dump(missing, o)

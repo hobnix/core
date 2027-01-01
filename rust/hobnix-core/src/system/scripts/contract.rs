@@ -153,6 +153,12 @@ pub trait Scripts: fmt::Debug + Send + Sync {
     /// When the script cannot run, does not end in time or ends in another way than passed or refused.
     fn stage_check(&self, check: &StageCheck<'_>) -> std::result::Result<StageAnswer, SystemError>;
 
+    /// Change. Moves installed packages of a repository that a default one replaced to that one (`pkg.py repo migrate`).
+    ///
+    /// # Errors
+    /// When the script cannot run, does not end in time or does not succeed.
+    fn migrate_repositories(&self) -> std::result::Result<(), SystemError>;
+
     /// Read. What an update of the installed package `name` would bring (`pkg.py update --facts`).
     ///
     /// # Errors
