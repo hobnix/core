@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       nix: ${{ steps.f.outputs.nix }}
-      capmx: ${{ steps.f.outputs.capmx }}
+      capsets: ${{ steps.f.outputs.capsets }}
       root: ${{ steps.f.outputs.root }}
       rust: ${{ steps.f.outputs.rust }}
       ext: ${{ steps.f.outputs.ext }}
@@ -46,6 +46,7 @@ jobs:
       - id: f
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           nix=true root=true rust=true ext=true pkg=true capmx=true
           # only a pull request is narrowed; everything else gets the full set (the merge queue, `develop`, the nightly run)
@@ -80,8 +81,17 @@ jobs:
             elif [ "$n" -le 12 ]; then matrix='[1,2]'
             else matrix='[1,2,3,4]'; fi
           fi
+          # capsets: the capability matrices to run, one runner each (job nix-matrix). "core" takes about 10 minutes: only for a release (a pull
+          # request into main) and the runs that are not pull requests. The two with packages vendored (fixture, official) also run when a pull
+          # request touches the Nix interface (capmx).
+          capsets=()
+          if [ "$nix" = true ]; then
+            if [ "${{ github.event_name }}" != pull_request ] || [ "$BASE_REF" = main ]; then capsets+=('"core"'); fi
+            if [ "$capmx" = true ] || [ "$BASE_REF" = main ]; then capsets+=('"fixture"' '"official"'); fi
+          fi
+          capsets="[$(IFS=,; echo "${capsets[*]}")]"
           echo "nix=$nix" >> "$GITHUB_OUTPUT"
-          echo "capmx=$capmx" >> "$GITHUB_OUTPUT"
+          echo "capsets=$capsets" >> "$GITHUB_OUTPUT"
           echo "root=$root" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "ext=$ext" >> "$GITHUB_OUTPUT"
@@ -89,7 +99,7 @@ jobs:
           echo "shellcheck_files=$sc" >> "$GITHUB_OUTPUT"
           echo "test_names=$names" >> "$GITHUB_OUTPUT"
           echo "test_matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "evaluate the system: $nix; root tests: $root; packages: $pkg; rust: $rust"
+          echo "evaluate the system: $nix; capability matrices: $capsets; root tests: $root; packages: $pkg; rust: $rust"
           echo "shellcheck: $sc"
           echo "tests: $names (shards $matrix)"
 
@@ -467,25 +477,52 @@ jobs:
       # The web frontend (npm ci + Vite build): pushed to the cache like the Rust program, and a stale npmDepsHash fails here instead of on a server.
       - name: Build the web frontend (pkgs/hs-web.nix)
         run: nix-build -E 'with import <nixpkgs> {}; callPackage ./pkgs/hs-web.nix {}' --no-out-link
-      # 20 minutes: only for a release (a pull request into main), a tag or a manual run; the plain evaluation above runs on every pull request.
+      - name: Installer ISO evaluates (installer/iso.nix; the image itself is built on a release tag)
+        run: bash scripts/dev/build-iso.sh --eval
+
+  # The capability matrices (docs/PLAN-modular-core.md step 8), one runner each so that they run side by side: each evaluates the system once
+  # per capability. Which ones run is decided in `changes` (capsets).
+  nix-matrix:
+    needs: changes
+    if: needs.changes.outputs.capsets != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.changes.outputs.capsets) }}
+    steps:
+      - uses: actions/checkout@v5
+      # The nixpkgs revision comes from config/nixpkgs-pin.toml, the one place that names it (CI, ISO, docs): NIXPKGS_REV.
+      - name: Read the nixpkgs pin
+        run: bash scripts/dev/nixpkgs-pin.sh github-env >> "$GITHUB_ENV"
+      # The pinned nixpkgs comes from the cache, not from a download per run (GitHub answered 429 once and the job failed). The `iso` job
+      # uses the same cache entry.
+      - uses: actions/cache@v4
+        with:
+          path: ~/nixpkgs.tar.gz
+          key: nixpkgs-${{ env.NIXPKGS_REV }}
+      - name: Unpack the pinned nixpkgs
+        run: |
+          [ -s ~/nixpkgs.tar.gz ] || curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o ~/nixpkgs.tar.gz "https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz"
+          mkdir -p "$RUNNER_TEMP/nixpkgs"
+          tar -xzf ~/nixpkgs.tar.gz -C "$RUNNER_TEMP/nixpkgs" --strip-components=1
+          echo "NIXPKGS_DIR=$RUNNER_TEMP/nixpkgs" >> "$GITHUB_ENV"
+      - uses: cachix/install-nix-action@v27
+        with:
+          nix_path: nixpkgs=${{ env.NIXPKGS_DIR }}
       - name: Capability matrix (each capability alone, all of them, none; docs/PLAN-modular-core.md)
-        if: github.event_name != 'pull_request' || github.base_ref == 'main'
-        run: |
-          rm -f machine.toml hardware-configuration.nix
-          bash scripts/dev/nix-matrix.sh
+        if: matrix.set == 'core'
+        run: bash scripts/dev/nix-matrix.sh
       # Capability packages (docs/PLAN-capabilities-repo.md Q5, decision O9): the same matrix with every package that has a Nix module vendored into
-      # the checkout (`pkg.py vendor`, no --impure). First the fixture of this repository (tests/fixtures/capabilities/hello-nix), then
+      # the checkout (`pkg.py vendor`, no --impure). "fixture" is the one of this repository (tests/fixtures/capabilities/hello-nix), "official" is
       # hobnix/official: the branch of the same name if it exists, else `main`; a release pull request (into main) and a v* tag use its
-      # `main` (what stable servers get). Runs when the pull request touches the Nix interface (the `changes` job), always for a release pull
-      # request, a tag and the runs that are not pull requests.
+      # `main` (what stable servers get).
       - name: Capability matrix with the fixture package (--vendor)
-        if: needs.changes.outputs.capmx == 'true' || github.base_ref == 'main'
-        run: |
-          rm -f machine.toml hardware-configuration.nix
-          bash scripts/dev/nix-matrix.sh --vendor tests/fixtures/capabilities
+        if: matrix.set == 'fixture'
+        run: bash scripts/dev/nix-matrix.sh --vendor tests/fixtures/capabilities
       - name: Choose the ref of hobnix/official
         id: offref
-        if: needs.changes.outputs.capmx == 'true' || github.base_ref == 'main'
+        if: matrix.set == 'official'
         env:
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           RELEASE: ${{ github.base_ref == 'main' || startsWith(github.ref, 'refs/tags/') }}
@@ -500,17 +537,14 @@ jobs:
         if: steps.offref.outputs.ref != ''
         run: |
           echo "hobnix/official: ${{ steps.offref.outputs.ref }} at $(git -C pkgs/official rev-parse HEAD)"
-          rm -f machine.toml hardware-configuration.nix
           bash scripts/dev/nix-matrix.sh --vendor pkgs/official
-      - name: Installer ISO evaluates (installer/iso.nix; the image itself is built on a release tag)
-        run: bash scripts/dev/build-iso.sh --eval
 
   # The installer ISO (installer/iso.nix, docs/PLAN-modular-core.md step 10): built when a version tag is pushed and attached to the release.
   # It waits for every test job. `!cancelled()` replaces the implicit success() so that a skipped `rust` job does not skip this one; the
   # other jobs must have succeeded (a failed or skipped one stops the release). On a tag `changes` turns every job on, so `rust` is only
   # skipped if that ever changes. A beta tag (vX.Y.Z-beta.N, cut from the milestone branch) builds the ISO too and its release is a prerelease (owner decision 2026-11-13).
   iso:
-    needs: [changes, rust, scripts, tests, packages, ext-crates, nixos, integration]
+    needs: [changes, rust, scripts, tests, packages, ext-crates, nixos, nix-matrix, integration]
     if: >-
       !cancelled() && startsWith(github.ref, 'refs/tags/v')
       && needs.changes.result == 'success'
@@ -520,6 +554,7 @@ jobs:
       && needs.packages.result == 'success'
       && (needs.ext-crates.result == 'success' || needs.ext-crates.result == 'skipped')
       && needs.nixos.result == 'success'
+      && (needs.nix-matrix.result == 'success' || needs.nix-matrix.result == 'skipped')
       && needs.integration.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -594,7 +629,7 @@ jobs:
   # Jobs come and go and the test parts have their own names; the rule only knows `ci-ok`.
   ci-ok:
     if: always()
-    needs: [changes, rust, scripts, tests, packages, ext-crates, nixos, integration]
+    needs: [changes, rust, scripts, tests, packages, ext-crates, nixos, nix-matrix, integration]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or was skipped

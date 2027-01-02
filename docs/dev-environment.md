@@ -198,6 +198,7 @@ gate later). One that is not merged moves on with its branch.
 | `packages` | hobnix/recipes and hobnix/extensions against this core | the package helpers, `scripts/lib/`, `packages/`, `capabilities/` or their tests changed |
 | `integration` | the root tests on loop devices | not for web-only or docs-only changes |
 | `nixos` | evaluates the system, builds the Rust program and the web frontend, evaluates the ISO | not for docs-only or tests-only changes |
+| `nix-matrix` | evaluates the system once per capability, in up to three jobs side by side: `core`, `fixture` and `official` (the last two with packages vendored) | `core`: every run that is not a pull request, and a pull request into `main`; the other two: when the Nix interface changed, and a pull request into `main` |
 | `ci-ok` | fails when one of the jobs above failed or was cancelled | always |
 | `iso` | builds the ISO and the release | a tag `v*`, after every job above |
 
