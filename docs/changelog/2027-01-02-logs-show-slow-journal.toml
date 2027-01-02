@@ -1,0 +1,6 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "hs sys logs show waits for a slow journal"
+body  = """hs sys logs show gave up with "timed out" when journalctl took more than 30 seconds. It now waits up to 5 minutes, and the message for a journalctl that is stopped says after how long. The web interface still stops waiting for a timed read after 30 seconds.
+
+Not tested on hardware yet."""

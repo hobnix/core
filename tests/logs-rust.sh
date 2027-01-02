@@ -80,6 +80,16 @@ echo "-- the words of the call"
 same
 same units2
 same follow-not-ported-here-is-bash-only
+echo "-- a slow journalctl: both wait for it (the program stopped it after 30 s before, #2009)"
+cat > "$WORK/slow-journalctl" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$(dirname "$0")/args"
+sleep 31
+printf '2026-10-08T05:00:00+0000 host hs-backup[1]: late line\n'
+FAKE
+chmod +x "$WORK/slow-journalctl"
+export HS_JOURNALCTL=$WORK/slow-journalctl
+same show --unit jobs --level warning --since 1h --lines 50
 echo "-- no journalctl: nothing is printed and it ends well"
 export HS_JOURNALCTL=$WORK/not-there
 same show

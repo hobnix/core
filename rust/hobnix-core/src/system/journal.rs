@@ -8,8 +8,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::time::Duration;
 
-/// A read of at most 2000 lines of a busy journal; a hung `journalctl` is stopped after this.
-const TIME_LIMIT: Duration = Duration::from_secs(30);
+/// Only for a `journalctl` that hangs. A filter that matches little may take long, and scripts/logs.sh waits for it without a
+/// limit, so this is far above the old 30 s. How long a read takes on a real server was not measured.
+const TIME_LIMIT: Duration = Duration::from_mins(5);
 /// 2000 lines of the journal, with room for very long ones.
 const OUTPUT_LIMIT: usize = 8 << 20;
 
@@ -27,6 +28,7 @@ pub trait Journal: fmt::Debug + Send + Sync {
 pub(crate) struct JournalTool {
     program: Option<Program>,
     search_path: OsString,
+    time_limit: Duration,
 }
 
 impl JournalTool {
@@ -34,6 +36,7 @@ impl JournalTool {
         JournalTool {
             program: config.program(config.journalctl_name()),
             search_path: config.search_path().to_os_string(),
+            time_limit: TIME_LIMIT,
         }
     }
 }
@@ -58,11 +61,22 @@ impl Journal for JournalTool {
                 stdin: Stdin::Closed,
                 stderr: Stderr::Dropped,
             },
-            time_limit: Some(TIME_LIMIT),
+            time_limit: Some(self.time_limit),
             output_limit: OUTPUT_LIMIT,
             run_as: None,
         };
-        let finished = process::run(&call, SystemName::Journal, "run", "journalctl")?;
+        let finished =
+            process::run(&call, SystemName::Journal, "run", "journalctl").map_err(|error| {
+                if *error.kind() == SystemErrorKind::TimedOut {
+                    let seconds = self.time_limit.as_secs();
+                    error.with_detail(&format!("stopped after {seconds} s"))
+                } else {
+                    error
+                }
+            })?;
         Ok(String::from_utf8_lossy(&finished.stdout).into_owned())
     }
 }
+
+#[cfg(test)]
+mod tests;
