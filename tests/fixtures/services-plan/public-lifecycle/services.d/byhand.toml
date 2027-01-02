@@ -1,0 +1,6 @@
+name = "byhand"
+container = "byhand"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true

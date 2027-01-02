@@ -1,0 +1,9 @@
+name = "hook"
+container = "hook"
+port = 80
+exposure = "public-ok"
+public_paths = ["/hook"]
+blocked_paths = ["/hook/admin"]
+fqdn = ["apex.example.org"]
+[want]
+reverse-proxy = true

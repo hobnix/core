@@ -1,0 +1,5 @@
+name = "dflt"
+container = "dflt"
+port = 80
+[want]
+reverse-proxy = true

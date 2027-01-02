@@ -1,0 +1,6 @@
+name = "hidden"
+container = "hidden"
+port = 80
+exposure = "never-public"
+[want]
+reverse-proxy = true

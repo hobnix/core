@@ -1,0 +1,6 @@
+name = "inside"
+container = "inside"
+port = 80
+exposure = "private-ok"
+[want]
+reverse-proxy = true

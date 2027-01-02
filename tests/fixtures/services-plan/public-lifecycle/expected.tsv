@@ -1,0 +1,7 @@
+change	byhand.example.org	/	10.0.0.4:80	byhand	now 10.0.0.98:80; not made by hs: adopt it first (hs services adopt)
+change	moved.example.org	/	10.0.0.3:80	moved	now 10.0.0.99:80
+confirm	new.example.org	/	10.0.0.1:80	new	public-ok on a public proxy: needs a typed confirmation
+ok	same.example.org	/	10.0.0.2:80	same	
+unmanaged	*	/	127.0.0.1:1	-	the default site of the proxy
+remove	old.example.org	/	10.0.0.50:80	-	made by hs and no service wants it any more
+unmanaged	own.example.org	/	10.0.0.51:80	-	no service owns this route

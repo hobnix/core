@@ -1,0 +1,6 @@
+name = "authentik"
+container = "authentik"
+port = 9000
+exposure = "never-public"
+[want]
+dashboard = true

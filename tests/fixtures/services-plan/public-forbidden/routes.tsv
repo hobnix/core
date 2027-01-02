@@ -1,0 +1,2 @@
+secret.example.org	/	10.0.0.1:80	r1
+inside.example.org	/api	10.0.0.2:80	r2

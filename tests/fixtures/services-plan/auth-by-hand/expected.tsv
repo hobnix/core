@@ -1,0 +1,4 @@
+manual	app.example.org	/	-	app	request header X-A: 1 (Zoraxy: set it by hand on this rule)
+manual	app.example.org	/	-	app	response header X-B: two words (Zoraxy: set it by hand on this rule)
+manual	app.example.org	/	-	app	forward auth to 10.0.0.7:9000/outpost.goauthentik.io/auth/traefik, skip /api (Zoraxy: set it by hand)
+confirm	app.example.org	/	10.0.0.1:80	app	public-ok on a public proxy: needs a typed confirmation

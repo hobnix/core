@@ -39,8 +39,10 @@ printf 'title = ""\n' > "$sd/bare.toml"
 : > "$sd/empty.toml"
 printf 'not a service' > "$sd/notes.txt"
 
-echo "-- every admin target of services.py is one here too"
+echo "-- the two lists of admin targets are the same"
 targets=$(python3 -I -c 'import re,sys; s=open(sys.argv[1]).read(); line=re.search(r"^ADMIN_TARGETS = \{(.*)\}$", s, re.M).group(1); print("\n".join("%s %s" % m for m in re.findall(r"\(.([a-z-]+)., (\d+)\)", line)))' "$SCRIPTS/services.py")
+kept=$(sed -n '/^const ADMIN_TARGETS/,/^];/p' "$root/rust/hobnix-core/src/ops/net/services/descriptor.rs" | sed -n 's/^ *("\([a-z-]*\)", \([0-9]*\)),$/\1 \2/p')
+check_eq "the program lists exactly the targets of services.py" "$(sort <<<"$targets")" "$(sort <<<"$kept")"
 check "services.py lists targets" test -n "$targets"
 n=0
 while read -r ct port; do

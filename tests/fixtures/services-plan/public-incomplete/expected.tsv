@@ -1,0 +1,3 @@
+invalid	-	-	-	broken	fix the descriptor: hs services check
+invalid	-	-	-	noport	fix the descriptor: hs services check
+unresolved	stopped.example.org	-	-	stopped	no address for stopped (is it running?)

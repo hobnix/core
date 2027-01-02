@@ -1,0 +1,2 @@
+app.example.org	/	10.0.0.1:80	f
+app.example.org	/outpost.goauthentik.io	10.0.0.7:9000	f

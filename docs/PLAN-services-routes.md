@@ -1,6 +1,6 @@
 # Plan: services and route changes in Rust (#1438)
 
-Status: approved by the owner on 2027-01-02, with the four recommendations below. Nothing is built yet.
+Status: approved by the owner on 2027-01-02, with the four recommendations below. Stage 1 is built.
 
 ## Where it stands
 
@@ -51,8 +51,8 @@ The old code is removed only after the hardware-test box of a release that shipp
 ## Two copies of the admin rule
 
 Old and new ship together for one release (ADR 0001, ADR 0035), so the planner and `ADMIN_TARGETS` exist twice until the old part
-goes. Today `tests/services-rust.sh` checks one direction only: every target of `services.py` is an admin page in the program too.
-Stage 1 adds the other direction, and its fixtures run against both planners. A change to a guard then has to change both in one
+goes. `tests/services-rust.sh` fails when the two lists differ, and the fixtures of stage 1 (`tests/services-plan.sh`) run against
+both planners. A change to a guard then has to change both in one
 pull request. Before `services.py` is removed, `pkg_app.py` needs another source for the list.
 
 ## Not in this plan

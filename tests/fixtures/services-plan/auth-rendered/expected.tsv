@@ -1,0 +1,2 @@
+confirm	app.example.org	/	10.0.0.1:80	app	public-ok on a public proxy: needs a typed confirmation
+confirm	app.example.org	/outpost.goauthentik.io	10.0.0.7:9000	app	public-ok on a public proxy: needs a typed confirmation

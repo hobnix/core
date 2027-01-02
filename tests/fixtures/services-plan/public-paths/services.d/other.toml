@@ -1,0 +1,7 @@
+name = "other"
+container = "other"
+port = 82
+exposure = "public-ok"
+fqdn = ["apex.example.org"]
+[want]
+reverse-proxy = true

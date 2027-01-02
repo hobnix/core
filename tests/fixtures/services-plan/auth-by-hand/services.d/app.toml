@@ -1,0 +1,10 @@
+name = "app"
+container = "app"
+port = 80
+exposure = "public-ok"
+auth = "authentik"
+auth_skip = ["/api"]
+request_headers = ["X-A: 1"]
+response_headers = ["X-B: two words"]
+[want]
+reverse-proxy = true

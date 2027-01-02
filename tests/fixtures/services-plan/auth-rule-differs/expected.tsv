@@ -1,0 +1,3 @@
+ok	app.example.org	/	10.0.0.1:80	app	
+ok	app.example.org	/outpost.goauthentik.io	10.0.0.7:9000	app	
+change	app.example.org	/	10.0.0.1:80	app	login or headers differ (hs services plan shows the rule)

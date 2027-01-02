@@ -1,0 +1,5 @@
+name	zoraxy
+public	yes
+domains	example.org
+mode	api
+features	paths,headers,auth

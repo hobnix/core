@@ -1,0 +1,8 @@
+name = "page"
+container = "page"
+port = 81
+exposure = "public-ok"
+fqdn = ["apex.example.org"]
+blocked_paths = ["/hook"]
+[want]
+reverse-proxy = true
