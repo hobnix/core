@@ -35,6 +35,7 @@ pub mod terminal;
 pub mod unlock;
 
 pub use error::{Cause, EXIT_MISSING, EXIT_OK, EXIT_REFUSED, Error, Reason, Result};
+pub use ops::net::{PlanTexts, plan_lines};
 pub use secret::Secret;
 
 /// Version of this build of the Rust part.

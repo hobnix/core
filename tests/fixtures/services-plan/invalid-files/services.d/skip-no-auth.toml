@@ -1,0 +1,7 @@
+name = "skip-no-auth"
+container = "c"
+port = 80
+exposure = "public-ok"
+auth_skip = ["/a"]
+[want]
+reverse-proxy = true

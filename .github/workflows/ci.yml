@@ -191,6 +191,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/dns-ports-rust.sh
       - name: The UniFi reads, shell and Rust side by side (tests/unifi-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/unifi-rust.sh
+      - name: The route planner on the recorded cases, script and Rust (tests/services-plan.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/services-plan.sh
       - name: Services and the network map, shell and Rust side by side (tests/services-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/services-rust.sh
       - name: The gateway reads, shell and Rust side by side (tests/gateway-rust.sh)

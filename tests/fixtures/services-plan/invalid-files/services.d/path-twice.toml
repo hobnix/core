@@ -1,0 +1,8 @@
+name = "path-twice"
+container = "c"
+port = 80
+exposure = "public-ok"
+public_paths = ["/a"]
+blocked_paths = ["/a"]
+[want]
+reverse-proxy = true

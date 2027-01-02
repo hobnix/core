@@ -1,0 +1,6 @@
+name = "bad-host"
+host = "-x"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true

@@ -116,12 +116,21 @@ impl Descriptor {
     }
 
     pub(crate) fn is_admin(&self) -> bool {
+        self.exposure() == "never-public" || self.is_admin_page()
+    }
+
+    /// An admin page by its own flag or by its container and port: never public as a whole.
+    pub(crate) fn is_admin_page(&self) -> bool {
         let container = self.0.get("container").and_then(Value::as_str);
         let port = self.0.get("port").and_then(Value::as_integer);
-        self.exposure() == "never-public"
-            || self.0.get("admin") == Some(&Value::Boolean(true))
+        self.0.get("admin") == Some(&Value::Boolean(true))
             || ADMIN_TARGETS
                 .iter()
                 .any(|(name, number)| container == Some(*name) && port == Some(*number))
+    }
+
+    /// The value of a key as it is in the file.
+    pub(crate) fn value(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
     }
 }

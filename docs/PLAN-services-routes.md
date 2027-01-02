@@ -1,6 +1,6 @@
 # Plan: services and route changes in Rust (#1438)
 
-Status: approved by the owner on 2027-01-02, with the four recommendations below. Stage 1 is built.
+Status: approved by the owner on 2027-01-02, with the four recommendations below. Stages 1 and 2 are built.
 
 ## Where it stands
 

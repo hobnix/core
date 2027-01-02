@@ -1,0 +1,6 @@
+name = "bad-exposure"
+container = "c"
+port = 80
+exposure = "everyone"
+[want]
+reverse-proxy = true

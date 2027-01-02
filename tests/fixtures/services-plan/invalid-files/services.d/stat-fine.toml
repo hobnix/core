@@ -1,0 +1,18 @@
+name = "stat-fine"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true
+
+[[stats]]
+kind = "http-json"
+label = "L"
+path = "/api"
+pointer = "/a"
+reduce = "count"
+where = "/b"
+secret = "stat-x"
+auth = "bearer"
+unit = "GB"
+format = "text"

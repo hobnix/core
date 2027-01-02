@@ -1,0 +1,7 @@
+name = "two-targets"
+container = "c"
+port = 80
+exposure = "public-ok"
+host = "h"
+[want]
+reverse-proxy = true

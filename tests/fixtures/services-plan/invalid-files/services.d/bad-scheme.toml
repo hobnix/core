@@ -1,0 +1,7 @@
+name = "bad-scheme"
+container = "c"
+port = 80
+exposure = "public-ok"
+scheme = "ftp"
+[want]
+reverse-proxy = true

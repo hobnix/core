@@ -1,0 +1,7 @@
+name = "refused-header"
+container = "c"
+port = 80
+exposure = "public-ok"
+request_headers = ["Host: x"]
+[want]
+reverse-proxy = true

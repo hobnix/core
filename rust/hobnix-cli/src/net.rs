@@ -5,7 +5,7 @@ use crate::ct::requester;
 use crate::output;
 use hobnix_core::ops;
 use hobnix_core::system::{Config, Host};
-use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
+use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, PlanTexts, Result};
 use serde_json::{Map, Value};
 
 const EXIT_NO_SERVICE: u8 = 3;
@@ -124,6 +124,7 @@ fn services(args: &[String], config: &Config) -> Result<u8> {
     let name = match words.as_slice() {
         ["list", "--plain"] => "services list",
         ["apps"] => "services app",
+        ["plan", rest @ ..] => return plan(rest, config),
         ["show", service] => {
             input.insert("name".to_string(), Value::from(*service));
             "services show"
@@ -143,6 +144,51 @@ fn services(args: &[String], config: &Config) -> Result<u8> {
         }
         Err(error) => Err(error),
     }
+}
+
+/// `hobnix services plan --info F --routes F --addrs F [--owned F] [--specs F] [--explicit F] [--slot public|local]`, the words of
+/// `services.py plan`: the planner on given reports (tests/services-plan.sh). The read of `hs sys` that asks the proxy comes with it.
+fn plan(args: &[&str], config: &Config) -> Result<u8> {
+    let usage = || {
+        Error::refused(
+            "usage: hobnix services plan --info <file> --routes <file> --addrs <file> [--owned|--specs|--explicit <file>] [--slot public|local]",
+        )
+    };
+    let mut texts = PlanTexts::default();
+    let mut given = Vec::new();
+    for pair in args.chunks(2) {
+        let [flag, value] = pair else {
+            return Err(usage());
+        };
+        if *flag == "--slot" {
+            texts.is_local = match *value {
+                "public" => false,
+                "local" => true,
+                _ => return Err(usage()),
+            };
+            continue;
+        }
+        let text = std::fs::read_to_string(value)
+            .map_err(|error| Error::failed(format!("cannot read {value}: {error}")))?;
+        match *flag {
+            "--info" => texts.info = text,
+            "--routes" => texts.routes = text,
+            "--addrs" => texts.addresses = text,
+            "--owned" => texts.owned = text,
+            "--specs" => texts.specs = Some(text),
+            "--explicit" => texts.explicit = text,
+            _ => return Err(usage()),
+        }
+        given.push(*flag);
+    }
+    if !["--info", "--routes", "--addrs"]
+        .iter()
+        .all(|needed| given.contains(needed))
+    {
+        return Err(usage());
+    }
+    output::answer(&hobnix_core::plan_lines(&Host::from_config(config), &texts))?;
+    Ok(EXIT_OK)
 }
 
 fn usage_of(word: &str) -> &'static str {

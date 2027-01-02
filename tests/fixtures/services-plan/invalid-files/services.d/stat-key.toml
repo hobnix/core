@@ -1,0 +1,12 @@
+name = "stat-key"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true
+
+[[stats]]
+kind = "http-json"
+label = "L"
+path = "/api"
+value = "1"

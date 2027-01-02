@@ -8,6 +8,10 @@ use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 pub(super) mod descriptor;
+mod plan;
+mod valid;
+
+pub use plan::{PlanTexts, plan_lines};
 
 use descriptor::{Descriptor, all};
 

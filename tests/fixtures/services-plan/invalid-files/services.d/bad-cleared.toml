@@ -1,0 +1,7 @@
+name = "bad-cleared"
+container = "c"
+port = 80
+exposure = "public-ok"
+cleared = ["title"]
+[want]
+reverse-proxy = true
