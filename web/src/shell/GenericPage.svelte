@@ -29,7 +29,10 @@
   //        fmt?: 'bytes' | 'datetime' | 'words', icon?, optional?: true (hidden on a phone), align?, sort?: false,
   //        map?: { value: [state, word] }          // kind 'dot': ok | warn | bad | info | off
   //        used?, size?, free?: column keys         // kind 'usage' -> UsageBar
-  //        plan?: [area, ...], planTitle? }         // kind 'switch': toggling opens this plan; {checked} is 'on' | 'off'
+  //        plan?: [area, ...], planTitle?,          // kind 'switch': toggling opens this plan; {checked} is 'on' | 'off'
+  //        href?: '{url}' }                         // table block, kind text | mono | chip | dot: the cell's text is a link to this template, opened in a
+  //                                                 // new tab. Only an address that starts with https:// or one "/" (no backslash or control character)
+  //                                                 // becomes a link; anything else, and an empty cell, stays plain text.
   // Templates: "{col}" is the row's value of that column, "{col|u}" URL-encoded. They work in plan args, planTitle, title, href, drawer.title, image.
   // action: { label, icon?, title?, primary?, danger?, iconOnly?, plan?, planTitle?, form?, props?, edit?, href?, download? }
   //          edit: true (row action with `form`): the form gets the row as prop `row` and changes that object instead of making a new one

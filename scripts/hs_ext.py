@@ -335,6 +335,8 @@ def _ext_page(name, page, words, recipe=False, changes=(), secrets=None):
                         if "pattern" in i:
                             _pattern(i["pattern"])
             for c in node.get("columns", []):
+                if "href" in c and not isinstance(c["href"], str):      # what a link may point to is checked where it is drawn (generic.js safeHref)
+                    raise ValueError("a column href must be a string")
                 pl = c.get("plan")
                 if pl is not None and (not isinstance(pl, list) or not pl or pl[0] != "ext/" + name):
                     raise ValueError("a switch may only plan changes of its own area")

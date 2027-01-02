@@ -4,6 +4,13 @@ import { bytes } from '../format.js';
 // "{name}" -> the row's value; "{file|u}" -> URL-encoded. A missing value is an empty string.
 export const tpl = (s, row = {}) => String(s ?? '').replace(/\{(\w+)(?:\|(\w+))?\}/g, (_, k, f) => { const v = row?.[k] ?? ''; return f === 'u' ? encodeURIComponent(v) : String(v); });
 
+// A link address made of package data: only https:// and a path on this server (one "/"), anything else is ''. Browsers read "\" as "/" and drop
+// tabs and line breaks inside an address ("/\host" and "/<tab>/host" lead to another site), so neither a backslash nor a control character passes.
+export const safeHref = (s) => (typeof s === 'string' && /^(https:\/\/[^/]|\/(?!\/))/.test(s) && !/[\\\x00-\x1f\x7f]/.test(s) ? s : '');
+
+// the address of a table cell whose column has an `href` template; '' = plain text (no href, an empty cell or an address that is not safe)
+export const cellHref = (col, row) => (col?.href && String(row?.[col.key] ?? '') !== '' ? safeHref(tpl(col.href, row)) : '');
+
 // the arguments of a plan declaration [area, arg, ...] with the row's values put in
 export const planArgs = (plan, row) => plan.slice(1).map((a) => tpl(a, row));
 

@@ -115,6 +115,14 @@ Each `[[web.page.blocks]]` entry has a `type`. `hs pkg validate` checks it again
 
 A block whose `type` the web interface does not know shows a note instead of the block.
 
+A column of a `table` block may say `href`, a template like the one of a row action (`"{col}"` is the row's value of a column, `"{col|u}"` the same URL-encoded). The cell's text is then a link that opens in a new tab. Not tested on hardware yet.
+
+```toml
+columns = [ { key = "issue", label = "Issue", href = "https://github.com/hobnix/core/issues/{issue|u}" } ]
+```
+
+Only an address that starts with `https://` or with one `/` (a path on this server) becomes a link. Anything else (`//host`, `http:`, `javascript:`, `data:`, a backslash or a control character, an empty value) stays plain text, and so does an empty cell. `href` works on text, `mono`, `chip` and `dot` columns, not on `usage` or `switch` columns.
+
 A page, a tab or a `state` that reads something the package did not declare is dropped with the whole package declaration, like any other page.
 
 ### Slots of a package
