@@ -43,6 +43,7 @@ Docs page shows them under *Apps* and *Extensions*.
 | [PLAN-issue-audit](PLAN-issue-audit.md) | Every open issue with a proposed action (2026-12-29) |
 | [PLAN-packages](PLAN-packages.md) | Recipes and extensions as packages, repositories, signed releases |
 | [PLAN-peer-network](PLAN-peer-network.md) | Peer network, trust and resource sharing between servers: connected is not trusted is not granted; tracks for milestone 0.19 (plan, nothing built) |
+| [PLAN-network-first](PLAN-network-first.md) | Network view, one library from two servers and availability before 1.0: records to write, new milestones, issues to file (for review, nothing built) |
 | [PLAN-intelligence](PLAN-intelligence.md) | Agents that help operate a node: the sectors, findings, report as bug, order (proposed, nothing built) |
 | [PLAN-registry](PLAN-registry.md) | Milestone 0.13: a signed package index with one version per package, core as framework, names, blueprints (plan, nothing built) |
 | [PLAN-marketplace-stats](PLAN-marketplace-stats.md) | Version history in the index, installing an older version, likes and opt-in install counts from our own stats service, website open button (plan, nothing built) |
