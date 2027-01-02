@@ -1,0 +1,6 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "Slow live state no longer fills the health check"
+body  = """After a boot or a rebuild the health check listed one problem for every slow live-state topic and sent them as a message, which hid the real problems. Slow changes are no health problem any more. hs doctor shows one note for all of them, and hs sys live status has the numbers.
+
+Not tested on hardware yet."""

@@ -89,7 +89,8 @@ fn a_disk_rated_bad_is_read_with_the_columns_of_read_and_only_as_root() {
 #[test]
 fn the_rows_of_the_state_the_live_state_and_the_packages_are_taken_as_they_are() {
     let state = "disk:abc:missing\tdisk abc is missing\n\tno key\nlonely\t\n";
-    let live = "live:collector\tthe collector is not running\n";
+    let live =
+        "live:collector\tthe collector is not running\nlive:slow\t2 topic(s) had a slow change\n";
     let packages = "pkg:x:check\tthe check says no\n";
     let printed = [
         (DiskRead::StateProblems, state),
@@ -111,4 +112,6 @@ fn the_rows_of_the_state_the_live_state_and_the_packages_are_taken_as_they_are()
             .count(),
         1
     );
+    // slow changes are a note, not a problem
+    assert!(!with_live.iter().any(|(key, _)| key == "live:slow"));
 }

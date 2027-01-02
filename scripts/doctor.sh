@@ -9,6 +9,7 @@ here=$(dirname "$0")
 . "$here/lib/vault.sh"
 . "$here/lib/pools.sh"
 . "$here/lib/health-dry-run.sh"
+. "$here/lib/capability.sh"
 
 bad=0
 # A section collects its lines, then prints its summary (status_line) first and the details underneath.
@@ -30,6 +31,12 @@ if grep -q '^No problems found' <<<"$out"; then :; else
   while IFS= read -r l; do [ -z "$l" ] || { d warn "$l"; n=$((n + 1)); }; done <<<"$out"
 fi
 [ "$n" -eq 0 ] || bad=1
+# slow changes of the live state are a note: the health check does not count them
+if capability_on live-state; then
+  while IFS=$'\t' read -r key text; do
+    [ "$key" != live:slow ] || d note "$text"
+  done < <(bash "$here/live.sh" check 2>/dev/null || true)
+fi
 if [ "$n" -eq 0 ]; then status_line "Problems" "None" ok; else status_line "Problems" "$n" warn; fi
 flush
 

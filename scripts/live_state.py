@@ -468,18 +468,24 @@ def cli_raw(args, out=None, docs=None):
 
 
 def slow_notes(delays, topics_known, limit_s):
-    """[(key, text)]: a topic whose worst of its last samples is over the limit (D9: the last 20 samples, 10 s). Server samples and browser
-    samples are judged apart; a topic that is not in the list any more (a package switched off) says nothing."""
-    notes = []
+    """[(key, text)], at most one: the topics whose worst of the last samples (D9: 20, server or browser) is over the limit, as one line.
+    A timing note, no health problem: the samples also count a rebuild, a boot and locked storage, so the health check leaves `live:slow`
+    out (#1976). A topic that is not in the list any more (a package switched off) says nothing."""
+    slow_topics, worst = set(), None
     for topic in sorted(delays):
         if topic not in topics_known:
             continue
-        for kind, key, what in (("ms_recent", "live:slow:", "to a new generation"), ("web_recent", "live:slowweb:", "until a page showed it")):
-            rec = delays[topic].get(kind) or []
-            if rec and max(rec) > limit_s * 1000:
-                notes.append((key + topic, "live state '%s' is slow: the worst of its last %d changes took %.1f s %s (limit %g s). Details: hs sys live status" % (
-                    topic, len(rec), max(rec) / 1000.0, what, limit_s)))
-    return notes
+        for kind, what in (("ms_recent", "to a new generation"), ("web_recent", "until a page showed it")):
+            longest = max(delays[topic].get(kind) or [0])
+            if longest <= limit_s * 1000:
+                continue
+            slow_topics.add(topic)
+            if worst is None or longest > worst[0]:
+                worst = (longest, topic, what)
+    if worst is None:
+        return []
+    return [("live:slow", "live state: %d topic(s) had a change slower than %g s, the worst is '%s' with %.1f s %s. A rebuild, a boot or locked storage can be the cause. Details: hs sys live status" % (
+        len(slow_topics), limit_s, worst[1], worst[0] / 1000.0, worst[2]))]
 
 
 def cli_check(out=None, docs=None, delays=None):

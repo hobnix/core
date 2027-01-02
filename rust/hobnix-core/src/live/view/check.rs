@@ -3,7 +3,7 @@
 use super::{View, alive, failed, lifetime, seconds, status, whole};
 use crate::live::rules::clean_to;
 use crate::live::topics::Topic;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const DOWN: &str = "the live state collector is not running";
 const SEE: &str = "Details: systemctl status hs-live";
@@ -85,31 +85,34 @@ fn stale(view: &View<'_>, topic: &Topic, lines: &mut Vec<String>) {
     }
 }
 
-/// The topics whose worst of the last samples is over the limit; server and browser samples apart.
+/// One line for all topics whose worst of the last samples (server or browser) is over the limit. A timing note, no health
+/// problem: the samples also count a rebuild, a boot and locked storage, so the health check leaves `live:slow` out (#1976).
 fn slow(view: &View<'_>, limit: f64, lines: &mut Vec<String>) {
+    let mut slow_topics = BTreeSet::new();
+    let mut worst: Option<(i64, &str, &str)> = None;
     for (name, delays) in view.delays {
         if !view.topics.iter().any(|topic| topic.name == *name) {
             continue;
         }
         let kinds = [
-            (
-                &delays.collector_recent,
-                "live:slow:",
-                "to a new generation",
-            ),
-            (
-                &delays.browser_recent,
-                "live:slowweb:",
-                "until a page showed it",
-            ),
+            (&delays.collector_recent, "to a new generation"),
+            (&delays.browser_recent, "until a page showed it"),
         ];
-        for (samples, key, what) in kinds {
-            let worst = samples.iter().max().map_or(0.0, |worst| seconds(*worst));
-            if samples.is_empty() || worst <= limit * 1000.0 {
+        for (samples, what) in kinds {
+            let Some(&longest) = samples.iter().max() else {
+                continue;
+            };
+            if seconds(longest) <= limit * 1000.0 {
                 continue;
             }
-            let (count, took) = (samples.len(), worst / 1000.0);
-            lines.push(format!("{key}{name}\tlive state '{name}' is slow: the worst of its last {count} changes took {took:.1} s {what} (limit {limit} s). Details: hs sys live status"));
+            slow_topics.insert(name);
+            if worst.is_none_or(|(held, ..)| longest > held) {
+                worst = Some((longest, name, what));
+            }
         }
+    }
+    if let Some((longest, name, what)) = worst {
+        let (count, took) = (slow_topics.len(), seconds(longest) / 1000.0);
+        lines.push(format!("live:slow\tlive state: {count} topic(s) had a change slower than {limit} s, the worst is '{name}' with {took:.1} s {what}. A rebuild, a boot or locked storage can be the cause. Details: hs sys live status"));
     }
 }

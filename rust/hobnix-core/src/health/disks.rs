@@ -133,7 +133,12 @@ pub(super) fn disks(host: &Host, _now: i64) -> Result<Vec<Problem>> {
     }
     found.extend(rows(&reads.print(DiskRead::StateProblems)?));
     if reads.is_capability_on("live-state")? {
-        found.extend(rows(&reads.print(DiskRead::LiveState)?));
+        let live = rows(&reads.print(DiskRead::LiveState)?);
+        // `live:slow` is a timing note, no problem (hs doctor shows it)
+        found.extend(
+            live.into_iter()
+                .filter(|problem| problem.key != "live:slow"),
+        );
     }
     found.extend(rows(&reads.print(DiskRead::Packages)?));
     Ok(found)
