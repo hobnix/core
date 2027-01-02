@@ -1,0 +1,5 @@
+conflict	apex.example.org	/	10.0.0.2:81	page	also wanted by other with 10.0.0.3:82
+conflict	apex.example.org	/hook	10.0.0.1:80	hook	blocked by page
+confirm	apex.example.org	/	10.0.0.3:82	other	public-ok on a public proxy: needs a typed confirmation
+confirm	apex.example.org	/hook	127.0.0.1:1	page	public-ok on a public proxy: needs a typed confirmation
+confirm	apex.example.org	/hook/admin	127.0.0.1:1	hook	public-ok on a public proxy: needs a typed confirmation; inside /hook of page: the longer path wins

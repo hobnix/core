@@ -1,0 +1,6 @@
+name = "docker"
+container = "docker"
+port = 9000
+exposure = "public-ok"
+[want]
+reverse-proxy = true

@@ -1,0 +1,2 @@
+add	nas.srv.ad.home.lan	/	https://10.0.0.9:5001	nas	
+add	web.srv.ad.home.lan	/	10.0.0.2:80	web	

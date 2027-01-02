@@ -1,0 +1,5 @@
+name	traefik
+public	no
+domains	srv.ad.home.lan
+mode	api
+features	paths

@@ -1,0 +1,6 @@
+name = "quiet"
+container = "quiet"
+port = 80
+exposure = "public-ok"
+[want]
+dashboard = true

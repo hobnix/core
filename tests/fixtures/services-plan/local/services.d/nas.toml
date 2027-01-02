@@ -1,0 +1,7 @@
+name = "nas"
+host = "10.0.0.9"
+port = 5001
+exposure = "never-public"
+scheme = "https"
+[want]
+local-proxy = true

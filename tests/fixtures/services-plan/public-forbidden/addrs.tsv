@@ -1,0 +1,6 @@
+secret	10.0.0.1
+inside	10.0.0.2
+dflt	10.0.0.3
+docker	10.0.0.4
+flag	10.0.0.5
+hidden	10.0.0.6

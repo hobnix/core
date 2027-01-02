@@ -1,0 +1,6 @@
+blocked	dflt.example.org	/	-	dflt	private-ok: no route on the public proxy zoraxy
+invalid	-	-	-	docker	fix the descriptor: hs services check
+invalid	-	-	-	flag	fix the descriptor: hs services check
+blocked	hidden.example.org	/	-	hidden	never-public: no route on the public proxy zoraxy
+violation	inside.example.org	/api	10.0.0.2:80	inside	private-ok service has a route on the public proxy
+violation	secret.example.org	/	10.0.0.1:80	secret	never-public service has a route on the public proxy

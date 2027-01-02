@@ -1,0 +1,6 @@
+same.example.org	/	10.0.0.2:80	r1
+moved.example.org	/	10.0.0.99:80	r2
+byhand.example.org	/	10.0.0.98:80	r3
+old.example.org	/	10.0.0.50:80	r4
+own.example.org	/	10.0.0.51:80	r5
+*	/	127.0.0.1:1	r6

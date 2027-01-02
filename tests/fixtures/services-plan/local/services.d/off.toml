@@ -1,0 +1,6 @@
+name = "off"
+container = "off"
+port = 80
+exposure = "public-ok"
+[want]
+local-proxy = false

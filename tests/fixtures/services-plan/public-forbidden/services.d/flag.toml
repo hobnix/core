@@ -1,0 +1,7 @@
+name = "flag"
+container = "flag"
+port = 80
+exposure = "public-ok"
+admin = true
+[want]
+reverse-proxy = true

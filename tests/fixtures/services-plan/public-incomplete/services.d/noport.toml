@@ -1,0 +1,6 @@
+name = "noport"
+container = "noport"
+port = 0
+exposure = "public-ok"
+[want]
+reverse-proxy = true
