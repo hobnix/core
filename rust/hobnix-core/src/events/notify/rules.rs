@@ -22,7 +22,7 @@ pub(super) struct Rule {
 }
 
 /// `fnmatch.translate` of python: `*`, `?` and `[...]` (`[!...]` negated); a `[` without its `]` is itself.
-fn glob(pattern: &str) -> Option<Regex> {
+pub(crate) fn glob(pattern: &str) -> Option<Regex> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut out = String::from("(?s)^");
     let mut at = 0;

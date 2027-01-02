@@ -1,5 +1,5 @@
-//! The reads of the network: `net nics`, `net check` and `netmap counters` (`net-nics.sh`, `net-check.sh`, `netmap-counters.sh`). The lines
-//! are those of the scripts (tests/net-reads-rust.sh compares them). Nothing on the network changes.
+//! The reads of the network: `net nics`, `net check`, `netmap counters`, `dns list` and `ports list` (the scripts of those names). The lines
+//! are those of the scripts (tests/net-reads-rust.sh, tests/dns-ports-rust.sh). Nothing on the network changes.
 
 use crate::Result;
 use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
@@ -7,6 +7,9 @@ use crate::system::Host;
 
 mod check;
 mod counters;
+mod dns;
+mod ports;
+mod proxy;
 
 #[cfg(test)]
 mod tests;
@@ -23,6 +26,8 @@ impl SysLines for NetRows {
 /// The operations of this module.
 pub(super) fn operations() -> Vec<Operation> {
     vec![
+        Operation::read::<dns::DnsList>(),
+        Operation::read::<ports::PortsList>(),
         Operation::read::<NetCheck>(),
         Operation::read::<NetNics>(),
         Operation::read::<NetmapCounters>(),

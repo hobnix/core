@@ -1,0 +1,4 @@
+date = "2027-01-02"
+type = "feature"
+title = "DNS names and open ports are read by the core"
+body = "`hs sys dns list` and `hs sys ports list` now run the `hobnix` program, with the script as the way back when it is missing. The lines and exit codes are the same. `hs dns` and `hs ports` for people are unchanged. Not tested on hardware yet."

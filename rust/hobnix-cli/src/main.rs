@@ -109,9 +109,6 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("job-records") => jobs::records(rest),
         Some("logs") => logs::run(rest, config),
         Some("notify") => notify::run(rest, config),
-        Some("net-nics") => net::run("net-nics", rest, config),
-        Some("net-check") => net::run("net-check", rest, config),
-        Some("netmap-counters") => net::run("netmap-counters", rest, config),
         Some("secrets") => secrets::run(rest, config),
         Some("setup") => setup::run(rest, config),
         Some("ssh-key") => ssh_key::run(rest, config),
@@ -131,7 +128,19 @@ fn run(args: &[String], config: &Config) -> hobnix_core::Result<u8> {
         Some("token") => token::run(rest, config),
         Some("token-store") => token_store::run(rest, config),
         Some("users") => users::run(rest, config),
-        Some(other) => Err(Error::refused(format!("unknown subcommand: {other}"))),
+        Some(other) => run_network(other, rest, config),
+    }
+}
+
+/// The network subcommands; the last stop of [`run`], so a name outside the list is an unknown subcommand.
+fn run_network(name: &str, rest: &[String], config: &Config) -> hobnix_core::Result<u8> {
+    match Some(name) {
+        Some("dns") => net::run("dns", rest, config),
+        Some("ports") => net::run("ports", rest, config),
+        Some("net-nics") => net::run("net-nics", rest, config),
+        Some("net-check") => net::run("net-check", rest, config),
+        Some("netmap-counters") => net::run("netmap-counters", rest, config),
+        _ => Err(Error::refused(format!("unknown subcommand: {name}"))),
     }
 }
 
