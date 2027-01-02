@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hs sys services list|show|app and netmap in the Rust program (ops/net) against the scripts: the same lines and exit codes from a folder of
+# hs sys services list|show|app|plan|routes|local-routes|tiles|stats and netmap in the Rust program (ops/net) against the scripts: the same lines and exit codes from a folder of
 # service files, a fake /sys/class/net, ip and incus. No root, no network.
 # The binary: HOBNIX_BIN, else rust/target/debug|release/hobnix (cargo build in rust/). Without one or off Linux the test is skipped (77);
 # CI runs it in the job rust.
@@ -78,4 +78,85 @@ same "netmap topology" netmap.sh topology "netmap topology"
 export HS_INCUS=$WORK/none
 printf '#!/bin/sh\nexit 0\n' >"$WORK/ip2"; chmod +x "$WORK/ip2"; export HS_IP=$WORK/ip2
 same "netmap without incus and default route" netmap.sh "" netmap
+
+echo "-- the reads that ask the proxy"
+rm -rf "$sd"; mkdir -p "$sd" "$WORK/providers/reverse-proxy" "$WORK/state/settings"
+export HS_PROVIDER_DIR=$WORK/providers HS_SETTINGS_DIR=$WORK/state/settings HS_ETC_DIR=$WORK/etc HS_VAULT_DIR=$WORK/vault
+export HS_CAPABILITIES_FILE=$WORK/capabilities HS_DNS_SH=$WORK/dns.sh HS_CURL=$WORK/curl HS_MACHINE_FILE=$WORK/machine.toml
+export HS_INCUS=$WORK/incus P=$WORK/proxy
+: > "$WORK/capabilities"; mkdir -p "$P"
+fake_incus "$WORK/incus" <<'FAKE'
+cat <<'JSON'
+[{"name":"web","status":"Running","state":{"network":{"lo":{},"docker0":{"addresses":[{"family":"inet","scope":"global","address":"172.17.0.1"}]},"eth0":{"addresses":[{"family":"inet","scope":"link","address":"169.254.0.1"},{"family":"inet","scope":"global","address":"10.0.0.2"}]}}}},
+ {"name":"off","status":"Stopped","state":{"network":null}}]
+JSON
+FAKE
+chmod +x "$WORK/incus"
+cat > "$WORK/providers/reverse-proxy/zoraxy.sh" <<'FAKE'
+case "$1" in
+  info) cat "$P/info" ;;
+  list) cat "$P/list" ;;
+  owned-list) cat "$P/owned" ;;
+  specs) cat "$P/specs" ;;
+  check) cat "$P/check" ;;
+esac
+FAKE
+cp "$WORK/providers/reverse-proxy/zoraxy.sh" "$WORK/providers/reverse-proxy/traefik.sh"
+printf 'name\tzoraxy\npublic\tyes\ndomains\texample.org\nfeatures\tpaths,auth,headers\nmode\tapi\n' > "$P/info"
+printf 'www.example.org\t/\t10.0.0.2:80\t1\nold.example.org\t/\t10.0.0.9:81\t2\n' > "$P/list"
+printf 'old.example.org\t/\n' > "$P/owned"
+: > "$P/specs"; printf 'differ\t2\t3\n' > "$P/check"
+printf 'name = "web"\ntitle = "Web site"\ncontainer = "web"\nport = 80\nfqdn = ["www.example.org"]\nexposure = "public-ok"\nstats = [ {kind="http-json", label="Up time", path="/s", pointer="/n", unit="GB"}, {kind="http-json", label="Streams", path="/k", pointer="", reduce="count", where="/x", secret="stat-web", auth="mediabrowser"}, {kind="http-json", label="Name", path="/t", pointer="/a", format="text"} ]\n[want]\nreverse-proxy = true\nlocal-proxy = true\ndashboard = true\n' > "$sd/web.toml"
+printf 'name = "nas"\nhost = "10.0.0.9"\nport = 5000\nscheme = "https"\nnames = []\nstats = [ {kind="http-json", label="N", path="/n", pointer="/n", secret="stat-nas", auth="bearer"}, {kind="http-json", label="F", path="/f", pointer="/v", format="float1"}, {kind="http-json", label="I", path="/i", pointer="/v"} ]\n[want]\nlocal-proxy = true\ndashboard = true\n' > "$sd/nas.toml"
+printf 'name = "gone"\ncontainer = "off"\nport = 80\n[want]\ndashboard = true\n' > "$sd/gone.toml"
+cat > "$WORK/curl" <<'FAKE'
+#!/usr/bin/env bash
+out=; url=
+while [ $# -gt 0 ]; do [ "$1" = -o ] && { out=$2; shift; }; url=$1; shift; done
+case "$url" in
+  */s) body='{"n":7}' ;;
+  */k) body='[{"x":1},{"x":0},{"x":""},{},{"x":"y"}]' ;;
+  */t) body='{"a":"  a long name that goes on and on and on  "}' ;;
+  */f) body='{"v":2}' ;;
+  */i) body='{"v":-0.5}' ;;
+  *) exit 22 ;;
+esac
+if [ -n "$out" ]; then printf '%s' "$body" > "$out"; else printf '%s' "$body"; fi
+FAKE
+chmod +x "$WORK/curl"
+printf 'Jf8k2Qm9Zx3Lp7Rt\n' > "$WORK/state/stat-web"
+
+proxy_reads() {
+  same "$1: plan" services.sh "plan --plain" "services plan --plain"
+  same "$1: tiles" services.sh tiles "services tiles"
+}
+echo "-- no proxy"
+proxy_reads "no proxy"
+echo nothere > "$WORK/state/settings/reverseProxy"; proxy_reads "no provider"
+echo zoraxy > "$WORK/state/settings/reverseProxy"
+proxy_reads "zoraxy"
+check_out "the tiles are there" "Web site" "$bin" services tiles
+check_out "the plan asks the check of the provider" "list different routes .2/3." "$bin" services plan --plain
+same "local, gateway off" services.sh "plan --plain --proxy local" "services plan --plain --proxy local"
+printf 'siteName = "srv"\n[adDomain]\nrealm = "ad.home.lan"\n' > "$HS_MACHINE_FILE"
+printf 'gateway\nad\n' > "$WORK/capabilities"
+printf 'printf "web.srv.ad.home.lan\\tA\\t10.9.9.9\\n"\n' > "$HS_DNS_SH"
+proxy_reads "gateway on"
+printf 'name\ttraefik\npublic\tno\ndomains\tsrv.ad.home.lan\nfeatures\tpaths\nmode\tapi\n' > "$P/info"; : > "$P/list"; : > "$P/check"
+same "local plan" services.sh "plan --plain --proxy local" "services plan --plain --proxy local"
+proxy_reads "a private proxy"
+printf 'name\ttraefik\npublic\tyes\n' > "$P/info"
+# the script writes its refusal to the output, the program to the error output
+rc=0; said=$("$bin" services plan --plain --proxy local 2>&1) || rc=$?
+check_eq "a public local proxy is refused" "1 yes" "$rc $(grep -q 'must never be public' <<<"$said" && echo yes)"
+rm "$P/list"
+proxy_reads "no routes"
+
+echo "-- the dashboard values"
+same "stats" services.sh stats "services stats"
+"$bin" services stats 2>/dev/null
+rm "$WORK/state/stat-web"; ln -s "$WORK/nowhere" "$WORK/state/stat-nas"
+same "stats without keys" services.sh stats "services stats"
+printf 'bad key\n' > "$WORK/state/stat-web"
+same "stats with a key of another form" services.sh stats "services stats"
 finish

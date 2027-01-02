@@ -18293,7 +18293,7 @@
       "services",
       "local-routes"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "plan --plain --proxy local",
      "class": "read",
      "rest": false
@@ -18333,7 +18333,7 @@
       "services",
       "plan"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "plan --plain",
      "class": "plan",
      "rest": false
@@ -18383,7 +18383,7 @@
       "services",
       "routes"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "plan --plain",
      "class": "read",
      "rest": false
@@ -18474,7 +18474,7 @@
       "services",
       "stats"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "stats",
      "class": "read",
      "rest": false
@@ -18514,7 +18514,7 @@
       "services",
       "tiles"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "tiles",
      "class": "read",
      "rest": false

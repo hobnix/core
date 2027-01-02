@@ -121,6 +121,11 @@ impl Host {
         self.gateway.as_ref()
     }
 
+    /// The reverse proxy and what the services answer.
+    pub fn proxy(&self) -> &dyn super::super::Proxy {
+        self.proxy.as_ref()
+    }
+
     /// The descriptions of the services.
     pub fn service_files(&self) -> &dyn super::super::ServiceFiles {
         self.service_files.as_ref()

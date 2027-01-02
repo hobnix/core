@@ -13,6 +13,31 @@ pub(super) struct Server<'a> {
     machine: Table,
 }
 
+/// `local_domain` of scripts/lib/localdomain.sh: `<siteName>.<realm>`, when both are set.
+pub(in crate::ops::net) fn local_domain(host: &Host) -> Result<Option<String>> {
+    let machine: Table = host
+        .machine()
+        .current_text()?
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default();
+    let clean = |text: &str| -> String {
+        let kept = text
+            .chars()
+            .filter(|letter| !matches!(letter, ' ' | '\r' | '\n'));
+        kept.map(|letter| letter.to_ascii_lowercase()).collect()
+    };
+    let realm = machine
+        .get("adDomain")
+        .and_then(|domain| domain.get("realm"))
+        .and_then(Value::as_str)
+        .map(clean)
+        .filter(|realm| !realm.is_empty());
+    let site = clean(&host.machine().site_name_text()?.unwrap_or_default());
+    Ok(realm
+        .filter(|_| is_label(&site))
+        .map(|realm| format!("{site}.{realm}")))
+}
+
 impl<'a> Server<'a> {
     pub(super) fn new(host: &'a Host) -> Result<Server<'a>> {
         let machine: Table = host
@@ -20,22 +45,7 @@ impl<'a> Server<'a> {
             .current_text()?
             .and_then(|text| text.parse().ok())
             .unwrap_or_default();
-        let clean = |text: &str| -> String {
-            let kept = text
-                .chars()
-                .filter(|letter| !matches!(letter, ' ' | '\r' | '\n'));
-            kept.map(|letter| letter.to_ascii_lowercase()).collect()
-        };
-        let realm = machine
-            .get("adDomain")
-            .and_then(|domain| domain.get("realm"))
-            .and_then(Value::as_str)
-            .map(clean)
-            .filter(|realm| !realm.is_empty());
-        let site = clean(&host.machine().site_name_text()?.unwrap_or_default());
-        let domain = realm
-            .filter(|_| is_label(&site))
-            .map(|realm| format!("{site}.{realm}"));
+        let domain = local_domain(host)?;
         Ok(Server {
             host,
             files: RouteFiles::new(host.gateway().route_files()),

@@ -131,6 +131,12 @@ impl Host {
         Host { gateway, ..self }
     }
 
+    /// The same bundle with this reverse proxy.
+    #[must_use]
+    pub fn with_proxy(self, proxy: Box<dyn super::super::Proxy>) -> Host {
+        Host { proxy, ..self }
+    }
+
     /// The same bundle with these service descriptions.
     #[must_use]
     pub fn with_service_files(self, service_files: Box<dyn super::super::ServiceFiles>) -> Host {

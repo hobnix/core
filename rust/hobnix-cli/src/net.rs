@@ -124,6 +124,13 @@ fn services(args: &[String], config: &Config) -> Result<u8> {
     let name = match words.as_slice() {
         ["list", "--plain"] => "services list",
         ["apps"] => "services app",
+        ["plan", "--plain"] => "services plan",
+        ["plan", "--plain", "--proxy", slot @ ("public" | "local")] => {
+            input.insert("local".to_string(), Value::from(*slot == "local"));
+            "services plan"
+        }
+        ["tiles"] => "services tiles",
+        ["stats"] => "services stats",
         ["plan", rest @ ..] => return plan(rest, config),
         ["show", service] => {
             input.insert("name".to_string(), Value::from(*service));
@@ -131,7 +138,7 @@ fn services(args: &[String], config: &Config) -> Result<u8> {
         }
         _ => {
             return Err(Error::refused(
-                "usage: hobnix services list --plain|show <name>|apps",
+                "usage: hobnix services list --plain|show <name>|apps|plan --plain [--proxy public|local]|tiles|stats",
             ));
         }
     };

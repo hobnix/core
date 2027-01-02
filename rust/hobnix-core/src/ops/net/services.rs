@@ -8,10 +8,14 @@ use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 pub(super) mod descriptor;
+mod live;
 mod plan;
+mod stats;
 mod valid;
 
+pub(crate) use live::{Plan, Tiles};
 pub use plan::{PlanTexts, plan_lines};
+pub(crate) use stats::Stats;
 
 use descriptor::{Descriptor, all};
 
