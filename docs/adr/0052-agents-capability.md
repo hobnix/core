@@ -64,7 +64,8 @@ The build order is [PLAN-agents](../PLAN-agents.md).
 ### Scheduling
 8. **A8. Deterministic.** A free slot is filled at the next tick. Candidates are `resume-pending` and `queued`. A task is skipped while a
    dependency is open or its scope overlaps a running or open task. Order: `resume-pending` first, then explicit priority, then
-   `agent:vacation` (decision A-3), then the oldest, then the lowest issue number. A task with no declared scope overlaps everything.
+   `agent:vacation` (decision A-3), then the oldest, then the lowest issue number. A task with no declared scope overlaps everything. For tasks that
+   only wait, A23 replaces this.
 9. **A9. Budgets** (settings): check-in every 30 minutes, preferred 30 minutes, hard stop at 4 hours of active time. The check-in is not a
    timeout: a session whose files changed goes on; one that did not is asked once for a progress summary, paused and resumed later.
 
@@ -114,6 +115,8 @@ Open with this amendment:
 ## Amendment (2027-01-02, accepted): a waiting task does not stop the queue
 23. **A23.** Replaces the overlap rule of A8 for tasks that only wait. A task that works (`claimed`, `preparing`, `running`,
     `resume-pending`) holds back every queued task of its repository whose scope overlaps its own, and an unknown scope overlaps everything.
+    A plain path is a file or folder (a trailing `/`, `/*` or `/**` is ignored), with no other pattern and no `..`; two overlap when they are
+    equal or one is inside the other. The scope is unknown when it is empty or any entry is not a plain path.
     A task that waits (`waiting-input`, `waiting-limit`, `paused`, `pr-open`) holds back a queued task only where **both** declare plain
     paths and they overlap. Before this, one open question or pull request of a task without a declared scope stopped the whole queue. The
     price: such tasks can change the same file, and a person resolves the merge conflict. A waiting task that resumes is not held back.
