@@ -60,6 +60,7 @@ if ! command -v ssh-keygen >/dev/null 2>&1; then skip "ssh-keygen is missing: th
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/key" -C t >/dev/null
 mkdir -p "$R/config/trusted-keys"
 printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$R/config/trusted-keys/server.allowed_signers"
+mkdir -p "$HS_ETC_DIR/trusted-keys"; cp "$R/config/trusted-keys/server.allowed_signers" "$HS_ETC_DIR/trusted-keys/"   # the copy that counts
 SIGN="-c gpg.format=ssh -c user.signingkey=$WORK/key.pub -c user.name=t -c user.email=t@t"
 git -C "$R" tag -d v1.0.0 >/dev/null
 git -C "$R" $SIGN tag -s v1.0.0 -m rel 2>/dev/null

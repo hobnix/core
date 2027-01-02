@@ -182,6 +182,82 @@ fn git_runs_as_the_owner_only_when_this_process_is_root_and_the_owner_is_not() {
     }
 }
 
+/// A key pair in `folder` and the line of a signers file that trusts it.
+fn signing_key(folder: &Path, name: &str) -> (PathBuf, String) {
+    let key = folder.join(name);
+    let status = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs");
+    assert!(status.success());
+    let public_file = key.with_extension("pub");
+    let public = fs::read_to_string(public_file).expect("the public key");
+    (key, format!("rel namespaces=\"git\" {public}"))
+}
+
+fn signed_tag(repo: &Path, key: &Path, name: &str) -> Revision {
+    let key_setting = format!("user.signingkey={}", key.display());
+    git(
+        repo,
+        &[
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            &key_setting,
+            "tag",
+            "-s",
+            name,
+            "-m",
+            "release",
+        ],
+    );
+    Revision::parse(name).expect("a name")
+}
+
+#[test]
+fn a_tag_is_trusted_by_the_copy_of_the_keys_and_never_by_the_file_of_the_checkout() {
+    let root = temp("signers");
+    let (repo, etc) = (root.join("repo"), root.join("etc"));
+    fs::create_dir_all(repo.join("config/trusted-keys")).expect("a folder");
+    fs::create_dir_all(etc.join("trusted-keys")).expect("a folder");
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    let (release_key, release_line) = signing_key(&root, "release");
+    let (other_key, other_line) = signing_key(&root, "other");
+    let release = signed_tag(&repo, &release_key, "v1.0.0");
+    let other = signed_tag(&repo, &other_key, "v1.0.1");
+    // the checkout names the other key as its own
+    fs::write(
+        repo.join("config/trusted-keys/server.allowed_signers"),
+        other_line,
+    )
+    .expect("written");
+    let tool = GitTool::new(&Config::from_variables([
+        ("HS_REPO", repo.as_os_str()),
+        ("HS_ETC_DIR", etc.as_os_str()),
+        (
+            "PATH",
+            OsStr::new(&std::env::var("PATH").unwrap_or_default()),
+        ),
+    ]));
+    for (content, trusted) in [
+        (None, false),
+        (Some("# no key\n"), false),
+        (Some(release_line.as_str()), true),
+    ] {
+        if let Some(content) = content {
+            fs::write(etc.join(SIGNERS_FILE), content).expect("written");
+        }
+        assert_eq!(
+            tool.is_signed_release(&release).expect("answer"),
+            trusted,
+            "{content:?}"
+        );
+        assert!(!tool.is_signed_release(&other).expect("answer"));
+    }
+}
+
 #[test]
 fn the_effective_user_is_the_second_number_of_the_uid_line() {
     assert_eq!(

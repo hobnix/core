@@ -216,7 +216,8 @@ Read from `scripts/lib/update-channel.sh`, `scripts/update.sh`; not run on a ser
 - Before the tag: every channel resolves to "no tag" (`none`); `hs update` follows the current branch as before.
 - Stable (default): the newest signed `vX.Y.Z` tag; `v0.1.0` qualifies. Beta: the newest `vX.Y.Z` or `vX.Y.Z-beta.N` tag, so also `v0.1.0`. Edge:
   `origin/develop`, no tag involved.
-- The tag must verify against `config/trusted-keys/server.allowed_signers` **in the checkout on the server**. A server that updates from a commit
+- The tag must verify against `config/trusted-keys/server.allowed_signers` **in the checkout on the server** (since hobnix/core#1933: against the
+  root-owned copy in `/etc/hs/trusted-keys/`, made from that file at each rebuild). A server that updates from a commit
   before 3d2c07a has no key file and refuses every tag ("No release key is trusted"). Servers pull the key with the update before the tag, so the first
   tag works only for servers that already updated to a `develop` or `main` with that file.
 - A server already on a commit that contains the tag target (for example it follows `develop` ahead of the tag) gets state `kept`: it stays

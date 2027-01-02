@@ -101,9 +101,10 @@ git -C "$S" update-ref refs/remotes/origin/develop HEAD
 $G -C "$S" tag -a v1.0.0 -m unsigned
 same "an unsigned tag without a signers file"
 mkdir -p "$S/config/trusted-keys"
-printf '# a comment\n\n   \n' > "$S/config/trusted-keys/server.allowed_signers"
+COPY=$HS_ETC_DIR/trusted-keys/server.allowed_signers; mkdir -p "$HS_ETC_DIR/trusted-keys"   # the copy that counts
+printf '# a comment\n\n   \n' > "$COPY"
 same "a signers file with comments only"
-printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$S/config/trusted-keys/server.allowed_signers"
+printf 'rel namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" > "$COPY"
 same "an unsigned tag with a signers file"
 SIGN="-c gpg.format=ssh -c user.signingkey=$WORK/key.pub -c user.name=t -c user.email=t@t"
 git -C "$S" $SIGN tag -s v1.1.0 -m rel 2>/dev/null

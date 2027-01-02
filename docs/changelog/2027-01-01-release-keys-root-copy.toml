@@ -1,0 +1,6 @@
+date  = "2027-01-01"
+type  = "security"
+title = "The signature of a release is checked with a root-owned copy of the keys"
+body  = """`hs update` and the Releases page check a release tag against /etc/hs/trusted-keys/server.allowed_signers, no longer against the file in /etc/nixos. Every rebuild renews the copy. A change of the file in /etc/nixos alone is not trusted, and the Git configuration of the checkout can no longer choose the program that checks a signature.
+
+config/trusted-keys/README.md says how the copy is made and what happens at a key rotation. Not tested on hardware yet."""

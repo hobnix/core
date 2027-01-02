@@ -62,3 +62,18 @@ What is true today (read on `develop`, 2026-12-14):
 The owner accepted the recommendation for each open point below. A decision is not a build: nothing here is built by it.
 
 - Git's trusted keys come from the same checkout they protect. **Decided:** Read them from a root-owned copy. Its own issue; not built.
+
+## The root-owned copy of the keys (hobnix/core#1933)
+Built; not tested on hardware yet. It replaces the signers file named in "Context" and G5 above, and closes the first open point.
+
+- **Where.** `/etc/hs/trusted-keys/server.allowed_signers` (`HS_ETC_DIR` in tests), written by `trusted-keys.nix` as `environment.etc`,
+  imported by `configuration.nix` and `install.nix`. `verify_tag` and `uc_verify` read only this copy. `scripts/dev/release-gate.sh` runs where
+  there is no server and names the file of the commit it releases.
+- **Created and renewed (owner's choice).** By every rebuild, from the file of the checkout. Rotation needs no step of its own: the order of
+  `config/trusted-keys/README.md` (add, release with the old key, update, sign with the new key) carries the new key into the copy.
+- **Not chosen.** A copy under `/var/lib/hs` renewed only from a verified tag: local edits would never change it, but a server that misses the
+  overlap of a rotation, or stays on `edge`, would need a manual step.
+- **Limits.** A rebuild trusts what the checkout holds then; a rollback brings back the older copy; whoever can write the checkout can change
+  what root builds.
+- **Signature programs.** The checkout's `.git/config` could name a program that accepts any tag, and Git picks the signature format from the
+  tag itself. Both verifiers therefore set `gpg.ssh.program=ssh-keygen` and set the programs of the other formats to `false`.
