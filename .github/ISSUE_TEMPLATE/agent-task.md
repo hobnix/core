@@ -15,7 +15,7 @@ about: A task prepared for an agent (docs/dev-environment.md "Issues for Hobnix 
 
 Depends on: none
 
-**Scope** (the subsystems or paths the change may touch):
+**Scope** (the paths the change may touch, plain and separated by commas, for example `scripts/backup.sh, tests/`):
 
 **Do not change:**
 

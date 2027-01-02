@@ -307,7 +307,9 @@ rules are in ADR 0054 (`docs/adr/`); this section says how to prepare an issue.
 
 1. Open an issue with the template "Agent task" and fill in every part. The session gets the title and the body only, not the comments and
    not the linked issues, so write what it needs into the body.
-2. Name the dependencies as `Depends on: #N`; write `Depends on: none` when there are none.
+2. Name the dependencies as `Depends on: #N`; write `Depends on: none` when there are none. Write `Scope` as plain paths separated by commas;
+   words make it unknown, and then no other task of the repository starts while this one works. A task
+   that waits holds back only tasks whose plain paths overlap its own (ADR 0052 A23).
 3. Assign the issue to the owner. An epic or a tracker is never taken.
 4. Set `agent:ready` last. The issue is taken when it is open, carries that label, is assigned to the owner, is no epic or tracker, and every
    dependency is closed.
