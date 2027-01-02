@@ -1,0 +1,6 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "The UniFi API key stays out of the process list"
+body  = """The hs net commands that ask the UniFi router passed its API key to curl as an argument, where every process on the server could read it while the request ran. The key now goes in through a file of the shell.
+
+Not tested on hardware yet."""
