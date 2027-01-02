@@ -1,0 +1,7 @@
+date  = "2027-01-02"
+type  = "feature"
+title = "A table on a package page can link to another page"
+docs  = "extensions#blocks"
+body  = """A package can make the cells of a table column links, for example to an issue. A link opens in a new tab. Only https:// addresses and paths on the server become links; anything else stays plain text.
+
+Not tested on hardware yet."""

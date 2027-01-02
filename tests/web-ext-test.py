@@ -111,6 +111,12 @@ class ExtPages(unittest.TestCase):
         self.assertEqual(self.pages(act + 'input = { label = "Name", suggest = { read = "secret" } }\n'), [])   # a read the package did not declare
         self.assertEqual(self.pages(act + 'input = { label = "Name", pattern = "(" }\n'), [])             # a pattern that does not compile
 
+    def test_a_column_href_must_be_a_string(self):
+        table = '[web.page]\ntitle = "Demo"\n[[web.page.blocks]]\ntype = "table"\nread = "list"\nkey = "n"\ncolumns = [ { key = "n", href = %s } ]\n'
+        self.assertEqual(self.pages(table % '"{n}"')[0]["blocks"][0]["columns"][0]["href"], "{n}")
+        for bad in ("1", "true", '["{n}"]', '{ url = "{n}" }'):
+            self.assertEqual(self.pages(table % bad), [], bad)
+
     def test_an_unknown_block_type_is_refused(self):
         self.assertEqual(self.pages('[web.page]\ntitle = "Demo"\n[[web.page.blocks]]\ntype = "script"\n'), [])
 

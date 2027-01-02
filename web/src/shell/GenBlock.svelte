@@ -7,7 +7,7 @@
   import { poll, rows as rowsOf } from '../data.svelte.js';
   import { openPlan, openCreate } from '../ui.svelte.js';
   import { areaRole, maxRole } from '../roles.js';
-  import { tpl, planArgs, buildRows, fmtValue, dotOf, isOn, progressOf, chartSeries, statTiles } from './generic.js';
+  import { tpl, planArgs, buildRows, fmtValue, dotOf, isOn, progressOf, chartSeries, statTiles, cellHref } from './generic.js';
   import { parseRecord } from '../jobrecords.js';
   import Table from './Table.svelte';
   import LogBlock from './LogBlock.svelte';
@@ -110,6 +110,18 @@
   {/each}
 {/snippet}
 
+{#snippet textCell(c, r)}
+  {#if c.kind === 'dot'}
+    {@const d = dotOf(c, r[c.key])}<StatusDot state={d[0]} label={d[1]} />
+  {:else if c.kind === 'chip'}
+    {#if r[c.key]}<Chip>{fmtValue(c.fmt, r[c.key])}</Chip>{/if}
+  {:else if c.kind === 'mono'}
+    <span class="mono">{fmtValue(c.fmt, r[c.key]) || '–'}</span>
+  {:else}
+    <span class="txt">{#if c.icon}<i class="ph ph-{c.icon}"></i>{/if}{fmtValue(c.fmt, r[c.key])}</span>
+  {/if}
+{/snippet}
+
 {#if block.type === 'table'}
   {#snippet list()}
     <div class="card gb">
@@ -124,19 +136,19 @@
             {@const c = colOf(col.key)}
             {#if col.key === '_act'}
               <span class="acts">{@render actionRow(block.rowActions, r)}</span>
-            {:else if c.kind === 'dot'}
-              {@const d = dotOf(c, r[c.key])}<StatusDot state={d[0]} label={d[1]} />
             {:else if c.kind === 'usage'}
               <UsageBar used={r[c.used]} free={c.free ? r[c.free] : null} size={Number(r[c.size])} />
-            {:else if c.kind === 'chip'}
-              {#if r[c.key]}<Chip>{fmtValue(c.fmt, r[c.key])}</Chip>{/if}
             {:else if c.kind === 'switch'}
               <Switch checked={isOn(r[c.key])} label={c.label} disabled={!c.plan}
                       onchange={(on) => openPlan(c.plan[0], planArgs(c.plan, { ...r, checked: on ? 'on' : 'off' }), tpl(c.planTitle ?? c.label, r))} />
-            {:else if c.kind === 'mono'}
-              <span class="mono">{fmtValue(c.fmt, r[c.key]) || '–'}</span>
             {:else}
-              <span class="txt">{#if c.icon}<i class="ph ph-{c.icon}"></i>{/if}{fmtValue(c.fmt, r[c.key])}</span>
+              {@const href = cellHref(c, r)}
+              {#if href}
+                <!-- a click on the link is not a click on the row (the drawer stays shut) -->
+                <a {href} target="_blank" rel="noopener noreferrer" onclick={(e) => e.stopPropagation()}>{@render textCell(c, r)}</a>
+              {:else}
+                {@render textCell(c, r)}
+              {/if}
             {/if}
           {/snippet}
         </Table>
