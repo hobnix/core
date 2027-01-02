@@ -1,6 +1,6 @@
 # Plan: services and route changes in Rust (#1438)
 
-Status: proposed, waiting for the owner. Nothing below is built. Network changes are agreed before building (#1438).
+Status: approved by the owner on 2027-01-02, with the four recommendations below. Nothing is built yet.
 
 ## Where it stands
 
@@ -74,9 +74,9 @@ for the reads already ported. Not tested on hardware yet. Proposed:
 - Before stage 5 is merged: a dry run of `apply` on the server lists the same routes from both.
 - After stage 5: one test service is published, changed and removed.
 
-## Decisions for the owner
+## Decisions (2027-01-02)
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 | --- | --- | --- |
 | 1 | Providers: keep as scripts, or port in the same work? | Keep: less code moves next to public access |
 | 2 | Keep the Python planner as the way back for one release? | Yes, as ADR 0035 asks, with the shared fixtures |
