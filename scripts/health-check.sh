@@ -141,9 +141,10 @@ while IFS=$'\t' read -r key text; do
   problem "$key" "$text"
 done < <(bash "$here/state.sh" problems 2>/dev/null || true)
 # the live state of the web interface: the collector not running, or a topic older than three intervals (texts are English)
+# `live:slow` is a timing note, no problem (hs doctor shows it)
 if capability_on live-state; then
   while IFS=$'\t' read -r key text; do
-    [ -n "$key" ] || continue
+    [ -n "$key" ] && [ "$key" != live:slow ] || continue
     problem "$key" "$text"
   done < <(bash "$here/live.sh" check 2>/dev/null || true)
 fi

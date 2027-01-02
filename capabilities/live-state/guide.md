@@ -68,8 +68,9 @@ message to showing the new data. The server numbers come from the collector; the
 for topics whose request the collector saw. Only numbers and the topic name are kept, nothing about who looked. The same two pairs are columns on
 the Live state page (Delay, Worst, Seen in page, Page worst).
 
-`hs sys live check` adds a line `live:slow:<topic>` (or `live:slowweb:<topic>` for the page numbers) when the worst of the last 20 samples of a topic is
-over 10 seconds. The limits (5 s for a topic with a hook, 20 s for a timed one, 10 s for the note) are in `scripts/lib/live-limits.tsv`.
+When the worst of the last 20 samples of a topic (server or page) is over 10 seconds, `hs sys live check` adds one line `live:slow` for all such
+topics: how many there are and which one is worst. It is a note, not a health problem: `hs doctor` shows it, it is not counted and no message is sent.
+The samples also count changes made during a rebuild, a boot or while the storage was locked. The limits (5 s for a topic with a hook, 20 s for a timed one, 10 s for the note) are in `scripts/lib/live-limits.tsv`.
 A server in a virtual machine shows numbers that say little about real hardware; do not tune from them.
 
 ## Measure the write load

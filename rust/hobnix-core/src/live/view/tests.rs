@@ -64,6 +64,41 @@ fn without_a_beat_the_document_expires_and_check_says_the_collector_is_down() {
 }
 
 #[test]
+fn check_gives_one_line_for_all_slow_topics_and_names_the_worst() {
+    let topics = parse(TABLE).expect("table");
+    let core = topics.iter().map(|topic| topic.name.clone()).collect();
+    let stored = stored(200, Some((200, 5)));
+    let slow = |collector: i64, browser: i64| Delays {
+        collector_recent: vec![collector],
+        browser_recent: vec![browser],
+        ..Delays::default()
+    };
+    let delays = BTreeMap::from([
+        ("status".to_string(), slow(15_000, 12_000)),
+        ("pools".to_string(), slow(200, 58_000)),
+        ("gone".to_string(), slow(99_000, 0)),
+    ]);
+    let lines = check(
+        &View {
+            topics: &topics,
+            core: &core,
+            stored: &stored,
+            delays: &delays,
+            now: 202.0,
+        },
+        &BTreeMap::new(),
+        10.0,
+    );
+    assert_eq!(lines.lines().count(), 1, "{lines}");
+    assert!(lines.starts_with("live:slow\t"), "{lines}");
+    assert!(lines.contains("2 topic(s)"), "{lines}");
+    assert!(
+        lines.contains("'pools' with 58.0 s until a page showed it"),
+        "{lines}"
+    );
+}
+
+#[test]
 fn raw_has_sorted_keys_and_knows_only_the_topics() {
     let one = stored(100, None);
     assert_eq!(with(&one, 200.0, |view| view.raw("nothing")), None);

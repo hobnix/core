@@ -592,7 +592,8 @@ hs sys live status
 
 Columns 11 to 14 hold the milliseconds (`-` = no sample yet), and the Live state page shows the same. The request time of a change from a terminal is
 the second the counter was changed, so the server number is at most one second too large. A change that only comes from the timer has no trigger and no
-sample. Over 10 seconds in the worst of the last 20 samples of a topic, `hs sys live check` and the Health page say so. Not tested on hardware yet.
+sample. Over 10 seconds in the worst of the last 20 samples of a topic, `hs sys live check` and `hs doctor` say so in one line for all topics. It is a
+note, not a problem: the Health page does not list it and no message is sent. Not tested on hardware yet.
 
 ### Pages nobody has open cost almost nothing
 

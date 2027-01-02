@@ -300,14 +300,23 @@ class Delay(Base):
         c, db, _ = self.make([(0, "a\n", "")])
         db.delay("status", 11000, 1000)
         notes = ls.slow_notes(ls.delays_read(), {"status"}, 10.0)
-        self.assertEqual([k for k, _ in notes], ["live:slow:status"])
+        self.assertEqual([k for k, _ in notes], ["live:slow"])
         self.assertIn("11.0 s", notes[0][1])
         self.assertEqual(ls.slow_notes(ls.delays_read(), {"status"}, 12.0), [])
         self.assertEqual(ls.slow_notes(ls.delays_read(), {"other"}, 10.0), [])      # a topic that is gone says nothing
         sdb_c = sdb.open_rw()
         sdb.live_delay_put(sdb_c, "status", 30000, 1001, web=True)
         sdb_c.close()
-        self.assertEqual([k for k, _ in ls.slow_notes(ls.delays_read(), {"status"}, 12.0)], ["live:slowweb:status"])
+        notes = ls.slow_notes(ls.delays_read(), {"status"}, 12.0)
+        self.assertEqual([k for k, _ in notes], ["live:slow"])
+        self.assertIn("30.0 s until a page showed it", notes[0][1])
+
+    def test_many_slow_topics_make_one_line_that_names_the_worst(self):
+        delays = {"a": {"ms_recent": [15000], "web_recent": [12000]}, "b": {"ms_recent": [568000]}, "c": {"ms_recent": [200]}}
+        notes = ls.slow_notes(delays, {"a", "b", "c"}, 10.0)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("2 topic(s)", notes[0][1])
+        self.assertIn("'b' with 568.0 s to a new generation", notes[0][1])
 
     def test_check_prints_the_slow_note_with_a_running_collector(self):
         import io
@@ -323,7 +332,7 @@ class Delay(Base):
         finally:
             ls.topics = real
         self.assertEqual(rc, 1)
-        self.assertTrue(buf.getvalue().startswith("live:slow:status	live state 'status' is slow"), buf.getvalue())
+        self.assertTrue(buf.getvalue().startswith("live:slow	live state: 1 topic(s)"), buf.getvalue())
         self.assertEqual((rc2, quiet.getvalue()), (0, ""))
 
     def test_the_limit_is_read_from_the_limits_file(self):
