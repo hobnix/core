@@ -85,6 +85,8 @@ pub enum SystemName {
     Packages,
     /// The sources of the facts the Overview shows.
     Status,
+    /// The router of the network capability, through `curl`.
+    Unifi,
 }
 
 impl fmt::Display for SystemName {
@@ -115,6 +117,7 @@ impl fmt::Display for SystemName {
             SystemName::State => "state",
             SystemName::Packages => "packages",
             SystemName::Status => "status",
+            SystemName::Unifi => "unifi",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",
             SystemName::Accounts => "accounts",

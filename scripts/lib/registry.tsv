@@ -339,10 +339,10 @@ sys	sys temp-disk raw	temp-disk.sh	raw	disks that can be mounted as temp disk	-
 sys	sys cache state	share-cache.sh	--state	upload cache state per share	-
 sys	sys share parity state <share>	share-parity.sh	--state {1}	the parity settings of a share: limit (default|custom|off, number or -), default (floor, percent), skip (folder) per skipped folder	-
 sys	sys share parity refused	share-parity.sh	--refused	the shares the last parity sync stopped for: share, folder, removed, limit, share_total (nothing when the last sync was not refused)	-
-sys	sys unifi used	unifi.sh	used	addresses in use at the router	-
-sys	sys unifi reserved	unifi.sh	reserved	reserved addresses at the router	-
-sys	sys unifi networks	unifi.sh	networks	the router's networks, no header: name, subnet, dhcp true|false, first, last address of the DHCP range	-
-sys	sys unifi clients	unifi.sh	clients	every address the router has reserved or sees online, no header, by address: ip, mac, name (- when none), reserved|online|reserved+online	-
+sys	sys unifi used	rust:unifi	used	addresses in use at the router	-	fallback:unifi.sh
+sys	sys unifi reserved	rust:unifi	reserved	reserved addresses at the router	-	fallback:unifi.sh
+sys	sys unifi networks	rust:unifi	networks	the router's networks, no header: name, subnet, dhcp true|false, first, last address of the DHCP range	-	fallback:unifi.sh
+sys	sys unifi clients	rust:unifi	clients	every address the router has reserved or sees online, no header, by address: ip, mac, name (- when none), reserved|online|reserved+online	-	fallback:unifi.sh
 sys	sys ports list	rust:ports	--list	what listens on the server and in each running container, and the Zoraxy proxy targets with their warnings (listen and proxy lines, see scripts/ports.sh)	-	fallback:ports.sh
 sys	sys dns list	rust:dns	raw	the DNS names of the instances in the zone, no header: name, type, value	-	fallback:dns.sh
 sys	sys services list	services.sh	list --plain	the services as data: name, title, target, exposure, names, wants	-

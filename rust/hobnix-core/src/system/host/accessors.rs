@@ -111,6 +111,11 @@ impl Host {
         self.net_reads.as_ref()
     }
 
+    /// The router of the network capability.
+    pub fn unifi(&self) -> &dyn super::super::Unifi {
+        self.unifi.as_ref()
+    }
+
     /// The state of the first setup.
     pub fn first_run(&self) -> &dyn FirstRun {
         self.first_run.as_ref()

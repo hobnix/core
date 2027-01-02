@@ -49,6 +49,7 @@ mod status_reads;
 mod storage_pools;
 mod storage_probe;
 mod tokens;
+mod unifi;
 mod ups;
 mod zfs;
 
@@ -99,6 +100,7 @@ pub use status_reads::FakeStatusReads;
 pub use storage_pools::FakeStoragePools;
 pub use storage_probe::FakeStorageProbe;
 pub use tokens::FakeTokens;
+pub use unifi::FakeUnifi;
 pub use ups::FakeUps;
 pub use zfs::FakeZfs;
 

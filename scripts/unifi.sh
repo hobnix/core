@@ -85,8 +85,9 @@ api() {
     "PUT rest/user/"*) [[ "${2#rest/user/}" =~ ^[0-9a-f]{24}$|^u[0-9]+$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { warn "$(t 'Refused: the router gave a client id this script does not know how to use.')" >&2; return 1; } ;;
     *) fail "$(t 'Refused: this script may not call %s %s' "$1" "$2")" >&2; return 1 ;;
   esac
+  # the key goes in through a file of the shell (printf is built in): an argument of curl could be read by every process here
   out=$(curl -sS -k -m 15 -w '\n%{http_code}' -X "$1" \
-        -H "X-API-KEY: $key" -H 'Accept: application/json' -H 'Content-Type: application/json' \
+        -H @<(printf 'X-API-KEY: %s\n' "$key") -H 'Accept: application/json' -H 'Content-Type: application/json' \
         ${3:+-d "$3"} "$url/proxy/network/api/s/$site/$2") || {
     warn "$(t 'The UniFi router does not answer at %s.' "$url")" >&2; return 1; }
   code=${out##*$'\n'}

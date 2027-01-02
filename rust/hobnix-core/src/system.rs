@@ -95,6 +95,7 @@ mod storage_pools;
 mod storage_probe;
 mod systemd;
 mod tokens;
+mod unifi;
 mod ups;
 mod volumes;
 mod writable;
@@ -170,6 +171,7 @@ pub use systemd::{
     ActiveState, JobUnit, StartReport, Systemd, UnitCredential, UnitName, UnitState,
 };
 pub use tokens::{TokenRequest, Tokens};
+pub use unifi::{Unifi, UnifiAnswer, UnifiFile, UnifiList};
 pub use ups::Ups;
 pub use volumes::{ResticBackup, ResticRepository, ResticRestore, VolumeTools};
 pub use zfs::Zfs;
