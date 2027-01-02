@@ -116,6 +116,11 @@ impl Host {
         self.unifi.as_ref()
     }
 
+    /// The descriptions of the services.
+    pub fn service_files(&self) -> &dyn super::super::ServiceFiles {
+        self.service_files.as_ref()
+    }
+
     /// The state of the first setup.
     pub fn first_run(&self) -> &dyn FirstRun {
         self.first_run.as_ref()

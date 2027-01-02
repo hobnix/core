@@ -345,11 +345,11 @@ sys	sys unifi networks	rust:unifi	networks	the router's networks, no header: nam
 sys	sys unifi clients	rust:unifi	clients	every address the router has reserved or sees online, no header, by address: ip, mac, name (- when none), reserved|online|reserved+online	-	fallback:unifi.sh
 sys	sys ports list	rust:ports	--list	what listens on the server and in each running container, and the Zoraxy proxy targets with their warnings (listen and proxy lines, see scripts/ports.sh)	-	fallback:ports.sh
 sys	sys dns list	rust:dns	raw	the DNS names of the instances in the zone, no header: name, type, value	-	fallback:dns.sh
-sys	sys services list	services.sh	list --plain	the services as data: name, title, target, exposure, names, wants	-
-sys	sys services show <name>	services.sh	show {1}	one service as data: key, value (where, machine, port, names, exposure, public_paths, want ...; - when empty)	-
+sys	sys services list	rust:services	list --plain	the services as data: name, title, target, exposure, names, wants	-	fallback:services.sh
+sys	sys services show <name>	rust:services	show {1}	one service as data: key, value (where, machine, port, names, exposure, public_paths, want ...; - when empty)	-	fallback:services.sh
 sys	sys services plan	services.sh	plan --plain	the proxy routes against the services as data: act, host, path, target, service, note (status none without a proxy)	-
 sys	sys services routes	services.sh	plan --plain	the proxy routes against the services, as data (the same as sys services plan; the web page reads this one because a read must not be named plan): act, host, path, target, service, note	-
-sys	sys services app	services.sh	apps	the services for the Apps page as data: name, container, title, local, public, fqdn, exposure, admin	-
+sys	sys services app	rust:services	apps	the services for the Apps page as data: name, container, title, local, public, fqdn, exposure, admin	-	fallback:services.sh
 sys	sys services tiles	services.sh	tiles	the dashboard tiles as data: group, title, link, description, icon, name	-
 sys	sys services stats	services.sh	stats	the live values of the dashboard tiles as data: service, index, label, state, value, unit	-
 sys	sys gateway status	gateway.sh	--status	the gateway proxy as key<TAB>value: service, port80, public ports, domain, wildcard, counts, webui, direct	-
@@ -435,8 +435,8 @@ sys	sys health acks	rust:health	list-acks	the acknowledgements as id, since (epo
 sys	sys health plan <action>	rust:health	plan {1} {rest}	what acknowledging a problem, taking it back or lifting the pause of the bulk jobs would do, as data: status, plan lines (never asks)	-	fallback:health-change.sh
 sys	sys health start <action>	rust:health	start {1} {rest}	do it (hs sys health start ack <id> | unack <id> | resume), answers status done	-	fallback:health-change.sh
 sys	sys deck	deck-status.sh	-	one JSON document with the numbers for a status display (network and cpu counters, pools, disks, backup, problems, instances)	-
-sys	sys netmap	netmap.sh	-	the network map graph as data: id, kind, parent, label, state, rx_bytes, tx_bytes (wan, gateway, host, bridges, instances, services; - when unknown)	-
-sys	sys netmap topology	netmap.sh	topology	the network map graph without counters (- in both columns), for the live-state topic: same rows as sys netmap	-
+sys	sys netmap	rust:netmap	-	the network map graph as data: id, kind, parent, label, state, rx_bytes, tx_bytes (wan, gateway, host, bridges, instances, services; - when unknown)	-	fallback:netmap.sh
+sys	sys netmap topology	rust:netmap	topology	the network map graph without counters (- in both columns), for the live-state topic: same rows as sys netmap	-	fallback:netmap.sh
 sys	sys netmap counters	rust:netmap-counters	-	byte counters of the network map nodes (wan, host, bridges, instances), one sample: rows id, rx_bytes, tx_bytes	-	fallback:netmap-counters.sh
 sys	sys status	rust:overview	-	the facts the Overview shows: backup age, encryption, parity sync and scrub, upload cache, disk health, instances, hottest disk, last disk event, the Hobnix version	-	fallback:overview-status.sh
 sys	sys system plan <action>	system-change.sh	plan {1} {rest}	what updating the parity, a scrub, an update, a rebuild, a rollback or a garbage collection would do, as data: status, plan lines (never asks; exit 2 = something is missing)	-

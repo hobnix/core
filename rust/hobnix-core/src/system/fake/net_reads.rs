@@ -33,6 +33,10 @@ pub struct FakeNetReads {
     pub sockets: String,
     /// The addresses of this server.
     pub host_addresses: Vec<String>,
+    /// The state of each interface.
+    pub oper_states: BTreeMap<String, String>,
+    /// The name of the server.
+    pub server_name: String,
     /// The lists of the state folder by name.
     pub port_lists: BTreeMap<String, String>,
 }
@@ -84,6 +88,14 @@ impl NetReads for FakeNetReads {
 
     fn bridges(&self) -> Vec<String> {
         self.bridges.clone()
+    }
+
+    fn oper_state(&self, interface: &str) -> Option<String> {
+        self.oper_states.get(interface).cloned()
+    }
+
+    fn server_name(&self) -> String {
+        self.server_name.clone()
     }
 
     fn host_sockets(&self) -> String {
