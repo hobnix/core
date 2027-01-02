@@ -10,7 +10,8 @@ and does not replace its tracks.
 
 1. **Replication, failover and a shared namespace are wanted before 1.0.** This reopens the positioning in [roadmap.md](roadmap.md) ("out of scope
    before 1.0: clusters with shared state, high availability, live migration"), ADR 0013 decision 6 (no failover) and ADR 0051 FA12 (no shared
-   multi-writer namespace). Each needs a new record before code; until then the old records stand.
+   multi-writer namespace). Each needs a new record before code; until then the old records stand, and
+   `roadmap.md` is unchanged.
 2. **The media goal is one distributed library** across two servers, not only one server reading the other.
 3. Plan first. Issues are filed after the owner has read this.
 
@@ -75,10 +76,10 @@ The union would be mergerfs, which Hobnix already uses for `/bulk`. Reading a fi
 | Step | What a person gets | Needs | New record |
 | --- | --- | --- | --- |
 | L0 | Jellyfin on each server shows both folders in one library, by hand | `hs remote` as built | none |
-| L1 | One path per server holds both parts; apps see one tree | #1877, #1878, union capability | namespace (supersedes FA12 for reading) |
+| L1 | One path per server holds both parts; apps see one tree | #1877, #1878, union capability | namespace (narrows FA12) |
 | L2 | One download stack; a policy says where a title should live | L1, jobs | placement |
 | L3 | Selected folders exist on both (replication) | L2 | replication and deletion retention |
-| L4 | Upgrade, rename and delete work for a file the other server owns | L2 | requests to an owner (changes ADR 0013 decision 2 as decided on 2026-12-27) |
+| L4 | Upgrade, rename and delete work for a file the other server owns | L2 | requests to an owner (ADR 0013, decisions of 2026-12-27: "no for now") |
 
 **Moving a file without a write grant (L2).** The download stack runs on server A. The file is imported into A's part. If the policy says B:
 
@@ -121,9 +122,9 @@ A takeover also means your app and its secrets run on the other owner's hardware
 | --- | --- | --- |
 | Node model, identity, trust (#1491) | ADR 0013 decisions 2, 4, 10 as that issue says | 0.19 |
 | Positioning before 1.0 | the "out of scope" line of roadmap.md | filing L and A work as build issues |
-| Distributed library and namespace | ADR 0051 FA12, for a union with one writer per part | L1 |
+| Distributed library and namespace | nothing; narrows ADR 0051 FA12: a shared tree with one writer per part is planned, two writers stay ruled out | L1 |
 | Placement, replication, deletion retention | none | L2, L3 |
-| Requests to an owner | ADR 0013 "changes to a remote node: no for now" | L4 |
+| Requests to an owner | ADR 0013, decisions of 2026-12-27: changes to a remote node, "no for now" | L4 |
 | Takeover, lease and witness | ADR 0013 decision 6 and option B's verdict | A4, A5 |
 
 ## Milestones
