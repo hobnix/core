@@ -1981,13 +1981,15 @@ cmd_restore() {
     esac
   done
   [ -n "$snap" ] && [ -n "$path" ] || usage
+  # resolved once, so that every spelling of / (//, /., <dir>/.., a link) counts as the restore in place that it is
+  to=$(realpath -m -- "$to" 2>/dev/null) || restore_refuse unresolved_place "$snap" "$tag" "$to" "$path"
   if ! restore_check "$snap" "$tag" "$to" "$path"; then
     snap_ok "$snap" || restore_refuse bad_snapshot "$snap" "$tag" "$to" "$path"
     tag_ok "$tag" || restore_refuse bad_tag "$snap" "$tag" "$to" "$path"
     [ -d "$to" ] || restore_refuse no_target "$snap" "$tag" "$to" "$path"
     restore_guard_state "$to" "$path"
   fi
-  if [ -n "${to%/}" ]; then
+  if [ "$to" != / ]; then
     steps 2   # a background job shows "step n of m" (#389)
   else
     steps 3
@@ -1995,7 +1997,7 @@ cmd_restore() {
   fi
   step "$(t 'Preparing the target')"
   need_repo
-  [ -n "${to%/}" ] || restore_make_datasets "$snap" "$tag" "$path"
+  [ "$to" != / ] || restore_make_datasets "$snap" "$tag" "$path"
   # "latest" means the newest snapshot with that tag (shares, host, ct:<name>)
   step "$(t 'Restoring %s' "$path")"
   if ! restore_apply "$snap" "$tag" "$to" "$path"; then
@@ -2007,7 +2009,7 @@ cmd_restore() {
   [ "$restore_found" = yes ] || die "$(t "Nothing restored: '%s' is not in that snapshot. Use the full original path (for example %s/shares/<share>/<file>); look it up with: hs backup find <name>" "$path" "$BULK")"
   # --to / is a restore in place: restic as root already put the owners of the snapshot back (container-owned folders
   # of sensitive/ must stay 1000000:1000000), and the target is the whole system. --keep-owner asks for the same elsewhere.
-  [ -n "${to%/}" ] || keep=true
+  [ "$to" != / ] || keep=true
   # only what was restored, and only for a folder meant for a person or for incus file push
   $keep || chown -R "$adm":users "$to/${path#/}" 2>/dev/null || true
   ok "$(t 'Restored into %s (the full original path is recreated below it).' "$to")"

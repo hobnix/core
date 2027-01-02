@@ -1,0 +1,6 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "A backup restore to // or /. now counts as a restore in place"
+body  = """`hs backup restore` with `--to //`, `--to /.` or another path that leads to `/` now shows the plan, asks you to type the path and keeps the owners of the snapshot, as `--to /` does. Before, it restored over the system without asking and then gave the restored files to the admin account.
+
+The path of `--to` is resolved first, so the messages show the resolved folder. A path that cannot be resolved is refused. Not tested on hardware yet."""

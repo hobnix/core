@@ -147,6 +147,40 @@ in_place_cases() {   # in_place_cases <label> <HOBNIX_BIN value>
 HOBNIX_BIN="" PATH=$PATH_SOLO in_place_cases "no hobnix" ""
 in_place_cases "fake hobnix" "$BIN/hobnix"
 
+# every spelling of / is a restore in place: the path is asked for, restic gets --target /, no chown (#2004)
+root_spelling_cases() {   # root_spelling_cases <label> <HOBNIX_BIN value> <PATH value>
+  local label=$1 bin=$2 path=$3 to up
+  ln -sfn / "$WORK/rootlink"
+  up=$WORK; while [ "$up" != / ]; do up=$(dirname "$up"); done   # depth of $WORK, to climb to / with ..
+  up=$WORK$(printf '%s' "$WORK" | sed 's#/[^/]*#/..#g')
+  for to in / // /. "$up" "$WORK/rootlink"; do
+    fresh; HOBNIX_BIN=$bin PATH=$path ask_restore wrong latest /srv/other --to "$to"
+    if [ "$RC" -ne 0 ] && has 'Restore in place' && has 'cancelled' && [ "$(restic_restores)" = 0 ] && ! grep -q apply "$MARK"; then
+      pass "$label: --to $to asks for the path like --to /"
+    else fail "$label: --to $to wrong path (rc $RC)"; echo "$OUT" | head -n 8; fi
+    fresh; HOBNIX_BIN=$bin PATH=$path restore latest /srv/other --to "$to"
+    # / itself does not hold the file here, so a run ends "Nothing restored"; what counts is the target and that no owner changes
+    if ! grep -q '^chown' "$LOG" && { grep -q '^restic .* restore .* --target / ' "$LOG" || grep -q apply "$MARK"; }; then
+      pass "$label: --to $to restores with target / and no chown"
+    else fail "$label: --to $to in place (rc $RC)"; echo "$OUT" | head -n 8; cat "$LOG"; fi
+  done
+  # a restore that finds its file: still no chown
+  fresh; HOBNIX_BIN=$bin PATH=$path restore latest "$WORK/to" --to //
+  if [ "$RC" -eq 0 ] && has 'Restored into / ' && has 'Owners kept' && ! grep -q '^chown' "$LOG"; then pass "$label: --to // keeps the owners"
+  else fail "$label: --to // owners (rc $RC)"; echo "$OUT" | head -n 8; cat "$LOG"; fi
+  # a value that cannot be resolved is refused before anything runs
+  fresh; HOBNIX_BIN=$bin PATH=$path restore latest /data/a.txt --to ""
+  if [ "$RC" -ne 0 ] && has 'could not be resolved' && [ ! -s "$LOG" ] && [ ! -s "$MARK" ]; then pass "$label: an unresolvable --to is refused"
+  else fail "$label: unresolvable --to (rc $RC)"; echo "$OUT" | head -n 6; fi
+  # a normal folder written with extra slashes and .. is used resolved, and owned by the admin account as before
+  fresh; HOBNIX_BIN=$bin PATH=$path restore latest /data/a.txt --to "$WORK//state/../to/."
+  if [ "$RC" -eq 0 ] && ! has 'Restore in place' && has "Restored into $WORK/to " && grep -q "^chown -R adminuser:users $WORK/to/data/a.txt" "$LOG"; then
+    pass "$label: a normal folder is resolved and behaves as before"
+  else fail "$label: normal folder (rc $RC)"; echo "$OUT" | head -n 8; cat "$LOG"; fi
+}
+root_spelling_cases "no hobnix" "" "$PATH_SOLO"
+root_spelling_cases "fake hobnix" "$BIN/hobnix" "$PATH"
+
 if [ -n "$REAL_BIN" ]; then   # without the binary only the cases above run (a shard has none, and a skip fails there)
   # the table of guard cases: the Bash guard and `hobnix backup-restore check` say the same
   L=$WORK/links; mkdir -p "$L" "$WORK/pub" "$WORK/priv/hs-ext" "$WORK/other" "$WORK/to" "$WORK/state"
