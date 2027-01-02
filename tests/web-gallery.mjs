@@ -32,6 +32,9 @@ eq('no entry twice', entries.map((e) => e.name).filter((n, i, a) => a.indexOf(n)
 eq('every entry shows at least one state', entries.filter((e) => !e.cells).map((e) => e.name), []);
 eq('the shell list names real files', SHELL.filter((n) => !comps('shell').includes(n)), []);
 
+// Svelte reads { } inside a quoted attribute as code: a help text with braces stops the whole page (ReferenceError)
+eq('no braces in an entry text', parts.filter((p) => /^[^>]*\stext="[^"]*[{}]/.test(p)).map((p) => (p.match(/name="([^"]+)"/) || [])[1]), []);
+
 // the page is reachable: a route and a tree entry
 eq('the route exists', /\[P\.components\]: Gallery/.test(readFileSync(join(src, 'routes.js'), 'utf8')), true);
 eq('the tree links it', /path: P\.components/.test(readFileSync(join(src, 'nav.js'), 'utf8')), true);

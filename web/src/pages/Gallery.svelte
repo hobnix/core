@@ -245,7 +245,7 @@
       <div class="cell"><small>empty, with a link</small><ServerField options={[]} noun="things" createHref="/storage/shares" createLabel="Create one" /></div>
     </Entry>
 
-    <Entry name="ShareField" text="A share of the server from a searchable list. groups local + remote: the value is { scope, peer, share } (the remote group is a stub until issue 1149).">
+    <Entry name="ShareField" text="A share of the server from a searchable list. groups local + remote: the value has scope, peer and share (the remote group is a stub until issue 1149).">
       <div class="cell"><small>shares</small><ShareField bind:value={shareName} data={GAL_SHARES} /></div>
       <div class="cell"><small>kind = sensitive</small><ShareField value="" data={GAL_SHARES} kind="sensitive" /></div>
       <div class="cell"><small>local and remote</small><ShareField bind:value={sharePick} data={GAL_SHARES} groups={['local', 'remote']} remote={[{ peer: 'cousin', share: 'media', state: 'mounted' }]} /></div>

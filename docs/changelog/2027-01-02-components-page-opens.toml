@@ -1,0 +1,4 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "The Developer > Components page opens again"
+body  = """The page stayed on its grey loading lines, because one of its help texts was read as code."""
