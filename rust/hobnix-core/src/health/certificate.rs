@@ -22,7 +22,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// `date -d "$end" +%s` for what `openssl x509 -enddate` prints (`Dec  5 23:59:59 2026 GMT`); None for any other shape.
-fn seconds_of(text: &str) -> Option<i64> {
+pub(crate) fn seconds_of(text: &str) -> Option<i64> {
     let mut words = text.split_whitespace();
     let month = words.next()?;
     let day: i64 = words.next()?.parse().ok()?;

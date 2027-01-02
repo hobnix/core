@@ -85,6 +85,8 @@ pub enum SystemName {
     Packages,
     /// The sources of the facts the Overview shows.
     Status,
+    /// The gateway proxy, through its files and `systemctl`, `ss`, `getent`, `openssl`, `curl`, `journalctl`.
+    Gateway,
     /// The router of the network capability, through `curl`.
     Unifi,
 }
@@ -117,6 +119,7 @@ impl fmt::Display for SystemName {
             SystemName::State => "state",
             SystemName::Packages => "packages",
             SystemName::Status => "status",
+            SystemName::Gateway => "gateway",
             SystemName::Unifi => "unifi",
             SystemName::Lookup => "lookup",
             SystemName::Machine => "machine",

@@ -5,6 +5,7 @@
 
 mod capacity;
 mod certificate;
+pub(crate) use certificate::seconds_of as certificate_seconds;
 mod devices;
 mod disks;
 mod drift;

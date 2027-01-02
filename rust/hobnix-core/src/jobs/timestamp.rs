@@ -73,7 +73,7 @@ impl CalendarTime {
 }
 
 /// Days since 1970-01-01 to (year, month, day), proleptic Gregorian.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     // counted from 0000-03-01, so that a leap day is the last day of its year; an era is 400 years
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

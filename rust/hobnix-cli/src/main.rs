@@ -141,6 +141,7 @@ fn run_network(name: &str, rest: &[String], config: &Config) -> hobnix_core::Res
         Some("net-check") => net::run("net-check", rest, config),
         Some("netmap-counters") => net::run("netmap-counters", rest, config),
         Some("unifi") => net::run("unifi", rest, config),
+        Some("gateway") => net::run("gateway", rest, config),
         Some("netmap") => net::run("netmap", rest, config),
         Some("services") => net::run("services", rest, config),
         _ => Err(Error::refused(format!("unknown subcommand: {name}"))),

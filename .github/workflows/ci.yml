@@ -193,6 +193,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/unifi-rust.sh
       - name: Services and the network map, shell and Rust side by side (tests/services-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/services-rust.sh
+      - name: The gateway reads, shell and Rust side by side (tests/gateway-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/gateway-rust.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)

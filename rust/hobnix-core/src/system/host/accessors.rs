@@ -116,6 +116,11 @@ impl Host {
         self.unifi.as_ref()
     }
 
+    /// The gateway proxy.
+    pub fn gateway(&self) -> &dyn super::super::Gateway {
+        self.gateway.as_ref()
+    }
+
     /// The descriptions of the services.
     pub fn service_files(&self) -> &dyn super::super::ServiceFiles {
         self.service_files.as_ref()
