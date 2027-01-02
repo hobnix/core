@@ -130,6 +130,20 @@ input${T}form
 rc=0" recipes asks demo
 same "hs sys recipes steps <recipe>" "one${T}First page${T}-${T}USER
 rc=0" recipes steps demo
+# a recipe named like the verb: the dispatcher hands over the word twice, a direct call gives it once
+for verb in asks steps; do
+  mkdir -p "$HS_RECIPES_DIR/$verb"
+  cp "$HS_RECIPES_DIR/demo/run.sh" "$HS_RECIPES_DIR/$verb/run.sh"
+done
+asks_rows="USER${T}User name${T}text${T}-${T}-${T}-
+input${T}form"
+steps_rows="one${T}First page${T}-${T}USER"
+same "hs sys recipes asks asks" "$asks_rows
+rc=0" recipes asks asks
+same "hs sys recipes steps steps" "$steps_rows
+rc=0" recipes steps steps
+check_eq "recipe-asks.sh asks, called directly" "$asks_rows" "$(bash "$SCRIPTS/recipe-asks.sh" asks 2>&1)"
+check_eq "recipe-steps.sh steps, called directly" "$steps_rows" "$(bash "$SCRIPTS/recipe-steps.sh" steps 2>&1)"
 same "hs sys recipes asks of a recipe that is not there" "
 rc=1" recipes asks nothing
 same "hs sys recipes steps of a recipe that is not there" "

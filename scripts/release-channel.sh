@@ -16,7 +16,7 @@ here=$(dirname "$0")
 . "$here/lib/update-channel.sh"
 
 # `show` is the word of the row `hs sys release show` (the way back without hobnix)
-case "${1:-}" in show|--show) ;; *) echo "usage: release-channel.sh --show" >&2; exit 1 ;; esac
+case "${1:-}" in show|--show) ;; *) echo "usage: release-channel.sh show | --show" >&2; exit 1 ;; esac
 repo=${HS_REPO:-/etc/nixos}
 owner=$(stat -c %U "$repo" 2>/dev/null || echo root)
 if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then export UC_OWNER=$owner; fi

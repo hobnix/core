@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: what changed in Hobnix since the last update (--since <YYYY-MM-DD>, --all)
 # help.de: was sich an Hobnix seit dem letzten Update geändert hat (--since <JJJJ-MM-TT>, --all)
-# args: [--since <YYYY-MM-DD> | --all | --from <rev>] [--list | --count]
+# args: [list] [--since <YYYY-MM-DD> | --all | --from <rev>] [--list | --count]
 # The changelog is one TOML file per change in docs/changelog (format: scripts/lib/changelog.py). "New" is measured in Git revisions of the
 # checkout: by default the entries added between the revision before the last update (stamp key prev) and the running revision (stamp key
 # rev, HEAD if that is unknown; after a rolled-back update the checkout is ahead of what runs). Without a usable
