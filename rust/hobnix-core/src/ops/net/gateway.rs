@@ -13,6 +13,7 @@ mod routes;
 mod server;
 
 use server::Server;
+pub(super) use server::local_domain;
 
 /// A read of the gateway: its name, summary and the function that makes its lines.
 macro_rules! gateway_read {

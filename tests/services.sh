@@ -654,9 +654,8 @@ echo "-- registry"
 for w in "services list" "services check" "services plan" "services add" "services edit" "services remove" "services import" "services declare-known"; do
   check "user row: $w" grep -q "^user${T}$w${T}services.sh${T}" "$SCRIPTS/lib/registry.tsv"
 done
-check "row: sys services plan" grep -q "^sys${T}sys services plan${T}services.sh${T}" "$SCRIPTS/lib/registry.tsv"
-# the program reads these two; the script is the way back
-for w in "sys services list" "sys services show <name>"; do
+# the program reads these; the script is the way back
+for w in "sys services list" "sys services show <name>" "sys services plan" "sys services routes" "sys services local-routes" "sys services tiles" "sys services stats"; do
   check "row: $w" grep -q "^sys${T}$w${T}rust:services${T}.*${T}fallback:services.sh$" "$SCRIPTS/lib/registry.tsv"
 done
 

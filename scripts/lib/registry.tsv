@@ -347,18 +347,18 @@ sys	sys ports list	rust:ports	--list	what listens on the server and in each runn
 sys	sys dns list	rust:dns	raw	the DNS names of the instances in the zone, no header: name, type, value	-	fallback:dns.sh
 sys	sys services list	rust:services	list --plain	the services as data: name, title, target, exposure, names, wants	-	fallback:services.sh
 sys	sys services show <name>	rust:services	show {1}	one service as data: key, value (where, machine, port, names, exposure, public_paths, want ...; - when empty)	-	fallback:services.sh
-sys	sys services plan	services.sh	plan --plain	the proxy routes against the services as data: act, host, path, target, service, note (status none without a proxy)	-
-sys	sys services routes	services.sh	plan --plain	the proxy routes against the services, as data (the same as sys services plan; the web page reads this one because a read must not be named plan): act, host, path, target, service, note	-
+sys	sys services plan	rust:services	plan --plain	the proxy routes against the services as data: act, host, path, target, service, note (status none without a proxy)	-	fallback:services.sh
+sys	sys services routes	rust:services	plan --plain	the proxy routes against the services, as data (the same as sys services plan; the web page reads this one because a read must not be named plan): act, host, path, target, service, note	-	fallback:services.sh
 sys	sys services app	rust:services	apps	the services for the Apps page as data: name, container, title, local, public, fqdn, exposure, admin	-	fallback:services.sh
-sys	sys services tiles	services.sh	tiles	the dashboard tiles as data: group, title, link, description, icon, name	-
-sys	sys services stats	services.sh	stats	the live values of the dashboard tiles as data: service, index, label, state, value, unit	-
+sys	sys services tiles	rust:services	tiles	the dashboard tiles as data: group, title, link, description, icon, name	-	fallback:services.sh
+sys	sys services stats	rust:services	stats	the live values of the dashboard tiles as data: service, index, label, state, value, unit	-	fallback:services.sh
 sys	sys gateway status	rust:gateway	--status	the gateway proxy as key<TAB>value: service, port80, public ports, domain, wildcard, counts, webui, direct	-	fallback:gateway.sh
 sys	sys gateway routes	rust:gateway	--routes	the routes as kind, host, path, target, file (- when empty)	-	fallback:gateway.sh
 sys	sys gateway health	rust:gateway	--health	the gateway checks as id, state (ok|warn|fail|off), fix step, detail, reason (- when empty)	-	fallback:gateway.sh
 sys	sys gateway certs	rust:gateway	--certs	the certificate of each directly served host as host, state (staging|default|none|ok), valid until (- when empty)	-	fallback:gateway.sh
 sys	sys gateway plan <action>	gateway-setup.sh	plan {1} {rest}	what changing the gateway setup (hs sys gateway plan setup --set key=value ...) would do, as data: status, plan lines, confirm_name for an opened port (never asks; exit 0 ok, 1 refused)	-
 sys	sys gateway start <action>	gateway-setup.sh	start {1} {rest}	do it (hs sys gateway start setup --set key=value ... [--confirm <port>]): the files are checked and put back when the check fails, then hs rebuild runs as a job (status started, unit)	-
-sys	sys services local-routes	services.sh	plan --plain --proxy local	the local proxy's routes against the services, as data (same columns as sys services routes)	-
+sys	sys services local-routes	rust:services	plan --plain --proxy local	the local proxy's routes against the services, as data (same columns as sys services routes)	-	fallback:services.sh
 sys	sys vps plan <action>	vps-change.sh	plan {1} {rest}	what `vps update` or `vps watch` on the proxyserver would do, as data: status and plan lines (never asks; exit 0 ok, 1 refused: vpsHost not set, no key, vault closed)	-	capability:vps
 sys	sys vps start <action>	vps-change.sh	start {1} {rest}	do it as a background job over SSH with the key of hs vps key (hs sys vps start update|watch), answers status started and the unit	-	capability:vps
 sys	sys node list	node.sh	--list	the other servers (nodes) of this one, one per line: name, kind (peer|vps), host, port, source (file|setting), key (ok|locked|missing)	-
