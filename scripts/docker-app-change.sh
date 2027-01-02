@@ -9,9 +9,11 @@
 # (where = compose:<line> | compose:<dotted.path> | env:<line> | -) and refuses with "The test found N problems." when one is an error.
 # app-save/app-write rebuild and delete are only for web-managed apps. recreate = `docker compose up -d` from the folder (the Apply of the app
 # list for files changed on disk): no pull, no build, no volume removal; any app that is a child of the Docker container.
-# Every check is repeated at start, and a plan refuses before anything changes.
-# An image from a private registry (ghcr.io) needs its token from the vault (lib/docker-auth.sh): a closed vault refuses pull, rebuild and
-# app-save at the plan (fix: hs vault open); start, stop, restart never need it.
+# A plan refuses before anything changes, and its checks are repeated at start. Except app-save/app-write: that a new app does not exist yet is
+# checked by the plan only, and that the app did not change meanwhile (--rev) is checked again by the job, not by start.
+# An image from a private registry (ghcr.io) needs its token from the vault (lib/docker-auth.sh): a closed vault refuses pull, rebuild,
+# recreate and app-save, and start or restart of a stopped app (it is brought up with `up -d`), at plan and at start (fix: hs vault open).
+# Stop, and start or restart of an app that is not stopped, never need it; app-write neither.
 # The files of an app live in the share apps (seen in docker at /shares/apps): stacks/<app> for web-managed apps, recipes/<app> for recipes,
 # or the legacy /opt/apps/<app> (lib/docker-apps.sh docker_app_dir). delete keeps the folder unless --delete-data is given (the app stays editable and can be started again).
 # Test knobs: HS_DOCKER_NO_JOB=1 (run start/stop/restart/pull/rebuild/save/delete inline), HS_INCUS, HS_DOCKER_SH and HS_MANAGE_CT (stand in for docker.sh and manage-ct.sh).
@@ -822,14 +824,19 @@ apply_delete() {
 
 # ── old actions ──
 
+# stopped_auth_check <app> <start|stop|restart>: a stopped app is brought up with `up -d` (run_action), which may pull its images
+stopped_auth_check() {
+  if [ "$2" != stop ] && [ "$(app_state "$1")" = stopped ]; then auth_check "$1"; fi
+}
+
 cmd_plan_old() {
   local app=$1 action=$2 dir
   base_checks "$app"
   if [ "$action" = pull ]; then
     dir=$(find_working_dir "$app") || refuse_code app.workdir-missing "The working directory of $app could not be found."
     DOCKER_AUTH_DIR=$dir auth_check "$app"
-  elif [ "$action" != stop ] && [ "$(app_state "$app")" = stopped ]; then
-    auth_check "$app"
+  else
+    stopped_auth_check "$app" "$action"
   fi
   printf 'status\tok\nheading\t%s %s\n' "$action" "$app"
   case "$action" in
@@ -872,6 +879,7 @@ cmd_start_old() {
   base_checks "$app"
   case "$action" in
     start|stop|restart)
+      stopped_auth_check "$app" "$action"
       if [ -n "${HS_DOCKER_NO_JOB:-}" ]; then
         run_action "$app" "$action" || refuse_code app.action-failed "The $action of $app failed."
         printf 'status	done

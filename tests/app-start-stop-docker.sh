@@ -190,14 +190,19 @@ for pair in "zz-hstest-kept stop" "zz-hstest-arr start" "zz-hstest-arr restart" 
   as_web sys docker-app plan "$app" "$action"
   check_eq "plan $action $app: not refused (no image is pulled)" 0 "$RC"
 done
-# LOOKS WRONG: the header of docker-app-change.sh says every check is repeated at start and that start, stop and restart never need the
-# token. The plan of a stopped app checks it, the start does not: it answers started and the job fails.
-started_unit zz-hstest-kept start
-check_eq "LOOKS WRONG: start does not repeat the vault check" "0 started" "$RC $(awk -F'\t' '$1 == "status" { print $2 }' <<<"$OUT")"
-run_unit "$UNIT"
-check_eq "...and the job fails" 1 "$JOB_RC"
-check_match "...with the reason in the journal only" "The vault is closed: the token for ghcr.io is in it." "$(cat "$FAKE/units/$UNIT.service/journal")"
-check_eq "...before compose runs" "" "$(changes)"
+for action in start restart; do
+  mark
+  as_web sys docker-app start zz-hstest-kept "$action"
+  check_run "start: $action of a stopped app is refused" 1 "$LOCKED"
+  check_events "start: $action of a stopped app is refused" "$(audit failed start "zz-hstest-kept $action")"
+done
+check_eq "refused at start: no job" 0 "$(job_files)"
+check_eq "refused at start: nothing changes" "" "$(changes)"
+for pair in "zz-hstest-kept stop" "zz-hstest-arr start" "zz-hstest-arr restart" "zz-hstest-arr stop"; do
+  read -r app action <<<"$pair"
+  started_unit "$app" "$action"
+  check_eq "start $action $app: not refused (no image is pulled)" "0 started" "$RC $(awk -F'\t' '$1 == "status" { print $2 }' <<<"$OUT")"
+done
 rm -f "$HS_STATE_DIR/docker-registries.tsv" "$HS_STATE_DIR/vault-uuid" "$HS_STATE_DIR/docker-registry-ghcr.io"
 check_no_surprise "vault"
 
