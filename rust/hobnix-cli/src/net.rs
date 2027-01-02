@@ -17,6 +17,9 @@ pub(crate) fn run(word: &str, args: &[String], config: &Config) -> Result<u8> {
     if word == "services" {
         return services(args, config);
     }
+    if word == "gateway" {
+        return gateway(args, config);
+    }
     if word == "netmap" {
         return netmap(args, config);
     }
@@ -82,6 +85,24 @@ fn unifi(args: &[String], config: &Config) -> Result<u8> {
         .map(|(field, value)| (field.to_string(), Value::from(value)))
         .collect();
     read(name, input, config)?;
+    Ok(EXIT_OK)
+}
+
+/// `hobnix gateway --status|--routes|--certs|--health`, the words of the script.
+fn gateway(args: &[String], config: &Config) -> Result<u8> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let name = match words.as_slice() {
+        ["--status"] => "gateway status",
+        ["--routes"] => "gateway routes",
+        ["--certs"] => "gateway certs",
+        ["--health"] => "gateway health",
+        _ => {
+            return Err(Error::refused(
+                "usage: hobnix gateway --status|--routes|--certs|--health",
+            ));
+        }
+    };
+    read(name, Map::new(), config)?;
     Ok(EXIT_OK)
 }
 

@@ -125,6 +125,12 @@ impl Host {
         Host { unifi, ..self }
     }
 
+    /// The same bundle with this gateway proxy.
+    #[must_use]
+    pub fn with_gateway(self, gateway: Box<dyn super::super::Gateway>) -> Host {
+        Host { gateway, ..self }
+    }
+
     /// The same bundle with these service descriptions.
     #[must_use]
     pub fn with_service_files(self, service_files: Box<dyn super::super::ServiceFiles>) -> Host {

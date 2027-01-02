@@ -9886,7 +9886,7 @@
       "gateway",
       "certs"
      ],
-     "script": "gateway.sh",
+     "script": "rust:gateway",
      "args": "--certs",
      "class": "read",
      "rest": false
@@ -9920,7 +9920,7 @@
       "gateway",
       "health"
      ],
-     "script": "gateway.sh",
+     "script": "rust:gateway",
      "args": "--health",
      "class": "read",
      "rest": false
@@ -10021,7 +10021,7 @@
       "gateway",
       "routes"
      ],
-     "script": "gateway.sh",
+     "script": "rust:gateway",
      "args": "--routes",
      "class": "read",
      "rest": false
@@ -10124,7 +10124,7 @@
       "gateway",
       "status"
      ],
-     "script": "gateway.sh",
+     "script": "rust:gateway",
      "args": "--status",
      "class": "read",
      "rest": false
