@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evaluates the system configuration with each capability on its own, with all of them, and with none (docs/PLAN-modular-core.md
 # step 8, "test matrix"). A capability that breaks alone, or that only works because another one is on, is entangled: this finds it.
-# CI runs it in the "nixos" job; it can be run by hand wherever `nix-instantiate` and nixpkgs exist (the WSL Debian here):
+# CI runs it in the "nix-matrix" job; it can be run by hand wherever `nix-instantiate` and nixpkgs exist (the WSL Debian here):
 #
 #   bash scripts/dev/nix-matrix.sh [--only <variant>] [--vendor <dir>]      (NIX_PATH must find <nixpkgs>, default nixpkgs=channel:nixos-unstable)
 #
