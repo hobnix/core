@@ -317,17 +317,15 @@ impl Git for GitTool {
     }
 
     fn is_signed_release(&self, tag: &Revision) -> Result<bool, SystemError> {
-        let holds_a_key = fs::read_to_string(&self.signers_file).is_ok_and(|text| {
+        let signers = &self.signers_file;
+        let holds_a_key = fs::read_to_string(signers).is_ok_and(|text| {
             text.split('\n')
                 .any(|line| !line.trim_start().is_empty() && !line.trim_start().starts_with('#'))
         });
         if !holds_a_key {
             return Ok(false);
         }
-        let option = format!(
-            "gpg.ssh.allowedSignersFile={}",
-            self.signers_file.display()
-        );
+        let option = format!("gpg.ssh.allowedSignersFile={}", signers.display());
         let mut arguments = SIGNATURE_PROGRAMS.to_vec();
         arguments.extend(["-c", &option, "tag", "-v", tag.as_str()]);
         let verified = self.printed(&arguments)?;
