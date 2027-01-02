@@ -206,6 +206,12 @@ test: a pull request gets the quick answer (the tests are picked by the file nam
 before and after the merge. A change to `scripts/lib/`, `tests/lib*.sh`, `config/` or a workflow runs every test even in a pull request.
 A new test needs no entry in the workflow. A test never hard-codes a TCP port: `free_port` in tests/lib.sh asks the kernel for one.
 
+### The second review (.github/workflows/claude-review.yml)
+When `ci` ends green for a pull request from a branch of this repository, Claude reads its diff and posts one comment. It is advice: Hobnix Agents
+acts only on what an owner writes, so pass a finding on in your own comment or review. The workflow comes from the default branch and runs no branch
+code (ADR 0055 V13). It needs the secret `CLAUDE_CODE_OAUTH_TOKEN` (run `claude setup-token`, then
+`gh secret set CLAUDE_CODE_OAUTH_TOKEN -R hobnix/core`) and uses that subscription. Without the secret the run ends with a notice.
+
 ### The nixpkgs pin
 
 `config/nixpkgs-pin.toml` is the one place that names nixpkgs: the `channel` the servers follow and the `rev` CI evaluates and builds

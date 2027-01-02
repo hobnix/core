@@ -19,4 +19,12 @@ done
 echo "-- a job with a write token runs the base branch's scripts"
 check "attribution.yml checks out the base" grep -qF 'ref: ${{ github.event.pull_request.base.sha }}' "$WF/attribution.yml"
 check_eq "attribution.yml does not check out the head" "" "$(grep -E '^[[:space:]]+ref: .*head' "$WF/attribution.yml" || true)"
+
+echo "-- the review that holds a token runs no branch code"
+R=$WF/claude-review.yml
+check "claude-review.yml starts from workflow_run, so the default branch provides it" grep -qE '^  workflow_run:' "$R"
+check_eq "claude-review.yml does not check out the head" "" "$(grep -E '^[[:space:]]+ref:|gh pr checkout|git fetch' "$R" || true)"
+check "claude-review.yml gives Claude reading tools only" grep -qF -- '--tools "Read,Grep,Glob"' "$R"
+check_eq "claude-review.yml allows no further tool" "" "$(grep -E -- '--allowedTools|--dangerously' "$R" || true)"
+check_eq "claude-review.yml: the job with the token cannot write" "" "$(sed -n '/^  review:/,/^  comment:/p' "$R" | grep -E ': write' || true)"
 finish
