@@ -29,6 +29,12 @@ pub struct FakeNetReads {
     pub bridges: Vec<String>,
     /// The instances with their state.
     pub instances: Vec<Value>,
+    /// What `ss` prints on this server.
+    pub sockets: String,
+    /// The addresses of this server.
+    pub host_addresses: Vec<String>,
+    /// The lists of the state folder by name.
+    pub port_lists: BTreeMap<String, String>,
 }
 
 impl NetReads for FakeNetReads {
@@ -78,6 +84,22 @@ impl NetReads for FakeNetReads {
 
     fn bridges(&self) -> Vec<String> {
         self.bridges.clone()
+    }
+
+    fn host_sockets(&self) -> String {
+        self.sockets.clone()
+    }
+
+    fn host_addresses(&self) -> Vec<String> {
+        self.host_addresses.clone()
+    }
+
+    fn port_list(&self, name: &str) -> Option<String> {
+        self.port_lists.get(name).cloned()
+    }
+
+    fn proxy_instance(&self) -> String {
+        "zoraxy".to_string()
     }
 
     fn instance_states(&self) -> Result<Vec<Value>, SystemError> {

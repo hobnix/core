@@ -7,6 +7,8 @@
 //! newest row: history is never replayed. A log that cannot be read moves nothing. One run at a time (`event-notify.lock`, as python).
 
 mod rules;
+
+pub(crate) use rules::glob;
 mod spool;
 mod value;
 pub(crate) use value::python_json;

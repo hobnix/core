@@ -187,6 +187,8 @@ jobs:
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/pkg-bundle-rust.sh
       - name: Network cards, network check and map counters, shell and Rust side by side (tests/net-reads-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/net-reads-rust.sh
+      - name: DNS names and open ports, shell and Rust side by side (tests/dns-ports-rust.sh)
+        run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/dns-ports-rust.sh
       - name: Volumes attached to instances in the backup (tests/backup-volumes-rust.sh)
         run: HOBNIX_BIN=$PWD/target/debug/hobnix bash ../tests/backup-volumes-rust.sh
       - name: Read modes of the backup, Bash and Rust side by side (tests/backup-read-golden.sh)

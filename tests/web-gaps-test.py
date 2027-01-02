@@ -98,10 +98,12 @@ class Reads(unittest.TestCase):
                 c = line.rstrip("\n").split("\t")
                 if c[0] == "sys":
                     rows[c[1]] = c
-        for name, script, fixed in (("sys unifi networks", "unifi.sh", "networks"), ("sys unifi clients", "unifi.sh", "clients"),
-                                    ("sys ports list", "ports.sh", "--list"), ("sys dns list", "dns.sh", "raw")):
+        for name, script, fixed in (("sys unifi networks", "unifi.sh", "networks"), ("sys unifi clients", "unifi.sh", "clients")):
             self.assertIn(name, rows)
             self.assertEqual(rows[name][2:4], [script, fixed], name)
+        # the program reads these two; the script is the way back
+        for name, sub, fixed, script in (("sys ports list", "rust:ports", "--list", "ports.sh"), ("sys dns list", "rust:dns", "raw", "dns.sh")):
+            self.assertEqual(rows[name][2:4] + rows[name][6:], [sub, fixed, "fallback:" + script], name)
         self.assertNotIn("sys dns plan <action>", rows)
 
 

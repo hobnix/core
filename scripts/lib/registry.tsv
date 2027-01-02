@@ -343,8 +343,8 @@ sys	sys unifi used	unifi.sh	used	addresses in use at the router	-
 sys	sys unifi reserved	unifi.sh	reserved	reserved addresses at the router	-
 sys	sys unifi networks	unifi.sh	networks	the router's networks, no header: name, subnet, dhcp true|false, first, last address of the DHCP range	-
 sys	sys unifi clients	unifi.sh	clients	every address the router has reserved or sees online, no header, by address: ip, mac, name (- when none), reserved|online|reserved+online	-
-sys	sys ports list	ports.sh	--list	what listens on the server and in each running container, and the Zoraxy proxy targets with their warnings (listen and proxy lines, see scripts/ports.sh)	-
-sys	sys dns list	dns.sh	raw	the DNS names of the instances in the zone, no header: name, type, value	-
+sys	sys ports list	rust:ports	--list	what listens on the server and in each running container, and the Zoraxy proxy targets with their warnings (listen and proxy lines, see scripts/ports.sh)	-	fallback:ports.sh
+sys	sys dns list	rust:dns	raw	the DNS names of the instances in the zone, no header: name, type, value	-	fallback:dns.sh
 sys	sys services list	services.sh	list --plain	the services as data: name, title, target, exposure, names, wants	-
 sys	sys services show <name>	services.sh	show {1}	one service as data: key, value (where, machine, port, names, exposure, public_paths, want ...; - when empty)	-
 sys	sys services plan	services.sh	plan --plain	the proxy routes against the services as data: act, host, path, target, service, note (status none without a proxy)	-

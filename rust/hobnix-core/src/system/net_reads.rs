@@ -57,6 +57,18 @@ pub trait NetReads: fmt::Debug + Send + Sync {
     /// Read. The interfaces of the folder of the counters whose name starts with `br`, sorted.
     fn bridges(&self) -> Vec<String>;
 
+    /// Read. What `ss` prints for the sockets that listen on this server (`HS_SS -H -tulnp`); empty when it cannot be run.
+    fn host_sockets(&self) -> String;
+
+    /// Read. The IPv4 addresses of this server: `HS_HOST_ADDRS`, else those `ip -4 -o addr show` lists.
+    fn host_addresses(&self) -> Vec<String>;
+
+    /// Read. The text of a list in the state folder (`ports-expected`, `ports-admin`); None when it cannot be read.
+    fn port_list(&self, name: &str) -> Option<String>;
+
+    /// Read. The name of the instance of the reverse proxy (`HS_ZORAXY`, else `zoraxy`).
+    fn proxy_instance(&self) -> String;
+
     /// Read. Every instance with its state, as `incus query /1.0/instances?recursion=2` answers.
     ///
     /// # Errors
@@ -76,6 +88,10 @@ pub(crate) struct NetReadTools {
     search_path: OsString,
     check_host: String,
     check_time: Option<String>,
+    sockets: Option<CommandLine>,
+    addresses: Option<String>,
+    state_folder: PathBuf,
+    proxy: String,
 }
 
 impl NetReadTools {
@@ -94,6 +110,10 @@ impl NetReadTools {
                 .unwrap_or(DEFAULT_CHECK_HOST)
                 .to_string(),
             check_time: config.filled("HS_NETCHECK_NOW").map(str::to_string),
+            sockets: config.command_line("HS_SS", "ss"),
+            addresses: config.filled("HS_HOST_ADDRS").map(str::to_string),
+            state_folder: config.state_folder(),
+            proxy: config.filled("HS_ZORAXY").unwrap_or("zoraxy").to_string(),
         }
     }
 
@@ -224,6 +244,36 @@ impl NetReads for NetReadTools {
             .into_iter()
             .filter(|name| name.starts_with("br") && self.counters.join(name).exists())
             .collect()
+    }
+
+    fn host_sockets(&self) -> String {
+        let Some(line) = &self.sockets else {
+            return String::new();
+        };
+        let mut args: Vec<&str> = line.arguments.iter().map(String::as_str).collect();
+        args.extend(["-H", "-tulnp"]);
+        self.output(&line.program, &args)
+    }
+
+    fn host_addresses(&self) -> Vec<String> {
+        match &self.addresses {
+            Some(given) => given.split_whitespace().map(str::to_string).collect(),
+            None => self
+                .ip(&["-4", "-o", "addr", "show"])
+                .lines()
+                .filter_map(|line| line.split_whitespace().nth(3))
+                .map(|address| address.split('/').next().unwrap_or(address).to_string())
+                .collect(),
+        }
+    }
+
+    fn port_list(&self, name: &str) -> Option<String> {
+        let bytes = fs::read(self.state_folder.join(name)).ok()?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn proxy_instance(&self) -> String {
+        self.proxy.clone()
     }
 
     fn instance_states(&self) -> Result<Vec<Value>, SystemError> {

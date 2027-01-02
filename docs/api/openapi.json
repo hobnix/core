@@ -7692,7 +7692,7 @@
       "dns",
       "list"
      ],
-     "script": "dns.sh",
+     "script": "rust:dns",
      "args": "raw",
      "class": "read",
      "rest": false
@@ -16748,7 +16748,7 @@
       "ports",
       "list"
      ],
-     "script": "ports.sh",
+     "script": "rust:ports",
      "args": "--list",
      "class": "read",
      "rest": false
