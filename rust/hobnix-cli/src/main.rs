@@ -140,6 +140,7 @@ fn run_network(name: &str, rest: &[String], config: &Config) -> hobnix_core::Res
         Some("net-nics") => net::run("net-nics", rest, config),
         Some("net-check") => net::run("net-check", rest, config),
         Some("netmap-counters") => net::run("netmap-counters", rest, config),
+        Some("unifi") => net::run("unifi", rest, config),
         _ => Err(Error::refused(format!("unknown subcommand: {name}"))),
     }
 }

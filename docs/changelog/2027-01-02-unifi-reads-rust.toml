@@ -1,0 +1,4 @@
+date = "2027-01-02"
+type = "fix"
+title = "The UniFi key no longer shows in the process list"
+body = "The API key of the router was passed to curl as an argument, which other processes on the server could see while a request ran. It now goes in on standard input or through a file of the shell. `hs sys unifi networks`, `clients`, `used` and `reserved` also run the `hobnix` program now, with the script as the way back. Not tested on hardware yet."

@@ -21452,7 +21452,7 @@
       "unifi",
       "clients"
      ],
-     "script": "unifi.sh",
+     "script": "rust:unifi",
      "args": "clients",
      "class": "read",
      "rest": false
@@ -21492,7 +21492,7 @@
       "unifi",
       "networks"
      ],
-     "script": "unifi.sh",
+     "script": "rust:unifi",
      "args": "networks",
      "class": "read",
      "rest": false
@@ -21532,7 +21532,7 @@
       "unifi",
       "reserved"
      ],
-     "script": "unifi.sh",
+     "script": "rust:unifi",
      "args": "reserved",
      "class": "read",
      "rest": false
@@ -21566,7 +21566,7 @@
       "unifi",
       "used"
      ],
-     "script": "unifi.sh",
+     "script": "rust:unifi",
      "args": "used",
      "class": "read",
      "rest": false

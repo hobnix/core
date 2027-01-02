@@ -119,6 +119,12 @@ impl Host {
         Host { net_reads, ..self }
     }
 
+    /// The same bundle with this router.
+    #[must_use]
+    pub fn with_unifi(self, unifi: Box<dyn super::super::Unifi>) -> Host {
+        Host { unifi, ..self }
+    }
+
     /// The same bundle with this state of the first setup.
     #[must_use]
     pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {

@@ -1,5 +1,5 @@
-//! The reads of the network: `net nics`, `net check`, `netmap counters`, `dns list` and `ports list` (the scripts of those names). The lines
-//! are those of the scripts (tests/net-reads-rust.sh, tests/dns-ports-rust.sh). Nothing on the network changes.
+//! The reads of the network: `net nics`, `net check`, `netmap counters`, `dns list`, `ports list` and the four of `unifi`. The lines are
+//! those of the scripts of those names (tests/net-reads-rust.sh, dns-ports-rust.sh, unifi-rust.sh). Nothing on the network changes.
 
 use crate::Result;
 use crate::ops::{Caller, Declaration, Field, NoInput, Operation, Read, Role, SysLines, Target};
@@ -10,6 +10,7 @@ mod counters;
 mod dns;
 mod ports;
 mod proxy;
+mod unifi;
 
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,10 @@ pub(super) fn operations() -> Vec<Operation> {
         Operation::read::<NetCheck>(),
         Operation::read::<NetNics>(),
         Operation::read::<NetmapCounters>(),
+        Operation::read::<unifi::Clients>(),
+        Operation::read::<unifi::Networks>(),
+        Operation::read::<unifi::Reserved>(),
+        Operation::read::<unifi::Used>(),
     ]
 }
 
