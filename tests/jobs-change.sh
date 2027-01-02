@@ -145,7 +145,20 @@ HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=never run plan
 check_eq "a never step is refused" 1 "$rc"
 check_match "with job.cannot-stop and the reason" $'code\tjob.cannot-stop' "$out"
 has "^reason${T}test change cannot be stopped in this step" && pass "the reason is hobnix's" || fail "never: $out"
+HS_JOBS=$WORK/jobs-peek HOBNIX_BIN=$WORK/hobnix-fake HS_FAKE_STOP=now HS_ACTOR=anna SUDO_USER=carol run start stop hs-job-gc-0360
+check_eq "core stop from the web: by the signed-in person" "job stop $cid --by anna" "$(tail -n 1 "$WORK/hobnix-calls")"
 unset HS_JOBS_DIR
+
+echo "-- a stop refreshes the area of the job, everything when the unit names no area"
+refreshed() {   # refreshed <unit> [--confirm stop]: what the stop asked to be read again
+  rm -f "$WORK/live.log"
+  HS_JOBS=$WORK/jobs-peek HS_LIVE_LOG="$WORK/live.log" run start stop "$@"
+  cat "$WORK/live.log" 2>/dev/null
+}
+check_eq "a pool job" "@disks" "$(refreshed hs-job-pool-bulk-replace-0310 --confirm stop)"
+check_eq "a docker-app job" "@instances" "$(refreshed hs-job-docker-app-stop-arr-0310)"
+check_eq "a job of no known area" "--all" "$(refreshed hs-job-gc-0320)"
+check_eq "a refused stop refreshes nothing" "" "$(refreshed hs-job-pool-bulk-replace-0310)"
 
 echo "-- running a scheduled job now"
 run plan run hs-selftest-short

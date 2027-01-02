@@ -180,13 +180,12 @@ for row in "start STOPPED RUNNING" "stop RUNNING STOPPED" "restart RUNNING RUNNI
   check_eq "start $action: stdout" "$(lines "status|started" "unit|hs-job-ct-$action-zz-hstest-app-HHMMSS")" "$(norm <<<"$OUT")"
   check_eq "start $action: stderr" "" "$ERR"
   check_eq "start $action: the answer comes before anything changed" "" "$(changes)"
-  # LOOKS WRONG: initiator is not the signed-in person: hs_job reads HS_JOB_INITIATOR, SUDO_USER, USER, never HS_ACTOR. The "root" here is
-  # the USER that as_web gives the web process; see "who and where in the record" for a process without one.
+  # the initiator is the signed-in person (HS_ACTOR), not the USER of the web process
   # LOOKS WRONG: sys ct rows have no flag changes, so a start or stop from the web writes no audit line (hs ct <ct> stop and the
   # docker-app rows do)
   queued=$(record "$ID")
   check_eq "start $action: the record while queued" "$(printf '%s\n' 'id="ID-ct-'"$action"'-zz-hstest-app"' "slug=\"ct-$action-zz-hstest-app\"" \
-    "description=\"hs ct zz-hstest-app $action\"" 'source="web"' 'initiator="root"' "unit=\"hs-job-ct-$action-zz-hstest-app-HHMMSS\"" 'queued="T"' 'started=null' \
+    "description=\"hs ct zz-hstest-app $action\"" 'source="web"' 'initiator="anna"' "unit=\"hs-job-ct-$action-zz-hstest-app-HHMMSS\"" 'queued="T"' 'started=null' \
     'ended=null' 'state="queued"' 'exit=null' 'step=null' 'progress=null' 'error=null' 'result=null' 'cancel=null' 'version=1' 'parent=null' \
     'kind=null' 'waiting=null' "key=\"ct zz-hstest-app $action\"")" "$queued"
   check_events "start $action: before the job runs" "job.queued|ID-ct-$action-zz-hstest-app|info|job queued|-"
@@ -254,7 +253,7 @@ check_eq "sys ct start typed by a person: source" '"web"' "$(field "$person" sou
 check_eq "sys ct start typed by a person: initiator" '"tester"' "$(field "$person" initiator)"
 setup STOPPED
 _hs -u USER HS_CALLER=web HS_ACTOR=anna timeout 60 "${HS_CMD[@]}" sys ct start zz-hstest-app start
-check_eq "from the web by anna, the web process without USER: initiator" null "$(field "$(record "$(job_id_of "$(unit_of_output)")")" initiator)"
+check_eq "from the web by anna, the web process without USER: initiator" '"anna"' "$(field "$(record "$(job_id_of "$(unit_of_output)")")" initiator)"
 check_no_surprise "success"
 
 echo "== web: the job fails"
@@ -338,13 +337,12 @@ cancelled=$(record "$ID")
 check_eq "cancel: state" '"cancelled"' "$(field "$cancelled" state)"
 check_eq "cancel: no exit status" null "$(field "$cancelled" exit)"
 check_eq "cancel: ended" '"T"' "$(field "$cancelled" ended)"
-# LOOKS WRONG: requested_by is SUDO_USER or USER of the calling process (here the stand-in root), not the signed-in person (HS_ACTOR)
-check_eq "cancel: the cancel block" '{"requested_by":"root","at":"T","safe":true}' "$(field "$cancelled" cancel)"
+# requested_by is the signed-in person (HS_ACTOR), not the USER of the calling process
+check_eq "cancel: the cancel block" '{"requested_by":"anna","at":"T","safe":true}' "$(field "$cancelled" cancel)"
 check_eq "cancel: no error" null "$(field "$cancelled" error)"
-check_events "cancel" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by root|-"
-# LOOKS WRONG: a cancel refreshes nothing, although ADR 0005 rule 8 asks for a refresh on every end: the wrapper is killed before its
-# --all, and the rows have no flag changes. web-serve adds the area jobs (below); the instance lists wait for a watcher or their interval.
-check_signals "cancel"
+check_events "cancel" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by anna|-"
+# the wrapper is killed before its --all, so the stop itself refreshes the area of the job (ct -> instances)
+check_signals "cancel" event:area.instances
 check_eq "cancel: no push" 0 "$(pushes)"
 check_eq "cancel: what was asked of Incus stays asked; the rest of the job does not run" "incus stop zz-hstest-app" "$(changes)"
 check_eq "cancel: still started at boot" yes "$(autostart_kept zz-hstest-app)"
@@ -385,8 +383,8 @@ check_run "sys jobs stop" 0 "  ✓ Stopped $UNIT"
 wait_unit
 # ADR 0038 JR18 (#1339 step 7): the same checks and record writes as sys jobs start stop
 check_eq "sys jobs stop ends the record cancelled" '"cancelled" "T"' "$(field "$(record "$ID")" state) $(field "$(record "$ID")" ended)"
-check_events "sys jobs stop" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by root|-"
-check_signals "sys jobs stop" event:job.stopped
+check_events "sys jobs stop" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by anna|-"
+check_signals "sys jobs stop" event:job.stopped event:area.instances
 
 cancel_setup; mark
 as_person job stop "$UNIT"
@@ -395,7 +393,7 @@ wait_unit
 check_eq "hs job stop ends the record cancelled" '"cancelled"' "$(field "$(record "$ID")" state)"
 # LOOKS WRONG: no audit line: the row has the flag nohelp, which also switches the audit off (scripts/lib/audit.sh)
 check_events "hs job stop" "job.cancelled|ID-ct-stop-zz-hstest-app|info|job stopped by tester|-"
-check_signals "hs job stop" event:job.stopped event:area.jobs
+check_signals "hs job stop" event:job.stopped event:area.jobs event:area.instances
 
 reset_fakes
 as_web sys jobs stop zz-hstest-nounit

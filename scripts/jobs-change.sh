@@ -17,10 +17,20 @@ here=$(dirname "$0")
 . "$here/lib/job.sh"   # hs_job_record
 . "$here/lib/ui.sh"    # refuse_code
 . "$here/lib/job-guard.sh"   # job_unit_risky
+. "$here/lib/live.sh"        # live_refresh
 jobs=${HS_JOBS:-$here/jobs.sh}
 systemctl=${HS_SYSTEMCTL:-systemctl}
 
 refuse() { printf 'status\trefused\nreason\t%s\n' "$1"; exit 1; }
+
+# A stopped job's wrapper dies with it, before it can refresh (ADR 0005 rule 8). A job unit is named hs-job-<slug>: the longest area of
+# lib/live-areas.tsv the slug starts with wins; without one everything is read again, as the wrapper itself would have asked.
+refresh_job_area() {
+  local group
+  group=$(awk -F'\t' -v unit="$1" '!/^#/ && NF >= 2 && index(unit, "hs-job-" $1 "-") == 1 && length($1) > longest { longest = length($1); group = $2 }
+    END { print group }' "$here/lib/live-areas.tsv" 2>/dev/null) || group=""
+  if [ -n "$group" ]; then live_refresh "@$group"; else live_refresh --all; fi
+}
 
 verb=${1:-}; action=${2:-}; unit=${3:-}
 case "$verb" in plan|start) ;; *) echo "usage: jobs-change.sh plan|start <stop|run> <unit>" >&2; exit 1 ;; esac
@@ -47,7 +57,7 @@ state=$(fact state)
 desc=$(fact description); [ -n "$desc" ] || desc=$unit
 
 danger=""; safe=yes; rec_id=""; core_how=""
-who=${SUDO_USER:-${USER:-}}
+who=${HS_ACTOR:-${SUDO_USER:-${USER:-}}}   # HS_ACTOR: the signed-in person of the web interface
 case "$action" in
   stop)
     [ "$state" = running ] || refuse_code job.not-running "$desc is not running."
@@ -100,6 +110,7 @@ if [ "$verb" = start ]; then
   if [ -n "$rec_id" ] && [ "$(hs_job_record stopped "$rec_id" 2>/dev/null)" = cancelled ]; then   # event log (docs/adr/0005-events.md rule 9): best effort
     . "$here/lib/event.sh"; event_emit job.cancelled "$rec_id" "job stopped by ${who:-unknown}" || true
   fi
+  [ "$action" != stop ] || refresh_job_area "$unit"
   if [ "$action" = stop ]; then printf 'status\tdone\n'; else printf 'status\tstarted\nunit\t%s\n' "$unit"; fi
   exit 0
 fi

@@ -1,0 +1,6 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "Cancelling a job updates the page, and jobs name the signed-in person"
+body  = """After you stop a running job, the pages it affects are read again at once. Before, they could keep showing the old state.
+
+A job started or stopped in the web interface now records the signed-in person instead of "root". Not tested on hardware yet."""

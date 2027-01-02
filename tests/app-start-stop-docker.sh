@@ -97,7 +97,7 @@ for row in "start|zz-hstest-arr|compose start zz-hstest-arr" "stop|zz-hstest-arr
   # not start the job cannot match it to a row. (A job of an instance has the key, tests/app-start-stop.sh.)
   queued=$(record "$ID")
   check_eq "$what: the record while queued" "$(printf '%s\n' "id=\"ID-docker-app-$action-$app\"" "slug=\"docker-app-$action-$app\"" \
-    "description=\"$text\"" 'source="web"' 'initiator="root"' "unit=\"hs-job-docker-app-$action-$app-HHMMSS\"" 'queued="T"' 'started=null' \
+    "description=\"$text\"" 'source="web"' 'initiator="anna"' "unit=\"hs-job-docker-app-$action-$app-HHMMSS\"" 'queued="T"' 'started=null' \
     'ended=null' 'state="queued"' 'exit=null' 'step=null' 'progress=null' 'error=null' 'result=null' 'cancel=null' 'version=1' \
     'parent=null' 'kind=null' 'waiting=null' 'key=null')" "$queued"
   # LOOKS WRONG: the audit line says the command ended with exit 0 while the work has not run yet (the job writes no audit line)
@@ -216,11 +216,10 @@ wait_unit
 check_eq "cancel: the job ended by SIGTERM" 143 "$JOB_RC"
 cancelled=$(record "$ID")
 check_eq "cancel: state, exit" '"cancelled" null' "$(field "$cancelled" state) $(field "$cancelled" exit)"
-check_eq "cancel: the cancel block" '{"requested_by":"root","at":"T","safe":true}' "$(field "$cancelled" cancel)"
-check_events "cancel" "job.cancelled|ID-docker-app-stop-zz-hstest-arr|info|job stopped by root|-"
-# LOOKS WRONG: nothing is refreshed after a cancel (see tests/app-start-stop.sh); what compose already does inside docker goes on or not,
-# nothing looks
-check_signals "cancel"
+check_eq "cancel: the cancel block" '{"requested_by":"anna","at":"T","safe":true}' "$(field "$cancelled" cancel)"
+check_events "cancel" "job.cancelled|ID-docker-app-stop-zz-hstest-arr|info|job stopped by anna|-"
+# the stop refreshes the area of the job (docker-app -> instances, see tests/app-start-stop.sh)
+check_signals "cancel" event:area.instances
 check_eq "cancel: no push" 0 "$(pushes)"
 as_web sys jobs tail "$UNIT"
 check_match "LOOKS WRONG: sys jobs tail calls the cancelled job ok" "^state${T}ok" "$OUT"
