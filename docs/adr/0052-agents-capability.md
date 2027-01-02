@@ -119,7 +119,8 @@ Open with this amendment:
     equal or one is inside the other. The scope is unknown when it is empty or any entry is not a plain path.
     A task that waits (`waiting-input`, `waiting-limit`, `paused`, `pr-open`) holds back a queued task only where **both** declare plain
     paths and they overlap. Before this, one open question or pull request of a task without a declared scope stopped the whole queue. The
-    price: such tasks can change the same file, and a person resolves the merge conflict. A waiting task that resumes is not held back.
+    price: such tasks can change the same file, and a person resolves the merge conflict. The overlap rule decides only
+    which queued task is taken: a resume is never held back by it.
 
 ## Rejected options
 - **A long-lived daemon.** Faster reaction, but a second supervisor with its own recovery; recovery after a restart is needed either way.
