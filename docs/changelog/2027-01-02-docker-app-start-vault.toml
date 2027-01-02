@@ -1,0 +1,4 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "Starting a stopped app is refused while the vault is closed"
+body  = """An app in Docker whose image needs a token from the vault could answer "started" for a stopped app, and the job then failed. Start and restart of such an app are now refused at once with the hint `hs vault open`. Not tested on hardware yet."""
