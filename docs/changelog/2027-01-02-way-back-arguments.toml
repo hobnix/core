@@ -1,0 +1,8 @@
+date  = "2027-01-02"
+type  = "fix"
+title = "Update channel, changes and recipe questions answer again without the hobnix program"
+body  = """Without the hobnix program, hs sys release show, hs sys changes list, hs sys recipes asks and hs sys recipes steps ran the old scripts with a word they did not know and failed.
+
+API tokens still need the hobnix program.
+
+Not tested on hardware yet."""

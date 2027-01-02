@@ -26,7 +26,7 @@ interactive() { [ -t 0 ] && [ -t 1 ] && [ -z "${HS_CALLER:-}" ] || [ -n "${HS_GU
 
 cmd=${1:-}; [ $# -eq 0 ] || shift
 case "$cmd" in
-  --list)
+  --list|sys-list)   # sys-list: the word of the row `hs sys token list`
     owner=""; [ "${1:-}" != --owner ] || owner=${2:-}
     if [ -n "$owner" ]; then "${store[@]}" list --owner "$owner"; else "${store[@]}" list; fi ;;
   list)
