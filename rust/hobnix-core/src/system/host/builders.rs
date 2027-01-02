@@ -125,6 +125,15 @@ impl Host {
         Host { unifi, ..self }
     }
 
+    /// The same bundle with these service descriptions.
+    #[must_use]
+    pub fn with_service_files(self, service_files: Box<dyn super::super::ServiceFiles>) -> Host {
+        Host {
+            service_files,
+            ..self
+        }
+    }
+
     /// The same bundle with this state of the first setup.
     #[must_use]
     pub fn with_first_run(self, first_run: Box<dyn FirstRun>) -> Host {

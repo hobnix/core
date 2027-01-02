@@ -54,6 +54,12 @@ pub trait NetReads: fmt::Debug + Send + Sync {
     /// Read. The first port of a bridge that is a physical card; None when the interface is no bridge or has none.
     fn physical_port(&self, bridge: &str) -> Option<String>;
 
+    /// Read. The state of an interface in the folder of the counters (`operstate`); None when it cannot be read or is empty.
+    fn oper_state(&self, interface: &str) -> Option<String>;
+
+    /// Read. The name of this server as the map shows it (`HS_HOSTNAME`, else the host name); empty when it cannot be read.
+    fn server_name(&self) -> String;
+
     /// Read. The interfaces of the folder of the counters whose name starts with `br`, sorted.
     fn bridges(&self) -> Vec<String>;
 
@@ -92,6 +98,7 @@ pub(crate) struct NetReadTools {
     addresses: Option<String>,
     state_folder: PathBuf,
     proxy: String,
+    server_name: Option<String>,
 }
 
 impl NetReadTools {
@@ -114,6 +121,7 @@ impl NetReadTools {
             addresses: config.filled("HS_HOST_ADDRS").map(str::to_string),
             state_folder: config.state_folder(),
             proxy: config.filled("HS_ZORAXY").unwrap_or("zoraxy").to_string(),
+            server_name: config.filled("HS_HOSTNAME").map(str::to_string),
         }
     }
 
@@ -244,6 +252,22 @@ impl NetReads for NetReadTools {
             .into_iter()
             .filter(|name| name.starts_with("br") && self.counters.join(name).exists())
             .collect()
+    }
+
+    fn oper_state(&self, interface: &str) -> Option<String> {
+        if interface.is_empty() {
+            return None;
+        }
+        let state = fs::read_to_string(self.counters.join(interface).join("operstate")).ok()?;
+        let state = state.trim_end_matches('\n');
+        (!state.is_empty()).then(|| state.to_string())
+    }
+
+    fn server_name(&self) -> String {
+        self.server_name
+            .clone()
+            .or_else(super::host_name)
+            .unwrap_or_default()
     }
 
     fn host_sockets(&self) -> String {

@@ -7,8 +7,8 @@ if ! have python3; then skip "python3 is not installed"; finish; exit 0; fi
 export HS_LANG=en HS_PLAIN=1
 
 echo "-- registry rows"
-check "sys netmap row" grep -q "^sys.sys netmap.netmap.sh.-." "$SCRIPTS/lib/registry.tsv"
-check "sys netmap topology row" grep -q "^sys.sys netmap topology.netmap.sh.topology." "$SCRIPTS/lib/registry.tsv"
+check "sys netmap row: the program, the script as the way back" grep -q "^sys.sys netmap.rust:netmap.-.*fallback:netmap.sh$" "$SCRIPTS/lib/registry.tsv"
+check "sys netmap topology row" grep -q "^sys.sys netmap topology.rust:netmap.topology.*fallback:netmap.sh$" "$SCRIPTS/lib/registry.tsv"
 check "the netmap topic reads the topology" grep -q "^netmap.netmap topology." "$SCRIPTS/lib/live-topics.tsv"
 
 net=$WORK/net

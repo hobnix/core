@@ -8,9 +8,17 @@ use hobnix_core::system::{Config, Host};
 use hobnix_core::{EXIT_OK, EXIT_REFUSED, Error, Result};
 use serde_json::{Map, Value};
 
+const EXIT_NO_SERVICE: u8 = 3;
+
 pub(crate) fn run(word: &str, args: &[String], config: &Config) -> Result<u8> {
     if word == "unifi" {
         return unifi(args, config);
+    }
+    if word == "services" {
+        return services(args, config);
+    }
+    if word == "netmap" {
+        return netmap(args, config);
     }
     let listed = args.len() == 1 && args.first().is_some_and(|flag| flag == "--list");
     let name = match word {
@@ -75,6 +83,45 @@ fn unifi(args: &[String], config: &Config) -> Result<u8> {
         .collect();
     read(name, input, config)?;
     Ok(EXIT_OK)
+}
+
+/// `hobnix netmap [topology]`.
+fn netmap(args: &[String], config: &Config) -> Result<u8> {
+    let name = match args {
+        [] => "netmap",
+        [word] if word == "topology" => "netmap topology",
+        _ => return Err(Error::refused("usage: hobnix netmap [topology]")),
+    };
+    read(name, Map::new(), config)?;
+    Ok(EXIT_OK)
+}
+
+/// `hobnix services list --plain | show <name> | apps`, the words of the script.
+fn services(args: &[String], config: &Config) -> Result<u8> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut input = Map::new();
+    let name = match words.as_slice() {
+        ["list", "--plain"] => "services list",
+        ["apps"] => "services app",
+        ["show", service] => {
+            input.insert("name".to_string(), Value::from(*service));
+            "services show"
+        }
+        _ => {
+            return Err(Error::refused(
+                "usage: hobnix services list --plain|show <name>|apps",
+            ));
+        }
+    };
+    match read(name, input, config) {
+        Ok(_) => Ok(EXIT_OK),
+        // the script says 3 for a name that is no service, and the web interface knows that number
+        Err(error) if name == "services show" && matches!(error, Error::Missing(_)) => {
+            let said = output::error_line(error.message());
+            Ok(output::exit_with(said, EXIT_NO_SERVICE))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn usage_of(word: &str) -> &'static str {

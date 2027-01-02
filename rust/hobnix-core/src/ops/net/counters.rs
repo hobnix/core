@@ -36,30 +36,27 @@ pub(super) fn lines(host: &Host) -> String {
 }
 
 fn interface_row(host: &Host, id: &str, interface: &str, lines: &mut String) {
+    let (received, sent) = totals(host, interface);
+    row(lines, &[id, &received, &sent]);
+}
+
+/// The byte counters of an interface, `-` in both when they cannot be read.
+pub(super) fn totals(host: &Host, interface: &str) -> (String, String) {
     let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    let counters = host
-        .net_reads()
+    host.net_reads()
         .byte_counters(interface)
-        .filter(|(received, sent)| number(received) && number(sent));
-    match counters {
-        Some((received, sent)) => row(lines, &[id, &received, &sent]),
-        None => row(lines, &[id, "-", "-"]),
-    }
+        .filter(|(received, sent)| number(received) && number(sent))
+        .unwrap_or_else(|| ("-".to_string(), "-".to_string()))
 }
 
 /// The sum over the cards of an instance, without `lo`; `-` while it has no network state.
-fn instance_row(instance: &Value, lines: &mut String) {
-    let Some(name) = instance.get("name").and_then(Value::as_str) else {
-        return;
-    };
-    let id = format!("instance:{name}");
+pub(super) fn instance_totals(instance: &Value) -> (String, String) {
     let network = instance
         .get("state")
         .and_then(|state| state.get("network"))
         .and_then(Value::as_object);
     let Some(network) = network else {
-        row(lines, &[&id, "-", "-"]);
-        return;
+        return ("-".to_string(), "-".to_string());
     };
     let total = |counter: &str| {
         network
@@ -69,8 +66,13 @@ fn instance_row(instance: &Value, lines: &mut String) {
             .fold(0u64, u64::saturating_add)
             .to_string()
     };
-    row(
-        lines,
-        &[&id, &total("bytes_received"), &total("bytes_sent")],
-    );
+    (total("bytes_received"), total("bytes_sent"))
+}
+
+fn instance_row(instance: &Value, lines: &mut String) {
+    let Some(name) = instance.get("name").and_then(Value::as_str) else {
+        return;
+    };
+    let (received, sent) = instance_totals(instance);
+    row(lines, &[&format!("instance:{name}"), &received, &sent]);
 }

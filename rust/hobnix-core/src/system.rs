@@ -84,6 +84,7 @@ mod restic_read;
 mod restic_restore;
 mod scripts;
 mod sensors;
+mod service_files;
 mod share_acls;
 mod shells;
 mod shlex;
@@ -160,6 +161,7 @@ pub use scripts::{
     SysChange, UpdateFacts,
 };
 pub use sensors::{Chip, Reading, ReadingKind, Sensors};
+pub use service_files::{ServiceFile, ServiceFiles};
 pub use share_acls::ShareAcls;
 pub use shells::{Shell, ShellSignal, ShellTool, Shells};
 pub use state_db::{DiskRow, DiskState, RatedRow, StateDb};

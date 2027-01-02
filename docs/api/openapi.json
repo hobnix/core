@@ -12923,7 +12923,7 @@
      "words": [
       "netmap"
      ],
-     "script": "netmap.sh",
+     "script": "rust:netmap",
      "args": "-",
      "class": "read",
      "rest": false
@@ -13040,7 +13040,7 @@
       "netmap",
       "topology"
      ],
-     "script": "netmap.sh",
+     "script": "rust:netmap",
      "args": "topology",
      "class": "read",
      "rest": false
@@ -18213,7 +18213,7 @@
       "services",
       "app"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "apps",
      "class": "read",
      "rest": false
@@ -18253,7 +18253,7 @@
       "services",
       "list"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "list --plain",
      "class": "read",
      "rest": false
@@ -18424,7 +18424,7 @@
       "show",
       "<name>"
      ],
-     "script": "services.sh",
+     "script": "rust:services",
      "args": "show {1}",
      "class": "read",
      "rest": false
