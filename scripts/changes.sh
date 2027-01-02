@@ -22,6 +22,8 @@ cl() { python3 -I "$here/lib/changelog.py" "$@"; }
 usage() { say "usage: hs changes [--since <YYYY-MM-DD> | --all]"; exit 1; }
 
 since=""; from=""; all=0; mode_out=human
+# `list` is the word of the row `hs sys changes list` (the way back without hobnix): the same as --list
+if [ "${1:-}" = list ]; then mode_out=list; shift; fi
 while [ $# -gt 0 ]; do
   case "$1" in
     --since)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # help: show the update channel, the version installed and what the next hs update would install (reads the refs already fetched)
 # help.de: den Update-Kanal, die installierte Version und was das nächste hs update installieren würde (liest die schon geholten Refs)
-# args: --show
+# args: show | --show
 # Machine-readable (hs sys release show): key<TAB>value lines; nothing is fetched, nothing is changed.
 #   channel   the setting updateChannel (stable|beta|edge)
 #   installed the installed version (git describe) or the short revision
@@ -15,7 +15,8 @@ here=$(dirname "$0")
 . "$here/lib/ui.sh"
 . "$here/lib/update-channel.sh"
 
-[ "${1:-}" = "--show" ] || { echo "usage: release-channel.sh --show" >&2; exit 1; }
+# `show` is the word of the row `hs sys release show` (the way back without hobnix)
+case "${1:-}" in show|--show) ;; *) echo "usage: release-channel.sh --show" >&2; exit 1 ;; esac
 repo=${HS_REPO:-/etc/nixos}
 owner=$(stat -c %U "$repo" 2>/dev/null || echo root)
 if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then export UC_OWNER=$owner; fi

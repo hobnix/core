@@ -14,6 +14,7 @@
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib/recipe-path.sh"
+[ "${1:-}" != steps ] || shift   # the word of the row `hs sys recipes steps` (the way back without hobnix)
 name=${1:-}
 [[ "${2:-x}" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] && [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "usage: hs sys recipes steps <recipe> [<container>]" >&2; exit 1; }
 file=$(recipe_script "$name" 2>/dev/null) || { echo "There is no recipe called '$name'." >&2; exit 1; }
