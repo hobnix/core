@@ -1,0 +1,6 @@
+name = "other"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true

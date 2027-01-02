@@ -15,6 +15,8 @@ mod proxy;
 mod services;
 mod unifi;
 
+pub use services::{PlanTexts, plan_lines};
+
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,7 @@
+name = "bad-fqdn"
+container = "c"
+port = 80
+exposure = "public-ok"
+fqdn = ["nodot"]
+[want]
+reverse-proxy = true

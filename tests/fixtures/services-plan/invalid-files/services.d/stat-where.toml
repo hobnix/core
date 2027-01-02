@@ -1,0 +1,12 @@
+name = "stat-where"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true
+
+[[stats]]
+kind = "http-json"
+label = "L"
+path = "/api"
+where = "/b"

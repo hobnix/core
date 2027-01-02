@@ -1,0 +1,11 @@
+name = "stat-label"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true
+
+[[stats]]
+kind = "http-json"
+label = "LLLLLLLLLLLLLLLLLLLLLLLLL"
+path = "/api"

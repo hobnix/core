@@ -1,2 +1,2 @@
 add	nas.srv.ad.home.lan	/	https://10.0.0.9:5001	nas	
-add	web.srv.ad.home.lan	/	10.0.0.2:80	web	
+add	web.srv.ad.home.lan	/	10.0.0.2:80	web	an explicit DNS record web.srv.ad.home.lan beats the wildcard: this name goes straight to 10.0.0.80, not through the gateway

@@ -1,0 +1,7 @@
+name = "header-no-colon"
+container = "c"
+port = 80
+exposure = "public-ok"
+response_headers = ["x"]
+[want]
+reverse-proxy = true

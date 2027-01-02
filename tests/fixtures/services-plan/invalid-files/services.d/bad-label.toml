@@ -1,0 +1,7 @@
+name = "bad-label"
+container = "c"
+port = 80
+exposure = "public-ok"
+names = ["a_b"]
+[want]
+reverse-proxy = true

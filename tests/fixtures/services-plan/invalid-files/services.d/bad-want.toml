@@ -1,0 +1,7 @@
+name = "bad-want"
+container = "c"
+port = 80
+exposure = "public-ok"
+[want]
+reverse-proxy = true
+print = true

@@ -1,0 +1,7 @@
+name = "bad-path"
+container = "c"
+port = 80
+exposure = "public-ok"
+public_paths = ["/a/../b"]
+[want]
+reverse-proxy = true

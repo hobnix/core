@@ -1,0 +1,7 @@
+name = "bad-admin"
+container = "c"
+port = 80
+exposure = "public-ok"
+admin = "yes"
+[want]
+reverse-proxy = true

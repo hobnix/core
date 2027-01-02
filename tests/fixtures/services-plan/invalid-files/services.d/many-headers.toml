@@ -1,0 +1,7 @@
+name = "many-headers"
+container = "c"
+port = 80
+exposure = "public-ok"
+request_headers = ["X-0: v", "X-1: v", "X-2: v", "X-3: v", "X-4: v", "X-5: v", "X-6: v", "X-7: v", "X-8: v"]
+[want]
+reverse-proxy = true

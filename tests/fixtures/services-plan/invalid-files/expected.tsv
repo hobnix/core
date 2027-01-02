@@ -1,0 +1,30 @@
+invalid	-	-	-	bad-admin	fix the descriptor: hs services check
+invalid	-	-	-	bad-auth	fix the descriptor: hs services check
+invalid	-	-	-	bad-cleared	fix the descriptor: hs services check
+invalid	-	-	-	bad-exposure	fix the descriptor: hs services check
+invalid	-	-	-	bad-fqdn	fix the descriptor: hs services check
+invalid	-	-	-	bad-host	fix the descriptor: hs services check
+invalid	-	-	-	bad-label	fix the descriptor: hs services check
+invalid	-	-	-	bad-path	fix the descriptor: hs services check
+invalid	-	-	-	bad-port	fix the descriptor: hs services check
+invalid	-	-	-	bad-scheme	fix the descriptor: hs services check
+invalid	-	-	-	bad-want	fix the descriptor: hs services check
+manual	fine.example.org	/	-	fine	request header X-A:  v  (Zoraxy: set it by hand on this rule)
+invalid	-	-	-	header-no-colon	fix the descriptor: hs services check
+invalid	-	-	-	long-title	fix the descriptor: hs services check
+invalid	-	-	-	many-headers	fix the descriptor: hs services check
+invalid	-	-	-	path-twice	fix the descriptor: hs services check
+invalid	-	-	-	refused-header	fix the descriptor: hs services check
+invalid	-	-	-	skip-no-auth	fix the descriptor: hs services check
+invalid	-	-	-	stat-key	fix the descriptor: hs services check
+invalid	-	-	-	stat-label	fix the descriptor: hs services check
+invalid	-	-	-	stat-path	fix the descriptor: hs services check
+invalid	-	-	-	stat-secret	fix the descriptor: hs services check
+invalid	-	-	-	stat-where	fix the descriptor: hs services check
+invalid	-	-	-	stats-many	fix the descriptor: hs services check
+invalid	-	-	-	two-targets	fix the descriptor: hs services check
+invalid	-	-	-	wrong-name	fix the descriptor: hs services check
+confirm	fine.example.org	/	127.0.0.1:1	fine	public-ok on a public proxy: needs a typed confirmation
+confirm	fine.example.org	/a	10.0.0.1:80	fine	public-ok on a public proxy: needs a typed confirmation
+confirm	fine.example.org	/b	127.0.0.1:1	fine	public-ok on a public proxy: needs a typed confirmation
+confirm	stat-fine.example.org	/	10.0.0.1:80	stat-fine	public-ok on a public proxy: needs a typed confirmation

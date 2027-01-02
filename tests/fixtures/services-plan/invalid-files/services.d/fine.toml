@@ -1,0 +1,12 @@
+name = "fine"
+container = "c"
+port = 80
+exposure = "public-ok"
+title = "Fine"
+public_paths = ["/a"]
+blocked_paths = ["/b"]
+request_headers = ["X-A:  v "]
+cleared = ["auth"]
+admin = false
+[want]
+reverse-proxy = true
