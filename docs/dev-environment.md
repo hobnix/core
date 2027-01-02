@@ -302,19 +302,22 @@ A session starts with a short summary from `scripts/dev/session-context.sh`: the
 
 ## Issues for Hobnix Agents
 
-Hobnix Agents (#1370) is a feature in design: the orchestrator that would take these issues is not built, so a label starts nothing yet. The
-rules are in ADR 0054 (`docs/adr/`); this section says how to prepare an issue.
+Hobnix Agents (#1370) is a package in hobnix/official: its orchestrator takes an issue that carries `agent:ready`, set by an owner, **and** is
+assigned to an owner. An owner is a user on the orchestrator's configured list. The label alone or the assignment alone starts nothing. Setting
+it up and running it is in its guide, [capabilities/agents/guide.md](https://github.com/hobnix/official/blob/develop/capabilities/agents/guide.md);
+the design is in ADR 0052 to 0055 (`docs/adr/`). This section says how to prepare an issue. Not tested on hardware yet: what this section says
+the orchestrator does was not checked in a run on a real server.
 
 1. Open an issue with the template "Agent task" and fill in every part. The session gets the title and the body only, not the comments and
    not the linked issues, so write what it needs into the body.
 2. Name the dependencies as `Depends on: #N`; write `Depends on: none` when there are none. Write `Scope` as plain paths separated by commas;
    words make it unknown, and then no other task of the repository starts while this one works. A task
    that waits holds back only tasks whose plain paths overlap its own (ADR 0052 A23).
-3. Assign the issue to the owner. An epic or a tracker is never taken.
-4. Set `agent:ready` last. The issue is taken when it is open, carries that label, is assigned to the owner, is no epic or tracker, and every
-   dependency is closed.
+3. Assign the issue to an owner. An epic or a tracker is never taken.
+4. Set `agent:ready` last. The issue is taken when it is open, carries that label set by an owner, is assigned to an owner, is no epic or
+   tracker, and every dependency is closed.
 
-Only the owner sets `agent:ready` (by user id; ADR 0054 G3 and G-4). GitHub lets other people with access to the repository set labels too,
+Only an owner's `agent:ready` counts (by user id; ADR 0054 G3 and G-4). GitHub lets other people with access to the repository set labels too,
 and the orchestrator ignores their `agent:ready`. Editing the title or body after the label was set stops the task until the label is set
 again. Removing `agent:ready` or closing the issue cancels it.
 
