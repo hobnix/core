@@ -162,7 +162,7 @@ hs_job() {
   case "${HS_CALLER:-}" in web|ui) src=web ;; ext) src=extension ;; timer) src=timer ;; esac
   errf=$(mktemp 2>/dev/null) || errf=
   jid=$(hs_job_record new --slug "$slug" --desc "$desc" --unit "$unit" --source "$src" \
-          --initiator "${HS_JOB_INITIATOR:-${SUDO_USER:-${USER:-}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>"${errf:-/dev/null}") || jid=
+          --initiator "${HS_JOB_INITIATOR:-${HS_ACTOR:-${SUDO_USER:-${USER:-}}}}" ${rec_extra[@]+"${rec_extra[@]}"} 2>"${errf:-/dev/null}") || jid=
   if [ -n "$errf" ]; then
     werr=$(awk 'NF { l = $0 } END { print l }' "$errf" 2>/dev/null | tr -d '\r'); rm -f "$errf"
   fi

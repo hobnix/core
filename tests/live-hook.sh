@@ -49,7 +49,8 @@ check_eq "ups.sh event asks for the named event ups.changed" "event:ups.changed"
 # jobs.sh stop goes through jobs-change.sh (ADR 0038 JR18): a stand-in for its facts says the job runs
 printf '#!/usr/bin/env bash\nprintf "unit\\t%%s\\nstate\\trunning\\n" "$2"\n' > "$WORK/fb/jobs-facts"; chmod +x "$WORK/fb/jobs-facts"
 PATH="$WORK/fb:$PATH" HS_JOBS="$WORK/fb/jobs-facts" HS_JOBS_DIR="$WORK/fb-jobs" bash "$SCRIPTS/jobs.sh" stop hs-job-x.service >/dev/null 2>&1
-check_eq "jobs.sh stop asks for job.stopped" "event:job.stopped" "$(cat "$WORK/live.log")"
+# first jobs-change.sh, for the wrapper the stop kills (hs-job-x names no area: everything), then jobs.sh itself
+check_eq "jobs.sh stop asks for the job's area and job.stopped" "--all,event:job.stopped" "$(paste -sd, "$WORK/live.log")"
 : > "$WORK/live.log"
 PATH="$WORK/fb:$PATH" bash "$SCRIPTS/jobs.sh" stop >/dev/null 2>&1
 check_eq "jobs.sh stop without a unit asks for nothing" "0" "$(grep -c . "$WORK/live.log")"
