@@ -1,7 +1,7 @@
 # 0052: The agents capability: a deterministic orchestrator with one store, run by a timer
 
 Status: Accepted (2026-12-25) by the owner, with every recommendation of this record. Amended (2026-12-27) by the owner: A17 to A22, one
-view of all agents. Nothing of the orchestrator is built.
+view of all agents. Amended (2027-01-02) by the owner: A23, what a waiting task holds back. Nothing of the orchestrator is built.
 Issue: hobnix/core#1539 (epic #1370, milestone "0.15.1 — Hobnix Agents"). Related: ADR 0053 (Claude Code runtime), 0054 (GitHub), 0055 (task VM);
 ADR 0031 (Rust extensions), 0036 and 0045 (operations), 0038 (job runner), 0039 (Core API contract).
 
@@ -110,6 +110,13 @@ needs a person. These rules add what the store (#1375) and the reads (A15) must 
 Open with this amendment:
 - Which runtime events give the words of A19 and the name of A20: not checked; it belongs to the checks of ADR 0053 R3. Until then `working`
   or `-`.
+
+## Amendment (2027-01-02, accepted): a waiting task does not stop the queue
+23. **A23.** Replaces the overlap rule of A8 for tasks that only wait. A task that works (`claimed`, `preparing`, `running`,
+    `resume-pending`) holds back every queued task of its repository whose scope overlaps its own, and an unknown scope overlaps everything.
+    A task that waits (`waiting-input`, `waiting-limit`, `paused`, `pr-open`) holds back a queued task only where **both** declare plain
+    paths and they overlap. Before this, one open question or pull request of a task without a declared scope stopped the whole queue. The
+    price: such tasks can change the same file, and a person resolves the merge conflict. A waiting task that resumes is not held back.
 
 ## Rejected options
 - **A long-lived daemon.** Faster reaction, but a second supervisor with its own recovery; recovery after a restart is needed either way.
