@@ -80,10 +80,9 @@ printf 'tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n' > "
 printf 'udp UNCONN 0 0 0.0.0.0:53 0.0.0.0:*\ntcp LISTEN 0 10 0.0.0.0:50000 0.0.0.0:*\n' > "$B/ss-dc1"
 
 answer() {   # answer <tool> <script> <script args> <program words>: stdout and the exit code
-  local rc=0
-  # shellcheck disable=SC2086  # the words are split on purpose
-  if [ "$1" = bash ]; then bash "$SCRIPTS/$2" $3 > "$WORK/out" 2>/dev/null </dev/null || rc=$?
-  else "$bin" $4 > "$WORK/out" 2>/dev/null </dev/null || rc=$?; fi
+  local rc=0 words
+  if [ "$1" = bash ]; then read -ra words <<<"$3"; bash "$SCRIPTS/$2" "${words[@]}" > "$WORK/out" 2>/dev/null </dev/null || rc=$?
+  else read -ra words <<<"$4"; "$bin" "${words[@]}" > "$WORK/out" 2>/dev/null </dev/null || rc=$?; fi
   cat "$WORK/out"; echo "rc=$rc"
 }
 same() {   # same <what> <script> <script args> <program words>
