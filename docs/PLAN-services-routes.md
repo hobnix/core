@@ -51,8 +51,9 @@ The old code is removed only after the hardware-test box of a release that shipp
 ## Two copies of the admin rule
 
 Old and new ship together for one release (ADR 0001, ADR 0035), so the planner and `ADMIN_TARGETS` exist twice until the old part
-goes. The fixtures of stage 1 run against both, and a test already holds the two lists equal (`tests/services-rust.sh`). A change to a
-guard then has to change both in one pull request. Before `services.py` is removed, `pkg_app.py` needs another source for the list.
+goes. Today `tests/services-rust.sh` checks one direction only: every target of `services.py` is an admin page in the program too.
+Stage 1 adds the other direction, and its fixtures run against both planners. A change to a guard then has to change both in one
+pull request. Before `services.py` is removed, `pkg_app.py` needs another source for the list.
 
 ## Not in this plan
 
@@ -65,7 +66,7 @@ guard then has to change both in one pull request. Before `services.py` is remov
 ## Testing on a real server
 
 #1438 asks to check today's behaviour on a real server before porting, because fixtures record today's bugs too. That was not done
-for the reads already ported. Proposed:
+for the reads already ported. Not tested on hardware yet. Proposed:
 
 - Before stage 2: run `hs sys services plan`, `hs sys services routes` and `hs sys services local-routes` on the server and compare
   them with what the proxy's own page shows. Differences become issues or fixtures.
